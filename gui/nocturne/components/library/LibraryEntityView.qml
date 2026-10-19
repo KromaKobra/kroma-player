@@ -125,7 +125,7 @@ Item {
             Theme.prefs[root.viewKey + "SortAsc"] = ascending
             Theme.prefs[root.viewKey + "Sort"] = field
         }
-        onWheelDelta: root.activeView && root.activeView.listMode ? root.activeView.wheelHandler.handleWheel : null
+        target: root.activeView && root.activeView.listMode ? root.activeView : null
     }
     LibraryCollectionView {
         id: collection

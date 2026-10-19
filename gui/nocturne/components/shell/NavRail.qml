@@ -334,7 +334,6 @@ Item {
         }
         onContentHeightChanged: contentY = Math.max(0, Math.min(contentY, contentHeight - height))
     }
-    SmoothWheel { target: scroll; enabled: scroll.contentHeight > scroll.height }
     Item {
         id: footer
         anchors.bottom: parent.bottom; width: parent.width; height: 57

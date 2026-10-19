@@ -13,6 +13,6 @@ IconButton       1.0 IconButton.qml
 NocturneTooltip  1.0 NocturneTooltip.qml
 Pill             1.0 Pill.qml
 SizeWhileVisible 1.0 SizeWhileVisible.qml
-SmoothWheel      1.0 SmoothWheel.qml
 EdgeScrollBar    1.0 EdgeScrollBar.qml
 WheelSteps       1.0 WheelSteps.qml
+ScrollGesture    1.0 ScrollGesture.qml

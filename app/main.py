@@ -20,6 +20,8 @@ from app.gui.bundle import BundleError, mount
 from app.gui.gui_paths import bundled_gui_bundle, gui_cache_dir, gui_root
 from app.library.track_query import TrackQuery
 from app.gui.native_window import enable_for_root_objects
+from app.gui.wheel_forwarder import WheelForwarder
+from app.gui.scroll_gesture import ScrollGestureController, configure_wheel_scrolling
 from app.gui.resolver import ResolvedGui, inspect_bundle
 from app.system.mpris import IDENTITY, MprisUnavailable
 from app.versions import APP_VERSION
@@ -195,6 +197,13 @@ def _register_qml_types(registry=None) -> None:
     if not _qml_types_registered:
         qmlRegisterType(
             TrackQuery, QML_MODULE, QML_MODULE_MAJOR, QML_MODULE_MINOR, "TrackQuery"
+        )
+        qmlRegisterType(
+            WheelForwarder, QML_MODULE, QML_MODULE_MAJOR, QML_MODULE_MINOR, "WheelForwarder"
+        )
+        qmlRegisterType(
+            ScrollGestureController, QML_MODULE, QML_MODULE_MAJOR, QML_MODULE_MINOR,
+            "ScrollGestureController",
         )
         _register_settings_singleton_type()
         _qml_types_registered = True
@@ -450,6 +459,7 @@ def _main():
     # Create Qt application
     QQuickStyle.setStyle("Fusion")
     app = QGuiApplication(sys.argv)
+    configure_wheel_scrolling(app)
     app.setOrganizationName("kroma")
     # Do not change this to the display name. kord_dir() in
     # app/config/kord_config.py derives the config directory from

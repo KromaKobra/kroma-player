@@ -6,6 +6,7 @@ import "../artwork"
 // Layout only. Models and delegates retain ownership of collection behavior.
 GridView {
     id: root
+    ScrollGesture { target: root }
     property var controller: null
     property real scrollBarInset: 0
     property int tileSize: 200
@@ -100,5 +101,4 @@ GridView {
         anchors.rightMargin: -root.scrollBarInset
         visible: root.visible && needed
     }
-    SmoothWheel { target: root; visible: root.visible }
 }

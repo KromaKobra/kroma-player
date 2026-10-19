@@ -291,6 +291,10 @@ SettingsPane {
                 visible: notesText.text !== ""
 
                 Flickable {
+                    id: notesFlick
+                    maximumFlickVelocity: 6000
+                    flickDeceleration: 3000
+                    ScrollGesture { target: notesFlick }
                     anchors.fill: parent
                     anchors.margins: 10
                     contentHeight: notesText.implicitHeight

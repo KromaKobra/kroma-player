@@ -32,8 +32,7 @@ import QtQuick
  *         onStepped: function (delta) { ... }
  *     }
  *
- * A MouseArea rather than a WheelHandler, for the reason given at length in
- * SmoothWheel: `acceptedButtons: Qt.NoButton` claims wheel input only, so
+ * `acceptedButtons: Qt.NoButton` claims wheel input only, so
  * press and hover on whatever this covers pass straight through. Wheel is
  * ignored by a MouseArea with no `onWheel` of its own, so the per-slot mouse
  * areas layered above this one do not swallow it on the way down.
@@ -60,8 +59,7 @@ Item {
     property real _accum: 0
     property real _lastStepTs: 0
 
-    // Nothing for this long and the gesture is over — the same reasoning, and
-    // roughly the same interval, as SmoothWheel's idle timer.
+    // Drop a partial step after the gesture has been idle.
     Timer {
         id: _idle
         interval: 120
@@ -74,7 +72,7 @@ Item {
         onWheel: (event) => root.handleWheel(event)
     }
 
-    // Exposed the way SmoothWheel's is, so something covering part of this
+    // Exposed so something covering part of this
     // area can forward a wheel event here rather than repeat the accumulator.
     function handleWheel(event) {
         var pixels = event.pixelDelta.y !== 0 || event.pixelDelta.x !== 0

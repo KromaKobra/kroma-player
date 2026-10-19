@@ -109,6 +109,9 @@ Item {
 
     Flickable {
         id: flick
+        maximumFlickVelocity: 6000
+        flickDeceleration: 3000
+        ScrollGesture { target: flick }
         anchors.fill: parent
         contentHeight: column.implicitHeight + Theme.gapXl
         clip: true
@@ -145,14 +148,6 @@ Item {
         }
     }
 
-    // Gated on `current`, not on `active`, so the wheel keeps working while the
-    // page is on screen. SmoothWheel installs a MouseArea in front of its
-    // target and reparents itself to that target's parent — this Item — so
-    // `enabled` reaches it. Without the gate, the tab being left is still on
-    // screen for the length of the cross-fade and both panes would claim the
-    // wheel, with declaration order deciding which won.
-    //
+    // Keep input on the current tab throughout the cross-fade.
     enabled: current
-
-    SmoothWheel { target: flick }
 }

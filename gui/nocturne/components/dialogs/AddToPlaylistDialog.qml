@@ -94,6 +94,9 @@ Popup {
 
         ListView {
             id: listView
+            maximumFlickVelocity: 6000
+            flickDeceleration: 3000
+            ScrollGesture { target: listView }
             anchors.top: header.bottom
             anchors.topMargin: Theme.gap
             anchors.left: parent.left
@@ -160,7 +163,6 @@ Popup {
             }
         }
 
-        SmoothWheel { target: listView }
 
         Item {
             id: footer

@@ -231,6 +231,9 @@ Item {
         }
         contentItem: ListView {
             id: historyList
+            maximumFlickVelocity: 6000
+            flickDeceleration: 3000
+            ScrollGesture { target: historyList }
             clip: true
             model: history.visible ? root.historyEntries.slice().reverse() : []
             ScrollBar.vertical: EdgeScrollBar {}

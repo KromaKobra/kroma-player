@@ -85,17 +85,15 @@ Popup {
 
         // Capped rather than free-growing, so a longer revision of the terms
         // scrolls instead of pushing the buttons off the bottom of the screen.
-        //
-        // Wrapped in a plain Item rather than anchoring SmoothWheel as a
-        // second Column child: Column would then give it its own layout slot
-        // — sized to match the Flickable — and count it twice. Inside this
-        // wrapper it's just an ordinary sibling.
         Item {
             width: parent.width - Theme.gapLg * 2
             height: termsFlick.height
 
             Flickable {
                 id: termsFlick
+                maximumFlickVelocity: 6000
+                flickDeceleration: 3000
+                ScrollGesture { target: termsFlick }
                 width: parent.width
                 height: Math.min(terms.implicitHeight, 340)
                 contentHeight: terms.implicitHeight
@@ -116,8 +114,6 @@ Popup {
                     wrapMode: Text.WordWrap
                 }
             }
-
-            SmoothWheel { target: termsFlick }
         }
 
         Item { width: 1; height: Theme.gapXs }

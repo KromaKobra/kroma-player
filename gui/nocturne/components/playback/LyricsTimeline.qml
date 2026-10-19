@@ -210,10 +210,8 @@ Item {
 
     // ------------------------------------------------------------ following
     //
-    // A flick, the wheel and the scrollbar all reach `contentY` by different
-    // routes — SmoothWheel writes it directly, so `onMovementStarted` never
-    // fires for it. They converge in exactly one place, which is `contentY`
-    // itself: record every value this component writes, and treat any other
+    // Native scrolling, scrollbar input and programmatic changes converge in
+    // contentY. Record every value this component writes, and treat any other
     // value as the user's.
 
     property real _lastWritten: 0
@@ -246,6 +244,9 @@ Item {
 
     Flickable {
         id: flick
+        maximumFlickVelocity: 6000
+        flickDeceleration: 3000
+        ScrollGesture { target: flick }
         objectName: "lyricsTimelineFlick"
         anchors.fill: parent
         clip: true
@@ -579,15 +580,18 @@ Item {
         }
     }
 
-    // Declared beside its target, and opted in to Ctrl+wheel — see
-    // Nocturne/SmoothWheel.qml, which otherwise swallows every wheel event.
-    SmoothWheel {
-        target: flick
-        forwardZoomWheel: true
-        onZoomWheel: function (event) {
-            var up = event.angleDelta.y !== 0 ? event.angleDelta.y : event.pixelDelta.y
-            if (up !== 0)
-                root.zoomAt(up > 0 ? 1 : -1, event.y)
+    // Only zoom is intercepted; ordinary wheel and trackpad input goes to Qt.
+    Item {
+        anchors.fill: flick
+        WheelHandler {
+            target: null
+            acceptedModifiers: Qt.ControlModifier
+            acceptedDevices: PointerDevice.Mouse | PointerDevice.TouchPad
+            onWheel: function (event) {
+                var up = event.angleDelta.y !== 0 ? event.angleDelta.y : event.pixelDelta.y
+                if (up !== 0)
+                    root.zoomAt(up > 0 ? 1 : -1, event.y)
+            }
         }
     }
 }

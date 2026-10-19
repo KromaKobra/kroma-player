@@ -469,9 +469,7 @@ def test_a_line_with_its_timecode_cleared_is_still_reachable(editor, timeline):
 
 
 def test_the_user_scrolling_stops_the_view_following(editor, timeline, flick):
-    """A flick, the wheel and the scrollbar all reach `contentY` by different
-    routes — SmoothWheel writes it directly, so `onMovementStarted` never fires
-    for it. `contentY` itself is the one place they converge."""
+    """Native scrolling, scrollbar input and programmatic changes converge in contentY."""
     editor.open_with(SYNCED)
     timeline.setProperty("pxPerSec", TALL)
     assert timeline.property("follow") is True

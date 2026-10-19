@@ -187,6 +187,9 @@ Popup {
 
             Flickable {
                 id: notesFlick
+                maximumFlickVelocity: 6000
+                flickDeceleration: 3000
+                ScrollGesture { target: notesFlick }
                 x: 12
                 y: 10
                 width: parent.width - 24
@@ -211,7 +214,6 @@ Popup {
                 }
             }
 
-            SmoothWheel { target: notesFlick }
         }
 
         AppButton {

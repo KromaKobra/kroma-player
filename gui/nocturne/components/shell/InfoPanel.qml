@@ -43,6 +43,9 @@ Item {
 
     Flickable {
         id: flick
+        maximumFlickVelocity: 6000
+        flickDeceleration: 3000
+        ScrollGesture { target: flick }
         anchors.top: parent.top
         anchors.bottom: parent.bottom
         anchors.left: parent.left
@@ -222,5 +225,4 @@ Item {
         }
     }
 
-    SmoothWheel { target: flick }
 }

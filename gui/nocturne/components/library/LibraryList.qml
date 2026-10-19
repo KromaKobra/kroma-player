@@ -6,6 +6,7 @@ import "../artwork"
 // The same native, pooled list is also used by TrackTable's specialized rows.
 ListView {
     id: root
+    ScrollGesture { target: root }
     property var controller: null
     property real scrollBarInset: 0
     property bool compact: false
@@ -19,7 +20,6 @@ ListView {
     readonly property real cellWidth: width
     readonly property int cellHeight: rowHeight
     property alias artMask: sharedMask
-    property alias wheelHandler: wheel
 
     clip: true
     reuseItems: true
@@ -44,5 +44,4 @@ ListView {
         anchors.rightMargin: -root.scrollBarInset
         visible: root.visible && needed
     }
-    SmoothWheel { id: wheel; target: root; visible: root.visible }
 }

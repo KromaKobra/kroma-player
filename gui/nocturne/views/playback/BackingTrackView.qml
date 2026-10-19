@@ -308,6 +308,9 @@ Item {
 
     ListView {
         id: jobList
+        maximumFlickVelocity: 6000
+        flickDeceleration: 3000
+        ScrollGesture { target: jobList }
         anchors.top: progressStrip.bottom
         anchors.topMargin: Theme.gap
         anchors.left: parent.left
@@ -455,7 +458,6 @@ Item {
         }
     }
 
-    SmoothWheel { target: jobList }
 
     // --------------------------------------------------------------- dialogs
 

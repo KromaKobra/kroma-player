@@ -787,6 +787,9 @@ Item {
                     // timings has no `synced_lines` at all.
                     ListView {
                         id: lyricsList
+                        maximumFlickVelocity: 6000
+                        flickDeceleration: 3000
+                        ScrollGesture { target: lyricsList }
                         anchors.top: lyricsHeader.bottom
                         anchors.topMargin: paneTop.margin
                         anchors.left: parent.left
@@ -873,6 +876,9 @@ Item {
                     // Unsynced: plain scrolling text.
                     Flickable {
                         id: plainLyricsFlick
+                        maximumFlickVelocity: 6000
+                        flickDeceleration: 3000
+                        ScrollGesture { target: plainLyricsFlick }
                         anchors.top: lyricsHeader.bottom
                         anchors.topMargin: paneTop.margin
                         anchors.left: parent.left
@@ -922,6 +928,9 @@ Item {
                     // the draft lives here and not in the view model.
                     ListView {
                         id: editList
+                        maximumFlickVelocity: 6000
+                        flickDeceleration: 3000
+                        ScrollGesture { target: editList }
                         objectName: "lyricsEditList"
                         // Steps down past the notice rather than anchoring to
                         // it, for the reason paneTop exists: the notice is only
@@ -1174,16 +1183,6 @@ Item {
                         }
                         onTimeCommitted: function (index) { root.resortLine(index) }
                     }
-
-                    // Declared beside their targets rather than outside the
-                    // measure. SmoothWheel reparents itself onto `target.parent`
-                    // and then anchors to it, and doing that across a boundary
-                    // is a race it loses noisily once there are three of them.
-                    // The timeline carries its own, because it also wants
-                    // Ctrl+wheel back for the zoom.
-                    SmoothWheel { target: lyricsList; enabled: lyricsList.visible }
-                    SmoothWheel { target: plainLyricsFlick; enabled: plainLyricsFlick.visible }
-                    SmoothWheel { target: editList; enabled: editList.visible }
                 }
             }
 
@@ -1259,6 +1258,9 @@ Item {
 
                 ListView {
                     id: upNext
+                    maximumFlickVelocity: 6000
+                    flickDeceleration: 3000
+                    ScrollGesture { target: upNext }
                     anchors.top: upNextTitle.bottom
                     anchors.topMargin: Theme.gap
                     anchors.left: parent.left
@@ -1366,8 +1368,6 @@ Item {
                         }
                     }
                 }
-
-                SmoothWheel { target: upNext }
             }
 
             // The mirror of the art half's. A hidden half cannot be hovered, so

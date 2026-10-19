@@ -136,6 +136,9 @@ Item {
 
     Flickable {
         id: flick
+        maximumFlickVelocity: 6000
+        flickDeceleration: 3000
+        ScrollGesture { target: flick }
         anchors.top: header.bottom
         anchors.left: parent.left
         anchors.right: parent.right

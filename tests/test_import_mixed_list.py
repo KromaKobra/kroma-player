@@ -153,7 +153,9 @@ def _add_fetched(vm, *rows):
 def _walk(obj):
     yield obj
     for child in obj.children():
-        yield from _walk(child)
+        # Metadata wrappers are not QObject nodes and have no child tree.
+        if isinstance(child, QObject):
+            yield from _walk(child)
 
 
 def _import_header(window):

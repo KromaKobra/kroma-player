@@ -1,6 +1,7 @@
 import QtQuick
 import QtQuick.Controls
 import Nocturne
+import Kroma.Library 1.0
 import "../controls"
 import "TrackColumns.js" as Catalog
 
@@ -35,21 +36,16 @@ import "TrackColumns.js" as Catalog
  * Note what is deliberately *not* here: a full-fill MouseArea that claims
  * clicks. This header sits over the list in the Library, and one that did
  * would swallow presses meant for the rows underneath. Hover and right-click
- * go through handlers instead. Wheel input does get a full-fill MouseArea —
- * `acceptedButtons: Qt.NoButton` below claims wheel only, forwarding it to the
- * list so scrolling doesn't die over this 24px strip.
+ * go through handlers instead. Wheel input is forwarded to the native list
+ * through WheelForwarder, without claiming any mouse buttons.
  */
-Item {
+WheelForwarder {
     id: header
 
     property var layout: null
     property real sideMargin: Theme.gapXl
     property int leadWidth: 0
     property int trailWidth: 0
-
-    // Called with the wheel event when a scroll lands on the header, so it
-    // can be handled identically to a scroll over the rows below it.
-    property var onWheelDelta: null
 
     readonly property var columns: layout ? layout.renderedColumns : []
     readonly property real gap: Theme.gap
@@ -173,17 +169,6 @@ Item {
         acceptedButtons: Qt.RightButton
         gesturePolicy: TapHandler.ReleaseWithinBounds
         onTapped: columnMenu.popup()
-    }
-
-    // The header covers the top of the list in sticky mode, so without this the
-    // wheel dies over a 24px strip. A MouseArea rather than a WheelHandler —
-    // acceptedButtons: Qt.NoButton claims wheel input only, and it's the
-    // mechanism TrackTable's own wheel catcher uses for the same reason.
-    MouseArea {
-        anchors.fill: parent
-        enabled: header.onWheelDelta !== null
-        acceptedButtons: Qt.NoButton
-        onWheel: (event) => header.onWheelDelta(event)
     }
 
     // ----------------------------------------------------------------- cells

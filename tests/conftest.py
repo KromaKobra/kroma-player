@@ -378,19 +378,20 @@ def qml_settings(qt_app):
     Session-scoped, and it has to be. ``register_settings_singleton`` registers
     once per process because a second registration invalidates every QML file
     compiled before it; this is that one registration, made before any
-    module-scoped window fixture runs. The ``_register_qml_types(registry)``
-    calls in the window tests therefore register the declarable types and leave
-    this singleton alone — so ``settingsVM`` and ``Kroma.Settings`` are two
+    module-scoped window fixture runs. Register the declarable types here too,
+    before any engine exists. Later ``_register_qml_types(registry)`` calls
+    leave this singleton alone — so ``settingsVM`` and ``Kroma.Settings`` are two
     stores under test where the application has one. Nothing is asserted across
     that seam, and one shared in-memory store is tidier than what it replaced: a
     file inside the GUI package, which leaked between whole *runs*.
     """
-    from app.main import register_settings_singleton
+    from app.main import _register_qml_types, register_settings_singleton
     from app.settings.store import SettingsStore
     from app.viewmodels.settings_view_model import SettingsViewModel
 
     # Held for the length of the session. Qt does not take ownership of a
     # singleton instance, and every engine built in the run keeps the pointer.
+    _register_qml_types()
     view_model = SettingsViewModel(SettingsStore({}, {}), "nocturne")
     register_settings_singleton(view_model)
     yield view_model

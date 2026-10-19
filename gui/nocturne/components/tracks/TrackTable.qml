@@ -2523,7 +2523,7 @@ Item {
         trailWidth: root.trailWidth
         // Only paint a background once it is actually over the rows.
         pinned: root._sticky && root._headerY <= 0.5
-        onWheelDelta: root._sticky ? list.wheelHandler.handleWheel : null
+        target: list
 
         sortDirections: root.sortDirections
         sortField: root.sortField

@@ -368,8 +368,8 @@ another.
 All six tabs stay alive, as the views do, so each keeps its scroll position and
 the `Connections` declared inside one go on being heard while another is up.
 What a tab loses while it is not the one showing is input — `enabled: current`,
-which is also what stops six `SmoothWheel`s fighting over the same wheel — and
-its refresh: each tab asks the backend for what it needs when it is looked at,
+which prevents the outgoing tab from handling gestures — and its refresh: each
+tab asks the backend for what it needs when it is looked at,
 so opening Settings no longer probes audio devices nobody asked about.
 
 ---
@@ -385,8 +385,8 @@ Nocturne/             QML module — design tokens and primitives
   Fmt.qml               duration/date/count formatting
   TrackSelection.qml    registry of the visible track list — see Selection
   Icon, IconButton, Pill, NocturneTooltip
-  SmoothWheel.qml       browser-like wheel and trackpad scrolling for a Flickable
-  WheelSteps.qml        the same input read as whole steps, for the rail and tabs
+  WheelSteps.qml        wheel input read as whole steps, for the rail and tabs
+  ScrollGesture.qml     Wayland finger-release momentum using Qt's native flick
   SizeWhileVisible.qml  page sizing that holds while hidden, so resizes skip it
   LiveResize.qml        whether a sidebar edge is moving, for size-sensitive layers
 components/           Reusable pieces, grouped by responsibility
@@ -589,3 +589,13 @@ Escape and the ambient press are window-level gestures, but the selection lives
 in whichever `TrackTable` is on screen. The `TrackSelection` singleton is how
 they meet: the table registers itself there while it is `active`, so nothing in
 between has to forward a signal it has no other use for.
+
+Scrolling uses native Qt Quick viewports. At startup the app doubles Qt's
+platform wheel-line hint for farther mouse-wheel travel, without scaling finger
+pixel deltas. `ScrollGesture` observes finger gestures on each viewport: on
+Wayland, where libinput supplies no kinetic scrolling, it measures recent
+movement and calls Qt's `flick()` after release. Qt owns deceleration and bounds;
+platform-supplied momentum is never extended. New input interrupts that release
+flick. Mouse pixel deltas alone never identify a finger gesture.
+`Kroma.Library.WheelForwarder` routes complete wheel events over fixed column
+headers through the same viewport and gesture controller.
