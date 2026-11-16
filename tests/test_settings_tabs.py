@@ -9,23 +9,23 @@ wrong, which is why they are asked about here rather than left to
 
 **The first is putting the tabs behind a Loader.** It is the obvious way to make
 a tab lazy, and it silently costs three things: a tab's scroll position, the
-``Connections`` declared inside it — ``BackingTab`` listens for
-``backingVM.error_occurred`` and has to keep its device pill in step with the
-workbench's identical one — and the import switch's reachability, which
-``test_import_clear`` depends on. Laziness is bought elsewhere: each tab hangs
-its backend refresh off its own ``active``, so no tab probes anything until it
-is looked at.
+``Connections`` declared inside it — ``PluginsTab`` listens for
+``pluginsVM.error_occurred``, and an install that fails after its dialog has
+closed must still be said on the tab it was started from — and the import
+switch's reachability, which ``test_import_clear`` depends on. Laziness is
+bought elsewhere: each tab hangs its backend refresh off its own ``active``, so
+no tab asks the backend anything until it is looked at.
 
 **The second is a control that owns its own index.** ``Pill`` assigns to its own
 ``currentIndex`` when clicked, which destroys whatever binding the caller put
-there — that is the whole reason ``BackingTab`` and ``AppearanceTab`` carry
-``syncPills``/``syncThemePill`` functions to push state back into their pills by
-hand. ``SettingsTabBar`` is written the way ``NavRail`` documents instead: it
-reports the click and draws whatever it is handed. If someone later adds
-``root.currentIndex = index`` to its ``onClicked``, nothing errors — the bar
-goes on looking right when clicked, and the restored-preference path quietly
-stops working. So the click is raised here without the click, and the index has
-to come back around through the view to arrive.
+there — that is the whole reason ``ExportDialog`` carries ``syncFormat`` to push
+state back into its pill by hand. ``SettingsTabBar`` is written the way
+``NavRail`` documents instead: it reports the click and draws whatever it is
+handed. If someone later adds ``root.currentIndex = index`` to its
+``onClicked``, nothing errors — the bar goes on looking right when clicked, and
+the restored-preference path quietly stops working. So the click is raised here
+without the click, and the index has to come back around through the view to
+arrive.
 """
 from __future__ import annotations
 

@@ -124,10 +124,6 @@ a = Analysis(
         # The first-run vault picker. Built into the app, not part of a GUI
         # package — it runs before any GUI has been resolved.
         ("app/vault/VaultSetup.qml", "app/vault"),
-        # The vocal-removal sidecar. Shipped as a data file rather than as
-        # frozen code because it is handed to the *user's* Python interpreter as
-        # a path — a frozen build has no source tree to point that child at.
-        ("app/separation/sidecar/separate.py", "app/separation/sidecar"),
         *certifi_datas,
     ],
     hiddenimports=[

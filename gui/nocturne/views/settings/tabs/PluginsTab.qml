@@ -42,6 +42,28 @@ SettingsPane {
         })
     }
 
+    // Which plugin setting the shared picker below is choosing for. One picker
+    // for the whole pane, not one per card: storing a setting rebuilds every
+    // card, and a dialog inside one would be destroyed inside its own
+    // onAccepted.
+    property string pathPluginId: ""
+    property string pathKey: ""
+
+    function choosePath(pluginId, setting) {
+        pane.pathPluginId = String(pluginId)
+        pane.pathKey = String(setting.key)
+        if (setting.type === "folder") {
+            settingFolderDialog.title = setting.label
+            settingFolderDialog.open()
+            return
+        }
+        var filters = (setting.filters || []).slice()
+        filters.push("All files (*)")
+        settingFileDialog.title = setting.label
+        settingFileDialog.nameFilters = filters
+        settingFileDialog.open()
+    }
+
     onActiveChanged: if (active && hasPlugins) pluginsVM.refresh()
 
     Connections {
@@ -88,9 +110,9 @@ SettingsPane {
             width: parent.width
             wrapMode: Text.WordWrap
             text: "Plugins add what Kroma Player does not do on its own — online "
-                + "search, fetching audio, identifying tracks. Each runs as its "
-                + "own program, and nothing it does reaches your library except "
-                + "through Kroma Player."
+                + "search, fetching audio, identifying tracks, making backing "
+                + "tracks. Each runs as its own program, and nothing it does "
+                + "reaches your library except through Kroma Player."
             color: Theme.dim
             font.family: Theme.fontFamily
             font.pixelSize: Theme.fzSmall
@@ -412,6 +434,8 @@ SettingsPane {
                     sourceComponent: modelData.type === "bool" ? boolSetting
                                    : modelData.type === "enum" ? enumSetting
                                    : modelData.type === "int" ? intSetting
+                                   : modelData.type === "file" || modelData.type === "folder"
+                                     ? pathSetting
                                    : textSetting
 
                     Component {
@@ -470,6 +494,23 @@ SettingsPane {
                             }
                         }
                     }
+                    Component {
+                        id: pathSetting
+                        PathSetting {
+                            objectName: "pluginPathSetting:" + settingLoader.modelData.key
+                            width: settingLoader.width
+                            label: settingLoader.modelData.label
+                            description: settingLoader.modelData.description || ""
+                            path: String(settingLoader.modelData.value || "")
+                            placeholder: settingLoader.modelData.type === "folder"
+                                         ? "No folder selected" : "No file selected"
+                            secondaryText: path !== "" ? "Clear" : ""
+                            onRequested: pane.choosePath(card.plugin.id, settingLoader.modelData)
+                            onSecondaryRequested: {
+                                pluginsVM.setSetting(card.plugin.id, settingLoader.modelData.key, "")
+                            }
+                        }
+                    }
                 }
             }
 
@@ -496,6 +537,21 @@ SettingsPane {
     }
 
     // ============================================================= dialogs
+
+    // The shared pickers for file and folder settings — see `choosePath`.
+    // Each hands back a URL, which the view model stores as a plain path.
+    FileDialog {
+        id: settingFileDialog
+        fileMode: FileDialog.OpenFile
+        onAccepted: pluginsVM.setSetting(pane.pathPluginId, pane.pathKey,
+                                         selectedFile.toString())
+    }
+
+    FolderDialog {
+        id: settingFolderDialog
+        onAccepted: pluginsVM.setSetting(pane.pathPluginId, pane.pathKey,
+                                         selectedFolder.toString())
+    }
 
     FileDialog {
         id: kppDialog

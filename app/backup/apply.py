@@ -98,7 +98,6 @@ def apply_plan(
         "tracks": plan.options.tracks,
         "backing": plan.options.backing,
         "guis": plan.options.guis,
-        "models": plan.options.models,
     }
 
     warnings: list[str] = []

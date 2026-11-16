@@ -15,7 +15,6 @@ and in the README:
     <vault>/.data/settings.json        preferences, app and per-GUI
     <vault>/.data/vault.json           the vault's identity and layout version
     <vault>/.data/gui/<name>.kpi       installed interfaces
-    <vault>/.data/models/              separation checkpoints and configs
     <vault>/.data/upgrade-snapshots/   database copies taken before a migration
                                        (app.vault.startup) — never backed up
 """
@@ -84,8 +83,6 @@ def selected_roots(options: BackupOptions) -> tuple[str, ...]:
         roots.append(BACKING_CATEGORY)
     if options.guis:
         roots.append(f"{DATA_DIR}/gui")
-    if options.models:
-        roots.append(f"{DATA_DIR}/models")
     return tuple(roots)
 
 

@@ -11,8 +11,9 @@ and ``create_all`` silently ignores a missing column on an existing table), so a
 ``Track.has_backing_track`` flag would work on a fresh vault and raise on every
 existing one. Instead this service keeps an in-memory set of ids, filled by one
 directory scan on first use and kept current by explicit ``mark_available`` /
-``mark_removed`` calls from the two things that write to ``bt/`` — the importer
-and the generator.
+``mark_removed`` calls from the only things that write to ``bt/`` —
+:meth:`BackingTrackService.import_file`, which every way an instrumental
+arrives goes through, and :meth:`BackingTrackService.remove`.
 
 The set is the only cached state, so a stale entry costs one failed open rather
 than a wrong answer: :meth:`has` re-checks the disk whenever the cache says no.
@@ -253,22 +254,6 @@ class BackingTrackService:
 
         self.mark_available(track_id)
         logger.info("Backing track installed for track %d", track_id)
-        return destination
-
-    def install(self, track_id: int, opus_path: Path | str) -> Path:
-        """Move an already-encoded, already-verified Opus into ``bt/``.
-
-        The generation pipeline encodes to the mix's exact length itself (see
-        ``app.separation.runner``), so it has already done the checking this
-        skips. Tags are still stripped, so that "nothing in ``bt/`` carries
-        metadata" holds for every file there rather than for most of them.
-        """
-        destination = self.path(track_id)
-        destination.parent.mkdir(parents=True, exist_ok=True)
-        strip_opus_tags(Path(opus_path))
-        shutil.move(str(opus_path), str(destination))
-        self.mark_available(track_id)
-        logger.info("Generated backing track installed for track %d", track_id)
         return destination
 
     def remove(self, track_id: int) -> bool:

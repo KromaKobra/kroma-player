@@ -213,8 +213,8 @@ Item {
 
     // Built with an Instantiator, not a Repeater: a Repeater inside a Menu
     // parents its items to the internal list instead of registering them as
-    // entries, so they never appear (the same trap the Library sort menu and
-    // the backing-track model menu both document).
+    // entries, so they never appear (the same trap the track table's context
+    // menu and the column header's visibility menu are built around).
     NocturneMenu {
         id: sourceMenu
 

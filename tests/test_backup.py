@@ -53,7 +53,7 @@ from app.utils.library_paths import set_library_root  # noqa: E402
 from app.vault.vault_locator import is_vault  # noqa: E402
 
 
-ALL = BackupOptions(tracks=True, backing=True, guis=True, models=True)
+ALL = BackupOptions(tracks=True, backing=True, guis=True)
 
 
 # ============================================================== fixtures
@@ -323,7 +323,7 @@ def test_a_deleted_track_becomes_an_extra_and_is_left_alone(synced, vault):
 def test_an_extra_goes_only_when_the_user_opts_in(synced, vault):
     (vault / "mix" / "0001-0100" / "0002.opus").unlink()
 
-    opts = BackupOptions(tracks=True, backing=True, guis=True, models=True,
+    opts = BackupOptions(tracks=True, backing=True, guis=True,
                          delete_extras=True)
     result = apply_plan(build_plan(vault, synced, opts))
 
@@ -343,7 +343,7 @@ def test_a_missing_manifest_falls_back_to_hashing_everything(synced, vault):
 
 def test_turning_an_option_off_takes_its_files_out_of_scope(vault, backup):
     plan = build_plan(vault, backup, BackupOptions(tracks=True, backing=False,
-                                                   guis=False, models=False))
+                                                   guis=False))
 
     assert all(a.relpath.startswith("mix/") for a in plan.added)
 
@@ -352,8 +352,8 @@ def test_both_persistence_documents_are_copied(vault):
     """A restored backup that came back with no preferences would be half a vault.
 
     ``settings.json`` carries the download agreement, the backup destination and
-    the separation configuration; it was added to ``DATA_FILES`` when it was
-    split out of ``session.json``, and forgetting it is silent.
+    the plugin settings; it was added to ``DATA_FILES`` when it was split out of
+    ``session.json``, and forgetting it is silent.
     """
     from app.backup.layout import data_payload
 
@@ -446,7 +446,7 @@ def test_a_mismatch_runs_only_with_an_explicit_override(synced, vault, tmp_path)
     manifest.source_vault_id = vault_id(stranger)
     manifest.save(synced)
 
-    opts = BackupOptions(tracks=True, backing=True, guis=True, models=True,
+    opts = BackupOptions(tracks=True, backing=True, guis=True,
                          override_mismatch=True)
     plan = build_plan(vault, synced, opts)
 
@@ -934,12 +934,11 @@ def vm(qt_app, vault, backup):
     model.shutdown()
 
 
-@pytest.mark.parametrize("name", ["includeTracks", "includeBacking",
-                                  "includeGuis", "includeModels"])
+@pytest.mark.parametrize("name", ["includeTracks", "includeBacking", "includeGuis"])
 def test_every_include_toggle_actually_toggles(qt_app, vm, name):
     """Each one is written from QML as a plain property assignment.
 
-    This exists because all four silently did nothing: their setters called a
+    This exists because all three silently did nothing: their setters called a
     helper that had never been written, and PySide turns the resulting
     AttributeError into a console warning rather than an error. The switch moved
     under the cursor and the value never changed.
@@ -954,10 +953,10 @@ def test_every_include_toggle_actually_toggles(qt_app, vm, name):
 
 
 def test_toggling_an_option_persists_it(qt_app, vm):
-    vm.includeModels = True
+    vm.includeGuis = False
 
-    assert vm.includeModels
-    assert vm._settings.models, "written through to the settings store"
+    assert not vm.includeGuis
+    assert not vm._settings.guis, "written through to the settings store"
 
 
 def test_toggling_an_option_drops_a_stale_plan(qt_app, vm):

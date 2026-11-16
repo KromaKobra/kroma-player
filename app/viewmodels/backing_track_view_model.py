@@ -1,9 +1,14 @@
-"""Backing-track generation — the model behind Nocturne's hidden tab.
+"""Backing tracks, made by a plugin — the model behind Nocturne's hidden tab.
 
-A batch queue of tracks waiting to have their vocals stripped, run strictly one
-at a time. Sequential is not a simplification here: separation saturates
-whichever device it runs on, so a second concurrent job would make both slower
-and could exhaust GPU memory outright.
+A batch queue of tracks waiting for an instrumental, run strictly one at a
+time. Sequential is not a simplification here: making an instrumental is heavy
+work for whatever does it, so a second concurrent job would make both slower
+and could starve the machine outright.
+
+Who makes them is an enabled plugin that offers ``instrumentals`` — the core
+does not do it itself and knows nothing about how it is done. With no such
+plugin the queue still exists, and says so (:attr:`available`); the
+instrumentals already in the library play either way.
 
 The list is a ``QAbstractListModel`` of jobs rather than of library tracks,
 because what the tab shows is per-job state — queued, running, done, failed —
@@ -25,13 +30,16 @@ from PySide6.QtCore import (
     Slot,
 )
 
-from app.separation import models as model_catalog
-from app.separation.workers import DeviceProbeWorker, SeparationWorker
-from app.settings.backing_track import BackingTrackSettings, DEVICES
+from app.importer.import_workers import InstrumentalMakeWorker, InstrumentalStatusWorker
 from app.services.track_service import TrackService
 from app.viewmodels.worker_threads import own_worker
 
 logger = logging.getLogger(__name__)
+
+NO_MAKER = (
+    "No enabled plugin makes backing tracks — install or turn one on in "
+    "Settings → Plugins"
+)
 
 # Job states, as strings because they go straight to QML.
 STATE_QUEUED = "queued"
@@ -59,13 +67,12 @@ _ROLE_NAMES = {
 
 
 class BackingTrackViewModel(QAbstractListModel):
-    """Queue, run and report on vocal-removal jobs."""
+    """Queue, run and report on jobs that make a track's instrumental."""
 
     queue_changed = Signal()
     running_changed = Signal()
-    devices_changed = Signal()
-    models_changed = Signal()
-    settings_changed = Signal()
+    availability_changed = Signal()
+    status_changed = Signal()
     error_occurred = Signal(str)
     batch_finished = Signal()
 
@@ -73,30 +80,35 @@ class BackingTrackViewModel(QAbstractListModel):
         self,
         track_service: TrackService,
         backing_service,
-        settings: BackingTrackSettings | None = None,
+        provider_registry: Any = None,
         parent: QObject | None = None,
     ) -> None:
         super().__init__(parent)
         self._track_service = track_service
         self._backing = backing_service
-        self._settings = settings or BackingTrackSettings(None)
+        self._registry = provider_registry
+        if provider_registry is not None:
+            provider_registry.changed.connect(self._on_providers_changed)
 
         self._jobs: List[Dict[str, Any]] = []
         self._active_track_id: Optional[int] = None
 
         self._thread: Optional[QThread] = None
-        self._worker: Optional[SeparationWorker] = None
-        self._probe_thread: Optional[QThread] = None
-        self._probe_worker: Optional[DeviceProbeWorker] = None
+        self._worker: Optional[InstrumentalMakeWorker] = None
+        self._status_thread: Optional[QThread] = None
+        self._status_worker: Optional[InstrumentalStatusWorker] = None
 
-        self._devices: List[str] = []
-        self._device_error: str = ""
-        self._backend: str = ""
-        self._backend_error: str = ""
-        self._probing: bool = False
-
-        self._models: List[Dict[str, Any]] = []
-        self.refreshModels()
+        self._status: str = ""
+        self._status_ready: bool = False
+        self._checking: bool = False
+        # Whether the status on screen may no longer be true. Starts that way —
+        # nothing has been asked — and goes back to it whenever the plugins do
+        # anything at all, which includes their settings changing.
+        self._status_stale: bool = True
+        # Bumped by every change, so an answer that was asked for before one
+        # can tell it no longer settles the question.
+        self._generation: int = 0
+        self._asked_generation: int = 0
 
     # ==================================================================
     # Model
@@ -151,7 +163,7 @@ class BackingTrackViewModel(QAbstractListModel):
 
     @Property(int, notify=running_changed)
     def activeProgress(self) -> int:
-        """0-100 within the track currently being separated."""
+        """0-100 within the track currently being worked on."""
         job = self._job_for(self._active_track_id) if self._active_track_id else None
         return int(job["progress"]) if job else 0
 
@@ -165,209 +177,106 @@ class BackingTrackViewModel(QAbstractListModel):
         job = self._job_for(self._active_track_id) if self._active_track_id else None
         return str(job["title"]) if job else ""
 
-    # ---- configuration -----------------------------------------------
+    # ---- who makes them ------------------------------------------------
 
-    @Property("QVariantList", notify=models_changed)
-    def models(self) -> List[Dict[str, Any]]:
-        """Every checkpoint in the vault's models folder, usable or not."""
-        return self._models
+    @Property(bool, notify=availability_changed)
+    def available(self) -> bool:
+        """Whether an enabled plugin makes backing tracks — what Generate needs."""
+        return self._maker() is not None
 
-    @Property(str, notify=settings_changed)
-    def selectedModel(self) -> str:
-        return self._settings.model_file
+    @Property(str, notify=availability_changed)
+    def makerName(self) -> str:
+        """The plugin that would make them, by its own name. ``""`` when none would."""
+        maker = self._maker()
+        return maker.name if maker is not None else ""
 
-    @selectedModel.setter
-    def selectedModel(self, value: str) -> None:
-        if value == self._settings.model_file:
-            return
-        self._settings.model_file = value
-        self.settings_changed.emit()
+    @Property(str, notify=status_changed)
+    def status(self) -> str:
+        """What the plugin last said about whether it is ready, in its own words.
 
-    @Property(str, notify=settings_changed)
-    def device(self) -> str:
-        return self._settings.device
-
-    @device.setter
-    def device(self, value: str) -> None:
-        if value == self._settings.device:
-            return
-        self._settings.device = value
-        self.settings_changed.emit()
-
-    @Property("QVariantList", constant=True)
-    def deviceChoices(self) -> List[str]:
-        """Every device the UI may offer, whether or not it is available here."""
-        return list(DEVICES)
-
-    @Property("QVariantList", notify=devices_changed)
-    def availableDevices(self) -> List[str]:
-        """Devices the configured interpreter actually reported."""
-        return self._devices
-
-    @Property(str, notify=devices_changed)
-    def deviceError(self) -> str:
-        return self._device_error
-
-    @Property(str, notify=devices_changed)
-    def backend(self) -> str:
-        """Name of the separation code the interpreter was found to have."""
-        return self._backend
-
-    @Property(str, notify=devices_changed)
-    def backendError(self) -> str:
-        """Why there is no backend, when there is none.
-
-        Distinct from :attr:`deviceError`: this interpreter answered, it just
-        has nothing installed that can run a model.
+        Kept when the plugins change, until it is asked again: an answer that
+        might be out of date is still more use on screen than a blank.
         """
-        return self._backend_error
+        return self._status
 
-    @Property(bool, notify=devices_changed)
-    def isProbing(self) -> bool:
-        return self._probing
+    @Property(bool, notify=status_changed)
+    def statusReady(self) -> bool:
+        return self._status_ready
 
-    @Property(str, notify=settings_changed)
-    def pythonPath(self) -> str:
-        return self._settings.python_path
-
-    @pythonPath.setter
-    def pythonPath(self, value: str) -> None:
-        value = self._strip_url(value)
-        if value == self._settings.python_path:
-            return
-        self._settings.python_path = value
-        # What the old interpreter could do says nothing about the new one.
-        self._devices = []
-        self._device_error = ""
-        self._backend = ""
-        self._backend_error = ""
-        self.devices_changed.emit()
-        self.settings_changed.emit()
-        if value:
-            self.probeDevices()
-
-    @Property(str, notify=settings_changed)
-    def msstPath(self) -> str:
-        return self._settings.msst_path
-
-    @msstPath.setter
-    def msstPath(self, value: str) -> None:
-        value = self._strip_url(value)
-        if value == self._settings.msst_path:
-            return
-        self._settings.msst_path = value
-        self.settings_changed.emit()
-        # Which backend is available is exactly what this changes, so the
-        # answer on screen is stale the moment it is set.
-        if self._settings.python_path:
-            self.probeDevices()
-
-    @Property(bool, notify=settings_changed)
-    def canGenerate(self) -> bool:
-        """Whether a generation could be started at all."""
-        return bool(self._settings.python_path) and model_catalog.resolve(
-            self._settings.model_file
-        ) is not None
+    @Property(bool, notify=status_changed)
+    def isCheckingStatus(self) -> bool:
+        return self._checking
 
     # ==================================================================
-    # Configuration slots
+    # Status
     # ==================================================================
 
     @Slot()
-    def refreshModels(self) -> None:
-        self._models = model_catalog.available_models()
-        # A model that was selected and then deleted must not stay selected —
-        # it would fail at the far end of a long job instead of here.
-        if self._settings.model_file and model_catalog.resolve(self._settings.model_file) is None:
-            usable = model_catalog.usable_models()
-            self._settings.model_file = usable[0]["name"] if usable else ""
-            self.settings_changed.emit()
-        elif not self._settings.model_file:
-            usable = model_catalog.usable_models()
-            if usable:
-                self._settings.model_file = usable[0]["name"]
-                self.settings_changed.emit()
-        self.models_changed.emit()
+    def checkStatusIfNeeded(self) -> None:
+        """Ask when a page that shows the answer opens, unless it is known.
 
-    @Slot(str)
-    def importModel(self, path: str) -> None:
-        """Copy a model file (and its config) into the vault."""
-        try:
-            model = model_catalog.import_model(self._strip_url(path))
-        except Exception as exc:  # noqa: BLE001
-            self.error_occurred.emit(str(exc))
-            return
-
-        if not model["usable"]:
-            self.error_occurred.emit(
-                f"{model['name']} was copied in, but {model['reason'][0].lower()}"
-                f"{model['reason'][1:]} — it cannot be used until that is beside it"
-            )
-        else:
-            self._settings.model_file = model["name"]
-            self.settings_changed.emit()
-        self.refreshModels()
-
-    @Slot()
-    def probeDevicesIfNeeded(self) -> None:
-        """Probe when a page that shows the answer opens, but only once.
-
-        Asking costs a child interpreter importing PyTorch, which is seconds —
-        far too much to spend at startup for a feature most sessions never
-        touch, and pointless to repeat once it has answered. A previous failure
-        does count as no answer: whatever was wrong may well have just been
-        fixed, which is generally why someone is back on this page.
+        Asking may cost the plugin seconds of work, which is far too much to
+        spend at startup for a feature most sessions never touch, and pointless
+        to repeat once it has answered. A "not ready" does count as no answer:
+        whatever was wrong may well have just been fixed, which is generally
+        why someone is back on this page.
         """
-        if self._devices or self._probing or not self._settings.python_path:
+        if self._checking or (self._status_ready and not self._status_stale):
             return
-        self.probeDevices()
+        self.checkStatus()
 
     @Slot()
-    def probeDevices(self) -> None:
-        """Ask the configured interpreter which accelerators it can use."""
-        if self._probing:
+    def checkStatus(self) -> None:
+        """Ask the plugin that makes backing tracks whether it is ready."""
+        if self._checking:
             return
-        python_path = self._settings.python_path
-        if not python_path:
-            self._devices = []
-            self._device_error = "No Python interpreter selected"
-            self.devices_changed.emit()
+        maker = self._maker()
+        if maker is None:
+            self._status = ""
+            self._status_ready = False
+            self.status_changed.emit()
             return
 
-        self._probing = True
-        self._device_error = ""
-        self._backend_error = ""
-        self.devices_changed.emit()
+        self._checking = True
+        self._asked_generation = self._generation
+        self.status_changed.emit()
 
         thread = QThread(self)
-        worker = DeviceProbeWorker(python_path, self._settings.msst_path)
+        worker = InstrumentalStatusWorker(maker)
         worker.moveToThread(thread)
         thread.started.connect(worker.run)
-        worker.finished.connect(self._on_devices_probed)
-        own_worker(thread, worker, self._on_probe_stopped)
-        self._probe_thread = thread
-        self._probe_worker = worker
+        worker.finished.connect(self._on_status)
+        own_worker(thread, worker, self._on_status_stopped)
+        self._status_thread = thread
+        self._status_worker = worker
         thread.start()
 
-    @Slot(list, str, str, str)
-    def _on_devices_probed(self, devices: list, error: str,
-                           backend: str, backend_error: str) -> None:
-        self._devices = [str(d) for d in devices]
-        self._device_error = error
-        self._backend = backend
-        self._backend_error = backend_error
-        # A device that is selected but not present would silently fall back at
-        # run time; move the selection to something real instead.
-        if self._devices and self._settings.device not in ("auto", *self._devices):
-            self._settings.device = "auto"
-            self.settings_changed.emit()
+    @Slot(bool, str)
+    def _on_status(self, ready: bool, message: str) -> None:
+        self._status_ready = bool(ready)
+        self._status = str(message or "")
+        # Something moved while this was being asked, so it answers for what
+        # was there before. Shown all the same, and asked again next time.
+        self._status_stale = self._asked_generation != self._generation
 
     @Slot()
-    def _on_probe_stopped(self) -> None:
-        self._probe_thread = None
-        self._probe_worker = None
-        self._probing = False
-        self.devices_changed.emit()
+    def _on_status_stopped(self) -> None:
+        self._status_thread = None
+        self._status_worker = None
+        self._checking = False
+        self.status_changed.emit()
+
+    @Slot()
+    def _on_providers_changed(self) -> None:
+        """A plugin was turned on or off, installed, removed or reconfigured."""
+        self._generation += 1
+        self._status_stale = True
+        self.availability_changed.emit()
+
+    def _maker(self) -> Any:
+        if self._registry is None:
+            return None
+        return self._registry.instrumental_maker()
 
     # ==================================================================
     # Queue
@@ -460,20 +369,9 @@ class BackingTrackViewModel(QAbstractListModel):
         """Start working through the queue."""
         if self._active_track_id is not None:
             return
-
-        model = model_catalog.resolve(self._settings.model_file)
-        if model is None:
-            self.error_occurred.emit(
-                "Choose a vocal-removal model in Settings before generating"
-            )
+        if self._maker() is None:
+            self.error_occurred.emit(NO_MAKER)
             return
-        if not self._settings.python_path:
-            self.error_occurred.emit(
-                "Choose a Python interpreter in Settings before generating — "
-                "Kroma cannot run the model itself"
-            )
-            return
-
         self._pump()
 
     @Slot()
@@ -504,9 +402,10 @@ class BackingTrackViewModel(QAbstractListModel):
             self.batch_finished.emit()
             return
 
-        model = model_catalog.resolve(self._settings.model_file)
-        if model is None:
-            self.error_occurred.emit("The selected model is no longer available")
+        maker = self._maker()
+        if maker is None:
+            # Turned off mid-batch. What is left stays queued for when it is back.
+            self.error_occurred.emit(NO_MAKER)
             return
 
         job = self._jobs[row]
@@ -515,14 +414,9 @@ class BackingTrackViewModel(QAbstractListModel):
         self._set_job(row, state=STATE_RUNNING, progress=0, message="Starting")
 
         thread = QThread(self)
-        worker = SeparationWorker(
-            track_id,
-            self._settings.python_path,
-            model["path"],
-            self._settings.device,
-            self._backing,
-            model["config"],
-            self._settings.msst_path,
+        worker = InstrumentalMakeWorker(
+            track_id, str(job["title"] or ""), str(job["artist"] or ""),
+            self._backing, maker,
         )
         worker.moveToThread(thread)
         thread.started.connect(worker.run)
@@ -564,7 +458,7 @@ class BackingTrackViewModel(QAbstractListModel):
         row = self._row_for(track_id)
         if row is not None:
             self._set_job(row, state=STATE_FAILED, message=message)
-        logger.warning("Generation failed for track %s: %s", track_id, message)
+        logger.warning("Making a backing track failed for track %s: %s", track_id, message)
 
     @Slot(int)
     def _on_cancelled(self, track_id: int) -> None:
@@ -574,13 +468,13 @@ class BackingTrackViewModel(QAbstractListModel):
 
     @Slot()
     def _on_stopped(self) -> None:
-        """The separation thread has gone. Release it, then take the next job.
+        """The job's thread has gone. Release it, then take the next job.
 
         Pumping from here rather than from the worker's `done` is what keeps
-        "one separation at a time" true: the next child interpreter is not
-        launched until the previous thread has actually stopped, instead of
-        merely having been asked to. The track id `done` carries is not needed —
-        every per-job state change already happened in the handlers above.
+        "one job at a time" true: the next one is not sent to the plugin until
+        the previous thread has actually stopped, instead of merely having been
+        asked to. The track id `done` carries is not needed — every per-job
+        state change already happened in the handlers above.
         """
         self._thread = None
         self._worker = None
@@ -592,19 +486,18 @@ class BackingTrackViewModel(QAbstractListModel):
     def shutdown(self) -> None:
         """Stop everything before the app exits.
 
-        A separation runs in a child interpreter that Kroma started, so closing
-        the window without this would leave a process holding the GPU with
-        nothing left to hand its output to. Called from
-        ``bootstrap.persist_app_state``.
+        Called from ``bootstrap.persist_app_state`` after the plugin host has
+        shut down, which fails every call still waiting on a plugin — so a
+        thread blocked in one wakes, and can be joined here.
         """
         self.cancel()
         stopped = True
-        for thread in (self._thread, self._probe_thread):
+        for thread in (self._thread, self._status_thread):
             if thread is None:
                 continue
             thread.quit()
-            # Brief: the child is already being terminated, and a hang here
-            # would keep the window on screen after the user closed it.
+            # Brief: the call it was waiting on has already failed, and a hang
+            # here would keep the window on screen after the user closed it.
             stopped = thread.wait(3000) and stopped
 
         # Only if every thread really stopped. Releasing a worker while its
@@ -613,26 +506,14 @@ class BackingTrackViewModel(QAbstractListModel):
         # nothing here; the process is on its way out either way.
         if stopped:
             self._thread = None
-            self._probe_thread = None
+            self._status_thread = None
             self._worker = None
-            self._probe_worker = None
+            self._status_worker = None
         self._active_track_id = None
 
     # ==================================================================
     # Helpers
     # ==================================================================
-
-    @staticmethod
-    def _strip_url(value: str) -> str:
-        """Turn a QML ``file:///`` URL into a plain path."""
-        text = str(value or "")
-        if text.startswith("file:///"):
-            # Windows paths come back as file:///C:/... ; POSIX as file:///home/...
-            trimmed = text[8:]
-            return trimmed if (len(trimmed) > 1 and trimmed[1] == ":") else "/" + trimmed
-        if text.startswith("file://"):
-            return text[7:]
-        return text
 
     def _row_for(self, track_id: int) -> Optional[int]:
         for row, job in enumerate(self._jobs):

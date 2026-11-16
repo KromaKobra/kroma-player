@@ -6,8 +6,7 @@ scan worker builds it, the view model displays it, the apply worker executes it
 runs**. Nothing is re-decided while files are being written.
 
 The error pair follows the convention the rest of the app uses for cancellable
-work: ``ExportError``/``ExportCancelled``, ``SeparationError``/
-``SeparationCancelled``, and now these.
+work: ``ExportError``/``ExportCancelled``, and now these.
 """
 from __future__ import annotations
 
@@ -51,9 +50,9 @@ class Identity(str, Enum):
 class BackupOptions:
     """Which parts of the vault this run covers.
 
-    ``backing`` is separate from ``tracks`` because instrumentals are machine
-    generated, roughly double the library's size, and are the one category that
-    can be recreated from what is already backed up.
+    ``backing`` is separate from ``tracks`` because instrumentals roughly
+    double the library's size, and are a second copy of music the backup
+    already holds rather than music of their own.
 
     ``delete_extras`` is deliberately not persisted anywhere. It is the only
     irreversible thing this feature does, so it is chosen per run rather than
@@ -63,7 +62,6 @@ class BackupOptions:
     tracks: bool = True
     backing: bool = True
     guis: bool = True
-    models: bool = False
     delete_extras: bool = False
     # Set only by an explicit, separate act in the dialog. Without it a
     # mismatched vault id refuses to run.

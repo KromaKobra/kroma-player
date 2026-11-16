@@ -19,6 +19,8 @@ can cancel, abort or tear down while a request is in flight.
 from __future__ import annotations
 
 import json
+import shutil
+import subprocess
 import threading
 from pathlib import Path
 from typing import Any, Callable, Dict, Iterable, List, Mapping, Optional, Sequence
@@ -353,6 +355,80 @@ class FakeImportSource(_Fake):
         return [dict(r) for r in self.results.get(text, [])]
 
 
+def opus_tone(path: Path, seconds: float) -> Path:
+    """Write a silent Opus file of exactly *seconds* at *path*. Needs ffmpeg."""
+    from app.utils.binaries import ffmpeg_path
+    from app.utils.proc import no_window
+
+    path.parent.mkdir(parents=True, exist_ok=True)
+    subprocess.run(
+        [ffmpeg_path() or "ffmpeg", "-y", "-hide_banner", "-loglevel", "error",
+         "-f", "lavfi", "-i", "anullsrc=r=48000:cl=stereo",
+         "-t", f"{seconds}", "-c:a", "libopus", str(path)],
+        check=True, capture_output=True, **no_window(),
+    )
+    return path
+
+
+class FakeInstrumentalMaker(_Fake):
+    """Makes a track's instrumental by writing a silent Opus where it was told to.
+
+    *seconds* fixes its length; ``None`` makes it as long as the duration it was
+    asked for, which is what a plugin that does its job does. *source_file*
+    copies that file instead, and needs no ffmpeg. Reports progress twice — a
+    stage, then an encode — and blocks on *gate*, like every slow fake here.
+    """
+
+    name = "Fake Maker"
+
+    def __init__(
+        self,
+        seconds: Optional[float] = None,
+        source_file: Optional[Path] = None,
+        error: Optional[Exception] = None,
+        ready: bool = True,
+        message: str = "",
+        status_error: Optional[Exception] = None,
+        **kw,
+    ) -> None:
+        super().__init__(**kw)
+        self.seconds = seconds
+        self.source_file = source_file
+        self.error = error
+        self.ready = ready
+        self.message = message
+        self.status_error = status_error
+        self.status_calls = 0
+        #: What each made file's input held, read while the call was in flight —
+        #: the host deletes that copy as soon as the call returns.
+        self.inputs: List[bytes] = []
+
+    def make(self, input_file, duration, output_dir, *, title="", artist="",
+             should_stop=None, on_progress=None):
+        self.calls.append((Path(input_file), duration, Path(output_dir), title, artist))
+        self.inputs.append(Path(input_file).read_bytes())
+        if on_progress is not None:
+            on_progress({"stage": "Separating", "percent": 40})
+        _wait(self.gate, should_stop)
+        if self.error is not None:
+            raise self.error
+        target = Path(output_dir) / "instrumental.opus"
+        if self.source_file is not None:
+            shutil.copyfile(self.source_file, target)
+        else:
+            opus_tone(target, duration if self.seconds is None else self.seconds)
+        if on_progress is not None:
+            on_progress({"stage": "Encoding", "percent": 96})
+        return target
+
+    def status(self, *, should_stop=None):
+        self.status_calls += 1
+        _wait(self.gate, should_stop)
+        if self.status_error is not None:
+            raise self.status_error
+        return self.ready, self.message
+
+
 class FakeRegistry(ProviderRegistry):
     """A registry that answers from the fakes it was given, and nothing else.
 
@@ -370,6 +446,7 @@ class FakeRegistry(ProviderRegistry):
         audio: Optional[FakeAudio] = None,
         sources: Iterable[FakeTrackSource] = (),
         import_source: Optional[FakeImportSource] = None,
+        instrumental: Optional[FakeInstrumentalMaker] = None,
         kinds: Optional[Sequence[Any]] = None,
         consent: bool = True,
     ) -> None:
@@ -380,6 +457,7 @@ class FakeRegistry(ProviderRegistry):
         self.audio = audio
         self.sources = list(sources)
         self.import_provider = import_source
+        self.instrumental = instrumental
         self.kinds = list(KINDS if kinds is None else kinds)
         self.consent = consent
 
@@ -421,6 +499,9 @@ class FakeRegistry(ProviderRegistry):
         if self.import_provider is None:
             return []
         return [(self.import_provider, decl) for decl in self.import_provider.sources]
+
+    def instrumental_makers(self):
+        return [self.instrumental] if self.instrumental is not None else []
 
     def has_consent(self, plugin_id):
         return self.consent

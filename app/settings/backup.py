@@ -20,7 +20,6 @@ DIRECTORY_KEY = "backup_directory"
 TRACKS_KEY = "backup_tracks"
 BACKING_KEY = "backup_backing"
 GUIS_KEY = "backup_guis"
-MODELS_KEY = "backup_models"
 
 DEFAULT_DIRECTORY = ""
 
@@ -29,13 +28,10 @@ DEFAULT_DIRECTORY = ""
 DEFAULT_TRACKS = True
 DEFAULT_GUIS = True
 
-# Instrumentals are on because losing one means re-running a long GPU job, and
-# the user who has any has already decided they are worth the time.
+# Instrumentals are on because getting one back means finding, fetching or
+# making it all over again, and the user who has any has already decided they
+# are worth that.
 DEFAULT_BACKING = True
-
-# Separation models are off: they are hundreds of megabytes each, they are not
-# library content, and they came from somewhere the user can fetch them again.
-DEFAULT_MODELS = False
 
 
 def _as_bool(value, default: bool) -> bool:
@@ -99,14 +95,6 @@ class BackupSettings:
     @guis.setter
     def guis(self, value: bool) -> None:
         self._set_flag(GUIS_KEY, value, DEFAULT_GUIS)
-
-    @property
-    def models(self) -> bool:
-        return self._flag(MODELS_KEY, DEFAULT_MODELS)
-
-    @models.setter
-    def models(self, value: bool) -> None:
-        self._set_flag(MODELS_KEY, value, DEFAULT_MODELS)
 
     # -- internals ------------------------------------------------------
 

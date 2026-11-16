@@ -346,11 +346,11 @@ def create_service_registry() -> ServiceRegistry:
     )
     registry.register('plugins_view_model', plugins_vm)
 
-    # Vocal removal. Runs the model in a separate interpreter the user
-    # configures, so this VM is inert — but still present — on a machine that
-    # has none set up.
+    # The backing-tracks queue. What makes an instrumental is whichever enabled
+    # plugin offers to, so this VM is inert — but still present — when none
+    # does, and says so.
     backing_track_vm = BackingTrackViewModel(
-        track_service, backing_track_service, backing_track_settings,
+        track_service, backing_track_service, provider_registry,
     )
     registry.register('backing_track_view_model', backing_track_vm)
 
@@ -462,9 +462,8 @@ def persist_app_state(registry: ServiceRegistry) -> None:
     if search_vm is not None:
         search_vm.shutdown()
 
-    # Then the separation, which runs in a child interpreter Kroma started:
-    # closing the window must not leave it holding the GPU with nowhere to
-    # deliver its output.
+    # Then the backing-tracks queue. Its job was waiting on a plugin, and the
+    # host shutdown above failed that call, so the thread is free to be joined.
     backing_vm = registry.get_service('backing_track_view_model')
     if backing_vm is not None:
         backing_vm.shutdown()

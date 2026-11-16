@@ -91,7 +91,7 @@ class PlayerViewModel(QObject):
 
         # An instrumental appearing for the playing track has to light the
         # toggle up without the user touching anything — that is the whole
-        # payoff of generating one while it plays.
+        # payoff of making one while it plays.
         self.event_bus.subscribe("backing_track.added", self._on_backing_availability_changed)
         self.event_bus.subscribe("backing_track.removed", self._on_backing_availability_changed)
 
@@ -600,8 +600,8 @@ class PlayerViewModel(QObject):
     def _on_backing_availability_changed(self, track_id: int) -> None:
         """An instrumental appeared or vanished somewhere in the library.
 
-        Fired from the import and generation workers, so this can arrive on a
-        worker thread; emitting a signal across threads is queued by Qt, which
+        Fired from the workers that install instrumentals, so this can arrive on
+        a worker thread; emitting a signal across threads is queued by Qt, which
         is how the rest of the app already handles worker-thread events.
         """
         current = self._current_track

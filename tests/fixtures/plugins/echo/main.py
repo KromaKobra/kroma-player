@@ -98,5 +98,19 @@ def audio_get(request):
     return {"file": str(target), "row": {"title": "Echoed", "artists": ["Echo"]}}
 
 
+@plugin.handler("instrumental.make")
+def instrumental_make(request):
+    """Copies the song it was given into the folder it was told to, with progress.
+
+    No ``instrumental.status``: that method is optional, and this is the plugin
+    that shows what its absence reads as.
+    """
+    source = Path(request.params["input"])
+    request.progress("copying", 50)
+    target = Path(request.params["outputDir"]) / f"made{source.suffix}"
+    target.write_bytes(source.read_bytes())
+    return {"file": str(target)}
+
+
 if __name__ == "__main__":
     plugin.run()

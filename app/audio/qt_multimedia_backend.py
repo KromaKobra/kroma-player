@@ -314,9 +314,9 @@ class QtMultimediaBackend(QObject): # Should also inhert from AudioBackend, but 
 
         The two trims stack because they answer different questions. The track's
         own gain says this *recording* was mastered away from everything around
-        it, and holds for both of its variants; the backing gain says separation
-        handed back a quieter instrumental than the mix it came from, and holds
-        for every track. A quietly-mastered song with a quiet instrumental wants
+        it, and holds for both of its variants; the backing gain says
+        instrumentals tend to come out quieter than their mix, and holds for
+        every track. A quietly-mastered song with a quiet instrumental wants
         both, and neither is a substitute for the other.
 
         Which is also why only the second one is per-deck: during a handover the

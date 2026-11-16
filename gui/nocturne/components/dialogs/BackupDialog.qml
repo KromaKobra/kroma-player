@@ -201,7 +201,7 @@ Popup {
             ToggleSwitch {
                 width: parent.width
                 label: "Instrumentals"
-                description: "Generated backing tracks — roughly doubles the size"
+                description: "Backing tracks — roughly doubles the size"
                 checked: backupVM.includeBacking
                 onToggled: function (value) { backupVM.includeBacking = value }
             }
@@ -211,13 +211,6 @@ Popup {
                 description: "Installed GUI packages"
                 checked: backupVM.includeGuis
                 onToggled: function (value) { backupVM.includeGuis = value }
-            }
-            ToggleSwitch {
-                width: parent.width
-                label: "Separation models"
-                description: "Large, and downloadable again from where they came from"
-                checked: backupVM.includeModels
-                onToggled: function (value) { backupVM.includeModels = value }
             }
         }
 

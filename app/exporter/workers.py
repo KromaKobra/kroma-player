@@ -1,14 +1,13 @@
 """Background worker for exporting.
 
-Same shape as :mod:`app.separation.workers`: a plain ``QObject`` moved onto a
-``QThread`` by the view model, a ``run`` slot wrapped in try/except/finally, and
-a ``done`` signal always emitted last so the view model has exactly one place to
-tear the thread down.
+Same shape as :mod:`app.importer.import_workers`: a plain ``QObject`` moved
+onto a ``QThread`` by the view model, a ``run`` slot wrapped in
+try/except/finally, and a ``done`` signal always emitted last so the view model
+has exactly one place to tear the thread down.
 
 Cancellation is checked between tracks, not inside one. A four-minute track
 transcodes in a couple of seconds, so killing ffmpeg mid-file would buy no
-responsiveness and cost the process-handle bookkeeping that
-:class:`~app.separation.runner.SeparationRunner` needs for its far longer jobs.
+responsiveness and cost process-handle bookkeeping for nothing.
 """
 from __future__ import annotations
 

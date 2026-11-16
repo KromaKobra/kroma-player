@@ -42,6 +42,7 @@ _PROVIDER_LABELS = {
     "artwork": "Artwork",
     "audio": "Fetching audio",
     "importSources": "Import sources",
+    "instrumentals": "Making backing tracks",
 }
 
 
@@ -168,6 +169,7 @@ class PluginsViewModel(QObject):
                 "values": list(decl.values),
                 "min": decl.minimum,
                 "max": decl.maximum,
+                "filters": list(decl.filters),
                 "value": values.get(decl.key, decl.default),
             }
             for decl in record.manifest.settings
@@ -298,8 +300,18 @@ class PluginsViewModel(QObject):
 
     @Slot(str, str, "QVariant")
     def setSetting(self, plugin_id: str, key: str, value: Any) -> None:  # noqa: N802
-        if self._host is not None:
-            self._host.set_setting(str(plugin_id), str(key), value)
+        """Store one setting. A ``file`` or ``folder`` may arrive as a picker's URL.
+
+        It is stored as a plain local path, which is what the plugin is sent and
+        what the setting shows: a plugin has no business parsing ``file://``.
+        """
+        if self._host is None:
+            return
+        record = self._host.record(str(plugin_id))
+        decl = record.manifest.setting(str(key)) if record and record.manifest else None
+        if decl is not None and decl.type in ("file", "folder"):
+            value = _to_local_path(value)
+        self._host.set_setting(str(plugin_id), str(key), value)
 
     # ==================================================================
     # Provider order

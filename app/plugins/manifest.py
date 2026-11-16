@@ -58,10 +58,13 @@ DECLARATIONS = ("network", "runs-programs", "files-outside-vault")
 #: Provider kinds a plugin can offer, by the name ``provides`` uses for them.
 PROVIDER_KINDS = (
     "trackSources", "identity", "metadata", "artwork", "audio", "importSources",
+    "instrumentals",
 )
 
 ROLES = ("recording", "instrumental")
-SETTING_TYPES = ("bool", "enum", "string", "int")
+#: ``file`` and ``folder`` are strings — a local path — that Settings → Plugins
+#: fills with a picker rather than a text field.
+SETTING_TYPES = ("bool", "enum", "string", "int", "file", "folder")
 ACTION_CONTEXTS = ("track", "artist", "album")
 INPUT_KINDS = ("text", "file")
 
@@ -212,6 +215,9 @@ class SettingDecl:
     description: str = ""
     minimum: Optional[int] = None
     maximum: Optional[int] = None
+    #: Name filters for a ``file`` setting's picker, as a file dialog takes
+    #: them: ``"Playlists (*.m3u *.m3u8)"``. The picker adds "All files".
+    filters: Tuple[str, ...] = ()
 
     def coerce(self, value: Any) -> Any:
         """*value* as this setting's type, or the default when it cannot be."""
@@ -524,6 +530,12 @@ def _provides(data: Mapping, plugin_id: str, kinds: Sequence[IdKind], where: str
         for entity in spec.get("entities") or []:
             if entity not in external_ids.ENTITIES:
                 raise PluginManifestError(f"{where}: {kind} entity {entity!r} is unknown")
+    # Says only that the plugin can make a track's instrumental from its mix.
+    # An object, like `importSources`, so a later level can say more without
+    # changing its shape; Kroma names the maker by the plugin's own name.
+    instrumentals = raw.get("instrumentals")
+    if instrumentals is not None and not isinstance(instrumentals, Mapping):
+        raise PluginManifestError(f"{where}: 'provides.instrumentals' must be an object")
 
     sources: List[TrackSourceDecl] = []
     for index, entry in enumerate(raw.get("trackSources") or []):
@@ -637,6 +649,9 @@ def _contributes(
         default = entry.get("default")
         if kind == "enum" and default not in values:
             default = values[0]
+        filters = _str_list(entry, "filters", at)
+        if filters and kind != "file":
+            raise PluginManifestError(f"{at}: only a file setting takes 'filters'")
         decl = SettingDecl(
             key=str(key),
             type=kind,
@@ -646,6 +661,7 @@ def _contributes(
             description=_opt_str(entry, "description"),
             minimum=entry.get("min") if isinstance(entry.get("min"), int) else None,
             maximum=entry.get("max") if isinstance(entry.get("max"), int) else None,
+            filters=filters,
         )
         settings.append(replace(decl, default=decl.coerce(default)))
 

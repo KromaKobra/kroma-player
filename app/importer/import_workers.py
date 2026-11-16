@@ -20,6 +20,10 @@ user is already looking at:
   existing track's instrumental.
 * :class:`InstrumentalFetchWorker` — fetch an instrumental from an audio source
   into ``bt/``.
+* :class:`InstrumentalMakeWorker` — have a plugin make a track's instrumental
+  from its mix, and install it into ``bt/``. The backing-tracks queue runs
+  these, one at a time; :class:`InstrumentalStatusWorker` asks the plugin
+  whether it is ready to.
 * :class:`RefreshWorker` — re-read one track's, artist's or album's metadata
   and artwork from a metadata provider, without fetching any audio.
 * :class:`IdentifyWorker` — work out an artist's or album's external id from
@@ -59,6 +63,7 @@ a list of URLs it already carries.
 from __future__ import annotations
 
 import logging
+import shutil
 import tempfile
 from pathlib import Path
 from typing import Any, Callable, Dict, List, Mapping, Optional, Sequence
@@ -77,6 +82,7 @@ from app.plugins.process import PluginCancelled
 from app.plugins.providers import first_artwork
 from app.services.import_service import ImportAnalysis, ImportService
 from app.services.track_service import TrackService
+from app.utils.library_paths import track_path
 
 logger = logging.getLogger(__name__)
 
@@ -526,6 +532,134 @@ class InstrumentalFetchWorker(CancellableWorker):
                 return
             logger.warning("Instrumental fetch failed for track %s: %s", self._track_id, exc)
             self.failed.emit(str(exc))
+        finally:
+            self.done.emit()
+
+
+class InstrumentalMakeWorker(CancellableWorker):
+    """Have a plugin make one track's instrumental from its mix, and install it.
+
+    Three steps, each of them the host's rule rather than the plugin's:
+
+    1. **Copy the mix** into a folder made for this one request, under the
+       plugin temp root. A plugin is never handed a path inside the vault, so
+       nothing it does can reach the library's own file.
+    2. **Ask the maker**, with the mix's exact length as a float. The plugin
+       writes its answer into a second folder beside the copy, and a file
+       anywhere else is refused — see
+       :func:`~app.plugins.providers.returned_file`.
+    3. **Install** it with the length check on. A made instrumental is the mix
+       with something taken out, so unlike a fetched one it has no excuse for
+       being a different length — and the mid-playback toggle is only seamless
+       if it is not. The folder goes when this returns, whatever happened.
+
+    Every signal carries the track id, which is what the queue keys its rows
+    by. Like every worker here it writes nothing to the database.
+    """
+
+    stage = Signal(int, str)      # track_id, the plugin's own words for its phase
+    progress = Signal(int, int)   # track_id, 0-100 within this track
+    finished = Signal(int)        # track_id
+    failed = Signal(int, str)     # track_id, error message
+    cancelled = Signal(int)       # track_id
+    done = Signal(int)            # track_id (always emitted last)
+
+    def __init__(self, track_id: int, title: str, artist: str,
+                 backing_service, maker: Any) -> None:
+        super().__init__()
+        self._track_id = track_id
+        self._title = title
+        self._artist = artist
+        self._backing = backing_service
+        self._maker = maker
+
+    def _report(self, params: Mapping[str, Any]) -> None:
+        """A plugin's progress, from its reader thread — the signals queue it over."""
+        stage = str(params.get("stage") or "")
+        if stage:
+            self.stage.emit(self._track_id, stage)
+        percent = params.get("percent")
+        if percent is None:
+            return
+        try:
+            self.progress.emit(self._track_id, max(0, min(100, int(float(percent)))))
+        except (TypeError, ValueError):
+            pass
+
+    @Slot()
+    def run(self) -> None:
+        try:
+            installed = self._make()
+            if self._stop or installed is None:
+                self.cancelled.emit(self._track_id)
+            else:
+                self.finished.emit(self._track_id)
+        except PluginCancelled:
+            self.cancelled.emit(self._track_id)
+        except Exception as exc:  # noqa: BLE001
+            if self._stop:
+                self.cancelled.emit(self._track_id)
+            else:
+                logger.warning("Making an instrumental failed for track %s: %s",
+                               self._track_id, exc)
+                self.failed.emit(self._track_id, str(exc))
+        finally:
+            self.done.emit(self._track_id)
+
+    def _make(self) -> Optional[Path]:
+        """The three steps. ``None`` when stopped between them."""
+        mix = track_path(self._track_id)
+        if not mix.exists():
+            raise FileNotFoundError(f"No audio file for track {self._track_id}")
+        duration = self._backing.mix_duration(self._track_id)
+        if duration is None:
+            raise ValueError(f"Could not read the length of {mix.name}")
+
+        with tempfile.TemporaryDirectory(dir=temp_root(), ignore_cleanup_errors=True) as tmp:
+            work = Path(tmp)
+            source = work / f"mix{mix.suffix}"
+            output = work / "out"
+            output.mkdir()
+            self.stage.emit(self._track_id, "Copying")
+            shutil.copyfile(mix, source)
+            if self._stop:
+                return None
+            made = self._maker.make(
+                source, duration, output, title=self._title, artist=self._artist,
+                should_stop=self._stopped, on_progress=self._report,
+            )
+            if self._stop:
+                return None
+            self.stage.emit(self._track_id, "Installing")
+            return self._backing.import_file(
+                self._track_id, made, self._stopped, match_length=True,
+            )
+
+
+class InstrumentalStatusWorker(QObject):
+    """Ask the instrumental maker whether it is ready, without blocking the UI.
+
+    The answer can take a while — the plugin may have to start a program of
+    its own to give it — so it is never asked on the main thread. A failure is
+    an answer too: "not ready", with the reason as the message.
+    """
+
+    finished = Signal(bool, str)   # ready, message
+    done = Signal()                # always emitted last
+
+    def __init__(self, maker: Any) -> None:
+        super().__init__()
+        self._maker = maker
+
+    @Slot()
+    def run(self) -> None:
+        try:
+            ready, message = self._maker.status()
+            self.finished.emit(bool(ready), str(message or ""))
+        except Exception as exc:  # noqa: BLE001 — every failure is an answer
+            logger.warning("Instrumental status from %s failed: %s",
+                           getattr(self._maker, "plugin_id", "?"), exc)
+            self.finished.emit(False, str(exc))
         finally:
             self.done.emit()
 

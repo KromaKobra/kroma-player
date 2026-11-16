@@ -181,14 +181,6 @@ class BackupViewModel(QObject):
     def includeGuis(self, value: bool) -> None:
         self._set_option("guis", bool(value))
 
-    @Property(bool, notify=settings_changed)
-    def includeModels(self) -> bool:
-        return self._settings.models
-
-    @includeModels.setter
-    def includeModels(self, value: bool) -> None:
-        self._set_option("models", bool(value))
-
     @Property(bool, notify=plan_changed)
     def deleteExtras(self) -> bool:
         """Whether this run removes backup files the library no longer has.
@@ -227,7 +219,7 @@ class BackupViewModel(QObject):
             self._phase in (PHASE_IDLE, PHASE_DONE)
             and self.destinationValid
             and (self._settings.tracks or self._settings.backing
-                 or self._settings.guis or self._settings.models)
+                 or self._settings.guis)
         )
 
     # ==================================================================
@@ -462,7 +454,6 @@ class BackupViewModel(QObject):
             tracks=self._settings.tracks,
             backing=self._settings.backing,
             guis=self._settings.guis,
-            models=self._settings.models,
             delete_extras=self._delete_extras,
             override_mismatch=self._override_mismatch,
         )
@@ -478,7 +469,7 @@ class BackupViewModel(QObject):
         return replace(self._plan, options=self._options())
 
     def _set_option(self, name: str, value: bool) -> None:
-        """Persist one of the four include toggles and tell the dialog.
+        """Persist one of the three include toggles and tell the dialog.
 
         Changing what is in scope invalidates any plan already worked out, for
         the same reason changing the destination does: the numbers on screen

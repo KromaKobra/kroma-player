@@ -10,7 +10,8 @@
   "consent": "agreement.md",
   "declares": ["runs-programs"],
   "provides": {
-    "audio": { "roles": ["recording"], "accepts": ["echo:video"] }
+    "audio": { "roles": ["recording"], "accepts": ["echo:video"] },
+    "instrumentals": {}
   },
   "externalIds": [
     {

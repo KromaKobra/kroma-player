@@ -371,6 +371,32 @@ def test_settings_reach_a_running_plugin(tmp_path, monkeypatch):
         host.shutdown()
 
 
+def test_an_instrumental_is_made_through_the_provider(tmp_path, monkeypatch):
+    """The whole round trip a backing-tracks job takes, minus the install."""
+    from app.plugins.providers import ProviderRegistry
+
+    host, _ = dev_host(tmp_path, monkeypatch)
+    try:
+        maker = ProviderRegistry(host).instrumental_maker()
+        assert maker is not None and maker.plugin_id == ECHO
+        request = tmp_path / "request"
+        out = request / "out"
+        out.mkdir(parents=True)
+        source = request / "mix.opus"
+        source.write_bytes(b"the mix")
+        seen: list = []
+
+        made = maker.make(source, 3.0, out, title="A Song", on_progress=seen.append)
+
+        assert made.parent == out.resolve()
+        assert made.read_bytes() == b"the mix"
+        assert seen and seen[0]["stage"] == "copying"
+        # Echo has no status method, which is an answer: nothing to report.
+        assert maker.status() == (True, "")
+    finally:
+        host.shutdown()
+
+
 # -- safe mode -----------------------------------------------------------------------
 
 

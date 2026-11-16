@@ -253,24 +253,42 @@ Rectangle {
         spacing: Theme.gapXs
 
         // Backing track. Lit when the instrumental is playing; pressing it with
-        // nothing to switch to is not a dead end — it offers to make one.
+        // nothing to switch to is not a dead end when a plugin can make one —
+        // it offers to. With none, there is nothing to press for.
         IconButton {
+            id: backingButton
+            objectName: "backingButton"
+            readonly property bool canMake: typeof backingVM !== "undefined"
+                                            && backingVM.available
             anchors.verticalCenter: parent.verticalCenter
             icon: "mic"
             iconSize: 18
             diameter: 32
             active: playerVM.backingTrackEnabled && playerVM.currentTrackHasBacking
             enabledAction: playerVM.has_current_track
+                           && (playerVM.currentTrackHasBacking || canMake)
             tooltip: !playerVM.has_current_track ? "Backing track"
                    : playerVM.currentTrackHasBacking
                      ? (playerVM.backingTrackEnabled ? "Switch to the mix"
                                                      : "Switch to the backing track")
-                     : "Generate a backing track"
+                     : canMake ? "Generate a backing track"
+                     : "No backing track for this song"
             onClicked: {
                 if (playerVM.currentTrackHasBacking)
                     root.backingToggled()
-                else
+                else if (canMake)
                     root.backingGenerateRequested()
+            }
+
+            // A disabled IconButton stops listening to the pointer, so its own
+            // tooltip goes quiet exactly when "why can't I?" is the question.
+            HoverHandler {
+                id: backingDisabledHover
+                enabled: !backingButton.enabledAction && playerVM.has_current_track
+            }
+            NocturneTooltip {
+                text: backingButton.tooltip
+                visible: backingDisabledHover.enabled && backingDisabledHover.hovered
             }
         }
 

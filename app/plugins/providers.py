@@ -42,7 +42,13 @@ from app.plugins.manifest import (
     PluginManifest,
     TrackSourceDecl,
 )
-from app.plugins.process import ERROR_CONSENT_REQUIRED, PluginError, ProgressCallback, StopCheck
+from app.plugins.process import (
+    ERROR_CONSENT_REQUIRED,
+    ERROR_METHOD_NOT_FOUND,
+    PluginError,
+    ProgressCallback,
+    StopCheck,
+)
 
 logger = logging.getLogger(__name__)
 
@@ -53,6 +59,11 @@ TIMEOUT_LOOKUP = 90.0
 #: Audio has no deadline — a long recording on a slow line is not a hang — and
 #: is cancelled by the user rather than by the clock.
 TIMEOUT_AUDIO: Optional[float] = None
+#: Nor does making an instrumental, which can take minutes for one song.
+TIMEOUT_MAKE: Optional[float] = None
+#: A status answer may need a program of the plugin's own to start and look
+#: around, which is slow from a cold cache in a way that means nothing is wrong.
+TIMEOUT_STATUS = 150.0
 
 
 class ConsentRequired(PluginError):
@@ -502,6 +513,49 @@ class AudioSource(Provider):
         return path, (self._row(described) if isinstance(described, Mapping) else {})
 
 
+class InstrumentalMaker(Provider):
+    """"Make this track's instrumental from its mix." How is the plugin's business.
+
+    The plugin is handed a copy of the mix, never the vault's own file, and
+    writes its answer into a folder made for the request — the same rule as
+    every other file a plugin returns. Installing it is the host's job, under
+    the host's length check.
+    """
+
+    def make(self, input_file: Path, duration: float, output_dir: Path, *,
+             title: str = "", artist: str = "",
+             should_stop: StopCheck = None, on_progress: ProgressCallback = None) -> Path:
+        """Ask for an instrumental of *input_file*, written into *output_dir*. Returns it.
+
+        *duration* is the mix's exact length in seconds, read off the file: the
+        length the result must have for the mid-playback toggle to be seamless,
+        and the one it is checked against before it is installed. The title and
+        artist are for the plugin to show or log, and nothing else.
+        """
+        result = self._call("instrumental.make", {
+            "input": str(input_file), "duration": float(duration),
+            "outputDir": str(output_dir),
+            "track": {"title": title, "artist": artist},
+        }, timeout=TIMEOUT_MAKE, should_stop=should_stop, on_progress=on_progress,
+            job_label=f"Making a backing track of {title or 'a track'}") or {}
+        return returned_file(result.get("file"), output_dir)
+
+    def status(self, *, should_stop: StopCheck = None) -> Tuple[bool, str]:
+        """``(ready, message)``: whether a job could start now, in the plugin's words.
+
+        The method is optional. A plugin without it has nothing to report, which
+        is read as ready with nothing to say.
+        """
+        try:
+            result = self._call("instrumental.status", {}, timeout=TIMEOUT_STATUS,
+                                should_stop=should_stop) or {}
+        except PluginError as exc:
+            if exc.code == ERROR_METHOD_NOT_FOUND:
+                return True, ""
+            raise
+        return bool(result.get("ready")), str(result.get("message") or "")
+
+
 class ImportSourceProvider(Provider):
     """Rows for the import list from something the user typed or picked."""
 
@@ -643,6 +697,18 @@ class ProviderRegistry(QObject):
 
     def import_source(self, key: str) -> Optional[Tuple[ImportSourceProvider, ImportSourceDecl]]:
         return next(((p, d) for p, d in self.import_sources() if d.id == key), None)
+
+    # -- instrumentals ---------------------------------------------------
+
+    def instrumental_makers(self) -> List[InstrumentalMaker]:
+        return [InstrumentalMaker(self.host, m) for m in self._providers("instrumentals")]
+
+    def instrumental_maker(self) -> Optional[InstrumentalMaker]:
+        """The first in the user's priority order, or ``None``."""
+        return next(iter(self.instrumental_makers()), None)
+
+    def has_instrumental_maker(self) -> bool:
+        return bool(self.instrumental_makers())
 
     # -- consent ---------------------------------------------------------
 

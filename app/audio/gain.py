@@ -2,12 +2,12 @@
 
 Two different trims share this module. The instrumental trim
 (:class:`~app.settings.backing_track.BackingTrackSettings`) is a blanket
-correction for what separation loses, stored in the settings; a track's own
-``gain_db`` is a correction for how *one recording* was mastered, stored on the
-row. They answer different questions and a track can want both, so they stack —
-but the arithmetic and the bounds are the same either way, and duplicating
-``10 ** (db / 20)`` across the backend and the editor is how the two would
-eventually disagree.
+correction for instrumentals tending to come out quieter than their mix, stored
+in the settings; a track's own ``gain_db`` is a correction for how *one
+recording* was mastered, stored on the row. They answer different questions and
+a track can want both, so they stack — but the arithmetic and the bounds are the
+same either way, and duplicating ``10 ** (db / 20)`` across the backend and the
+editor is how the two would eventually disagree.
 
 Both are playback-time trims. **Nothing here ever rewrites an audio file**, so
 raising or lowering a value later costs nothing and loses nothing.

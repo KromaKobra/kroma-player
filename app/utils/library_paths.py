@@ -85,16 +85,6 @@ def covers_db_path(vault: Path | None = None) -> Path:
     return data_root(vault) / "covers.db"
 
 
-def models_root() -> Path:
-    """Return the folder holding user-supplied vocal-removal models.
-
-    Lives under ``.data/`` because it is machine-local support material rather
-    than library content: a vault copied to another machine keeps its models,
-    but nothing here is regenerable from the tracks.
-    """
-    return data_root() / "models"
-
-
 def normalize_local_id(value: str | int) -> str:
     """Return a zero-padded four-digit uppercase hexadecimal identifier."""
     numeric = _coerce_local_id(value)
@@ -121,7 +111,7 @@ def track_filename(local_id: str | int) -> str:
 
 
 def category_root(category: str = DEFAULT_CATEGORY) -> Path:
-    """Return the root folder for a library category (mix, stems, etc.)."""
+    """Return the root folder for a library category (mix, bt)."""
     return library_root() / category
 
 

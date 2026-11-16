@@ -234,6 +234,24 @@ def test_audio_cannot_accept_a_kind_nobody_declared():
         parse(json.dumps(data))
 
 
+def test_a_plugin_can_say_it_makes_instrumentals():
+    data = copy.deepcopy(MANIFEST)
+    data["provides"]["instrumentals"] = {}
+
+    manifest = parse(json.dumps(data))
+
+    assert manifest.provides_kind("instrumentals")
+    assert not _parse().provides_kind("instrumentals")
+
+
+@pytest.mark.parametrize("value", [True, "yes", ["make"], 1])
+def test_instrumentals_must_be_an_object(value):
+    data = copy.deepcopy(MANIFEST)
+    data["provides"]["instrumentals"] = value
+    with pytest.raises(PluginManifestError, match="instrumentals"):
+        parse(json.dumps(data))
+
+
 def test_parse_rules_read_a_bare_id_and_a_link():
     kind = _parse().external_ids[0]
 
@@ -298,6 +316,35 @@ def test_an_unknown_setting_type_is_refused():
     data = copy.deepcopy(MANIFEST)
     data["contributes"]["settings"] = {"x": {"type": "colour", "label": "X"}}
     with pytest.raises(PluginManifestError, match="type"):
+        parse(json.dumps(data))
+
+
+def test_file_and_folder_settings_are_paths_held_as_text():
+    """Drawn as pickers, kept as plain strings — what the plugin is sent."""
+    data = copy.deepcopy(MANIFEST)
+    data["contributes"]["settings"] = {
+        "program": {"type": "file", "label": "Program",
+                    "filters": ["Programs (*.exe)", "Scripts (*.sh *.py)"]},
+        "workdir": {"type": "folder", "label": "Working folder"},
+    }
+    settings = {s.key: s for s in parse(json.dumps(data)).settings}
+
+    assert settings["program"].type == "file"
+    assert settings["workdir"].type == "folder"
+    assert settings["program"].filters == ("Programs (*.exe)", "Scripts (*.sh *.py)")
+    assert settings["workdir"].filters == ()
+    assert settings["program"].default == "", "no default is an empty path, not None"
+    assert settings["workdir"].coerce(None) == ""
+    assert settings["program"].coerce("/usr/bin/tool") == "/usr/bin/tool"
+
+
+@pytest.mark.parametrize("kind", ["folder", "string", "enum"])
+def test_only_a_file_setting_takes_filters(kind):
+    data = copy.deepcopy(MANIFEST)
+    data["contributes"]["settings"] = {
+        "x": {"type": kind, "label": "X", "values": ["a"], "filters": ["Text (*.txt)"]},
+    }
+    with pytest.raises(PluginManifestError, match="filters"):
         parse(json.dumps(data))
 
 

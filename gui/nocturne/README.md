@@ -420,8 +420,10 @@ before a vault or GUI package is available.
 destinations, a Library group with Songs, Albums, Artists and Playlists, Tools
 with Import, an empty Pinned heading, and Settings in the footer. Songs, Albums
 and Artists select the existing Library page's corresponding face. Home is a
-blank page. The rail lists tabs and nothing else; the backing workbench remains
-reachable through track actions and has no sidebar button.
+blank page. The rail lists tabs and nothing else; the backing workbench — a
+queue whose work is done by whichever enabled plugin makes backing tracks —
+remains reachable through track actions and the transport's mic button, and has
+no sidebar button.
 
 The sidebar toggle and **Ctrl+B** switch between a 64px icon rail and the user's
 expanded width (200–360px, constrained by available content space). Drag the

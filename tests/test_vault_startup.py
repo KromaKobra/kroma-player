@@ -427,7 +427,7 @@ def test_a_backup_never_includes_the_upgrade_snapshots(vault):
     startup.prepare_vault(vault)
     assert _snapshots(vault), "there is something to leave out"
 
-    everything = BackupOptions(tracks=True, backing=True, guis=True, models=True)
+    everything = BackupOptions(tracks=True, backing=True, guis=True)
     walked = layout.walk(vault, everything)
     payload = layout.data_payload(vault)
 

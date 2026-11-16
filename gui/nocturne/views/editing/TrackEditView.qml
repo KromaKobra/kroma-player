@@ -35,7 +35,7 @@ Item {
     // after which Revert and the post-save re-read would stop showing up. So
     // the view model is the source of truth and the fields are refilled from
     // it whenever it says the track changed. Same reasoning as
-    // BackingTrackView.syncDevicePill().
+    // ExportDialog.syncFormat(), which does it for a Pill.
     function syncFields() {
         titleRow.text = editVM.title
         // Chips take the ids, with the name string as the fallback for a track

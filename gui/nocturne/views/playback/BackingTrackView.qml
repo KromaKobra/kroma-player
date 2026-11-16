@@ -1,6 +1,5 @@
 import QtQuick
 import QtQuick.Controls
-import QtQuick.Dialogs
 import Nocturne
 import "../../components/controls"
 
@@ -8,9 +7,9 @@ import "../../components/controls"
 // for an instrumental that does not exist yet — the mic button in the transport,
 // or "Generate backing track" on a selection — and leave when it does.
 //
-// The work runs in a Python interpreter the user configures in Settings,
-// because Kroma cannot host PyTorch itself. Everything on this page degrades to
-// an explanation when that is not set up.
+// The work is done by whichever enabled plugin makes backing tracks; this page
+// is only the queue. It names the plugin, shows what the plugin says about
+// being ready, and degrades to an explanation when no plugin is on.
 Item {
     id: root
 
@@ -18,45 +17,20 @@ Item {
 
     // Back out to wherever the user came from.
     signal done()
+    // The answer to "not set up" is nearly always in Settings → Plugins, and
+    // where that is belongs to the window, not to this page.
+    signal settingsRequested()
 
-    onActiveChanged: {
-        if (!active)
-            return
-        // The models folder is a plain directory — the user may well have just
-        // dropped a checkpoint into it from outside the app.
-        backingVM.refreshModels()
-        syncDevicePill()
-        backingVM.probeDevicesIfNeeded()
-    }
-
-    // Pill owns its own index — clicking one assigns to `currentIndex`, which
-    // would blow away a binding put there by us (the same reason NavRail
-    // reports clicks instead of self-selecting). So the setting is pushed into
-    // it imperatively, exactly as BrowseView does with its source pill. This is
-    // what keeps this pill, the identical one in Settings, and the stored value
-    // from drifting apart.
-    function syncDevicePill() {
-        devicePill.currentIndex = Math.max(
-            0, backingVM.deviceChoices.indexOf(backingVM.device))
-    }
+    onActiveChanged: if (active) backingVM.checkStatusIfNeeded()
 
     Connections {
         target: backingVM
         function onError_occurred(message) { toast.show(message, true) }
-        function onSettings_changed() { root.syncDevicePill() }
         function onBatch_finished() {
             if (backingVM.succeededCount > 0)
                 toast.show(Fmt.count(backingVM.succeededCount, "backing track")
                            + " ready", false)
         }
-    }
-
-    readonly property var selectedModelEntry: {
-        var list = backingVM.models
-        for (var i = 0; i < list.length; i++)
-            if (list[i].name === backingVM.selectedModel)
-                return list[i]
-        return null
     }
 
     // ------------------------------------------------------------------ head
@@ -69,7 +43,7 @@ Item {
         title: "Backing tracks"
         subtitle: backingVM.jobCount > 0
                   ? backingVM.completedCount + " of " + backingVM.jobCount + " done"
-                  : "Strip the vocals from a track to get an instrumental"
+                  : "Make an instrumental of any track in your library"
 
         AppButton {
             anchors.verticalCenter: parent.verticalCenter
@@ -80,119 +54,99 @@ Item {
         }
     }
 
-    // -------------------------------------------------------------- controls
+    // ---------------------------------------------------------------- status
 
+    // Who makes them, and whether it is ready to — in the plugin's own words.
+    // This is the one place the "nothing is set up" story gets told.
     Rectangle {
-        id: setup
+        id: statusCard
+        objectName: "backingStatusCard"
         anchors.top: header.bottom
         anchors.left: parent.left
         anchors.right: parent.right
         anchors.leftMargin: Theme.gapXl
         anchors.rightMargin: Theme.gapXl
-        height: setupColumn.implicitHeight + Theme.gap * 2
+        height: statusColumn.implicitHeight + Theme.gap * 2
         radius: Theme.radius
         color: Theme.alpha(Theme.card, 0.72)
         border.width: 1
         border.color: Theme.line
 
         Column {
-            id: setupColumn
+            id: statusColumn
             anchors.left: parent.left
-            anchors.right: parent.right
+            anchors.right: statusActions.left
             anchors.verticalCenter: parent.verticalCenter
             anchors.leftMargin: Theme.gap
             anchors.rightMargin: Theme.gap
+            spacing: 4
+
+            Text {
+                text: "MADE BY"
+                visible: backingVM.available
+                color: Theme.faint
+                font.family: Theme.fontFamily
+                font.pixelSize: Theme.fzMicro
+                font.weight: Font.DemiBold
+                font.letterSpacing: 0.8
+            }
+
+            Text {
+                width: parent.width
+                elide: Text.ElideRight
+                visible: backingVM.available
+                text: backingVM.makerName
+                color: Theme.text
+                font.family: Theme.fontFamily
+                font.pixelSize: Theme.fzBody
+                font.weight: Font.DemiBold
+            }
+
+            Text {
+                objectName: "backingStatusText"
+                width: parent.width
+                wrapMode: Text.WordWrap
+                color: !backingVM.available || backingVM.isCheckingStatus
+                       || backingVM.statusReady || backingVM.status === ""
+                       ? Theme.faint : Theme.danger
+                font.family: Theme.fontFamily
+                font.pixelSize: Theme.fzSmall
+                text: {
+                    if (!backingVM.available)
+                        return "No enabled plugin makes backing tracks. Install or "
+                             + "turn one on in Settings → Plugins."
+                    if (backingVM.isCheckingStatus)
+                        return "Checking…"
+                    if (backingVM.status !== "")
+                        return backingVM.status
+                    return backingVM.statusReady ? "Ready" : ""
+                }
+                visible: text !== ""
+            }
+        }
+
+        Row {
+            id: statusActions
+            anchors.right: parent.right
+            anchors.rightMargin: Theme.gap
+            anchors.verticalCenter: parent.verticalCenter
             spacing: Theme.gapSm
 
-            // Model + device, side by side.
-            Row {
-                spacing: Theme.gap
-
-                Column {
-                    spacing: 4
-
-                    Text {
-                        text: "MODEL"
-                        color: Theme.faint
-                        font.family: Theme.fontFamily
-                        font.pixelSize: Theme.fzMicro
-                        font.weight: Font.DemiBold
-                        font.letterSpacing: 0.8
-                    }
-
-                    AppButton {
-                        text: backingVM.selectedModel !== ""
-                              ? backingVM.selectedModel : "No model selected"
-                        iconName: "sparkle"
-                        variant: "ghost"
-                        fontSize: Theme.fzSmall
-                        onClicked: modelMenu.popup()
-                    }
-                }
-
-                Column {
-                    spacing: 4
-
-                    Text {
-                        text: "DEVICE"
-                        color: Theme.faint
-                        font.family: Theme.fontFamily
-                        font.pixelSize: Theme.fzMicro
-                        font.weight: Font.DemiBold
-                        font.letterSpacing: 0.8
-                    }
-
-                    Pill {
-                        id: devicePill
-                        options: backingVM.deviceChoices
-                        onSelected: function (index) {
-                            backingVM.device = backingVM.deviceChoices[index]
-                        }
-                        Component.onCompleted: root.syncDevicePill()
-                    }
-                }
+            AppButton {
+                text: "Check again"
+                variant: "ghost"
+                fontSize: Theme.fzSmall
+                visible: backingVM.available
+                enabledAction: !backingVM.isCheckingStatus
+                onClicked: backingVM.checkStatus()
             }
-
-            // What the configured interpreter can actually do. This is the one
-            // place the "you have not set this up" story gets told.
-            Text {
-                width: parent.width
-                wrapMode: Text.WordWrap
-                color: backingVM.deviceError !== "" || backingVM.backendError !== ""
-                       ? Theme.danger : Theme.faint
-                font.family: Theme.fontFamily
-                font.pixelSize: Theme.fzTiny
-                text: {
-                    if (backingVM.isProbing)
-                        return "Checking what this interpreter can run on…"
-                    if (backingVM.pythonPath === "")
-                        return "No Python interpreter set. Kroma cannot run the model "
-                             + "itself — choose one in Settings that has PyTorch, "
-                             + "along with the code to run the model with."
-                    if (backingVM.deviceError !== "")
-                        return backingVM.deviceError
-                    if (backingVM.backendError !== "")
-                        return backingVM.backendError
-                    if (backingVM.availableDevices.length > 0)
-                        return "Available here: "
-                             + backingVM.availableDevices.join(", ")
-                             + (backingVM.backend !== ""
-                                ? " — running the model with " + backingVM.backend
-                                : "")
-                    return ""
-                }
-            }
-
-            Text {
-                width: parent.width
-                wrapMode: Text.WordWrap
-                visible: root.selectedModelEntry !== null
-                         && !root.selectedModelEntry.usable
-                color: Theme.danger
-                font.family: Theme.fontFamily
-                font.pixelSize: Theme.fzTiny
-                text: root.selectedModelEntry
-                      ? root.selectedModelEntry.reason : ""
+            AppButton {
+                objectName: "backingPluginSettings"
+                text: "Plugin settings"
+                iconName: "settings"
+                variant: "ghost"
+                fontSize: Theme.fzSmall
+                onClicked: root.settingsRequested()
             }
         }
     }
@@ -201,7 +155,7 @@ Item {
 
     Rectangle {
         id: progressStrip
-        anchors.top: setup.bottom
+        anchors.top: statusCard.bottom
         anchors.topMargin: Theme.gapSm
         anchors.left: parent.left
         anchors.right: parent.right
@@ -258,11 +212,12 @@ Item {
             spacing: Theme.gapSm
 
             AppButton {
+                objectName: "backingGenerateButton"
                 text: "Generate"
                 iconName: "sparkle"
                 variant: "filled"
                 visible: !backingVM.isRunning
-                enabledAction: backingVM.canGenerate && backingVM.jobCount > 0
+                enabledAction: backingVM.available && backingVM.jobCount > 0
                                && backingVM.completedCount < backingVM.jobCount
                 onClicked: backingVM.generate()
             }
@@ -456,59 +411,6 @@ Item {
                 font.pixelSize: Theme.fzBody
             }
         }
-    }
-
-
-    // --------------------------------------------------------------- dialogs
-
-    // Built with an Instantiator, not a Repeater: a Repeater inside a Menu
-    // parents its items to the internal list instead of registering them as
-    // entries, so they never appear (the same trap the Library sort menu
-    // documents).
-    NocturneMenu {
-        id: modelMenu
-
-        Instantiator {
-            model: backingVM.models
-            onObjectAdded: function (index, object) {
-                modelMenu.insertItem(index, object)
-            }
-            onObjectRemoved: function (index, object) {
-                modelMenu.removeItem(object)
-            }
-
-            delegate: MenuRow {
-                required property var modelData
-                text: !modelData.usable
-                      ? modelData.name + " — " + modelData.reason
-                      : modelData.configName
-                        ? modelData.name + "  (" + modelData.configName + ")"
-                        : modelData.name
-                iconName: modelData.name === backingVM.selectedModel ? "check" : ""
-                enabled: modelData.usable
-                onTriggered: backingVM.selectedModel = modelData.name
-            }
-        }
-
-        MenuSeparator {
-            padding: 0
-            topPadding: 4
-            bottomPadding: 4
-            contentItem: Rectangle { implicitHeight: 1; color: Theme.line }
-        }
-
-        MenuRow {
-            text: "Import a model…"
-            iconName: "folder"
-            onTriggered: modelDialog.open()
-        }
-    }
-
-    FileDialog {
-        id: modelDialog
-        title: "Choose a vocal-removal model"
-        nameFilters: ["Model checkpoints (*.ckpt)", "All files (*)"]
-        onAccepted: backingVM.importModel(selectedFile)
     }
 
     Toast { id: toast }

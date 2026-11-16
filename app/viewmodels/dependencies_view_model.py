@@ -45,7 +45,7 @@ class DependenciesViewModel(QObject):
 
     @Property(bool, notify=changed)
     def ffmpegAvailable(self) -> bool:  # noqa: N802
-        """False disables non-Opus imports, MP3 export and vocal removal."""
+        """False disables non-Opus imports and MP3 export."""
         return binaries.ffmpeg_path() is not None
 
     @Property("QVariantList", notify=changed)
@@ -63,8 +63,7 @@ class DependenciesViewModel(QObject):
             "ffmpeg": {
                 "minimum": "", "args": ("-version",), "needed_by": ["Kroma Player"],
                 "purpose": "Audio conversion. Without it: importing files that are "
-                           "not already Opus, exporting to MP3, and generating "
-                           "instrumentals.",
+                           "not already Opus, and exporting to MP3.",
                 "install": "winget install --id=Gyan.FFmpeg -e",
             },
         }

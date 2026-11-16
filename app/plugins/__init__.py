@@ -1,10 +1,12 @@
-"""Plugins — everything online, run as separate processes.
+"""Plugins — optional features, run as separate processes.
 
-The core is a local music player. Whatever reaches the network on its behalf —
-web search, matching a file against an online catalogue, fetching audio — comes
-from a plugin: a folder with a ``plugin.json``, run in its own process and
-spoken to over JSON-RPC on its stdin and stdout. See ``docs/PLUGIN_API.md`` for
-the contract and ADR 0015 for why it is a process rather than an import.
+The core is a local music player. What goes beyond that comes from a plugin —
+whatever reaches the network on its behalf (web search, matching a file against
+an online catalogue, fetching audio), and heavy work it has no business doing
+itself (making a track's instrumental). A plugin is a folder with a
+``plugin.json``, run in its own process and spoken to over JSON-RPC on its stdin
+and stdout. See ``docs/PLUGIN_API.md`` for the contract and ADR 0015 for why it
+is a process rather than an import.
 
 The modules, in the order a request travels through them:
 

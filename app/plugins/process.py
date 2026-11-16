@@ -3,8 +3,7 @@
 The protocol is one JSON message per line: requests and notifications go down
 the plugin's stdin, responses and notifications come back up its stdout, and
 stderr is a log — drained into :mod:`logging`, never parsed. That last rule is
-ADR 0003's for the separation sidecar, and it is what stops a library's chatter
-from becoming part of the protocol.
+what stops a library's chatter from becoming part of the protocol.
 
 **Three threads per process**, and none of them is the caller's:
 
@@ -54,6 +53,9 @@ POLL_SECONDS = 0.1
 ERROR_CANCELLED = -32800
 ERROR_PROGRAM_MISSING = -32001
 ERROR_CONSENT_REQUIRED = -32002
+#: JSON-RPC's own: the plugin has no handler for the method. For an optional
+#: method that is an answer — "I have nothing to say to that" — not a failure.
+ERROR_METHOD_NOT_FOUND = -32601
 
 StopCheck = Optional[Callable[[], bool]]
 ProgressCallback = Optional[Callable[[Mapping[str, Any]], None]]
@@ -237,8 +239,9 @@ class PluginProcess:
         """Spawn the process and its three threads. Raises ``OSError`` if it cannot."""
         env = dict(self._env if self._env is not None else os.environ)
         # The two ends are different interpreters, and on Windows a pipe
-        # defaults to the locale code page. Left alone, the first em dash in a
-        # title arrives as mojibake — see `separation.runner._utf8_pipes`.
+        # defaults to the locale code page rather than to UTF-8. Left alone,
+        # each side decodes what the other encoded under a different
+        # assumption, and the first em dash in a title arrives as mojibake.
         env["PYTHONIOENCODING"] = "utf-8"
         env["PYTHONUTF8"] = "1"
         kwargs: Dict[str, Any] = dict(no_window())

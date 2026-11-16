@@ -72,7 +72,7 @@ def save(path: Path, version: int, data: dict, *, atomic: bool = False) -> None:
     ``atomic=True`` routes through :func:`~app.backup.identity.write_json_atomic`
     so a reader never sees a half-written file. That is what ``settings.json``
     needs: it carries the download consent record, the backup destination and
-    the machine's separation configuration, and a torn write costs real state.
+    every plugin's settings, and a torn write costs real state.
 
     ``session.json`` writes in place, for the reason ``write_json_atomic``'s own
     docstring gives — it holds state the app rebuilds by being used, so the

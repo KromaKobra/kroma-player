@@ -6,7 +6,7 @@ Settings tab, and every GUI look-and-feel preference. Its counterpart is
 
 Two files rather than one because they have two lifetimes and two blast radii.
 The queue is rebuilt by playing music; the download consent record, the backup
-destination and the separation interpreter path are not rebuilt by anything. So
+destination and the plugin settings are not rebuilt by anything. So
 this one is written atomically and versioned on its own — the two documents must
 never share a version constant, or bumping the shape of one would silently
 discard the other.

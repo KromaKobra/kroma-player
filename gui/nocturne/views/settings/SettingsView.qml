@@ -40,7 +40,7 @@ Item {
 
     readonly property bool compact: width < 850
     property var searchResults: []
-    readonly property var categoryHints: ["Theme, colour & motion", "Audio, queue & history", "Instrumentals & models", "Vault, backup & importing", "Extensions & permissions", "Updates & dependencies", "Shortcuts & app details"]
+    readonly property var categoryHints: ["Theme, colour & motion", "Audio, queue & history", "Instrumental playback", "Vault, backup & importing", "Extensions & permissions", "Updates & dependencies", "Shortcuts & app details"]
     function search(query) {
         var words = query.trim().toLowerCase().split(/\s+/)
         if (!query.trim()) { searchResults = []; return }

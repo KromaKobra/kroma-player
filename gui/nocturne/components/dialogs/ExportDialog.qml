@@ -57,8 +57,8 @@ Popup {
     }
 
     // Pill assigns to its own currentIndex when clicked, which would destroy a
-    // binding, so the selection is pushed in rather than bound. Same rule the
-    // backing-track view documents.
+    // binding, so the selection is pushed in rather than bound. Same rule
+    // BrowseView follows for its mode and source pills.
     function syncFormat() {
         var i = exportVM.formats.indexOf(exportVM.format)
         formatPill.currentIndex = i < 0 ? 0 : i

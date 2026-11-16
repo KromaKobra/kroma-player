@@ -615,6 +615,7 @@ Window {
                 opacity: active ? 1 : 0
                 visible: opacity > 0
                 onDone: mainWindow.go(mainWindow.previousViewIndex)
+                onSettingsRequested: mainWindow.openSettings("Plugins")
                 Behavior on opacity { NumberAnimation { duration: Theme.normal } }
             }
             SizeWhileVisible { target: backingPage; width: stack.width; height: stack.height }

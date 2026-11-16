@@ -13,7 +13,7 @@ from __future__ import annotations
 # half of it, which is the half that can be checked offline.
 APP_VERSION = "1.3.0"
 
-GUI_API_VERSION = 13
+GUI_API_VERSION = 14
 MIN_GUI_API_VERSION = 13
 
 PLUGIN_API_VERSION = GUI_API_VERSION

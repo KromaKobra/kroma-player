@@ -2672,12 +2672,18 @@ Item {
         }
 
         MenuRow {
+            objectName: "generateBackingRow"
             text: root._libraryIdsForMenu().length > 1
                   ? "Generate backing tracks" : "Generate backing track"
             iconName: "mic"
             // Web results are not in the library and import candidates are not
             // in it yet, so neither has anything to attach an instrumental to.
-            visible: root.mode !== "search" && root._libraryIdsForMenu().length > 0
+            // And nothing is offered unless an enabled plugin makes them.
+            readonly property bool offered: root.mode !== "search"
+                                            && root._libraryIdsForMenu().length > 0
+                                            && typeof backingVM !== "undefined"
+                                            && backingVM.available
+            visible: offered
             height: visible ? implicitHeight : 0
             onTriggered: root.generateBackingRequested(root._libraryIdsForMenu())
         }
