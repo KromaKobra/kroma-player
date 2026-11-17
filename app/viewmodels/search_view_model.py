@@ -1,37 +1,20 @@
-"""Search ViewModel — one list model over very different sources.
+"""Search ViewModel — a search of the library, and the list it answers with.
 
-The library and the online sources share a view but not a nature:
+A search is four things the user chose — **what they typed**, **the filters**
+they built, **the order** they asked for and **the kind** of answer they want.
+This class holds those four, runs the search they describe through
+`LibrarySearch` on the UI thread — a couple of milliseconds — and is the list
+model the answer is drawn from. Track results are an ordered id vector and the
+shared row cache fills the fields as they are painted.
 
-- **Library results** are library tracks. The search resolves to an ordered id
-  vector and the shared row cache fills the fields as they are painted, so
-  "load every track" costs one query instead of one query plus two per row.
-- **Online results** come from a plugin's track source and are not in the
-  library at all. There is nothing to read from the database, so those rows
-  carry their own values: fetchable fields are served through ``local_value``,
-  and the ROW-tier ones the model can only answer itself — ``coverUrl`` —
-  through ``row_value``.
+It searches the library and nothing else. A plugin's track source is a
+different thing — someone else's order, seconds away, honouring no filter — and
+is `TrackSourceViewModel`'s. The two are never one list.
 
-Which online sources exist is the enabled plugins' business — ``sources`` lists
-them, a plain install has none, and the library is always there. Switching the
-source swaps the vectors and the selection; each source keeps its own results,
-so switching back does not lose them.
-
-A library search can also return **artists** interleaved with tracks, or
-**albums** on their own, under ``searchMode``. Both reuse the online-result
-mechanism exactly — an id of 0 and their values served from a row dict — because
-all three have the same shape of problem: none is a ``tracks`` row, so none can
-be read from one.
-
-Albums are their own mode and never join the mixed one. ``"best"`` ranks two
-answers to "which recording did you mean", and an album is a different question
-— one asked deliberately, by picking the mode, rather than one that should push
-tracks off the top of a list nobody asked it of.
-
-``searchMode`` defaults to ``"tracks"``, and on that setting this class behaves
-precisely as it did before any of this existed. That default is the
-compatibility promise: a GUI written against the older contract never asks for
-artist or album rows and so never receives a row it has no delegate for.
-Anything but tracks is opt-in.
+**Filters are about tracks.** While any is set the answer is tracks and only
+tracks, whatever kind was asked for. An artist cannot be "above 120 BPM", and
+a page of artists that ignored a filter the user can see would be exactly the
+confusion filters are meant to remove.
 """
 
 from __future__ import annotations
@@ -39,588 +22,643 @@ from __future__ import annotations
 from dataclasses import dataclass, field
 from typing import Any, Dict, List, Optional
 
-from PySide6.QtCore import (
-    Property,
-    QModelIndex,
-    QObject,
-    QThread,
-    Signal,
-    Slot,
-)
+from PySide6.QtCore import Property, QModelIndex, Signal, Slot
 
-from app.artwork.cover_service import CoverService
 from app.events.event_bus import EventBus
-from app.importer.import_workers import FetchAudioWorker
 from app.library.fields import LOCAL_ROW_KEYS
 from app.library.list_model import TrackListModel
 from app.library.row_cache import MISS, TrackRowCache
 from app.library.selection import InMemorySelection
+from app.repositories.track_filters import unknown_expr
 from app.repositories.track_repository import TrackRepository
-from app.search.ranking import rank
-from app.search.search_query import parse_filter
-from app.search.source_worker import TrackSourceWorker
-from app.services.track_service import TrackService
-from app.viewmodels.worker_threads import own_worker
+from app.search import shortcuts
+from app.search.index import ALBUM, ARTIST, PLAYLIST
+from app.search.library_search import LibraryResult, LibrarySearch
+from app.search.normalize import fold
+from app.search.search_query import (
+    Clause,
+    ClauseError,
+    clause_to_dict,
+    field_catalog,
+    find_conflicts,
+    parse_clause,
+    parse_clauses,
+)
 
-#: The one source that is always there.
-LIBRARY_SOURCE = "library"
+KIND_ALL = "all"
+KIND_TRACKS = "tracks"
+KIND_ARTISTS = "artists"
+KIND_ALBUMS = "albums"
+KIND_PLAYLISTS = "playlists"
+KINDS = (KIND_ALL, KIND_TRACKS, KIND_ARTISTS, KIND_ALBUMS, KIND_PLAYLISTS)
 
-# Online results are flat dicts using snake_case keys; catalog field keys are
-# camelCase. Anything not listed here spells the same in both.
-_WEB_KEY: Dict[str, str] = {
-    "externalIds": "external_ids",
-    "coverUrl": "cover_url",
-    "coverHash": "cover_hash",
-    "stashedDate": "stashed_date",
-}
+_NAME_KINDS = {KIND_ARTISTS: ARTIST, KIND_ALBUMS: ALBUM, KIND_PLAYLISTS: PLAYLIST}
+# A filter that names things by id, and the kind of thing it names.
+_ID_FIELDS = {"artistId": ARTIST, "albumId": ALBUM, "playlistId": PLAYLIST}
+
+
+STATE_IDLE = "idle"                # nothing has been asked
+STATE_RESULTS = "results"
+STATE_EMPTY = "empty"              # asked, and nothing answered
+STATE_ERROR = "error"              # asked, and the asking failed
+
+# How many names the strip above the tracks may show, and of which kind.
+STRIP_SIZE = 6
+_STRIP_QUOTA = ((KIND_ARTISTS, 3), (KIND_ALBUMS, 2), (KIND_PLAYLISTS, 1))
+
+RECENT_SIZE = 8
 
 
 @dataclass
 class _SearchState:
-    """Isolated state for one search source."""
+    """The library's answer to the search on screen."""
 
-    ids: List[int] = field(default_factory=list)          # library ids; 0 = not in the library
+    ids: List[int] = field(default_factory=list)
     uids: List[int] = field(default_factory=list)
-    rows: List[Dict[str, Any]] = field(default_factory=list)  # online only; empty for library results
+    rows: List[Dict[str, Any]] = field(default_factory=list)  # empty for a list of tracks
     selection: InMemorySelection = field(default_factory=InMemorySelection)
+    #: The query these rows answer.
     query: str = ""
+    status: str = STATE_IDLE
+    error: str = ""
+    #: Row at which approximate matches begin, or -1.
+    approximate_from: int = -1
 
 
 class SearchViewModel(TrackListModel):
-    """The search interface and its results list."""
+    """The library search interface and its results list."""
 
     search_results_changed = Signal()
-    is_searching_changed = Signal()
-    search_in_database_changed = Signal()
     result_count_changed = Signal()
-    error_occurred = Signal(str)
-    # `sources` changed — a plugin was turned on or off.
-    sources_changed = Signal()
+    query_changed = Signal()
+    filters_changed = Signal()
+    sort_changed = Signal()
+    kind_changed = Signal()
+    # `state` and `error`.
+    state_changed = Signal()
+    # `summary`, `kindCounts`, `topMatches`.
+    summary_changed = Signal()
+    recent_changed = Signal()
 
-    # Download lifecycle, keyed by row uid
-    download_completed = Signal(int, int)   # uid, track_id
-    download_failed = Signal(int, str)      # uid, message
-    download_finished = Signal(int)         # uid
-    # Refused before it began, and why: nothing can fetch it, or its plugin's
-    # terms have not been agreed to. Separate from download_failed because
-    # nothing went wrong — the GUI answers this one with a route to Settings →
-    # Plugins rather than an error.
-    download_blocked = Signal(int, str)     # uid, reason
-    # Refused before it began: a different download is still running. Also not a
-    # failure, and a different answer again — there is nothing to turn on and
-    # nothing to fix, only something to wait for.
-    download_busy = Signal(int)             # uid that was turned away
-    # What the download in flight is doing, as its source reports it.
-    download_progress = Signal(int, str, float)  # uid, stage, percent (-1 unknown)
-    # `downloadingUid` / `isDownloading` changed.
-    downloading_changed = Signal()
-    # `searchMode` changed.
-    search_mode_changed = Signal()
-
-    # What a library search is allowed to return.
-    MODE_TRACKS = "tracks"
-    MODE_ARTISTS = "artists"
-    MODE_BEST = "best"
-    # Albums, and deliberately **not** part of `MODE_BEST`. The mixed list ranks
-    # two kinds of answer to "which recording did you mean" — a track is one, and
-    # an artist is a route to all of theirs. An album is a different question,
-    # asked on purpose, and interleaving it would push tracks off the top of a
-    # list for a record the user was not looking for. Nothing in `ranking.py`
-    # knows about albums, and that is the design rather than an omission.
-    MODE_ALBUMS = "albums"
-    SEARCH_MODES = (MODE_TRACKS, MODE_ARTISTS, MODE_BEST, MODE_ALBUMS)
+    # Library changes arrive on whatever thread did the work, so they are
+    # bounced through a signal to land back on the UI thread before anything
+    # here touches the index or the model — as `TrackQuery` does.
+    _library_event = Signal(str, int)
 
     # The row kinds that serve their own values instead of the row cache. A
     # track row has a `tracks` row behind it and must go to the cache; these do
     # not exist there at all. See `local_value`.
-    _SELF_SERVED_KINDS = frozenset({"artist", "album"})
-
-    # Field definitions for the UI dropdown
-    SEARCH_FIELDS = [
-        {"label": "Title",        "value": "title"},
-        {"label": "Artist",       "value": "artist"},
-        {"label": "Album",        "value": "album"},
-        {"label": "Genre",        "value": "genre"},
-        {"label": "BPM",          "value": "bpm"},
-        {"label": "Key",          "value": "key"},
-        {"label": "Date",         "value": "date"},
-        {"label": "Duration",     "value": "duration"},
-        {"label": "URL",          "value": "url"},
-        {"label": "ISRC",         "value": "isrc"},
-        {"label": "Stashed Date", "value": "stashed_date"},
-    ]
-
-    TEXT_OPERATORS = ["Contains", "Equals"]
-    NUMERIC_OPERATORS = ["=", ">", "<", ">=", "<="]
-
-    FIELD_TYPES = {
-        "title": "text", "artist": "text", "album": "text", "genre": "text",
-        "key": "text", "url": "text", "isrc": "text",
-        "bpm": "numeric", "duration": "numeric",
-        "date": "date", "stashed_date": "date",
-    }
+    _SELF_SERVED_KINDS = frozenset({"artist", "album", "playlist"})
 
     def __init__(
         self,
         track_repository: TrackRepository,
-        registry: Any,
         event_bus: EventBus,
-        track_service: TrackService,
-        cover_service: Optional[CoverService] = None,
         row_cache: Optional[TrackRowCache] = None,
         artist_service=None,
-        lyrics_service=None,
         album_service=None,
+        playlist_service=None,
         parent=None,
     ) -> None:
         super().__init__(row_cache, None, parent)
         self._repo = track_repository
-        # Optional and untyped: a search with no artist service simply never
-        # produces artist rows, which is exactly what `MODE_TRACKS` means anyway.
-        self._artist_service = artist_service
-        # And the same for albums. Both degrade to the track path rather than
-        # raising, so a caller assembling a cut-down registry gets a search that
-        # works with fewer answers rather than one that does not work.
-        self._album_service = album_service
-        # Likewise optional: a download with no lyrics service keeps no lyrics,
-        # which is the same outcome as a lookup that found none.
-        self._lyrics_service = lyrics_service
-        self._search_mode: str = self.MODE_TRACKS
-        # The providers. ``None`` — a plain install — means the library is the
-        # only source there is.
-        self._registry = registry
         self.event_bus = event_bus
-        self.track_service = track_service
-        self.cover_service = cover_service
 
-        self._db_state = _SearchState()
-        # One state per online source, made the first time it is shown and kept
-        # while the source exists — switching away and back loses nothing.
-        self._source_states: Dict[str, _SearchState] = {}
-        self._source: str = LIBRARY_SOURCE
-        self._selection = self._db_state.selection
-        self._sources: List[Dict[str, str]] = self._read_sources()
+        # Each name source is optional and untyped: a search with no artist
+        # service simply finds no artists, so a caller assembling a cut-down
+        # registry gets a search that works with fewer answers rather than one
+        # that does not work.
+        self._library = LibrarySearch(
+            track_repository,
+            artists=artist_service.name_rows if artist_service is not None else None,
+            albums=album_service.name_rows if album_service is not None else None,
+            playlists=(
+                (lambda: _playlist_rows(playlist_service))
+                if playlist_service is not None else None
+            ),
+        )
 
-        self._is_searching: bool = False
+        # The query.
+        self._query: str = ""
+        self._clauses: List[Clause] = []
+        self._sort_field: str = ""
+        self._sort_ascending: bool = True
+        self._kind: str = KIND_ALL
+
+        self._state = _SearchState()
+        self._selection = self._state.selection
+
+        self._summary: Dict[str, Any] = {}
+        self._kind_counts: Dict[str, int] = {}
+        self._top_matches: List[Dict[str, Any]] = []
+        self._recent: List[Dict[str, Any]] = []
         self._next_uid: int = 0
-        # One download at a time — see `downloadRow`. Single-valued rather than
-        # a map on purpose: two downloads in flight is not a state this class
-        # can represent, so it is not a state a caller can talk it into.
-        self._download_thread: Optional[QThread] = None
-        self._download_worker: Optional[FetchAudioWorker] = None
-        self._downloading_uid: int = -1
-        self._web_search_thread: Optional[QThread] = None
-        self._web_search_worker: Optional[TrackSourceWorker] = None
 
-        event_bus.subscribe("track.deleted", self._on_track_deleted)
-        if registry is not None and hasattr(registry, "changed"):
-            registry.changed.connect(self._on_providers_changed)
+        self._library_event.connect(self._on_library_event)
+        for name, kind in (
+            ("track.added", "track"), ("track.updated", "updated"),
+            ("track.deleted", "deleted"),
+            ("artist.updated", "names"), ("artist.deleted", "names"),
+            ("album.created", "names"), ("album.updated", "names"),
+            ("album.deleted", "names"),
+            # The running order an album search is ranked by.
+            ("album.reordered", "names"),
+            ("playlist.created", "playlists"), ("playlist.updated", "playlists"),
+            ("playlist.deleted", "playlists"), ("playlist.track_added", "playlists"),
+            ("playlist.track_removed", "playlists"),
+        ):
+            event_bus.subscribe(name, self._bounce(kind))
 
-    @property
-    def _search_in_database(self) -> bool:
-        return self._source == LIBRARY_SOURCE
+    def _bounce(self, kind: str):
+        """A bus handler that does nothing but re-emit on this object's thread.
 
-    @property
-    def _active(self) -> _SearchState:
-        if self._search_in_database:
-            return self._db_state
-        return self._source_states.setdefault(self._source, _SearchState())
-
-    def _online_states(self) -> List[_SearchState]:
-        return list(self._source_states.values())
+        Reads only an id off whatever the event carried — an ORM object
+        travelling between threads is not something to walk on the far side.
+        """
+        def handler(*payload: Any) -> None:
+            first = payload[0] if payload else 0
+            identifier = first if isinstance(first, int) else getattr(first, "id", 0)
+            self._library_event.emit(kind, int(identifier or 0))
+        return handler
 
     # ------------------------------------------------------------------
     # Rows that are not library tracks
     # ------------------------------------------------------------------
 
     def local_value(self, row: int, key: str) -> Any:
-        """Serve online and artist rows from their own dicts; library rows use the cache."""
-        rows = self._active.rows
+        """Serve artist, album and playlist rows from their own dicts."""
+        rows = self._state.rows
         if not rows or row >= len(rows):
             return MISS
-        # A mixed library result holds a dict per row, but only the artist and
-        # album ones carry anything: a track row still has a `tracks` row behind
-        # it and must go to the cache. Returning its (empty) dict's None here
-        # instead would answer "no title" forever, because MISS is what triggers
-        # the fetch — and getting this membership test wrong the other way is how
-        # a whole kind of row comes out blank and stays blank.
-        if (rows[row].get("rowKind") not in self._SELF_SERVED_KINDS
-                and self._search_in_database):
+        # A list holds a dict per row only when the rows are names rather than
+        # tracks; a track row has a `tracks` row behind it and must go to the
+        # cache. Getting this membership test wrong is how a whole kind of row
+        # comes out blank and stays blank.
+        if rows[row].get("rowKind") not in self._SELF_SERVED_KINDS:
             return MISS
-        return rows[row].get(_WEB_KEY.get(key, key))
+        return rows[row].get(key)
 
     def row_value(self, row: int, key: str) -> Any:
-        rows = self._active.rows
+        if key == "matchHint":
+            start = self._state.approximate_from
+            return "similar" if 0 <= start <= row else ""
+        rows = self._state.rows
         if rows and row < len(rows):
-            # An online result that is not in the library has no track id, and
-            # neither does an artist. Report that as None rather than 0 so a GUI can tell
-            # "not a library track" from "id 0".
+            # A name has no track id. Report that as None rather than 0 so a
+            # GUI can tell "not a library track" from "id 0".
             if key == "trackId":
                 return self._ids[row] or None
-            # ROW fields with no database behind them — `coverUrl` above all,
-            # which is the only artwork an online result has, and the artist
-            # fields.
-            # These never reach ``local_value``: ``data()`` sends the whole ROW
-            # tier here.
+            # ROW fields with no database behind them — the fields of a name
+            # row. These never reach ``local_value``: ``data()`` sends the
+            # whole ROW tier here.
             if key in LOCAL_ROW_KEYS:
-                value = rows[row].get(_WEB_KEY.get(key, key))
-                # `rowKind` is the one field every row must answer, including the
-                # track rows in a mixed list whose dict is empty. A delegate
+                value = rows[row].get(key)
+                # `rowKind` is the one field every row must answer. A delegate
                 # branches on it, so leaving it null would make a track row
                 # indistinguishable from one that had not loaded yet.
                 if value is None and key == "rowKind":
                     return "track"
                 return value
+        elif key == "rowKind":
+            return "track"
         return super().row_value(row, key)
 
     # ------------------------------------------------------------------
-    # Properties
+    # The query
+    # ------------------------------------------------------------------
+
+    def _get_query(self) -> str:
+        return self._query
+
+    def _set_query(self, text: str) -> None:
+        text = str(text or "")
+        if text == self._query:
+            return
+        self._query = text
+        self.query_changed.emit()
+        self._run_library()
+
+    #: What is in the search box. Setting it searches at once, synchronously.
+    query = Property(str, _get_query, _set_query, notify=query_changed)
+
+    @Slot()
+    def runSearch(self) -> None:  # noqa: N802
+        """Run the search again, now.
+
+        Not called ``submit``: this class is a ``QAbstractItemModel``, which
+        already has a virtual slot by that name returning ``bool``, and a slot
+        here would override it — Qt then complains about the return value
+        every time it is called.
+        """
+        self._run_library()
+
+    def _get_filters(self) -> List[Dict[str, Any]]:
+        return [self._describe(clause) for clause in self._clauses]
+
+    def _set_filters(self, raw: Any) -> None:
+        self._apply_clauses(parse_clauses(_as_list(raw)))
+
+    #: The filters, as ``[{field, op, value, names}]``. AND-ed.
+    #: ``names`` is there for a filter that holds ids — the artists, albums or
+    #: playlists they stand for, so a GUI can label one without asking again.
+    filters = Property("QVariantList", _get_filters, _set_filters, notify=filters_changed)
+
+    def _describe(self, clause: Clause) -> Dict[str, Any]:
+        described = clause_to_dict(clause)
+        kind = _ID_FIELDS.get(clause.field)
+        if kind is not None and clause.value is not None:
+            ids = clause.value if isinstance(clause.value, tuple) else (clause.value,)
+            described["names"] = [
+                (entry.name if entry is not None else "")
+                for entry in (self._library.name(kind, i) for i in ids)
+            ]
+        return described
+
+    def _apply_clauses(self, clauses: List[Clause]) -> None:
+        if clauses == self._clauses:
+            return
+        self._clauses = clauses
+        self.filters_changed.emit()
+        # The effective kind follows the filters — see `effectiveKind`.
+        self.kind_changed.emit()
+        self._run_library()
+
+    @Slot("QVariant", result=str)
+    def addFilter(self, raw: Any) -> str:  # noqa: N802
+        """Add one filter. Returns ``""``, or the reason it is not a filter."""
+        try:
+            clause = parse_clause(_plain(raw))
+        except ClauseError as exc:
+            return str(exc)
+        if clause not in self._clauses:
+            self._apply_clauses(self._clauses + [clause])
+        return ""
+
+    @Slot(int, "QVariant", result=str)
+    def replaceFilter(self, index: int, raw: Any) -> str:  # noqa: N802
+        """Replace the filter at *index* — an edit. Returns ``""`` or the reason."""
+        if not 0 <= index < len(self._clauses):
+            return self.addFilter(raw)
+        try:
+            clause = parse_clause(_plain(raw))
+        except ClauseError as exc:
+            return str(exc)
+        clauses = list(self._clauses)
+        clauses[index] = clause
+        self._apply_clauses(clauses)
+        return ""
+
+    @Slot(int)
+    def removeFilter(self, index: int) -> None:  # noqa: N802
+        if 0 <= index < len(self._clauses):
+            self._apply_clauses(self._clauses[:index] + self._clauses[index + 1:])
+
+    @Slot()
+    def clearFilters(self) -> None:  # noqa: N802
+        self._apply_clauses([])
+
+    @Slot("QVariant", result="QVariantMap")
+    def previewFilter(self, raw: Any) -> Dict[str, Any]:  # noqa: N802
+        """What one filter would do, before it is applied.
+
+        ``{valid, reason, count, unknown, total}`` — whether it is a filter at
+        all and if not why, how many tracks it selects on its own, how many it
+        could not compare for lack of a value, and how many tracks there are.
+        What an editor shows under the field while a value is being typed.
+        """
+        total = self._repo.count_ids()
+        try:
+            clause = parse_clause(_plain(raw))
+        except ClauseError as exc:
+            return {"valid": False, "reason": str(exc), "count": 0, "unknown": 0, "total": total}
+        missing = unknown_expr(clause)
+        return {
+            "valid": True, "reason": "",
+            "count": self._library.preview_count([clause]),
+            "unknown": self._repo.count_ids([], missing) if missing is not None else 0,
+            "total": total,
+        }
+
+    @Slot(str, str, int, result="QVariantList")
+    def filterValues(self, field_key: str, text: str, limit: int) -> List[Dict[str, Any]]:  # noqa: N802
+        """What a filter on *field_key* can be set to: ``[{value, label, count, art}]``.
+
+        The values that are actually in the library — its artists, albums and
+        playlists by id, its genres and keys by name — narrowed by *text* and
+        ordered the way a picker wants: best match first when something was
+        typed, biggest first when nothing was.
+        """
+        limit = max(1, int(limit or 50))
+        kind = _ID_FIELDS.get(field_key)
+        if kind is not None:
+            if fold(text):
+                entries = self._library.names(kind, text)
+            else:
+                entries = sorted(
+                    self._library.all_names(kind),
+                    key=lambda entry: (-entry.count, entry.folded, entry.id),
+                )
+            return [
+                {"value": entry.id, "label": entry.name, "count": entry.count, "art": entry.art}
+                for entry in entries[:limit]
+            ]
+        wanted = fold(text)
+        return [
+            {"value": value, "label": value, "count": count, "art": ""}
+            for value, count in self._repo.value_counts(field_key)
+            if not wanted or wanted in fold(value)
+        ][:limit]
+
+    @Slot(str, bool, result=str)
+    def absorbShortcuts(self, text: str, final: bool) -> str:  # noqa: N802
+        """Turn the shortcuts in *text* into filters. Returns what is left.
+
+        ``bpm>120 house`` becomes the filter *BPM above 120* and the text
+        ``house``. With *final* false the token still being typed is left
+        alone.
+        """
+        remaining, found = shortcuts.parse(text, bool(final))
+        if not found:
+            return text
+        self._apply_clauses(
+            self._clauses + [clause for clause in found if clause not in self._clauses]
+        )
+        return remaining
+
+    @Property("QVariantList", constant=True)
+    def filterFields(self) -> List[Dict[str, Any]]:  # noqa: N802
+        """Every field a filter may name: ``[{key, kind, ops, nullable}]``."""
+        return field_catalog()
+
+    def _get_sort_field(self) -> str:
+        return self._sort_field
+
+    def _set_sort_field(self, key: str) -> None:
+        self.setSort(key, self._sort_ascending)
+
+    #: A field key to order by, or ``""`` for the natural order: relevance
+    #: when something is typed, newest first when only filters are set.
+    sortField = Property(str, _get_sort_field, _set_sort_field, notify=sort_changed)  # noqa: N815
+
+    def _get_sort_ascending(self) -> bool:
+        return self._sort_ascending
+
+    def _set_sort_ascending(self, ascending: bool) -> None:
+        self.setSort(self._sort_field, ascending)
+
+    sortAscending = Property(  # noqa: N815
+        bool, _get_sort_ascending, _set_sort_ascending, notify=sort_changed
+    )
+
+    @Slot(str, bool)
+    def setSort(self, key: str, ascending: bool) -> None:  # noqa: N802
+        """Order the results by *key*, or by nothing in particular for ``""``."""
+        key, ascending = str(key or ""), bool(ascending)
+        if key == self._sort_field and ascending == self._sort_ascending:
+            return
+        self._sort_field, self._sort_ascending = key, ascending
+        self.sort_changed.emit()
+        self._run_library()
+
+    def _get_kind(self) -> str:
+        return self._kind
+
+    def _set_kind(self, kind: str) -> None:
+        kind = str(kind or "").strip().lower()
+        if kind not in KINDS or kind == self._kind:
+            return
+        self._kind = kind
+        self.kind_changed.emit()
+        self._run_library()
+
+    #: What counts as an answer: ``all``, ``tracks``, ``artists``, ``albums``
+    #: or ``playlists``. See `effectiveKind`.
+    kind = Property(str, _get_kind, _set_kind, notify=kind_changed)
+
+    @Property(str, notify=kind_changed)
+    def effectiveKind(self) -> str:  # noqa: N802
+        """The kind actually in force: ``tracks`` whenever a filter is set."""
+        if self._clauses and self._kind != KIND_ALL:
+            return KIND_TRACKS
+        return self._kind
+
+    @Slot()
+    def reset(self) -> None:
+        """Back to an empty search of everything: no text, no filters, no order."""
+        self._query = ""
+        self._sort_field, self._sort_ascending, self._kind = "", True, KIND_ALL
+        self._clauses = []
+        self.query_changed.emit()
+        self.filters_changed.emit()
+        self.sort_changed.emit()
+        self.kind_changed.emit()
+        self._run_library()
+
+    # ------------------------------------------------------------------
+    # What came back
     # ------------------------------------------------------------------
 
     @Property(int, notify=result_count_changed)
     def result_count(self) -> int:
         return len(self._ids)
 
-    @Property(bool, notify=search_in_database_changed)
-    def search_in_database(self) -> bool:
-        """Whether the library is the source on screen."""
-        return self._search_in_database
+    @Property(str, notify=state_changed)
+    def state(self) -> str:
+        """Where the search stands: ``idle``, ``results``, ``empty`` or ``error``."""
+        return self._state.status
 
-    @Property("QVariantList", notify=sources_changed)
-    def sources(self) -> List[Dict[str, str]]:
-        """The online sources the enabled plugins offer: ``[{key, label, icon, plugin}]``.
+    @Property(str, notify=state_changed)
+    def error(self) -> str:
+        """Why, when `state` is ``error``. For the user to read."""
+        return self._state.error
 
-        Empty on a plain install, which is the GUI's cue to show no source
-        picker at all. The library is not in it: it is always there, and its
-        key is ``"library"``.
+    @Property("QVariantMap", notify=summary_changed)
+    def summary(self) -> Dict[str, Any]:
+        """What the library search did, beyond the rows — for the page to say.
+
+        ``{tracks, libraryTotal, approximateFrom, corrected, excluded,
+        conflicts, broaden}``:
+
+        - ``tracks`` — how many tracks matched, whatever kind is showing.
+        - ``approximateFrom`` / ``corrected`` — the row from which matches are
+          approximate, and the spelling they answer; -1 and ``""`` with none.
+        - ``excluded`` — ``[{index, unknown, imprecise}]``: per filter, the
+          tracks left out because they have no value to compare, or a date
+          too coarse to place.
+        - ``conflicts`` — ``[[i, j]]``: pairs of filters no track can satisfy.
+        - ``broaden`` — ``[{index, count}]``: for an empty result, what
+          removing each filter would find.
         """
-        return [dict(source) for source in self._sources]
+        return dict(self._summary)
 
-    def _get_current_source(self) -> str:
-        return self._source
+    @Property("QVariantMap", notify=summary_changed)
+    def kindCounts(self) -> Dict[str, int]:  # noqa: N802
+        """How many of each kind the library search matched."""
+        return dict(self._kind_counts)
 
-    def _set_current_source(self, key: str) -> None:
-        key = str(key or "") or LIBRARY_SOURCE
-        if key != LIBRARY_SOURCE and key not in {s["key"] for s in self._sources}:
-            return
-        if key == self._source:
-            return
-        self._source = key
-        self._activate(self._active)
-        self.search_in_database_changed.emit()
-        self.search_results_changed.emit()
-        self.result_count_changed.emit()
+    @Property("QVariantList", notify=summary_changed)
+    def topMatches(self) -> List[Dict[str, Any]]:  # noqa: N802
+        """The few artists, albums and playlists whose *name* is what was typed.
 
-    currentSource = Property(  # noqa: N815 (Qt property, camelCase for QML)
-        str, _get_current_source, _set_current_source, notify=search_in_database_changed
-    )
-
-    @Slot(str)
-    def setSource(self, key: str) -> None:  # noqa: N802
-        """Show *key*'s results — ``"library"`` or one of ``sources``."""
-        self._set_current_source(key)
-
-    def _read_sources(self) -> List[Dict[str, str]]:
-        if self._registry is None:
-            return []
-        return [
-            {"key": source.key, "label": source.label, "icon": source.icon,
-             "plugin": source.plugin_id}
-            for source in self._registry.track_sources()
-        ]
-
-    @Slot()
-    def _on_providers_changed(self) -> None:
-        """A plugin went on or off. Re-read the sources; fall back to the library.
-
-        A source that has gone takes its results with it — there is nothing
-        left that could fetch them — and if it was the one on screen the
-        library takes its place, which is the one source that cannot vanish.
+        ``[{kind, id, name, art, count, isComplete}]``, at most six, and only
+        under ``all`` with no filters set. Drawn beside the tracks rather than
+        among them, so a name can be a way in without ever pushing a track off
+        the top of the list.
         """
-        fresh = self._read_sources()
-        if fresh == self._sources:
-            self.refresh_identity_roles()
-            return
-        self._sources = fresh
-        keys = {source["key"] for source in fresh}
-        for key in list(self._source_states):
-            if key not in keys:
-                del self._source_states[key]
-        self.sources_changed.emit()
-        if self._source != LIBRARY_SOURCE and self._source not in keys:
-            self._source = LIBRARY_SOURCE
-            self._activate(self._db_state)
-            self.search_in_database_changed.emit()
-            self.search_results_changed.emit()
-            self.result_count_changed.emit()
-        else:
-            self.refresh_identity_roles()
+        return [dict(match) for match in self._top_matches]
 
-    @Property(bool, notify=is_searching_changed)
-    def isSearching(self) -> bool:  # noqa: N802
-        return self._is_searching
-
-    @Property(int, notify=downloading_changed)
-    def downloadingUid(self) -> int:  # noqa: N802
-        """The row being downloaded right now, or -1 when idle.
-
-        The one place a GUI should read a row's download state from. A row that
-        latches its own spinner on click instead will lose it: these cells live
-        in list delegates, and scrolling one out of the cache buffer and back
-        destroys and rebuilds it with every local flag at its default. Read off
-        here it cannot drift — the same reason `importVM.stashingUid` exists.
-
-        Read-only by construction. There is no setter, so a GUI cannot claim or
-        release the slot; only `downloadRow` and a thread ending move it.
-        """
-        return self._downloading_uid
-
-    @Property(bool, notify=downloading_changed)
-    def isDownloading(self) -> bool:  # noqa: N802
-        """Whether a download is in flight. What greys out the other buttons."""
-        return self._downloading_uid >= 0
-
-    def _get_search_mode(self) -> str:
-        return self._search_mode
-
-    def _set_search_mode(self, mode: str) -> None:
-        mode = str(mode or "").strip().lower()
-        if mode not in self.SEARCH_MODES or mode == self._search_mode:
-            return
-        self._search_mode = mode
-        self.search_mode_changed.emit()
-        # Re-run rather than leaving the old shape on screen: the mode is a
-        # question about the current query, not about the next one.
-        if self._search_in_database and self._active.query:
-            self.text_search(self._active.query)
-
-    searchMode = Property(  # noqa: N815 (Qt property, camelCase for QML)
-        str, _get_search_mode, _set_search_mode, notify=search_mode_changed
-    )
-
-    @Slot()
-    def toggle_search_source(self) -> None:
-        """Between the library and the first online source, for a GUI with one button."""
-        if self._search_in_database and self._sources:
-            self._set_current_source(self._sources[0]["key"])
-        else:
-            self._set_current_source(LIBRARY_SOURCE)
-
-    def _activate(self, state: _SearchState) -> None:
-        """Point the model at one source's rows."""
-        self._selection = state.selection
-        self.set_ids(state.ids, state.uids)
-
-    # ------------------------------------------------------------------
-    # Search
-    # ------------------------------------------------------------------
-
-    @Slot(str)
-    def text_search(self, query: str) -> None:
-        if not query.strip():
-            self._set_results([])
-            return
-        if self._is_searching:
-            return  # ignore a new search while one is running
-        self._active.query = query
-
-        if not self._search_in_database:
-            self._start_web_search(self._source, query)
-            return
-
-        try:
-            self._is_searching = True
-            self.is_searching_changed.emit()
-            if self._search_mode == self.MODE_ALBUMS and self._album_service:
-                self._set_album_result(query)
-            elif (self._search_mode in (self.MODE_TRACKS, self.MODE_ALBUMS)
-                    or self._artist_service is None):
-                # The untouched path. An id vector, no row data, exactly as
-                # before — and where a mode whose service is missing lands, so an
-                # incomplete registry answers with fewer kinds rather than none.
-                self._set_ids_result(self._repo.quick_search_ids(query))
-            else:
-                self._set_mixed_result(query)
-        except Exception as exc:
-            self.error_occurred.emit(str(exc))
-        finally:
-            self._is_searching = False
-            self.is_searching_changed.emit()
-
-    def _set_mixed_result(self, query: str) -> None:
-        """Library results as artists, tracks, or both ranked together.
-
-        Artists come back as rows the model serves itself; tracks stay ids the
-        row cache fills on paint. Both live in one vector, so a delegate sees one
-        list and the selection, the play-all and the scrolling all keep working
-        without knowing two kinds of row exist.
-        """
-        artists = self._artist_service.search(query, limit=50)
-        tracks = (
-            []
-            if self._search_mode == self.MODE_ARTISTS
-            else self._repo.quick_search_rows(query)
-        )
-        ordered = rank(artists, tracks, query)
+    def _run_library(self) -> None:
+        """Answer the query from the library and put the answer in its state."""
+        state = self._state
+        text = self._query.strip()
+        clauses = list(self._clauses)
+        kind = self.effectiveKind
+        state.query = text
+        state.error = ""
+        state.approximate_from = -1
 
         ids: List[int] = []
         rows: List[Dict[str, Any]] = []
-        for entry in ordered:
-            if entry["kind"] == "artist":
-                artist = entry["artist"]
-                ids.append(0)
-                rows.append({
-                    "rowKind": "artist",
-                    "artistId": artist["id"],
-                    "artistName": artist["name"],
-                    "artistImageHash": artist["image_hash"],
-                    "artistTrackCount": artist["track_count"],
-                    # Mirrored onto the track fields a plain delegate already
-                    # binds, so a GUI that has not learned about `rowKind` shows
-                    # the artist's name rather than an empty row.
-                    "title": artist["name"],
-                    "coverHash": artist["image_hash"],
-                })
-            else:
-                ids.append(entry["id"])
-                # Empty: a track row has a database row behind it, and
-                # `local_value` sends it to the cache rather than reading this.
-                rows.append({})
+        summary: Dict[str, Any] = {
+            "tracks": 0, "libraryTotal": 0, "approximateFrom": -1, "corrected": "",
+            "excluded": [], "conflicts": [], "broaden": [],
+        }
+        counts: Dict[str, int] = {}
+        strip: List[Dict[str, Any]] = []
 
-        state = self._db_state
-        state.ids = ids
-        state.uids = self._mint_uids(len(ids))
-        state.rows = rows
-        state.selection.clear()
-        if self._search_in_database:
-            self._activate(state)
-        self._announce()
+        if not text and not clauses:
+            state.status = STATE_IDLE
+        else:
+            try:
+                found = self._library.tracks(
+                    text, clauses, self._sort_field, self._sort_ascending,
+                )
+                names = self._names(text) if text and not clauses else {}
+                if kind in _NAME_KINDS:
+                    rows = [_name_row(kind, entry) for entry in names.get(kind, [])]
+                    ids = [0] * len(rows)
+                else:
+                    ids = found.ids
+                    state.approximate_from = found.approximate_from
+                    if kind == KIND_ALL:
+                        strip = self._strip(text) if names else []
+                counts = {KIND_TRACKS: len(found.ids)}
+                counts.update({name: len(entries) for name, entries in names.items()})
+                summary = self._summarise(text, clauses, found)
+                state.status = STATE_RESULTS if ids else STATE_EMPTY
+            except Exception as exc:  # noqa: BLE001
+                state.status, state.error = STATE_ERROR, str(exc)
 
-    def _set_album_result(self, query: str) -> None:
-        """Library results as albums, and only albums.
-
-        No ranking pass. `rank()` exists to interleave two kinds of answer to one
-        question; this mode has one kind, and the repository has already ordered
-        it — exact name, then prefix, then contains, then catalogue size — by the
-        same rule the artist search uses.
-
-        Every id is 0, so `get_result_ids()` and `trackIds()` come back empty and
-        "Play all" over a page of albums correctly offers nothing. There is no
-        ambiguity to resolve there: an album is a route to a page, not a track to
-        queue.
-        """
-        found = self._album_service.search(query, limit=50)
-
-        ids: List[int] = [0] * len(found)
-        rows: List[Dict[str, Any]] = [
-            {
-                "rowKind": "album",
-                "albumId": album["id"],
-                "albumName": album["name"],
-                "albumCoverHash": album["cover_hash"],
-                "albumTrackCount": album["track_count"],
-                "albumIsComplete": bool(album.get("is_complete", False)),
-                # Mirrored onto the track fields a plain delegate already binds,
-                # the same bargain the artist rows make: a GUI that has not
-                # learned about `rowKind` shows the record's name and sleeve
-                # rather than an empty row.
-                "title": album["name"],
-                "coverHash": album["cover_hash"],
-            }
-            for album in found
-        ]
-
-        state = self._db_state
-        state.ids = ids
-        state.uids = self._mint_uids(len(ids))
-        state.rows = rows
-        state.selection.clear()
-        if self._search_in_database:
-            self._activate(state)
-        self._announce()
-
-    @Slot("QVariantList")
-    def advanced_search(self, filters: list) -> None:
-        try:
-            self._is_searching = True
-            self.is_searching_changed.emit()
-            parsed = [f for f in (parse_filter(raw) for raw in filters) if f is not None]
-            self._set_ids_result(self._repo.query_ids(parsed))
-        except Exception as exc:
-            self.error_occurred.emit(str(exc))
-        finally:
-            self._is_searching = False
-            self.is_searching_changed.emit()
-
-    @Slot()
-    def load_all_tracks(self) -> None:
-        """Show the whole library.
-
-        Cheap now: it resolves to an id vector, and no row is read until it is
-        painted.
-        """
-        self.advanced_search([])
-
-    @Slot(result="QVariantList")
-    def get_result_ids(self) -> list:
-        """The library track ids of the current results."""
-        return [track_id for track_id in self._ids if track_id]
-
-    @Slot(int, result="QVariant")
-    def webResult(self, uid: int):  # noqa: N802
-        """The whole result dict behind an online row, or ``None``.
-
-        An online result carries more than the roles expose — the artwork URLs
-        have no catalog field at all, and the release date is not spelled
-        ``date`` — and the import flow wants all of it. Handing the dict over
-        whole is what lets a GUI say "this local file is that track" without the
-        model growing a role per field.
-
-        Reads every online state rather than the active one: the caller is
-        asking about an online row, and switching the source to the library
-        must not make this answer about a different list. A copy, so a GUI
-        cannot edit the results out from under the model.
-        """
-        found = self._online_row(uid)
-        return dict(found[1]) if found is not None else None
-
-    def _online_row(self, uid: int) -> Optional[tuple[_SearchState, Dict[str, Any], int]]:
-        for state in self._online_states():
-            if uid in state.uids:
-                index = state.uids.index(uid)
-                return state, state.rows[index], index
-        return None
-
-    @Slot()
-    def clear_results(self) -> None:
-        self._set_results([])
-        self._active.query = ""
-
-    # ------------------------------------------------------------------
-    # Applying results
-    # ------------------------------------------------------------------
-
-    def _set_ids_result(self, ids: List[int]) -> None:
-        """Database results: an ordered id vector, no row data."""
-        state = self._db_state
         state.ids = list(ids)
         state.uids = self._mint_uids(len(ids))
-        state.rows = []
+        state.rows = rows
         state.selection.clear()
-        if self._search_in_database:
-            self._activate(state)
+        self._summary, self._kind_counts, self._top_matches = summary, counts, strip
+        self._selection = state.selection
+        self.set_ids(state.ids, state.uids)
         self._announce()
+        self.summary_changed.emit()
 
-    def _set_results(self, results: List[Dict[str, Any]], key: Optional[str] = None) -> None:
-        """Online results: flat dicts the model serves itself."""
-        state = self._active if key is None else self._source_states.setdefault(key, _SearchState())
-        state.rows = list(results)
-        state.ids = [int(r.get("id") or 0) for r in state.rows]
-        state.uids = self._mint_uids(len(state.rows))
-        state.selection.clear()
-        if state is self._active:
-            self._activate(state)
-            self._announce()
+    def _names(self, text: str) -> Dict[str, list]:
+        return {
+            kind: self._library.names(index_kind, text)
+            for kind, index_kind in _NAME_KINDS.items()
+        }
+
+    def _strip(self, text: str) -> List[Dict[str, Any]]:
+        """Up to `STRIP_SIZE` names for the strip, a few of each kind.
+
+        Only names matched as words — never one found inside another word. The
+        strip has room for six and none for a guess: under ``avo`` it should
+        offer *AVØ* and not *Veronica Bravo*.
+        """
+        found = {
+            kind: self._library.names(index_kind, text, max_band=2)
+            for kind, index_kind in _NAME_KINDS.items()
+        }
+        strip: List[Dict[str, Any]] = []
+        for kind, quota in _STRIP_QUOTA:
+            strip.extend(_strip_item(kind, entry) for entry in found[kind][:quota])
+        # Room left over goes to whichever kind had more to give.
+        for kind, quota in _STRIP_QUOTA:
+            for entry in found[kind][quota:]:
+                if len(strip) >= STRIP_SIZE:
+                    return strip
+                strip.append(_strip_item(kind, entry))
+        return strip[:STRIP_SIZE]
+
+    def _summarise(
+        self, text: str, clauses: List[Clause], found: LibraryResult,
+    ) -> Dict[str, Any]:
+        summary: Dict[str, Any] = {
+            "tracks": len(found.ids),
+            "libraryTotal": len(self._library.index),
+            "approximateFrom": found.approximate_from,
+            "corrected": found.corrected,
+            "excluded": [], "conflicts": [], "broaden": [],
+        }
+        if clauses:
+            summary["excluded"] = self._library.excluded(text, clauses)
+            summary["conflicts"] = [list(pair) for pair in find_conflicts(clauses)]
+            if not found.ids:
+                summary["broaden"] = self._library.broaden(text, clauses)
+        return summary
+
+    # ------------------------------------------------------------------
+    # Recent searches
+    # ------------------------------------------------------------------
+
+    @Property("QVariantList", notify=recent_changed)
+    def recentSearches(self) -> List[Dict[str, Any]]:  # noqa: N802
+        """This session's searches, newest first: ``[{text, filters}]``.
+
+        Only the ones somebody meant — see `rememberSearch`. Not kept between
+        launches: a search is where you were, and a filter still narrowing
+        things a week later is how a search comes to look broken.
+        """
+        return [dict(entry) for entry in self._recent]
+
+    @Slot()
+    def rememberSearch(self) -> None:  # noqa: N802
+        """Record the search on screen as one worth coming back to.
+
+        Called by a GUI at the moments that mean it was: a result played or
+        opened, Enter pressed, the search taken somewhere else. Never on a
+        keystroke — that would remember ``s``, ``sk`` and ``skr``.
+        """
+        text = self._query.strip()
+        filters = self._get_filters()
+        if not text and not filters:
+            return
+        entry = {"text": text, "filters": filters}
+        key = (text.casefold(), repr(filters))
+        kept = [e for e in self._recent if (e["text"].casefold(), repr(e["filters"])) != key]
+        self._recent = ([entry] + kept)[:RECENT_SIZE]
+        self.recent_changed.emit()
+
+    @Slot(int)
+    def applyRecent(self, index: int) -> None:  # noqa: N802
+        """Run a remembered search again."""
+        if not 0 <= index < len(self._recent):
+            return
+        entry = self._recent[index]
+        if entry["text"] != self._query:
+            self._query = entry["text"]
+            self.query_changed.emit()
+        self._clauses = parse_clauses(entry["filters"])
+        self.filters_changed.emit()
+        self.kind_changed.emit()
+        self._run_library()
+
+    @Slot()
+    def clearRecent(self) -> None:  # noqa: N802
+        if self._recent:
+            self._recent = []
+            self.recent_changed.emit()
+
+    # ------------------------------------------------------------------
+    # Rows
+    # ------------------------------------------------------------------
 
     def _mint_uids(self, count: int) -> List[int]:
         first = self._next_uid
@@ -630,229 +668,103 @@ class SearchViewModel(TrackListModel):
     def _announce(self) -> None:
         self.search_results_changed.emit()
         self.result_count_changed.emit()
-
-    # ------------------------------------------------------------------
-    # Online search
-    # ------------------------------------------------------------------
-
-    def _start_web_search(self, key: str, query: str) -> None:
-        if self._web_search_thread is not None:
-            return  # a previous search is still running
-        source = self._registry.track_source(key) if self._registry is not None else None
-        if source is None:
-            self.error_occurred.emit("That source is no longer available")
-            return
-        self._is_searching = True
-        self.is_searching_changed.emit()
-
-        thread = QThread(self)
-        worker = TrackSourceWorker(source, query)
-        worker.moveToThread(thread)
-        thread.started.connect(worker.run)
-        worker.finished.connect(self._on_web_search_finished)
-        worker.failed.connect(self._on_web_search_failed)
-        own_worker(thread, worker, self._on_web_search_stopped)
-        self._web_search_thread = thread
-        self._web_search_worker = worker
-        thread.start()
-
-    @Slot(str, list)
-    def _on_web_search_finished(self, key: str, results: list) -> None:
-        # The source went while it was searching; its results have nowhere to go.
-        if key not in {source["key"] for source in self._sources}:
-            return
-        # Annotate which results are already in the library.
-        #
-        # Through `find_owned`, which is the same question the import list asks
-        # and asks it the same way: by every id that names the recording, and
-        # then by the recording itself. A result the library holds from a
-        # different release of the same record used to show as new here and as
-        # owned in the import tab, off one press each — the badge and the list
-        # now cannot disagree.
-        for result, track_id in zip(results, self.track_service.find_owned(results)):
-            result["id"] = track_id
-        self._set_results(results, key)
-
-    @Slot(str, str)
-    def _on_web_search_failed(self, key: str, message: str) -> None:
-        self.error_occurred.emit(f"Search failed: {message}")
-
-    @Slot()
-    def _on_web_search_stopped(self) -> None:
-        self._web_search_thread = None
-        self._web_search_worker = None
-        self._is_searching = False
-        self.is_searching_changed.emit()
+        self.state_changed.emit()
 
     # ------------------------------------------------------------------
     # Event bus handlers
     # ------------------------------------------------------------------
 
+    @Slot(str, int)
+    def _on_library_event(self, kind: str, identifier: int) -> None:
+        """The library moved. Keep the index true; touch the list as little as possible.
+
+        Only a deletion changes the rows on screen, because only a deletion
+        makes one of them wrong. An edit repaints the row it changed; an
+        addition waits for the next search. Re-running the search under
+        someone reading its results would reset their scroll and their
+        selection to tell them something they did not ask.
+        """
+        if kind == "deleted":
+            self._library.track_removed(identifier)
+            self._on_track_deleted(identifier)
+        elif kind == "updated":
+            self._library.track_changed(identifier)
+            self.invalidate_track(identifier)
+        elif kind == "track":
+            self._library.track_changed(identifier)
+        elif kind == "playlists":
+            self._library.names_changed(PLAYLIST)
+        else:
+            self._library.names_changed()
+
     def _on_track_deleted(self, track_id: int) -> None:
         track_id = int(track_id)
         self._cache.invalidate(track_id)
-        for state in (self._db_state, *self._online_states()):
-            rows = [i for i, tid in enumerate(state.ids) if tid == track_id]
-            if not rows:
-                continue
-            for row in reversed(rows):
-                active = state is self._active
-                if active:
-                    self.beginRemoveRows(QModelIndex(), row, row)
-                state.selection.set_selected(state.uids[row], False)
-                state.ids.pop(row)
-                state.uids.pop(row)
-                if state.rows:
-                    state.rows.pop(row)
-                if active:
-                    self._set_vectors(state.ids, state.uids)
-                    self.endRemoveRows()
-            self._announce()
-            self.refresh_selection()
-
-    # ------------------------------------------------------------------
-    # Downloads
-    # ------------------------------------------------------------------
-
-    @Slot(int)
-    def downloadRow(self, uid: int) -> None:  # noqa: N802
-        """Start one download, if nothing else is downloading.
-
-        **Downloads run one at a time, and the limit is enforced here.** Not in
-        the GUI: a dimmed button is a courtesy, and this method is the only way
-        to reach `FetchAudioWorker` from search, so it is where the limit has to
-        hold however the call arrives.
-
-        The reason is that every download ends by writing to the database
-        through the one `Session` the whole application shares
-        (`bootstrap.create_session`), and a SQLAlchemy session is not
-        thread-safe. Two workers finishing at once can interleave their flushes:
-        one commits the other's half-built track, `get_or_create` resolves the
-        same artist twice, or the session raises mid-flush and a download that
-        actually succeeded is reported as failed. The import pipeline reached
-        the same conclusion about the same write path first; see the note atop
-        `app.importer.import_workers`.
-
-        Three ways in and three different answers, in this order:
-
-        * the row already downloading — silence. Clicking it twice means the
-          user wants what is already happening.
-        * nothing can fetch it — `download_blocked`, with the reason, so the
-          GUI can offer Settings → Plugins. Ahead of the busy check because that
-          stays the honest answer whether or not something else is running.
-        * something else downloading — `download_busy`, and nothing starts.
-        """
-        uid = int(uid)
-        if uid < 0 or uid == self._downloading_uid:
+        state = self._state
+        rows = [i for i, tid in enumerate(state.ids) if tid == track_id]
+        if not rows:
             return
-        found = self._online_row(uid)
-        if found is None:
-            return
-        _state, row, _index = found
+        for row in reversed(rows):
+            self.beginRemoveRows(QModelIndex(), row, row)
+            state.selection.set_selected(state.uids[row], False)
+            state.ids.pop(row)
+            state.uids.pop(row)
+            if state.rows:
+                state.rows.pop(row)
+            if 0 <= state.approximate_from and row < state.approximate_from:
+                state.approximate_from -= 1
+            self._set_vectors(state.ids, state.uids)
+            self.endRemoveRows()
+        self._announce()
+        self.refresh_selection()
 
-        # Refused here so no thread is ever started for a download that cannot
-        # happen. The plugin host checks consent again on its own, immediately
-        # before the request goes out.
-        source = self._registry.audio_source_for(row) if self._registry is not None else None
-        if source is None:
-            self.download_blocked.emit(
-                uid, "No enabled plugin can fetch this track. "
-                     "Install or turn one on in Settings → Plugins.",
-            )
-            return
-        if not self._registry.has_consent(source.plugin_id):
-            self.download_blocked.emit(uid, f"{source.name} needs you to agree to its terms first.")
-            return
 
-        if self._downloading_uid >= 0:
-            self.download_busy.emit(uid)
-            return
+def _plain(raw: Any) -> Any:
+    """A value from QML as plain Python — a ``QJSValue`` unwrapped."""
+    return raw.toVariant() if hasattr(raw, "toVariant") else raw
 
-        # The result row this download came from already knows every credited
-        # artist and their identities — the fetched file may only know the
-        # primary's. It is sitting in memory either way, so handing it over
-        # costs nothing and identifies the whole credit rather than a third of
-        # it. Added only when non-empty: `fetch_and_stash` counts any non-empty
-        # value as a win and an empty *list* passes that test, so `[]` here
-        # would erase what the source did supply.
-        override: Optional[Dict[str, Any]] = (
-            {"artist_refs": row["artist_refs"]} if row.get("artist_refs") else None
-        )
 
-        thread = QThread(self)
-        worker = FetchAudioWorker(
-            uid, row, self.track_service, self._registry, self.cover_service,
-            metadata_override=override,
-            lyrics_service=self._lyrics_service,
-        )
-        worker.moveToThread(thread)
+def _as_list(raw: Any) -> list:
+    raw = _plain(raw)
+    return list(raw) if isinstance(raw, (list, tuple)) else []
 
-        thread.started.connect(worker.run)
-        worker.finished.connect(self._on_download_worker_finished)
-        worker.failed.connect(self._on_download_worker_failed)
-        worker.done.connect(self._on_download_worker_done)
-        worker.progress.connect(self.download_progress)
-        own_worker(thread, worker, self._on_download_thread_stopped)
 
-        # Claimed before the thread exists, so there is no window in which the
-        # work has started but the slot still reads free. Everything from here
-        # to `_on_download_thread_stopped` runs on the main thread — this slot
-        # is called from QML, and the worker's signals cross back queued — so
-        # the check above and this claim cannot be split by another caller.
-        self._downloading_uid = uid
-        self._download_thread = thread
-        self._download_worker = worker
-        thread.start()
-        # Last, so nothing handling it can observe a claim without a thread.
-        self.downloading_changed.emit()
+def _playlist_rows(playlist_service: Any) -> List[Dict[str, Any]]:
+    """Every playlist as ``{id, name, count, art}``, for the search index."""
+    return [
+        {"id": int(row["id"]), "name": row.get("name") or "",
+         "count": int(row.get("track_count") or 0), "art": row.get("cover_hash") or ""}
+        for row in playlist_service.get_summaries()
+    ]
 
-    @Slot(int, int)
-    def _on_download_worker_finished(self, uid: int, track_id: int) -> None:
-        found = self._online_row(uid)
-        if found is not None:
-            state, result, row = found
-            result["id"] = track_id
-            state.ids[row] = int(track_id)
-            if state is self._active:
-                self._set_vectors(state.ids, state.uids)
-                self.dataChanged.emit(self.index(row), self.index(row))
-        self.download_completed.emit(uid, track_id)
 
-    @Slot(int, str)
-    def _on_download_worker_failed(self, uid: int, error_message: str) -> None:
-        self.download_failed.emit(uid, error_message)
+def _strip_item(kind: str, entry: Any) -> Dict[str, Any]:
+    return {
+        "kind": kind[:-1], "id": entry.id, "name": entry.name, "art": entry.art,
+        "count": entry.count, "isComplete": bool(entry.extra.get("is_complete", False)),
+    }
 
-    @Slot(int)
-    def _on_download_worker_done(self, uid: int) -> None:
-        """This download is over. Its thread may not be — see `own_worker`."""
-        self.download_finished.emit(uid)
 
-    @Slot()
-    def _on_download_thread_stopped(self) -> None:
-        """The download's thread has gone. Release it, and free the slot.
+def _name_row(kind: str, entry: Any) -> Dict[str, Any]:
+    """An artist, album or playlist as a row of a track list.
 
-        ``QThread.finished`` carries nothing to say which download ended, and
-        does not need to: there is only ever one.
-
-        Freeing the slot here rather than on the worker's ``done`` is what makes
-        the limit mean what `downloadRow` says it means. ``done`` is emitted
-        from inside ``run``, with the thread still alive — releasing there would
-        let the next download start alongside a worker that has not finished
-        unwinding. By ``finished`` the previous worker is genuinely gone, so no
-        two of them are ever live at once, whatever they were doing.
-
-        This is also where the references are dropped, which they may not be any
-        earlier; see :mod:`app.viewmodels.worker_threads` for what goes wrong.
-        """
-        self._download_thread = None
-        self._download_worker = None
-        if self._downloading_uid >= 0:
-            self._downloading_uid = -1
-            self.downloading_changed.emit()
-
-    def shutdown(self) -> None:
-        """Ask a download in flight to stop, before the window goes."""
-        if self._download_worker is not None:
-            self._download_worker.cancel()
-        if self._web_search_worker is not None:
-            self._web_search_worker.cancel()
+    Its name and picture are mirrored onto the track fields a plain delegate
+    already binds, so a GUI that has not learned about `rowKind` shows the
+    name and the artwork rather than an empty row.
+    """
+    mirrored = {"title": entry.name, "coverHash": entry.art}
+    if kind == KIND_ARTISTS:
+        return {
+            "rowKind": "artist", "artistId": entry.id, "artistName": entry.name,
+            "artistImageHash": entry.art, "artistTrackCount": entry.count, **mirrored,
+        }
+    if kind == KIND_ALBUMS:
+        return {
+            "rowKind": "album", "albumId": entry.id, "albumName": entry.name,
+            "albumCoverHash": entry.art, "albumTrackCount": entry.count,
+            "albumIsComplete": bool(entry.extra.get("is_complete", False)), **mirrored,
+        }
+    return {
+        "rowKind": "playlist", "playlistId": entry.id, "playlistName": entry.name,
+        "playlistCoverHash": entry.art, "playlistTrackCount": entry.count, **mirrored,
+    }

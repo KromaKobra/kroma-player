@@ -264,7 +264,7 @@ def test_sort_is_case_insensitive_for_text(db, library):
 
 
 def test_filters_narrow_the_id_vector(query):
-    query.filters = [{"field": "album", "operator": "Equals", "value": "Album 3"}]
+    query.filters = [{"field": "album", "op": "eq", "value": "Album 3"}]
     query.refresh()
     assert query.count == TRACK_COUNT // 60
 
@@ -274,22 +274,48 @@ def test_filters_narrow_the_id_vector(query):
 
 
 def test_relationship_filter(query):
-    query.filters = [{"field": "artist", "operator": "Equals", "value": "Artist 000"}]
+    query.filters = [{"field": "artist", "op": "eq", "value": "Artist 000"}]
     query.refresh()
     assert query.count == TRACK_COUNT // 40
 
 
 def test_two_filters_on_the_same_relationship_do_not_double_join(query):
     query.filters = [
-        {"field": "artist", "operator": "Contains", "value": "Artist"},
-        {"field": "artist", "operator": "Contains", "value": "00"},
+        {"field": "artist", "op": "contains", "value": "Artist"},
+        {"field": "artist", "op": "contains", "value": "00"},
     ]
     query.refresh()
     assert query.count > 0
 
 
+def test_a_date_filter_compares_the_span_not_the_integer(query, db):
+    """``after 2024`` is 2025 onwards — not ``release_date > 2024``, which every
+    stored date satisfies — and a year-only date is placed in its year."""
+    from app.models.track import Track
+
+    db.session.query(Track).update({Track.release_date: 0})
+    stored = {1: 20240000, 2: 20240600, 3: 20240615, 4: 20250000, 5: 20231231}
+    for track_id, value in stored.items():
+        db.session.query(Track).filter(Track.id == track_id).update({Track.release_date: value})
+    db.session.commit()
+
+    def ids(op, value):
+        query.filters = [{"field": "date", "op": op, "value": value}]
+        query.refresh()
+        return sorted(query.trackIds())
+
+    assert ids("gt", "2024") == [4]
+    assert ids("eq", "2024") == [1, 2, 3]
+    assert ids("lt", 2024) == [5]
+    assert ids("gte", "2024-06") == [2, 3, 4]
+    # A track known only to be from 2024 cannot be said to be after June 15th.
+    assert ids("gt", "2024-06-14") == [3, 4]
+    assert ids("between", ["2023", "2024"]) == [1, 2, 3, 5]
+    assert len(ids("unknown", None)) == TRACK_COUNT - len(stored)
+
+
 def test_malformed_filters_are_ignored(query):
-    query.filters = [{"field": "nonsense", "operator": "??", "value": "x"}]
+    query.filters = [{"field": "nonsense", "op": "??", "value": "x"}]
     query.refresh()
     assert query.count == TRACK_COUNT
 
@@ -403,7 +429,7 @@ def test_selection_survives_only_for_rows_still_present(query):
     ids = query.track_ids()
     query.setSelectedMultiple([ids[0], ids[1]])
 
-    query.filters = [{"field": "album", "operator": "Equals", "value": "Album 3"}]
+    query.filters = [{"field": "album", "op": "eq", "value": "Album 3"}]
     query.refresh()
     assert query.selectedTrackIds() == [], "selected rows are no longer in the list"
 

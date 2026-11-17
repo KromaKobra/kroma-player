@@ -170,9 +170,29 @@ class IdKind:
 
 @dataclass(frozen=True)
 class TrackSourceDecl:
+    """One track source, and how it wants to be asked.
+
+    The asking policy is the plugin's to state, because only the plugin knows
+    what is behind it. A catalogue across a network wants a deliberate
+    request, a cache and a cap; a folder on the same machine could answer every
+    keystroke. The defaults are what a source that says nothing gets: asked
+    only when the user submits, from two characters, a page of 20 at a time up
+    to 100 rows, with an answer reused for ten minutes.
+    """
+
     id: str
     query: bool = False
     label: str = ""
+    #: Shorter queries are not sent at all.
+    min_query: int = 2
+    #: Rows asked for at a time.
+    page_size: int = 20
+    #: The most rows a query is grown to, a page at a time.
+    max_rows: int = 100
+    #: How long an answer is reused for the same query. 0 never reuses one.
+    cache_seconds: int = 600
+    #: Whether the source is asked as the text changes, rather than on submit.
+    search_as_you_type: bool = False
 
 
 @dataclass(frozen=True)
@@ -344,6 +364,29 @@ def _require_str(data: Mapping, key: str, where: str) -> str:
 def _opt_str(data: Mapping, key: str) -> str:
     value = data.get(key)
     return value.strip() if isinstance(value, str) else ""
+
+
+def _opt_int(data: Mapping, key: str, default: int, low: int, high: int, where: str) -> int:
+    """An optional whole number, refused outside ``low..high`` rather than clamped.
+
+    A manifest is written once and read by every user; a value out of range is
+    a mistake its author should hear about at install, not a quiet surprise.
+    """
+    value = data.get(key)
+    if value is None:
+        return default
+    if not isinstance(value, int) or isinstance(value, bool) or not low <= value <= high:
+        raise PluginManifestError(f"{where}: '{key}' must be a whole number from {low} to {high}")
+    return value
+
+
+def _opt_bool(data: Mapping, key: str, default: bool, where: str) -> bool:
+    value = data.get(key)
+    if value is None:
+        return default
+    if not isinstance(value, bool):
+        raise PluginManifestError(f"{where}: '{key}' must be true or false")
+    return value
 
 
 def _str_list(data: Mapping, key: str, where: str) -> Tuple[str, ...]:
@@ -547,6 +590,11 @@ def _provides(data: Mapping, plugin_id: str, kinds: Sequence[IdKind], where: str
             raise PluginManifestError(f"{at}: id {local!r} is not a valid identifier")
         sources.append(TrackSourceDecl(
             id=local, query=bool(entry.get("query")), label=_opt_str(entry, "label"),
+            min_query=_opt_int(entry, "minQuery", 2, 0, 100, at),
+            page_size=_opt_int(entry, "pageSize", 20, 1, 500, at),
+            max_rows=_opt_int(entry, "maxRows", 100, 1, 10_000, at),
+            cache_seconds=_opt_int(entry, "cacheSeconds", 600, 0, 86_400, at),
+            search_as_you_type=_opt_bool(entry, "searchAsYouType", False, at),
         ))
     return dict(raw), tuple(sources)
 

@@ -41,11 +41,17 @@ Requires GUI API version 13 (Kroma Player with `docs/GUI_API.md`).
   halves (under 900px) shows the artwork alone as it always has.
 - **Queue** — the queue and play history behind one toggle, with the playing
   row marked by an animated level meter.
-- **Browse** — your library, and whatever online sources the enabled plugins
-  offer, in one place. Library filtering runs as you type; online searches wait
-  for Enter, since each is a network round trip. With no plugin on there is no
-  source picker at all. An empty box in library mode shows everything, so this doubles as the
-  browse-all view.
+- **Search** — the search box always searches your library, as you type:
+  songs in a list, with the artists, albums and playlists whose name matched in
+  a strip above it and as tabs. `Filter` builds structured conditions (BPM,
+  release date, artist, playlist, …) that show as chips; typing `bpm>120` in
+  the box makes the same chip. A track source a plugin offers is not a mode of
+  the box but somewhere a search is taken: a `Search <source>` button — or
+  Enter, when the library found nothing — carries what you typed to that
+  source's own page (`views/sources/SourceView`, drawn from `sourceVM`), with
+  an arrow back, and typing anything returns to the library. How short a query
+  a source takes, and how it pages, is the plugin's to say. With no plugin on
+  there is no such button, and nothing else changes.
 - **Playlists** — a cover grid that opens into a detail page with its own hero.
 - **Songs, Albums, Artists** — the library's three faces. An album or artist
   opens inside its own tab, as does a track's editor inside Songs — see
@@ -91,9 +97,11 @@ going back replaces the forward branch. The history button opens a keyboard
 accessible list anchored to its control. Revisiting an already loaded editor
 preserves staged changes; replacing it with another item asks before discarding.
 
-Search is available from every page. Typing opens Search and library results
-update through its existing debounce; online searches still require Enter.
-Older online queries return as drafts requiring Enter to refresh their results.
+Search is available from every page. Typing opens Search and always searches
+the library, even when a source's page was on screen; a search is taken to a
+source only by its button, by `Ctrl + Enter`, or by Enter when the library found
+nothing. A source's page is its own step in history, one level into the Search
+tab, so Back returns to the library search it was taken from.
 Escape clears text first, then returns focus to the content. Windows uses the
 existing native frameless bridge for shell snapping, minimize, maximize, and
 restore. Linux window controls remain subject to the compositor's policies,
@@ -106,6 +114,8 @@ including tiling window managers; no manual window geometry is used.
 | `Ctrl + →` / `Ctrl + ←` | Next / previous track |
 | `↑` / `↓` | Volume |
 | `Ctrl + F` | Focus and select the global search text |
+| `Ctrl + Enter` | On Search: take the text to the first plugin source |
+| `Ctrl + Shift + F` | On Search: add a filter |
 | `Alt + ←` / `Alt + →` | Previous / next view |
 | `Ctrl + 1`…`6` | Jump to a section; again to go to its root |
 | `Ctrl + I` | Toggle the details panel |
@@ -169,8 +179,8 @@ only for fields the backend catalog marks sortable. Grid view has no headers,
 so its ⋯ menu keeps a Sort section over the same two preferences.
 
 Column widths are one key per profile — `columns.queue`, `columns.library`,
-`columns.playlist`, `columns.album`, `columns.search`, `columns.webSearch`,
-`columns.import`. The album keeps its own even though it draws the library's
+`columns.playlist`, `columns.album`, `columns.search`, `columns.webSearch`
+(a source page's rows — the key predates the name), `columns.import`. The album keeps its own even though it draws the library's
 columns: its rows can drop the artwork, which changes the width the columns have
 to share out, and a layout object holds that budget for every table using it.
 
@@ -398,14 +408,17 @@ components/           Reusable pieces, grouped by responsibility
   importing/            import button, legend, options, ImportSources.js
   library/              collection layouts, cards, heroes, badges, display options
   playback/             transport, seek/volume, lyrics, meters, focus handle
+  search/               chips, filter popup, top-matches strip, messages, Filters.js
   settings/             searchable controls, pane, tab bar, vault move guide
   shell/                navigation, title bar, sidebars, details, window resizing
   tracks/               TrackTable, rows, columns, skeletons, TrackColumns.js
 views/                Complete destinations, grouped by feature
   editing/              AlbumEditView, ArtistEditView, TrackEditView
   importing/            ImportView
-  library/              LibraryView, BrowseView, PlaylistsView, AlbumView, ArtistView
+  library/              LibraryView, PlaylistsView, AlbumView, ArtistView
   playback/             NowPlayingView, QueueView, BackingTrackView
+  search/               SearchView
+  sources/              SourceView — any plugin track source's page
   settings/             SettingsView owns category selection and search
     tabs/                 Appearance, Playback, Backing, Library, Plugins, System, About
 ```

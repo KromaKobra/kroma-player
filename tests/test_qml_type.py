@@ -134,7 +134,7 @@ def test_filters_and_sort_are_settable_from_qml(qt_app, qml_env, tmp_path):
             property alias matched: q.count
             TrackQuery {
                 id: q
-                filters: [{ field: "album", operator: "Equals", value: "Album 3" }]
+                filters: [{ field: "album", op: "eq", value: "Album 3" }]
                 sortField: "duration"
                 sortAscending: false
             }
@@ -161,7 +161,7 @@ def test_two_independent_queries_coexist(qt_app, qml_env, tmp_path):
             TrackQuery { id: all }
             TrackQuery {
                 id: filtered
-                filters: [{ field: "album", operator: "Equals", value: "Album 7" }]
+                filters: [{ field: "album", op: "eq", value: "Album 7" }]
             }
         }
         """,

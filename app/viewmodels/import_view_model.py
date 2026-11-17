@@ -954,8 +954,8 @@ class ImportViewModel(QAbstractListModel):
         thread.start()
 
     # Both arguments are QVariant rather than the tighter QUrl/QVariantMap. The
-    # pairing this exists for is `importFileAs(file, searchVM.webResult(uid))`,
-    # and `webResult` answers null for a uid it does not know — which against a
+    # pairing this exists for is `importFileAs(file, sourceVM.sourceRow(uid))`,
+    # and `sourceRow` answers null for a uid it does not know — which against a
     # QVariantMap parameter is a QML TypeError rather than something this can
     # answer. Taken loosely it is one more empty dict, and the row still gets
     # the file the user picked.
@@ -972,8 +972,8 @@ class ImportViewModel(QAbstractListModel):
         consumes these same fields whether they arrived from an identify run or
         from here.
 
-        *metadata* is an online search result — see ``SearchViewModel.webResult``
-        — so it is a core row, read by the snake_case keys
+        *metadata* is a row a plugin's track source answered with — see
+        ``TrackSourceViewModel.sourceRow`` — so it is a core row, read by the snake_case keys
         :func:`app.plugins.providers.row_from_protocol` produces. Anything
         missing degrades to empty rather than failing: the file is the part that
         has to be real.

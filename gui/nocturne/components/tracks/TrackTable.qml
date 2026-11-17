@@ -53,7 +53,7 @@ Item {
     // row's play button with it, since that button *is* the artwork — so the
     // number slot grows one in its place. See `numberSlot.playAction`.
     property bool showArt: true
-    property bool webMode: false
+    property bool sourceMode: false
     property int rowHeight: Theme.rowHeight
     property int sideMargin: Theme.gapLg
 
@@ -71,7 +71,7 @@ Item {
     signal sortRequested(string field, bool ascending)
 
     // Which action the STATUS column offers, if the profile has one:
-    // "web" (download a search result) | "import" (stash or download a
+    // "source" (download a row a plugin source answered with) | "import" (stash or download a
     // candidate) | "" (no status column here).
     property string statusMode: ""
 
@@ -79,6 +79,12 @@ Item {
     // a separate pane above the list. The Library page puts its whole overview
     // in here, so reading down the tracks reclaims the space it occupies.
     property Component listHeader: null
+
+    // And content that scrolls below the last row: the place for "there is
+    // more where this came from", which only means something once the rows
+    // above it have been read. A plugin source's page asks for its next page
+    // of rows from here.
+    property Component listFooter: null
 
     property alias selectedIds: selection.selectedIds
     // uid -> selected (1), joined above (2), joined below (4). Built alongside
@@ -101,7 +107,7 @@ Item {
     property int _menuTrackId: -1
     property int _menuRow: -1
     property string _menuTitle: ""
-    // The whole web-search result behind the right-clicked row, fetched when
+    // The whole source row behind the right-clicked row, fetched when
     // Import local file… is chosen and held for as long as its file dialog is
     // up — which outlives the menu, and outlives `_menuUid` pointing at it.
     property var _importMeta: null
@@ -156,8 +162,11 @@ Item {
     // generateBackingRequested.
     signal artistActivated(int artistId)
 
-    // And an album row, which only the "albums" search mode produces.
+    // And an album row, which only a search for albums produces.
     signal albumActivated(int albumId)
+
+    // And a playlist row, likewise.
+    signal playlistActivated(int playlistId)
 
     // Read the active presentation: Qt reports no ListView items while its
     // delegate is disabled. Both counts notify without walking the model.
@@ -184,7 +193,7 @@ Item {
 
     // Width alone is not enough to drive this: the queue flips `showIndex`
     // between queue and history, and Browse swaps the whole layout object
-    // between library and web search — both change the budget without the list
+    // between the library search and a source page — both change the budget without the list
     // ever changing width.
     on_RawBudgetChanged: _pushBudget()
     onColumnLayoutChanged: _pushBudget()
@@ -1079,6 +1088,7 @@ Item {
         }
         model: root.listVM
         header: root._sticky ? _headerShell : null
+        footer: root.listFooter
         /* Rows are pooled by LibraryList rather than rebuilt.
          *
          * This delegate is expensive — on the order of fifty QObjects, among
@@ -1380,8 +1390,9 @@ Item {
             // — which `isArtist` and `isAlbum` both read as false, so nothing
             // else changes.
             //
-            // Branched on rather than inferred from a missing trackId: a web
-            // search result has no trackId either, and it is emphatically a track.
+            // Branched on rather than inferred from a missing trackId: a row a
+            // plugin source answered with has no trackId either, and it is
+            // emphatically a track.
             //
             // This is the *only* artist or album field declared here. The others
             // are read from `model` inside ArtistRow and AlbumRow, which exist
@@ -1394,8 +1405,9 @@ Item {
 
             readonly property bool isArtist: String(rowKind || "") === "artist"
             readonly property bool isAlbum: String(rowKind || "") === "album"
-            // Neither: the ordinary case, and what the columns draw for.
-            readonly property bool isTrackRow: !isArtist && !isAlbum
+            readonly property bool isPlaylist: String(rowKind || "") === "playlist"
+            // None of them: the ordinary case, and what the columns draw for.
+            readonly property bool isTrackRow: !isArtist && !isAlbum && !isPlaylist
 
             // The whole row, for cells whose field is only known at runtime.
             // Reading model[key] this way still registers demand with the
@@ -1606,7 +1618,8 @@ Item {
 
             // What clicking the artwork does, which is also which glyph the
             // hover overlay shows. A library row plays; a row that is not in
-            // the library but has a link — most online results, and an import
+            // the library but has a link — most rows a plugin source answered
+            // with, and an import
             // candidate a plugin identified — opens it instead; a row that is
             // neither, like an unmatched import candidate, offers nothing at
             // all rather than a button that would silently fail.
@@ -1930,6 +1943,27 @@ Item {
                     }
                 }
 
+                // A playlist, which only a search asking for playlists
+                // produces. It is drawn as a record is — a square sleeve, a
+                // name and a count — because that is how the Playlists page
+                // draws one, and a row has no room to say more.
+                Loader {
+                    anchors.fill: parent
+                    anchors.leftMargin: 8
+                    anchors.rightMargin: 8
+                    active: rowItem.isPlaylist
+                    visible: active
+                    opacity: rowItem.stateOpacity
+
+                    sourceComponent: AlbumRow {
+                        albumName: String(rowItem.model.playlistName || "")
+                        coverHash: String(rowItem.model.playlistCoverHash || "")
+                        trackCount: Number(rowItem.model.playlistTrackCount || 0)
+                        kindLabel: "Playlist"
+                        artMask: root.rowArtMask
+                    }
+                }
+
                 // The 8px the card was inset by, given back — so the columns sit at
                 // `sideMargin` from the edge of the list, where the header puts its
                 // own cells.
@@ -1991,7 +2025,7 @@ Item {
                          * two placements can never disagree about what a row
                          * offers: it already excludes the playing row and already
                          * knows the difference between a row in the library and a
-                         * web result that can only be opened where it came from.
+                         * source row that can only be opened where it came from.
                          *
                          * The grip wins when both could show. Reordering is a mode
                          * the user turned on deliberately, and a handle that a
@@ -2444,6 +2478,11 @@ Item {
                             root.albumActivated(Number(rowItem.model.albumId) || -1)
                             return
                         }
+                        if (rowItem.isPlaylist) {
+                            deselectTimer.stop()
+                            root.playlistActivated(Number(rowItem.model.playlistId) || -1)
+                            return
+                        }
                         if (root.activationAction === "edit") {
                             rowItem.forceActiveFocus(Qt.MouseFocusReason)
                             rowItem.mouseFocus = true
@@ -2466,7 +2505,7 @@ Item {
                         // of the two clicks has already opened the page through
                         // onClicked and this row is no longer on screen.
                         // Anything written for either here would be unreachable.
-                        if (root.webMode && !rowItem.inLibrary)
+                        if (root.sourceMode && !rowItem.inLibrary)
                             return
                         root.activateRow(rowItem.uid, rowItem.index, Number(rowItem.trackId) || -1)
                     }
@@ -2676,7 +2715,7 @@ Item {
             text: root._libraryIdsForMenu().length > 1
                   ? "Generate backing tracks" : "Generate backing track"
             iconName: "mic"
-            // Web results are not in the library and import candidates are not
+            // Source rows are not in the library and import candidates are not
             // in it yet, so neither has anything to attach an instrumental to.
             // And nothing is offered unless an enabled plugin makes them.
             readonly property bool offered: root.mode !== "search"
@@ -2758,7 +2797,7 @@ Item {
             // One track only. The editor holds a single track's data, and the
             // per-track tools it exists to grow into have no batch meaning —
             // so a multi-row selection gets no offer rather than a bad one.
-            // The id check also drops web results and import candidates, which
+            // The id check also drops source rows and import candidates, which
             // have no library row behind them yet.
             visible: root._idsForMenu().length === 1 && root._menuTrackId > 0
             height: visible ? implicitHeight : 0
@@ -2772,12 +2811,12 @@ Item {
             // For the case where you already have the audio and Kroma has the
             // name for it: an untagged file plus the result you just found.
             //
-            // Web results only, and only ones that are not in the library
+            // Source rows only, and only ones that are not in the library
             // already — a row with a green tick has both halves and nothing to
             // join. One row at a time, because one file gets one track's
-            // metadata; `_menuRows` rather than `_idsForMenu()` because a web
-            // result has no library id to be counted by.
-            visible: root.mode === "search" && root.webMode
+            // metadata; `_menuRows` rather than `_idsForMenu()` because such a
+            // row has no library id to be counted by.
+            visible: root.sourceMode
                      && root._menuTrackId <= 0
                      && root._menuRows.length <= 1
             height: visible ? implicitHeight : 0
@@ -2786,8 +2825,8 @@ Item {
                 // outlives the menu, and by the time it closes `_menuUid` may
                 // belong to whatever was right-clicked next.
                 root._importMeta =
-                    (root.listVM && typeof root.listVM.webResult === "function")
-                    ? root.listVM.webResult(root._menuUid) : null
+                    (root.listVM && typeof root.listVM.sourceRow === "function")
+                    ? root.listVM.sourceRow(root._menuUid) : null
                 if (root._importMeta)
                     importFileDialog.open()
             }
@@ -2872,7 +2911,7 @@ Item {
         readOnly: true
     }
 
-    // The audio for a web result, off the user's own disk. Same filters as the
+    // The audio for a source row, off the user's own disk. Same filters as the
     // Library page's importer, so both doors into the import list accept the
     // same files; the authoritative set is MEDIA_EXTENSIONS in the backend.
     FileDialog {

@@ -504,7 +504,7 @@ class PluginHost(QObject):
         task list for as long as it runs.
         """
         if not self.usable(plugin_id):
-            raise PluginError(self._unusable_reason(plugin_id))
+            raise PluginError(self.unusable_reason(plugin_id))
         process = self._ensure_started(plugin_id, should_stop)
         token = self._open_job(plugin_id, job_label) if job_label else 0
 
@@ -527,7 +527,13 @@ class PluginHost(QObject):
             record.crashes = 0
         return result
 
-    def _unusable_reason(self, plugin_id: str) -> str:
+    def unusable_reason(self, plugin_id: str) -> str:
+        """Why *plugin_id* cannot be used right now, as a sentence for the user.
+
+        Public because the reason is worth more than the refusal: a page that
+        would have used the plugin can say what is in the way instead of
+        behaving as though the plugin were not there.
+        """
         record = self.record(plugin_id)
         name = record.name if record else plugin_id
         if self._safe_mode:
@@ -546,7 +552,7 @@ class PluginHost(QObject):
     def _ensure_started(self, plugin_id: str, should_stop: StopCheck) -> PluginProcess:
         record = self.record(plugin_id)
         if record is None or record.manifest is None or record.path is None:
-            raise PluginError(self._unusable_reason(plugin_id))
+            raise PluginError(self.unusable_reason(plugin_id))
         with record.start_lock:
             if record.process is not None and record.process.running:
                 return record.process

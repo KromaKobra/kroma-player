@@ -196,14 +196,14 @@ def test_global_search_restores_text_and_search_keyboard_focus(application):
         QTest.keyClick(window, key)
     assert search.property("text") == "sev"
     search_vm = registry.get_service("search_view_model")
-    # Wait for the observable result, rather than racing a 260 ms debounce
+    # Wait for the observable result, rather than racing the page's debounce
     # against a fixed sleep on a loaded CI host.
     for _ in range(100):
         if search_vm.rowCount() > 0:
             break
         QTest.qWait(20)
     assert window.property("viewIndex") == 2
-    assert search_vm.rowCount() > 0, (search.property("text"), search_vm.searchMode)
+    assert search_vm.rowCount() > 0, (search.property("text"), search_vm.kind)
     history = window.findChild(QObject, "navigationHistory")
     cursor = history.property("cursor")
     _call(window, app, "go", 4)
@@ -278,33 +278,3 @@ def test_history_popup_supports_keyboard_destination_selection(application):
     assert window.property("viewIndex") == 4
     assert not popup.property("visible")
     assert not warnings, [w.toString() for w in warnings]
-
-
-def test_online_search_waits_for_enter_and_history_does_not_request_network(application, monkeypatch):
-    from tests.fakes.providers import FakeRegistry, FakeTrackSource
-
-    window, app, registry, warnings = application
-    search = registry.get_service("search_view_model")
-    source = FakeTrackSource()
-    search._registry = FakeRegistry(sources=[source])
-    search._on_providers_changed()
-    search.setSource(source.key)
-    requests = []
-    monkeypatch.setattr(search, "_start_web_search", lambda key, query: requests.append(query))
-    bar = item(window, "titleBar")
-    bar.searchEdited.emit("first")
-    QTest.qWait(300)
-    assert requests == []
-    bar.searchAccepted.emit("first")
-    assert requests == ["first"]
-    history = window.findChild(QObject, "navigationHistory")
-    first = history.property("cursor")
-    _call(window, app, "go", 4)
-    bar.searchAccepted.emit("second")
-    assert requests == ["first", "second"]
-    _call(window, app, "visitHistory", first)
-    assert item(window, "globalSearchField").property("text") == "first"
-    assert requests == ["first", "second"]
-    QTest.keyClick(window, Qt.Key_F, Qt.ControlModifier)
-    QTest.keyClick(window, Qt.Key_Return)
-    assert requests == ["first", "second", "first"]

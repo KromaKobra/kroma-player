@@ -24,6 +24,7 @@ from app.queue.queue_manager import QueueManager
 from app.events.event_bus import EventBus
 from app.viewmodels.player_view_model import PlayerViewModel
 from app.viewmodels.search_view_model import SearchViewModel
+from app.viewmodels.track_source_view_model import TrackSourceViewModel
 from app.viewmodels.queue_view_model import QueueViewModel
 from app.viewmodels.history_view_model import HistoryViewModel
 from app.viewmodels.sidebar_view_model import SidebarViewModel
@@ -313,14 +314,23 @@ def create_service_registry() -> ServiceRegistry:
     )
     registry.register('mpris_service', mpris_service)
 
-    # Library search resolves to an id vector through the repository; online
-    # search is a worker thread over whichever plugin track source is chosen.
+    # Library search is answered on a folded in-memory index the view model
+    # keeps current from the event bus; online search is a worker thread over
+    # whichever plugin track source is chosen.
     search_vm = SearchViewModel(
-        track_repo, provider_registry, event_bus, track_service,
-        cover_service, row_cache, artist_service=artist_service,
-        lyrics_service=lyrics_service, album_service=album_service,
+        track_repo, event_bus, row_cache, artist_service=artist_service,
+        album_service=album_service, playlist_service=playlist_service,
     )
     registry.register('search_view_model', search_vm)
+
+    # A plugin's track sources: what they answer with, and fetching a row into
+    # the library. Apart from the library search on purpose — see both
+    # classes' docstrings.
+    source_vm = TrackSourceViewModel(
+        provider_registry, event_bus, track_service, cover_service, row_cache,
+        lyrics_service=lyrics_service,
+    )
+    registry.register('track_source_view_model', source_vm)
 
     db_vm = DatabaseViewModel(track_service)
     registry.register('database_view_model', db_vm)
@@ -458,9 +468,9 @@ def persist_app_state(registry: ServiceRegistry) -> None:
     plugin_host = registry.get_service('plugin_host')
     if plugin_host is not None:
         plugin_host.shutdown()
-    search_vm = registry.get_service('search_view_model')
-    if search_vm is not None:
-        search_vm.shutdown()
+    source_vm = registry.get_service('track_source_view_model')
+    if source_vm is not None:
+        source_vm.shutdown()
 
     # Then the backing-tracks queue. Its job was waiting on a plugin, and the
     # host shutdown above failed that call, so the thread is free to be joined.

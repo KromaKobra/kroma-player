@@ -88,12 +88,12 @@ def test_an_album_search_fills_the_result_list(qt_app, backend):
     engine, root, warnings = _load(qt_app, backend)
     search_vm = backend.get_service("search_view_model")
 
-    search_vm.searchMode = "albums"
-    search_vm.text_search("horizon")
+    search_vm.kind = "albums"
+    search_vm.query = "horizon"
     qt_app.processEvents()
 
     assert search_vm.rowCount() == 2, (
-        "the albums mode returned nothing:\n"
+        "the albums kind returned nothing:\n"
         + "\n".join(w.toString() for w in warnings)
     )
     assert [search_vm.row_value(i, "rowKind") for i in range(2)] == ["album", "album"]
@@ -111,8 +111,8 @@ def test_the_album_row_reads_no_role_the_model_does_not_serve(qt_app, backend):
     engine, root, warnings = _load(qt_app, backend)
     search_vm = backend.get_service("search_view_model")
 
-    search_vm.searchMode = "albums"
-    search_vm.text_search("horizon")
+    search_vm.kind = "albums"
+    search_vm.query = "horizon"
     qt_app.processEvents()
 
     index = search_vm.index(0, 0)
@@ -154,8 +154,8 @@ def test_the_completeness_role_is_served_to_the_album_row(qt_app, backend):
     engine, root, warnings = _load(qt_app, backend)
     search_vm = backend.get_service("search_view_model")
 
-    search_vm.searchMode = "albums"
-    search_vm.text_search("horizon")
+    search_vm.kind = "albums"
+    search_vm.query = "horizon"
     qt_app.processEvents()
 
     assert "albumIsComplete" in FIELD_TO_ROLE, "not in the field catalog"

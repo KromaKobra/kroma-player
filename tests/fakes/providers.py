@@ -449,6 +449,7 @@ class FakeRegistry(ProviderRegistry):
         instrumental: Optional[FakeInstrumentalMaker] = None,
         kinds: Optional[Sequence[Any]] = None,
         consent: bool = True,
+        unavailable: Iterable[Dict[str, Any]] = (),
     ) -> None:
         super().__init__(None)
         self.identity_provider = identity
@@ -460,6 +461,9 @@ class FakeRegistry(ProviderRegistry):
         self.instrumental = instrumental
         self.kinds = list(KINDS if kinds is None else kinds)
         self.consent = consent
+        # Rows as `unavailable_track_sources` answers them, for a plugin that
+        # is installed and cannot be used — off, unconsented, crashed.
+        self.unavailable = [dict(u) for u in unavailable]
 
     def set(self, **changes: Any) -> None:
         """Swap providers in and out, and announce it — a plugin toggled."""
@@ -476,6 +480,9 @@ class FakeRegistry(ProviderRegistry):
 
     def track_sources(self):
         return list(self.sources)
+
+    def unavailable_track_sources(self):
+        return [dict(u) for u in self.unavailable]
 
     def identity(self, entity="track"):
         p = self.identity_provider

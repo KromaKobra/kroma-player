@@ -12,6 +12,8 @@ import "views/editing"
 import "views/importing"
 import "views/library"
 import "views/playback"
+import "views/search"
+import "views/sources"
 import "views/settings"
 
 // Nocturne — the official interface for Kroma Player.
@@ -88,7 +90,9 @@ Window {
         9:  { root: 4, mode: 1, depth: 1 },
         10: { root: 4, mode: 1, depth: 2 },
         11: { root: 4, mode: 2, depth: 1 },
-        12: { root: 4, mode: 2, depth: 2 }
+        12: { root: 4, mode: 2, depth: 2 },
+        // A plugin source's page, taken from the Search tab.
+        14: { root: 2, depth: 1 }
     })
 
     function tabRootOf(view) {
@@ -98,7 +102,7 @@ Window {
     // A route's tab. View 4 is three tabs, told apart by the Library face.
     function tabKeyOf(route) {
         var page = tabPages[route.view]
-        if (page) return page.root + ":" + page.mode
+        if (page) return page.mode === undefined ? String(page.root) : page.root + ":" + page.mode
         if (route.view !== 4) return String(route.view)
         return "4:" + (route.libraryMode !== undefined ? route.libraryMode
                                                         : Theme.prefs.libraryMode)
@@ -125,6 +129,7 @@ Window {
         if (view === 7) return editVM.hasTrack
         if (view === 9 || view === 10) return artistVM.hasArtist
         if (view === 11 || view === 12) return albumVM.hasAlbum
+        if (view === 14) return sourceVM.source !== ""
         return true
     }
 
@@ -150,6 +155,7 @@ Window {
     // The back arrow on a page inside a tab: one level up, in the same tab.
     function goUp(view) {
         if (view === 3) navigate({ view: 3, entityId: 0 })
+        else if (view === 14) go(2)
         else if (view === 10 && artistVM.hasArtist) go(9)
         else if (view === 12 && albumVM.hasAlbum) go(11)
         else if (tabPages[view]) goLibrary(tabPages[view].mode)
@@ -209,7 +215,7 @@ Window {
     NavigationHistory { id: navigationHistory; objectName: "navigationHistory" }
     readonly property var viewLabels: ["Now Playing", "Queue", "Search", "Playlists",
         "Library", "Settings", "Backing tracks", "Edit track", "Import", "Artist",
-        "Edit artist", "Album", "Edit album", "Home"]
+        "Edit artist", "Album", "Edit album", "Home", "Source"]
 
     // Capture before loading another entity: all profile/editor views reuse a
     // single view model. History owns IDs and labels, never those mutable models.
@@ -231,13 +237,20 @@ Window {
             route.entityId = playlistsPage.openId
             route.label = "Playlist · " + playlistTracksVM.playlistName
         } else if (viewIndex === 2) {
-            route.query = browsePage.query
-            route.source = searchVM.currentSource
-            route.mode = searchVM.searchMode
+            var search = searchPage.route()
+            for (var name in search) route[name] = search[name]
+            if (route.query.trim()) route.label += " · " + route.query.trim()
+        } else if (viewIndex === 14) {
+            var taken = sourcePage.route()
+            for (var key in taken) route[key] = taken[key]
+            route.label = sourceVM.label
             if (route.query.trim()) route.label += " · " + route.query.trim()
         }
+        // A source's page is a page of its own in history, so Back from one
+        // lands on the library search it was taken from.
         route.key = route.view + ":" + route.entityId + ":"
             + (route.libraryMode === undefined ? "" : route.libraryMode)
+            + (route.source ? route.source : "")
         return route
     }
 
@@ -250,6 +263,15 @@ Window {
         navigate(route)
     }
     function goLibrary(mode) { navigate({view: 4, libraryMode: mode}) }
+
+    // Typing in the search box searches the library — from any page, and from
+    // a source's page too, which typing leaves. That it is always the library
+    // is the point: there is no state of the window in which the same
+    // keystrokes search somewhere else.
+    function typeSearch(text) {
+        go(2)
+        searchPage.editQuery(text)
+    }
     function visitHistory(index) {
         if (index < 0 || index >= navigationHistory.entries.length) return
         navigate(navigationHistory.entries[index], index)
@@ -305,7 +327,9 @@ Window {
         if (route.view === 4 && route.libraryMode !== undefined)
             Theme.prefs.libraryMode = route.libraryMode
         if (route.view === 2 && route.query !== undefined)
-            browsePage.restoreQuery(route.query, route.source, route.mode)
+            searchPage.restore(route)
+        if (route.view === 14 && route.source !== undefined)
+            sourcePage.restore(route)
 
         var newTab = tabKeyOf(route)
         var newDepth = depthOf(route)
@@ -327,8 +351,8 @@ Window {
         // After the switch, so the Library behind the page — no longer the
         // one on screen — changes face without refreshing a wall nobody sees.
         var page = tabPages[route.view]
-        if (page) Theme.prefs.libraryMode = page.mode
-        if (route.view === 4 || page) tabTops[newTab] = route.view
+        if (page && page.mode !== undefined) Theme.prefs.libraryMode = page.mode
+        if (route.view === 4 || (page && page.root === 4)) tabTops[newTab] = route.view
         navigationHistory.update(oldRoute)
         if (historyIndex !== undefined && historyIndex >= 0) {
             navigationHistory.cursor = historyIndex
@@ -441,18 +465,19 @@ Window {
         canGoForward: navigationHistory.canGoForward
         historyEntries: navigationHistory.entries
         historyCursor: navigationHistory.cursor
-        searchPlaceholder: browsePage.searchPlaceholder
+        searchPlaceholder: searchPage.searchPlaceholder
         onBackRequested: mainWindow.visitHistory(navigationHistory.cursor - 1)
         onForwardRequested: mainWindow.visitHistory(navigationHistory.cursor + 1)
         onHistoryRequested: function (index) { mainWindow.visitHistory(index) }
         onHistoryOpened: navigationHistory.update(mainWindow.currentRoute())
-        onSearchEdited: function (text) {
-            mainWindow.go(2)
-            browsePage.editQuery(text)
-        }
+        onSearchEdited: function (text) { mainWindow.typeSearch(text) }
         onSearchAccepted: function (text) {
-            mainWindow.go(2)
-            browsePage.submitQuery(text)
+            // Enter on a source's page, with the text it already answers:
+            // nothing was asked, so nothing moves. Only typing leaves it.
+            if (mainWindow.viewIndex === 14 && text.trim() === sourceVM.query.trim())
+                return
+            mainWindow.typeSearch(text)
+            searchPage.submitQuery(text)
         }
         onSearchDismissed: content.forceActiveFocus()
     }
@@ -460,7 +485,7 @@ Window {
     Binding {
         target: titleBar
         property: "searchText"
-        value: browsePage.query
+        value: searchPage.query
     }
 
     NavRail {
@@ -545,23 +570,50 @@ Window {
                 Behavior on opacity { NumberAnimation { duration: Theme.normal } }
             }
             SizeWhileVisible { target: queuePage; width: stack.width; height: stack.height }
-            BrowseView {
-                id: browsePage
-                globalSearch: true
+            SearchView {
+                id: searchPage
+                objectName: "searchView"
                 columnLayouts: trackColumns
                 active: mainWindow.viewIndex === 2
                 opacity: active ? 1 : 0
                 visible: opacity > 0
                 onEditTrackRequested: function (id) { mainWindow.editTrack(id) }
-                // Pairing a web result with a local file fills the import list,
-                // so that is where the work is finished, and where the user is
-                // put.
-                onImportPageRequested: mainWindow.go(8)
                 onOpenArtistRequested: function (id) { mainWindow.openArtist(id) }
                 onOpenAlbumRequested: function (id) { mainWindow.openAlbum(id) }
+                onOpenPlaylistRequested: function (id) { mainWindow.openPlaylist(id) }
+                onPluginSettingsRequested: mainWindow.openSettings("Plugins")
+                // Taking a search to a source, running a recent search: each
+                // is a step in history, so it is taken here rather than by the
+                // page.
+                onSearchRequested: function (route) {
+                    route.view = 2
+                    mainWindow.navigate(route)
+                }
+                onSourceRequested: function (key, query) {
+                    mainWindow.navigate({view: 14, source: key, query: query})
+                }
                 Behavior on opacity { NumberAnimation { duration: Theme.normal } }
             }
-            SizeWhileVisible { target: browsePage; width: stack.width; height: stack.height }
+            SizeWhileVisible { target: searchPage; width: stack.width; height: stack.height }
+            // A plugin source's page, one level into the Search tab. You get
+            // here by taking a search to it, and typing takes you back out.
+            SourceView {
+                id: sourcePage
+                objectName: "sourceView"
+                columnLayouts: trackColumns
+                active: mainWindow.viewIndex === 14
+                opacity: active ? 1 : 0
+                visible: opacity > 0
+                onBackRequested: mainWindow.goUp(14)
+                onEditTrackRequested: function (id) { mainWindow.editTrack(id) }
+                // Pairing a row with a local file fills the import list, so
+                // that is where the work is finished, and where the user is put.
+                onImportPageRequested: mainWindow.go(8)
+                onPluginSettingsRequested: mainWindow.openSettings("Plugins")
+                Behavior on opacity { NumberAnimation { duration: Theme.normal } }
+                transform: StackSlide { current: sourcePage.active; direction: mainWindow.navDirection }
+            }
+            SizeWhileVisible { target: sourcePage; width: stack.width; height: stack.height }
             PlaylistsView {
                 id: playlistsPage
                 objectName: "playlistsView"
@@ -891,7 +943,7 @@ Window {
     }
 
     Connections {
-        target: typeof searchVM !== "undefined" ? searchVM : null
+        target: typeof sourceVM !== "undefined" ? sourceVM : null
         function onDownload_blocked(uid, reason) { downloadBlocked.openWith(reason) }
     }
 

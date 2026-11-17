@@ -109,13 +109,14 @@ def app_graph(qt_app, tmp_path):
 def test_nothing_online_is_offered(app_graph):
     plugins = app_graph.get_service("plugins_view_model")
     providers = app_graph.get_service("provider_registry")
-    search = app_graph.get_service("search_view_model")
+    sources = app_graph.get_service("track_source_view_model")
 
     assert plugins.hasAudioSource is False
     assert plugins.hasIdentity is False
     assert plugins.importSources == []
     assert providers.declarations() == []
-    assert search.sources == [], "no source picker in Browse"
+    assert sources.sources == [], "no source to take a search to"
+    assert sources.unavailableSources == []
 
 
 @needs_ffmpeg

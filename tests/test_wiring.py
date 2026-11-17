@@ -109,9 +109,14 @@ def test_qml_types_are_registered_before_the_engine_exists():
     assert "QQmlApplicationEngine" in first_calls(main_module._build_engine)
 
 
+def _whole_library(search) -> None:
+    """Put every track in the search list: each title here starts with "Track"."""
+    search.query = "track"
+
+
 def test_whole_library_loads_without_reading_rows(registry):
     search = registry.get_service("search_view_model")
-    search.load_all_tracks()
+    _whole_library(search)
 
     assert search.rowCount() == TRACKS
     assert search.result_count == TRACKS
@@ -121,37 +126,46 @@ def test_whole_library_loads_without_reading_rows(registry):
     assert search.data(search.index(0), TITLE) == "Track 0000"
 
 
-def test_quick_search_matches_title_or_album(registry):
+def test_search_matches_title_or_album(registry):
     search = registry.get_service("search_view_model")
 
-    search.text_search("Track 003")
-    assert search.rowCount() == 10
+    # "003" starts a word in 0030–0039 and sits inside one in 0003; the ten
+    # it starts come before the one it is merely inside.
+    search.query = "Track 003"
+    assert search.rowCount() == 11
+    search.data(search.index(0), TITLE)
+    search.data(search.index(10), TITLE)
+    search.flush_now()
+    assert search.data(search.index(0), TITLE) == "Track 0030"
+    assert search.data(search.index(10), TITLE) == "Track 0003"
 
-    search.text_search("Album 5")
+    search.query = "Album 5"
     assert search.rowCount() == TRACKS // 20, "matched on album, not title"
 
 
-def test_with_no_online_source_the_library_is_the_only_side(registry):
-    """A fresh vault has no plugin on, so there is nowhere to switch to."""
+def test_with_no_plugin_there_is_no_source_and_the_library_is_whole(registry):
+    """A fresh vault has no plugin on, so there is nowhere to take a search."""
     search = registry.get_service("search_view_model")
-    search.text_search("Track 003")
-    assert search.rowCount() == 10
-    assert search.sources == []
+    sources = registry.get_service("track_source_view_model")
+    search.query = "Track 003"
+    assert search.rowCount() == 11
+    assert sources.sources == []
+    assert sources.unavailableSources == []
 
-    search.toggle_search_source()
-    assert search.search_in_database is True
-    assert search.rowCount() == 10, "the library results stayed"
+    search.runSearch()
+    assert search.rowCount() == 11, "the library results stayed"
 
-    search.setSource("someone.else/search")
-    assert search.currentSource == "library", "a source nothing offers is refused"
+    sources.setSource("someone.else/search")
+    assert sources.source == "", "a source nothing offers is refused"
+    assert sources.rowCount() == 0
 
 
 def test_queue_mutations_keep_rows_in_step(registry):
     search = registry.get_service("search_view_model")
     queue = registry.get_service("queue_view_model")
 
-    search.text_search("Track 003")
-    ids = search.get_result_ids()[:5]
+    search.query = "Track 003"
+    ids = search.trackIds()[:5]
     queue.append_track_ids(ids)
     queue.flush_now()
 
@@ -205,7 +219,7 @@ def test_play_next_inserts_the_whole_selection_in_order(registry):
     search = registry.get_service("search_view_model")
     queue = registry.get_service("queue_view_model")
 
-    search.load_all_tracks()
+    _whole_library(search)
     picked = [search.trackIdAt(4), search.trackIdAt(8)]
 
     before = queue.rowCount()
@@ -260,7 +274,7 @@ def _seed_queue(registry, count=10):
     while queue.rowCount() > 0:
         queue.removeAt(0)
 
-    search.load_all_tracks()
+    _whole_library(search)
     ids = [search.trackIdAt(row) for row in range(count)]
     queue.append_track_ids(ids)
 
@@ -544,8 +558,8 @@ def test_playlist_round_trip(registry):
     playlists = registry.get_service("playlists_view_model")
     tracks = registry.get_service("playlist_tracks_view_model")
 
-    search.text_search("Track 001")
-    ids = search.get_result_ids()[:4]
+    search.query = "Track 001"
+    ids = search.trackIds()[:4]
 
     playlist_id = playlists.createPlaylist("Test list")
     playlists.addTracksToPlaylist(playlist_id, ids)
@@ -577,8 +591,8 @@ def test_renaming_or_deleting_reaches_the_open_playlist(registry):
     # left open, so put it back before returning.
     previously_open = tracks.playlistId
 
-    search.text_search("Track 002")
-    ids = search.get_result_ids()[:2]
+    search.query = "Track 002"
+    ids = search.trackIds()[:2]
 
     playlist_id = playlists.createPlaylist("Before")
     playlists.addTracksToPlaylist(playlist_id, ids)
@@ -644,15 +658,15 @@ def test_nothing_can_fetch_on_a_fresh_vault(registry):
 
 def test_a_download_of_no_row_starts_no_thread(registry):
     """The refusal happens in the view model, before any worker exists."""
-    search = registry.get_service("search_view_model")
+    sources = registry.get_service("track_source_view_model")
 
     blocked: list = []
-    search.download_blocked.connect(lambda uid, reason: blocked.append(uid))
-    search.downloadRow(12345)
+    sources.download_blocked.connect(lambda uid, reason: blocked.append(uid))
+    sources.downloadRow(12345)
 
     assert blocked == [], "there is no such row, so nothing to refuse either"
-    assert search._download_thread is None, "nothing was started"
-    assert search.isDownloading is False
+    assert sources._download_thread is None, "nothing was started"
+    assert sources.isDownloading is False
 
 
 def test_volume_starts_at_the_default_on_a_fresh_vault(registry):
@@ -940,7 +954,7 @@ def test_deleting_a_track_removes_it_from_every_list(registry):
     tracks = registry.get_service("playlist_tracks_view_model")
     track_service = registry.get_service("track_service")
 
-    search.load_all_tracks()
+    _whole_library(search)
     victim = tracks.trackIds()[0]
     search_before = search.rowCount()
     playlist_before = tracks.rowCount()
@@ -957,11 +971,11 @@ def test_list_totals_sum_track_durations(registry):
     search = registry.get_service("search_view_model")
     queue = registry.get_service("queue_view_model")
 
-    search.load_all_tracks()
+    _whole_library(search)
     assert search.totalDuration == search.rowCount() * 180
 
     before = queue.rowCount()
-    track_id = search.get_result_ids()[0]
+    track_id = search.trackIds()[0]
     queue.append_track_ids([track_id, track_id])
 
     assert queue.rowCount() == before + 2
@@ -988,8 +1002,8 @@ def test_shutdown_puts_the_queue_in_the_session_and_the_volume_in_the_settings(r
     search = registry.get_service("search_view_model")
     queue = registry.get_service("queue_view_model")
 
-    search.text_search("Track 01")
-    ids = search.get_result_ids()[:3]
+    search.query = "Track 01"
+    ids = search.trackIds()[:3]
     queue.append_track_ids(ids)
     queue.flush_now()
     player.set_volume(0.42)

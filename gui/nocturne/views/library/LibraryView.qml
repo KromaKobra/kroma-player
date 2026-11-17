@@ -18,7 +18,7 @@ Item {
     signal generateBackingRequested(var trackIds)
     signal editTrackRequested(int trackId)
     // An artist tile was pressed. The window opens the artist inside the
-    // Artists tab, exactly as it does for BrowseView's artist rows.
+    // Artists tab, exactly as it does for SearchView's artist rows.
     signal openArtistRequested(int artistId)
     signal editArtistRequested(int artistId)
     signal editAlbumRequested(int albumId)

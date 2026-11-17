@@ -20,8 +20,8 @@ from __future__ import annotations
 import pytest
 from PySide6.QtCore import QObject, Signal
 
-from app.viewmodels import search_view_model as svm
-from app.viewmodels.search_view_model import SearchViewModel
+from app.viewmodels import track_source_view_model as svm
+from app.viewmodels.track_source_view_model import TrackSourceViewModel
 from tests.fakes.providers import FakeAudio, FakeRegistry, FakeTrackSource, row
 
 
@@ -114,8 +114,7 @@ def vm(repo, cache, event_bus, registry, monkeypatch):
     _FakeWorker.built = []
     monkeypatch.setattr(svm, "QThread", _FakeThread)
     monkeypatch.setattr(svm, "FetchAudioWorker", _FakeWorker)
-    model = SearchViewModel(
-        track_repository=repo,
+    model = TrackSourceViewModel(
         registry=registry,
         event_bus=event_bus,
         track_service=_StubTrackService(),
@@ -123,7 +122,7 @@ def vm(repo, cache, event_bus, registry, monkeypatch):
     )
     source = registry.sources[0]
     model.setSource(source.key)
-    model._on_web_search_finished(source.key, [
+    model._on_request_finished(source.key, model._states[source.key].token, [
         row(f"Song {n}", "A", video=f"video{n:06d}") for n in range(20)
     ])
     yield model

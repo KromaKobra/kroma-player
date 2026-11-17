@@ -128,6 +128,12 @@ QtObject {
         "expand":   '<path d="M10.2 12H4.2"/><path d="M7.2 9L4.2 12l3 3"/>'
                   + '<path d="M13.8 12h6"/><path d="M16.8 9l3 3-3 3"/>',
         "sort":     '<path d="M4 6.6h16"/><path d="M7 12h10"/><path d="M10 17.4h4"/>',
+        // Narrowing a list, as opposed to ordering it: a funnel rather than
+        // `sort`'s shortening bars, so the two can sit in one header.
+        "filter":   '<path d="M3.8 5.4h16.4l-6.4 7.5v5.3l-3.6 1.8v-7.1z"/>',
+        // Somewhere that is not this library.
+        "globe":    '<circle cx="12" cy="12" r="8.6"/><path d="M3.4 12h17.2"/>'
+                  + '<path d="M12 3.4c2.4 2.4 3.6 5.2 3.6 8.6s-1.2 6.2-3.6 8.6c-2.4-2.4-3.6-5.2-3.6-8.6s1.2-6.2 3.6-8.6z"/>',
 
         // The two ends of the tile-size slider, drawn as the walls they ask
         // for. `tilesLarge` is `library`'s 2x2 repeated deliberately rather

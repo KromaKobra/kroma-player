@@ -1,14 +1,15 @@
-"""A downloaded web result has to say so.
+"""A downloaded source row has to say so.
 
 The status cell serves two lists. An import row is classified by the backend and
-arrives with an `importState`; a web result has no such role — SearchViewModel
-serves a different list — so the one question a web row answers, *is this
-already in the library*, is worked out in the cell from `trackId`.
+arrives with an `importState`; a row a plugin source answered with has no such
+role — TrackSourceViewModel serves a different list — so the one question such
+a row answers, *is this already in the library*, is worked out in the cell from
+`trackId`.
 
 That makes the ordering of the tests inside `stateIcon`, `stateColor` and
-`stateTooltip` load-bearing: ask `isWeb` first and a finished download keeps the
-download glyph forever, because `isWeb` never stops being true. This pins the
-finished web row to the same tick every other list uses.
+`stateTooltip` load-bearing: ask `isSource` first and a finished download keeps
+the download glyph forever, because `isSource` never stops being true. This
+pins the finished source row to the same tick every other list uses.
 """
 from __future__ import annotations
 
@@ -19,8 +20,8 @@ from PySide6.QtQml import QQmlApplicationEngine
 from app.gui.gui_paths import bundled_gui_root
 
 
-class _SearchStub(QObject):
-    """Just enough of SearchViewModel for the web branch's bindings."""
+class _SourceStub(QObject):
+    """Just enough of TrackSourceViewModel for the source branch's bindings."""
 
     changed = Signal()
 
@@ -50,7 +51,7 @@ def _cell(qt_app, tmp_path, *, track_id, uid=7):
             property color positive: Theme.positive
             TrackStatusCell {
                 id: cell
-                statusMode: "web"
+                statusMode: "source"
                 trackId: %s
                 uid: %s
             }
@@ -63,8 +64,8 @@ def _cell(qt_app, tmp_path, *, track_id, uid=7):
     engine = QQmlApplicationEngine()
     engine.addImportPath(str(nocturne))
     engine.rootContext().setContextProperty("importVM", None)
-    stub = _SearchStub()
-    engine.rootContext().setContextProperty("searchVM", stub)
+    stub = _SourceStub()
+    engine.rootContext().setContextProperty("sourceVM", stub)
     warnings: list = []
     engine.warnings.connect(warnings.extend)
     engine.load(QUrl.fromLocalFile(str(source)))

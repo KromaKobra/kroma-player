@@ -8,7 +8,7 @@
 
     TrackQuery {
         id: browse
-        filters: [{ field: "title", operator: "Contains", value: searchBox.text }]
+        filters: [{ field: "title", op: "contains", value: searchBox.text }]
         sortField: "artist"
     }
     ListView { model: browse }
@@ -29,7 +29,7 @@ from PySide6.QtCore import Property, QObject, QTimer, Signal, Slot
 
 from app.library.context import library_context
 from app.library.list_model import TrackListModel
-from app.search.search_query import parse_filter
+from app.search.search_query import parse_clauses
 
 logger = logging.getLogger(__name__)
 
@@ -151,7 +151,7 @@ class TrackQuery(TrackListModel):
             self._refresh_timer.start()
 
     def _run_query(self) -> None:
-        parsed = [pf for pf in map(parse_filter, self._parsed_filters()) if pf]
+        parsed = parse_clauses(self._parsed_filters())
         try:
             ids = self._repo.query_ids(parsed, self._sort_field, self._sort_ascending)
         except Exception:

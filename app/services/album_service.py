@@ -166,6 +166,14 @@ class AlbumService:
             )
         return rows
 
+    def name_rows(self) -> List[Dict[str, Any]]:
+        """Every album as ``{id, name, count, art, is_complete}``, for the search index."""
+        return [
+            {"id": int(row[0]), "name": row[1] or "", "art": row[2] or "",
+             "count": int(row[3] or 0), "is_complete": bool(row[4])}
+            for row in self.album_repo.name_rows()
+        ]
+
     def cover_groups(self, album_id: int) -> List[Dict[str, Any]]:
         """The distinct covers among the album's own tracks, biggest group first.
 

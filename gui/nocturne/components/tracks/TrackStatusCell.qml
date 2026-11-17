@@ -51,19 +51,20 @@ import Nocturne
  * flight. Two things raise it: this row's own button, and the import queue
  * arriving at this row, which is how "Import all" shows which file it is on.
  *
- * Web rows are the one thing still worked out here, because a web result has no
- * `importState` — SearchViewModel serves a different list. They also have a rule
- * of their own: while any track is downloading, every *other* row's button dims,
+ * Source rows — what a plugin's track source answered with — are the one
+ * thing still worked out here, because such a row has no `importState`:
+ * TrackSourceViewModel serves a different list. They also have a rule of their
+ * own: while any track is downloading, every *other* row's button dims,
  * because downloads run one at a time. That limit belongs to
- * SearchViewModel.downloadRow and is enforced there; the dimming only makes
- * it visible before the user runs into it. Both kinds of row are keyed by
- * `uid` — which source a web row came from, and what it is called there, is
+ * TrackSourceViewModel.downloadRow and is enforced there; the dimming only
+ * makes it visible before the user runs into it. Both kinds of row are keyed
+ * by `uid` — which source a row came from, and what it is called there, is
  * the backend's business.
  */
 Item {
     id: root
 
-    // "web" | "import" | ""
+    // "source" | "import" | ""
     property string statusMode: ""
     property var trackId: null
     property var uid: null
@@ -77,13 +78,13 @@ Item {
      * costs to import is the SOURCE column's job to show. */
     property string sourceFormat: ""
 
-    readonly property bool isWeb: statusMode === "web"
+    readonly property bool isSource: statusMode === "source"
 
     readonly property bool inLibrary:
-        isWeb ? Number(trackId) > 0 : importState === "inLibrary"
+        isSource ? Number(trackId) > 0 : importState === "inLibrary"
 
     /* Whether there is anything to press. For an import row this is the state;
-     * for a web row it is the one question a web row has.
+     * for a source row it is the one question a source row has.
      *
      * This list is `ImportViewModel.SAVEABLE_STATES` said again, and it has to
      * be: a delegate draws without a round trip, so somebody local has to know
@@ -92,13 +93,13 @@ Item {
      * _accepts_one` loads this component and asks it and the backend the same
      * six questions. Adding a state without touching it fails there. */
     readonly property bool actionable:
-        isWeb ? uid !== null
+        isSource ? uid !== null
               : (importState === "download" || importState === "stash"
                  || importState === "tagsOnly")
 
     /* The state's own colour. Severity, never accent — see the note above. */
     readonly property color stateColor: {
-        // `inLibrary` first: a web row reaches it through `trackId`, not through
+        // `inLibrary` first: a source row reaches it through `trackId`, not through
         // `importState`, so testing the role alone would miss it.
         if (inLibrary)                       return Theme.positive;
         if (importState === "tagsOnly")      return Theme.warning;
@@ -110,7 +111,7 @@ Item {
     readonly property string stateIcon: {
         // Same ordering as `stateColor`, for the same reason.
         if (inLibrary)                       return "check";
-        if (isWeb)                           return "download";
+        if (isSource)                           return "download";
         if (importState === "download")      return "download";
         if (importState === "tagsOnly")      return "warning";
         if (importState === "needsMetadata") return "search";
@@ -124,7 +125,7 @@ Item {
     readonly property string stateTooltip: {
         if (inLibrary)
             return "Already in your library";
-        if (isWeb)
+        if (isSource)
             return otherDownloadRunning
                    ? "Another track is downloading — one at a time"
                    : "Download to library";
@@ -148,7 +149,7 @@ Item {
 
     /* Set by this row's own button, which has to show something before the
      * backend has had a turn. Cleared by whichever completion signal below
-     * belongs to this row. Import rows only — a web row reads `downloading`
+     * belongs to this row. Import rows only — a source row reads `downloading`
      * off the view model instead, which is strictly better and available to it
      * because downloads are one at a time and the backend says which one. */
     property bool working: false
@@ -160,21 +161,21 @@ Item {
      * spinner. `downloadingUid` updates during the click that starts it, so
      * this is already true by the time the button's handler returns. */
     readonly property bool downloading:
-        isWeb
+        isSource
         && uid !== null
-        && typeof searchVM !== "undefined"
-        && Number(searchVM.downloadingUid) === Number(uid)
+        && typeof sourceVM !== "undefined"
+        && Number(sourceVM.downloadingUid) === Number(uid)
 
     /* A different track is downloading, so this row's button is not available.
      *
      * Downloads run one at a time; the backend refuses a second one outright
-     * (SearchViewModel.downloadRow). Dimming the button here is only so the
+     * (TrackSourceViewModel.downloadRow). Dimming the button here is only so the
      * refusal is visible before it is provoked — the rule is not enforced by
      * this binding, and a GUI that ignored it would simply be told no. */
     readonly property bool otherDownloadRunning:
-        isWeb && !downloading
-        && typeof searchVM !== "undefined"
-        && searchVM.isDownloading
+        isSource && !downloading
+        && typeof sourceVM !== "undefined"
+        && sourceVM.isDownloading
 
     /* Whether the import queue is on this row right now.
      *
@@ -250,10 +251,10 @@ Item {
         enabledAction: !root.otherDownloadRunning
         tooltip: root.stateTooltip
         onClicked: {
-            if (root.isWeb) {
+            if (root.isSource) {
                 // No optimistic flag: `downloading` picks this up from the view
                 // model inside this call, and stays false if it was refused.
-                searchVM.downloadRow(Number(root.uid));
+                sourceVM.downloadRow(Number(root.uid));
             } else {
                 root.working = true;
                 importVM.stashTrack(Number(root.uid));
@@ -297,7 +298,7 @@ Item {
 
     // ------------------------------------------------------------ completion
 
-    // Only stashes need to be caught here. A web row's spinner is a binding on
+    // Only stashes need to be caught here. A source row's spinner is a binding on
     // `downloadingUid`, so it goes out by itself however the download ended —
     // finished, failed, or refused before it began.
     Connections {

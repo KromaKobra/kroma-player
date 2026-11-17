@@ -357,7 +357,7 @@ class Provider:
 
 
 class TrackSourceProvider(Provider):
-    """Rows for a page — today, the Search page's online sources."""
+    """Rows for a plugin's page, and how the plugin wants them asked for."""
 
     def __init__(self, host: Any, manifest: PluginManifest, source: TrackSourceDecl,
                  page: Optional[PageDecl] = None) -> None:
@@ -616,7 +616,7 @@ class ProviderRegistry(QObject):
     # -- track sources ---------------------------------------------------
 
     def track_sources(self) -> List[TrackSourceProvider]:
-        """Sources the Search page offers: a page whose track source takes a query."""
+        """Track sources a GUI can put a query to: a page whose source takes one."""
         found: List[TrackSourceProvider] = []
         for manifest in self._providers("trackSources"):
             for source in manifest.track_sources:
@@ -628,6 +628,48 @@ class ProviderRegistry(QObject):
 
     def track_source(self, key: str) -> Optional[TrackSourceProvider]:
         return next((s for s in self.track_sources() if s.key == key), None)
+
+    def unavailable_track_sources(self) -> List[Dict[str, Any]]:
+        """Sources an installed plugin *would* offer, were it usable, and why not.
+
+        ``[{key, label, plugin, pluginName, reason, enabled, needsConsent}]``.
+        A plugin that is turned off, waiting on its terms, incompatible or
+        stopped after crashing still has a manifest saying what it provides,
+        so a GUI can show the source with the reason beside it
+        rather than have it vanish — which reads as the feature being gone,
+        when it is one switch away.
+
+        ``enabled`` tells the two apart: false is a plugin its owner turned
+        off, which a GUI may reasonably leave unmentioned; true is one that is
+        meant to be working and is not.
+
+        A plugin this library expects and this computer does not have is not
+        listed: with no manifest there is nothing to say what it offered.
+        """
+        host = self.host
+        if host is None or not hasattr(host, "records"):
+            return []
+        found: List[Dict[str, Any]] = []
+        for record in host.records():
+            manifest = record.manifest
+            if manifest is None or host.usable(record.id):
+                continue
+            for source in manifest.track_sources:
+                if not source.query:
+                    continue
+                page = next((p for p in manifest.pages if p.track_source == source.id), None)
+                found.append({
+                    "key": f"{manifest.id}/{source.id}",
+                    "label": page.title if page is not None else (source.label or manifest.name),
+                    "plugin": manifest.id,
+                    "pluginName": manifest.name,
+                    "reason": host.unusable_reason(record.id),
+                    "enabled": bool(host.is_enabled(record.id)),
+                    "needsConsent": bool(
+                        host.is_enabled(record.id) and host.needs_consent(record.id)
+                    ),
+                })
+        return found
 
     # -- identity, metadata, artwork --------------------------------------
 

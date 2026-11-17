@@ -163,19 +163,35 @@ def test_the_report_names_every_version_in_the_system():
     ), "the report has to be JSON-serialisable — it is stamped into backups"
 
 
-def test_plugins_share_the_guis_api_level():
-    """One contract seen from two sides: a slot a plugin fills is a member a GUI binds."""
+def test_the_plugin_api_moves_on_its_own():
+    """The GUI API broke at 15; the plugin protocol did not.
+
+    They were once aliases, and bumping the GUI's minimum would then have
+    refused every installed plugin for a change none of them is part of.
+    Pinned at 13 until the protocol itself changes.
+    """
     from app.versions import (
         MIN_PLUGIN_API_VERSION,
         PLUGIN_API_VERSION,
     )
 
-    assert PLUGIN_API_VERSION == GUI_API_VERSION
-    assert MIN_PLUGIN_API_VERSION == MIN_GUI_API_VERSION
+    assert MIN_PLUGIN_API_VERSION == 13
+    assert PLUGIN_API_VERSION >= MIN_PLUGIN_API_VERSION
+    assert MIN_PLUGIN_API_VERSION < MIN_GUI_API_VERSION, "no longer an alias"
+
+
+@pytest.mark.parametrize("api", [13, 14])
+def test_plugins_written_before_the_search_rework_still_load(api):
+    from dataclasses import replace
+
+    from tests.fakes.providers import FAKE_MANIFEST
+
+    manifest = replace(FAKE_MANIFEST, api=api)
+    assert manifest.is_compatible, manifest.incompatibility_reason()
 
 
 def test_the_bundled_gui_targets_this_api_level():
-    """13 removed members, so the GUI shipped beside it must say it knows that."""
+    """15 removed members, so the GUI shipped beside it must say it knows that."""
     import json
     from pathlib import Path
 

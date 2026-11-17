@@ -10,7 +10,7 @@ This is the other direction. The user points at the result, hands over the file,
 and the row is *built* from that result rather than searched for. Two things make
 it work, and both are tested here.
 
-``SearchViewModel.webResult`` hands the result dict over whole, because two of
+``TrackSourceViewModel.sourceRow`` hands the result dict over whole, because two of
 its fields cannot be reached any other way: ``artwork_urls`` has no catalog
 field at all, and the release date is not spelled ``date``. Without those, the
 imported track would arrive with a thumbnail for artwork and no year.
@@ -35,7 +35,7 @@ if str(REPO_ROOT) not in sys.path:
 from app.library.roles import FIELD_TO_ROLE  # noqa: E402
 from app.viewmodels.import_view_model import ImportViewModel  # noqa: E402
 from tests.conftest import FindsOwnedByIdOnly, OwnedByIdOnly  # noqa: E402
-from app.viewmodels.search_view_model import SearchViewModel  # noqa: E402
+from app.viewmodels.track_source_view_model import TrackSourceViewModel  # noqa: E402
 from tests.fakes.providers import (  # noqa: E402
     VIDEO, FakeAudio, FakeRegistry, FakeTrackSource, from_legacy, registry_for,
 )
@@ -59,7 +59,7 @@ WEB_RESULT = from_legacy({
 
 
 # ======================================================================
-# searchVM.webResult — the fields no role exposes
+# sourceVM.sourceRow — the fields no role exposes
 # ======================================================================
 
 
@@ -70,18 +70,18 @@ class _StubTrackService(FindsOwnedByIdOnly):
 
 @pytest.fixture
 def web_vm(repo, cache, event_bus):
-    """A SearchViewModel showing one online result."""
+    """A TrackSourceViewModel showing one row from a plugin source."""
     source = FakeTrackSource()
-    vm = SearchViewModel(
-        track_repository=repo,
+    vm = TrackSourceViewModel(
         registry=FakeRegistry(sources=[source]),
         event_bus=event_bus,
         track_service=_StubTrackService(),
         row_cache=cache,
     )
-    vm.toggle_search_source()
-    assert not vm.search_in_database
-    vm._on_web_search_finished(source.key, [dict(WEB_RESULT)])
+    vm.setSource(source.key)
+    assert vm.source == source.key
+    token = vm._states[source.key].token
+    vm._on_request_finished(source.key, token, [dict(WEB_RESULT)])
     return vm
 
 
@@ -91,7 +91,7 @@ def _uid(vm, row=0):
 
 def test_web_result_carries_the_fields_no_role_can(web_vm):
     """The two reasons this slot exists at all."""
-    result = web_vm.webResult(_uid(web_vm))
+    result = web_vm.sourceRow(_uid(web_vm))
 
     assert result is not None
     assert COVER_MASTER_URL in result["artwork_urls"], "no catalog field for it"
@@ -99,7 +99,7 @@ def test_web_result_carries_the_fields_no_role_can(web_vm):
 
 
 def test_web_result_carries_everything_the_import_needs(web_vm):
-    result = web_vm.webResult(_uid(web_vm))
+    result = web_vm.sourceRow(_uid(web_vm))
 
     for key in ("title", "artist", "album", "duration", "external_ids", "cover_url"):
         assert result[key] == WEB_RESULT[key]
@@ -108,31 +108,22 @@ def test_web_result_carries_everything_the_import_needs(web_vm):
 def test_web_result_is_a_copy(web_vm):
     """Editing what a GUI was handed must not edit the results."""
     uid = _uid(web_vm)
-    web_vm.webResult(uid)["title"] = "Vandalised"
+    web_vm.sourceRow(uid)["title"] = "Vandalised"
 
-    assert web_vm.webResult(uid)["title"] == "Web Track"
+    assert web_vm.sourceRow(uid)["title"] == "Web Track"
 
 
 def test_an_unknown_uid_has_no_result(web_vm):
-    assert web_vm.webResult(999_999) is None
+    assert web_vm.sourceRow(999_999) is None
 
 
-def test_library_rows_have_no_web_result(web_vm):
-    """A uid minted for a database row is not a web row, whichever source is up."""
-    web_vm.toggle_search_source()
-    web_vm.load_all_tracks()
-    db_uid = _uid(web_vm)
-
-    assert web_vm.webResult(db_uid) is None
-
-
-def test_the_web_result_survives_toggling_the_source(web_vm):
-    """It reads the web state, not the active one — the two are kept apart."""
+def test_the_row_survives_leaving_the_source(web_vm):
+    """It reads every source's rows, not the one on screen."""
     uid = _uid(web_vm)
-    web_vm.toggle_search_source()
-    web_vm.load_all_tracks()
+    web_vm.setSource("")
 
-    assert web_vm.webResult(uid)["title"] == "Web Track"
+    assert web_vm.rowCount() == 0
+    assert web_vm.sourceRow(uid)["title"] == "Web Track"
 
 
 # ======================================================================
@@ -454,7 +445,7 @@ def test_missing_metadata_degrades_rather_than_failing(import_vm, audio_file, me
     """The file is the part that has to be real; the rest can be blank.
 
     ``None`` is not hypothetical: the pairing this slot exists for is
-    ``importFileAs(file, searchVM.webResult(uid))``, and `webResult` answers
+    ``importFileAs(file, sourceVM.sourceRow(uid))``, and `sourceRow` answers
     null for a uid it no longer knows.
     """
     import_vm.importFileAs(str(audio_file), metadata)

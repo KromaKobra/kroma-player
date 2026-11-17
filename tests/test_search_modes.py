@@ -1,9 +1,10 @@
-"""Search returning artists and tracks in one ranked list.
+"""What kind of answer a library search gives: ``kind`` and the top-matches strip.
 
-The compatibility claim is the important one here and it is tested first: the
-default mode returns exactly what search returned before artists existed, so a
-GUI written against the older contract cannot be handed a row it has no delegate
-for. Mixed results are something a GUI opts into.
+The track table is tracks and only tracks. Under ``all`` the artists, albums
+and playlists whose *name* answers the query sit above it in a short strip,
+never interleaved — so a name can be a way in without ever pushing a track off
+the top of the list, and "Play all" over the table means one thing. The other
+kinds swap the table for rows of that kind alone.
 """
 from __future__ import annotations
 
@@ -11,24 +12,33 @@ import pytest
 
 from app.events.event_bus import EventBus
 from app.library.roles import FIELD_TO_ROLE
-from app.library.row_cache import TrackRowCache
+from app.library.row_cache import MISS, TrackRowCache
 from conftest import make_track
 
-from app.models.track import Artist, Track
+from app.models.track import Artist
 from app.repositories.album_repository import AlbumRepository
 from app.repositories.artist_repository import ArtistRepository
 from app.repositories.genre_repository import GenreRepository
 from app.repositories.track_repository import TrackRepository
-from app.search import ranking
 from app.services.album_service import AlbumService
 from app.services.artist_service import ArtistService
 from app.services.track_service import TrackService
 from app.viewmodels.search_view_model import SearchViewModel
 
 
+class _Playlists:
+    """The one method of `PlaylistService` the search reads."""
+
+    def __init__(self, rows):
+        self.rows = rows
+
+    def get_summaries(self):
+        return [dict(r) for r in self.rows]
+
+
 @pytest.fixture
 def search(tmp_path):
-    """A library where one query matches an artist and a track in several ways."""
+    """A library where one query matches artists, albums, a playlist and tracks."""
     from app.database.connection import DatabaseManager
 
     manager = DatabaseManager.from_path(tmp_path / "tracks.db")
@@ -43,11 +53,11 @@ def search(tmp_path):
         # An exact *track* title match, by a different artist.
         make_track(session, title="Skrillex", album="Tribute", duration_seconds=100, artists=[nero]),
         make_track(session, title="Bangarang", album="Bangarang EP", duration_seconds=215,
-              artists=[skrillex]),
+                   artists=[skrillex]),
         make_track(session, title="Kyoto", album="Bangarang EP", duration_seconds=190,
-              artists=[skrillex]),
+                   artists=[skrillex]),
         make_track(session, title="Take U There", album="Skrillex Mix", duration_seconds=180,
-              artists=[duo]),
+                   artists=[duo]),
     ])
     session.commit()
 
@@ -58,10 +68,15 @@ def search(tmp_path):
     track_service = TrackService(track_repo, artist_repo, GenreRepository(session), bus)
     artist_service = ArtistService(artist_repo, bus, track_service=track_service)
     album_service = AlbumService(album_repo, bus, track_service=track_service)
+    playlists = _Playlists([
+        {"id": 7, "name": "Skrillex Workout", "track_count": 3, "cover_hash": "abc"},
+        {"id": 8, "name": "Sunday", "track_count": 9, "cover_hash": ""},
+    ])
 
     vm = SearchViewModel(
-        track_repo, None, bus, track_service, None, TrackRowCache(track_repo),
+        track_repo, bus, TrackRowCache(track_repo),
         artist_service=artist_service, album_service=album_service,
+        playlist_service=playlists,
     )
     yield vm, session
     session.close()
@@ -71,177 +86,115 @@ def _kinds(vm):
     return [vm.row_value(i, "rowKind") for i in range(vm.rowCount())]
 
 
-def _names(vm):
-    out = []
-    for i in range(vm.rowCount()):
-        if vm.row_value(i, "rowKind") == "artist":
-            out.append(("artist", vm.row_value(i, "artistName")))
-        else:
-            out.append(("track", vm.trackIdAt(i)))
-    return out
+def _titles(vm, session):
+    from app.models.track import Track
+
+    return [session.get(Track, vm.trackIdAt(i)).title for i in range(vm.rowCount())]
 
 
 # ---------------------------------------------------------------------------
-# The compatibility promise
+# All: tracks in the table, names in the strip
 # ---------------------------------------------------------------------------
 
 
-def test_the_default_mode_is_tracks_only(search):
-    vm, _ = search
-    assert vm.searchMode == "tracks"
+def test_the_default_kind_is_all_and_the_table_is_tracks_only(search):
+    vm, session = search
+    assert vm.kind == "all"
+    assert vm.effectiveKind == "all"
 
-    vm.text_search("skrillex")
-    # Title or album, exactly as quick_search_ids has always answered.
+    vm.query = "skrillex"
+    assert set(_kinds(vm)) == {"track"}
     assert all(vm.trackIdAt(i) for i in range(vm.rowCount()))
-    assert vm.rowCount() == 2
+    # The title itself, then the artist's own catalogue, then the credit that
+    # only starts with the name.
+    assert _titles(vm, session) == ["Skrillex", "Bangarang", "Kyoto", "Take U There"]
 
 
-def test_the_default_mode_serves_rows_from_the_cache(search):
-    """A track row must still miss into the row cache, not answer from a dict.
+def test_track_rows_miss_into_the_row_cache(search):
+    """A track row must miss into the row cache, not answer from a dict.
 
-    If it answered from the (empty) row dict instead, the miss that triggers the
-    fetch would never happen and every cell would stay blank forever.
+    If it answered from an (empty) row dict instead, the miss that triggers
+    the fetch would never happen and every cell would stay blank forever.
     """
     vm, _ = search
-    vm.text_search("bangarang")
-    from app.library.row_cache import MISS
-
+    vm.query = "bangarang"
     assert vm.local_value(0, "title") is MISS
 
 
-def test_without_an_artist_service_the_mode_cannot_produce_artist_rows(search, tmp_path):
-    """Belt and braces: a mixed mode with nothing to search for artists in
-    degrades to tracks rather than failing."""
+def test_the_strip_holds_the_names_and_never_the_table(search):
     vm, _ = search
-    vm._artist_service = None
-    vm.searchMode = "best"
-    vm.text_search("skrillex")
-    assert all(k != "artist" for k in _kinds(vm))
+    vm.query = "skrillex"
+
+    strip = [(m["kind"], m["name"]) for m in vm.topMatches]
+    assert strip == [
+        ("artist", "Skrillex"),
+        ("artist", "Skrillex & Diplo"),
+        ("album", "Skrillex Mix"),
+        ("playlist", "Skrillex Workout"),
+    ]
+    assert vm.topMatches[0]["count"] == 2
+    assert vm.topMatches[3]["art"] == "abc"
+    assert "artist" not in _kinds(vm)
+
+
+def test_kind_counts_say_how_many_of_each_matched(search):
+    vm, _ = search
+    vm.query = "skrillex"
+    assert vm.kindCounts == {"tracks": 4, "artists": 2, "albums": 1, "playlists": 1}
+
+
+def test_the_strip_never_guesses(search):
+    """A name found only inside another word is not offered in six slots."""
+    vm, _ = search
+    vm.query = "rill"
+    assert vm.topMatches == []
+
+
+def test_play_all_is_the_table(search):
+    vm, _ = search
+    vm.query = "skrillex"
+    assert vm.trackIds() == [vm.trackIdAt(i) for i in range(vm.rowCount())]
 
 
 # ---------------------------------------------------------------------------
-# Interleaving
+# One kind at a time
 # ---------------------------------------------------------------------------
 
 
-def test_best_match_interleaves_by_relevance_not_by_kind(search):
+def test_artists_kind_returns_only_artists(search):
     vm, _ = search
-    vm.searchMode = "best"
-    vm.text_search("skrillex")
+    vm.kind = "artists"
+    vm.query = "skrillex"
 
-    kinds = _kinds(vm)
-    # An exact artist name outranks an exact track title, which outranks an
-    # artist matched only on a prefix. Kind alone never decides.
-    assert kinds[:3] == ["artist", "track", "artist"]
+    assert _kinds(vm) == ["artist", "artist"]
     assert vm.row_value(0, "artistName") == "Skrillex"
-    assert vm.row_value(2, "artistName") == "Skrillex & Diplo"
-
-
-def test_artist_rows_carry_their_own_values(search):
-    vm, _ = search
-    vm.searchMode = "best"
-    vm.text_search("skrillex")
-
     assert vm.row_value(0, "artistId") > 0
     assert vm.row_value(0, "artistTrackCount") == 2
     # Not a library track, and it says so rather than claiming id 0.
     assert vm.row_value(0, "trackId") is None
+    # A name is a route to a page, not a track to queue.
+    assert vm.trackIds() == []
+    assert vm.topMatches == []
 
 
 def test_artist_rows_mirror_onto_title_for_a_gui_that_has_not_learned_rowkind(search):
     vm, _ = search
-    vm.searchMode = "best"
-    vm.text_search("skrillex")
+    vm.kind = "artists"
+    vm.query = "skrillex"
     assert vm.data(vm.index(0, 0), FIELD_TO_ROLE["title"]) == "Skrillex"
 
 
-def test_artists_mode_returns_only_artists(search):
+def test_albums_kind_returns_only_albums(search):
     vm, _ = search
-    vm.searchMode = "artists"
-    vm.text_search("skrillex")
+    vm.kind = "albums"
+    vm.query = "bangarang"
 
-    assert _kinds(vm) == ["artist", "artist"]
-    assert vm.get_result_ids() == []
-
-
-def test_play_all_skips_artist_rows(search):
-    vm, _ = search
-    vm.searchMode = "best"
-    vm.text_search("skrillex")
-
-    ids = vm.get_result_ids()
-    assert ids and all(i > 0 for i in ids)
-    assert len(ids) < vm.rowCount()      # some rows were artists
-    assert vm.trackIds() == ids
-
-
-def test_changing_the_mode_re_runs_the_current_query(search):
-    vm, _ = search
-    vm.text_search("skrillex")
-    before = vm.rowCount()
-
-    vm.searchMode = "best"
-    assert vm.rowCount() > before
-    assert "artist" in _kinds(vm)
-
-
-def test_switching_back_to_tracks_drops_the_artist_rows(search):
-    vm, _ = search
-    vm.searchMode = "best"
-    vm.text_search("skrillex")
-    vm.searchMode = "tracks"
-
-    assert all(vm.trackIdAt(i) for i in range(vm.rowCount()))
-
-
-def test_an_unknown_mode_is_ignored(search):
-    vm, _ = search
-    vm.searchMode = "sideways"
-    assert vm.searchMode == "tracks"
-
-
-# ---------------------------------------------------------------------------
-# Albums, which are their own mode and only their own mode
-# ---------------------------------------------------------------------------
-
-
-def test_albums_mode_returns_only_albums(search):
-    vm, _ = search
-    vm.searchMode = "albums"
-    vm.text_search("skrillex")
-
-    assert vm.rowCount() > 0
-    assert set(_kinds(vm)) == {"album"}
-    # An album is a route to a page, not a track to queue, so "Play all" over a
-    # page of them correctly has nothing to play.
-    assert vm.get_result_ids() == []
-    assert vm.trackIds() == []
-
-
-def test_albums_never_join_the_mixed_list(search):
-    """The design decision, pinned where someone would otherwise "fix" it.
-
-    "Skrillex Mix" matches this query as an album, and must not appear in
-    `best` — that list ranks answers to "which recording did you mean", and an
-    album is a different question.
-    """
-    vm, _ = search
-    vm.searchMode = "best"
-    vm.text_search("skrillex")
-
-    assert "album" not in _kinds(vm)
-
-
-def test_album_rows_carry_their_own_values(search):
-    vm, _ = search
-    vm.searchMode = "albums"
-    vm.text_search("bangarang")
-
+    assert _kinds(vm) == ["album"]
     assert vm.row_value(0, "albumName") == "Bangarang EP"
     assert vm.row_value(0, "albumId") > 0
     assert vm.row_value(0, "albumTrackCount") == 2
-    # Not a library track, and it says so rather than claiming id 0.
     assert vm.row_value(0, "trackId") is None
+    assert vm.trackIds() == []
 
 
 def test_album_rows_are_served_from_the_row_rather_than_the_cache(search):
@@ -251,86 +204,86 @@ def test_album_rows_are_served_from_the_row_rather_than_the_cache(search):
     `tracks` row to answer with — so every cell comes back blank and stays
     blank, with nothing logged and nothing raised.
     """
-    from app.library.row_cache import MISS
-
     vm, _ = search
-    vm.searchMode = "albums"
-    vm.text_search("bangarang")
+    vm.kind = "albums"
+    vm.query = "bangarang"
 
     assert vm.local_value(0, "title") == "Bangarang EP"
-    assert vm.local_value(0, "title") is not MISS
-
-
-def test_album_rows_mirror_onto_title_for_a_gui_that_has_not_learned_rowkind(search):
-    vm, _ = search
-    vm.searchMode = "albums"
-    vm.text_search("bangarang")
-
     assert vm.data(vm.index(0, 0), FIELD_TO_ROLE["title"]) == "Bangarang EP"
 
 
-def test_without_an_album_service_the_mode_falls_back_to_tracks(search, tmp_path):
-    """The same compatibility rule the artist modes follow, not an exception."""
+def test_playlists_kind_returns_only_playlists(search):
+    vm, _ = search
+    vm.kind = "playlists"
+    vm.query = "workout"
+
+    assert _kinds(vm) == ["playlist"]
+    assert vm.row_value(0, "playlistId") == 7
+    assert vm.row_value(0, "playlistName") == "Skrillex Workout"
+    assert vm.row_value(0, "playlistTrackCount") == 3
+    assert vm.local_value(0, "title") == "Skrillex Workout"
+
+
+def test_changing_the_kind_re_runs_the_current_query(search):
+    vm, _ = search
+    vm.query = "skrillex"
+    assert set(_kinds(vm)) == {"track"}
+
+    vm.kind = "artists"
+    assert set(_kinds(vm)) == {"artist"}
+
+    vm.kind = "all"
+    assert set(_kinds(vm)) == {"track"}
+    assert vm.rowCount() == 4
+
+
+def test_an_unknown_kind_is_ignored(search):
+    vm, _ = search
+    vm.kind = "sideways"
+    assert vm.kind == "all"
+
+
+def test_without_a_name_source_the_kind_is_empty_not_broken(search):
     vm, session = search
     bare = SearchViewModel(
-        TrackRepository(session), None, EventBus(),
-        vm.track_service, None,
-        TrackRowCache(TrackRepository(session)),
+        TrackRepository(session), EventBus(), TrackRowCache(TrackRepository(session)),
     )
-    bare.searchMode = "albums"
-    bare.text_search("bangarang")
+    bare.kind = "albums"
+    bare.query = "bangarang"
 
-    assert bare.searchMode == "albums"
-    assert "album" not in _kinds(bare)
-    assert all(bare.trackIdAt(i) for i in range(bare.rowCount()))
+    assert bare.kind == "albums"
+    assert bare.rowCount() == 0
+    assert bare.state == "empty"
+    assert bare.kindCounts["albums"] == 0
+    assert bare.kindCounts["tracks"] == 2, "the tracks were still found"
 
 
 # ---------------------------------------------------------------------------
-# The ranking itself
+# Filters are about tracks
 # ---------------------------------------------------------------------------
 
 
-def test_score_bands():
-    assert ranking.score_artist("Skrillex", "skrillex") == ranking.SCORE_ARTIST_EXACT
-    assert ranking.score_artist("Skrillex & Diplo", "skrillex") == ranking.SCORE_ARTIST_PREFIX
-    assert ranking.score_artist("The Skrillex Show", "skrillex") == ranking.SCORE_ARTIST_CONTAINS
-    assert ranking.score_artist("Nero", "skrillex") == 0
+def test_a_filter_makes_the_answer_tracks_whatever_kind_was_chosen(search):
+    vm, _ = search
+    vm.kind = "artists"
+    vm.query = "skrillex"
+    assert vm.addFilter({"field": "duration", "op": "gt", "value": 150}) == ""
 
-    assert ranking.score_track("Kyoto", "", "kyoto") == ranking.SCORE_TRACK_EXACT
-    assert ranking.score_track("Kyoto Nights", "", "kyoto") == ranking.SCORE_TRACK_PREFIX
-    # An album match is the weakest signal — it says the same about every other
-    # track on the record.
-    assert ranking.score_track("Anything", "Kyoto EP", "kyoto") == ranking.SCORE_ALBUM_CONTAINS
+    assert vm.kind == "artists", "the choice is kept for when the filter goes"
+    assert vm.effectiveKind == "tracks"
+    assert set(_kinds(vm)) == {"track"}
+    assert vm.rowCount() == 3
+    assert vm.topMatches == []
 
-
-def test_ties_between_artists_break_on_catalogue_size():
-    rows = ranking.rank(
-        artists=[
-            {"id": 1, "name": "Nero", "image_hash": "", "track_count": 1},
-            {"id": 2, "name": "Nero", "image_hash": "", "track_count": 9},
-        ],
-        tracks=[],
-        query="nero",
-    )
-    assert [r["artist"]["id"] for r in rows] == [2, 1]
+    vm.clearFilters()
+    assert vm.effectiveKind == "artists"
+    assert set(_kinds(vm)) == {"artist"}
 
 
-def test_ranking_never_drops_a_row():
-    """"Play all" over the results has to mean all of them."""
-    artists = [
-        {"id": i, "name": f"Artist {i}", "image_hash": "", "track_count": i}
-        for i in range(50)
-    ]
-    tracks = [(i, f"Track {i}", "Album") for i in range(1, 400)]
-    rows = ranking.rank(artists, tracks, "a")
-    assert len(rows) == len(artists) + len(tracks)
+def test_all_with_a_filter_has_no_strip(search):
+    vm, _ = search
+    vm.query = "skrillex"
+    vm.addFilter({"field": "duration", "op": "gt", "value": 150})
 
-
-def test_ranking_tolerates_identical_rows():
-    """Sorting must go through a key: two artists can tie on both score and
-    count, and comparing the tuples would fall through to the dicts and raise."""
-    same = [
-        {"id": 1, "name": "Same", "image_hash": "", "track_count": 3},
-        {"id": 2, "name": "Same", "image_hash": "", "track_count": 3},
-    ]
-    assert len(ranking.rank(same, [(1, "Same", "")], "same")) == 3
+    assert vm.topMatches == []
+    assert vm.rowCount() == 3

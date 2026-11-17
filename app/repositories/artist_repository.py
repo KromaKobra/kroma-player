@@ -18,13 +18,16 @@ Relationship to other modules:
 """
 from typing import Any, Collection, Dict, List, Optional
 
-from sqlalchemy import case, delete, func, select
+from sqlalchemy import delete, func, select
 from sqlalchemy.orm import Session
 
 from app.models.track import Artist, Track, track_artists_association
 from app.plugins import external_ids
 from app.repositories.base_repository import BaseRepository
 from app.repositories.track_repository import write_artist_positions
+from app.search.index import name_entry
+from app.search.normalize import fold
+from app.search.ranking import rank_names
 
 # How :meth:`ArtistRepository.list_all` may be ordered. Not a field catalog like
 # the track list's: an artist has four columns and only three of them mean
@@ -153,23 +156,38 @@ class ArtistRepository(BaseRepository[Artist]):
     def search(self, query: str, limit: int = 20) -> List[Dict[str, Any]]:
         """Artists whose name matches *query*, best match first.
 
-        Ordered by how the match was made — a name that *starts* with what was typed
-        is a better answer than one that merely contains it somewhere — then by track
-        count, so the artist with a catalogue outranks the one-off collaboration of
-        the same name. Both orderings are done in SQL so the limit can be applied
-        there too.
-        """
-        term = (query or "").strip()
-        if not term:
-            return []
+        Matched and ordered by `rank_names()` in `app/search/ranking.py` over
+        the folded names, which is the rule the Search page uses — so the chip
+        input in an editor and the search box cannot disagree about whether
+        ``avo`` finds *AVØ*. SQL could not answer that at all: its ``lower()``
+        and ``LIKE`` fold ASCII and nothing else.
 
-        assoc = track_artists_association
-        lowered = func.lower(Artist.name)
-        rank = func.min(
-            # 0 exact, 1 prefix, 2 contains — the same shape as the search ranking,
-            # kept small so it sorts ascending alongside a descending track count.
-            self._match_rank(lowered, term.lower())
+        Ranked in Python and then cut to *limit*, so only the rows that will be
+        shown pay for their external ids.
+        """
+        folded = fold(query)
+        if not folded:
+            return []
+        rows = {int(row[0]): row for row in self.name_rows()}
+        ranked = rank_names(
+            (
+                name_entry({"id": row[0], "name": row[1], "count": row[3]})
+                for row in rows.values()
+            ),
+            folded,
         )
+        return self._rows_to_dicts(
+            [rows[entry.id] for entry in ranked[:max(1, int(limit))]]
+        )
+
+    def name_rows(self) -> List[tuple]:
+        """``(id, name, image_hash, track_count)`` for every artist, unordered.
+
+        The list `list_all` builds on, without its external ids: this is what a
+        search ranks over, and ranking four thousand names should not cost a
+        second query to say what none of them are called elsewhere.
+        """
+        assoc = track_artists_association
         stmt = (
             select(
                 Artist.id,
@@ -179,21 +197,9 @@ class ArtistRepository(BaseRepository[Artist]):
             )
             .select_from(Artist)
             .outerjoin(assoc, assoc.c.artist_id == Artist.id)
-            .where(lowered.like(f"%{term.lower()}%"))
             .group_by(Artist.id)
-            .order_by(rank.asc(), func.count(assoc.c.track_id).desc(), lowered)
-            .limit(max(1, int(limit)))
         )
-        return self._rows_to_dicts(self.session.execute(stmt).all())
-
-    @staticmethod
-    def _match_rank(lowered_name, term: str):
-        """0 for an exact name, 1 for a prefix, 2 for a match anywhere else."""
-        return case(
-            (lowered_name == term, 0),
-            (lowered_name.like(f"{term}%"), 1),
-            else_=2,
-        )
+        return [tuple(row) for row in self.session.execute(stmt).all()]
 
     def _rows_to_dicts(self, rows) -> List[Dict[str, Any]]:
         """The list rows as dicts, each carrying every id its artist holds.

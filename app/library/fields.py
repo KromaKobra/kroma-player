@@ -138,6 +138,20 @@ FIELDS: tuple[Field, ...] = (
     # miss on a library track fetches the ids they are derived from.
     Field("externalUrl",   "string",   Tier.SCALAR),
     Field("sourceLabel",   "string",   Tier.SCALAR),
+
+    # --- rows that are a playlist rather than a track ---
+    #
+    # The third kind search can return, under `rowKind == "playlist"`, and the
+    # same mechanism as the two above it. Appended, as everything is.
+    Field("playlistId",         "int",    Tier.ROW),
+    Field("playlistName",       "string", Tier.ROW),
+    Field("playlistCoverHash",  "string", Tier.ROW),
+    Field("playlistTrackCount", "int",    Tier.ROW),
+
+    # Why a search result is in the list, when the row does not show it:
+    # `"similar"` for a track found only by correcting the spelling of what was
+    # typed, `""` otherwise. Search only.
+    Field("matchHint",          "string", Tier.ROW),
 )
 
 

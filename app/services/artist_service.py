@@ -158,6 +158,14 @@ class ArtistService:
             row["needs_attention"] = looks_malformed(row["name"])
         return rows
 
+    def name_rows(self) -> List[Dict[str, Any]]:
+        """Every artist as ``{id, name, count, art}``, for the search index."""
+        return [
+            {"id": int(row[0]), "name": row[1] or "", "art": row[2] or "",
+             "count": int(row[3] or 0)}
+            for row in self.artist_repo.name_rows()
+        ]
+
     # ------------------------------------------------------------------
     # Editing
     # ------------------------------------------------------------------

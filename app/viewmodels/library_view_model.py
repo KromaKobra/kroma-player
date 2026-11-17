@@ -15,6 +15,7 @@ from typing import Optional
 from PySide6.QtCore import Property, QObject, Signal, Slot
 
 from app.library.fields import catalog
+from app.search.search_query import field_catalog, operators_for
 from app.services.track_service import TrackService
 
 
@@ -22,12 +23,6 @@ class LibraryViewModel(QObject):
     """The library's shape and size, for a GUI building its own views."""
 
     stats_changed = Signal()
-
-    # The filter vocabulary. Operators are the strings ``TrackQuery.filters``
-    # accepts; a GUI builds its own filter UI from these rather than hardcoding
-    # a list that could drift out of step with what the backend understands.
-    TEXT_OPERATORS = ["Contains", "Equals"]
-    NUMERIC_OPERATORS = ["=", ">", "<", ">=", "<="]
 
     def __init__(self, track_service: TrackService, parent: Optional[QObject] = None) -> None:
         super().__init__(parent)
@@ -44,12 +39,17 @@ class LibraryViewModel(QObject):
         return catalog()
 
     @Property("QVariantList", constant=True)
-    def textOperators(self) -> list:  # noqa: N802
-        return list(self.TEXT_OPERATORS)
+    def filterFields(self) -> list:  # noqa: N802
+        """Every field a filter may name: ``{key, kind, ops, nullable}``.
 
-    @Property("QVariantList", constant=True)
-    def numericOperators(self) -> list:  # noqa: N802
-        return list(self.NUMERIC_OPERATORS)
+        Wider than the filterable entries of ``fields``: a track credits a
+        *set* of artists and sits in a set of playlists, so ``artistId``,
+        ``playlistId`` and their like can be filtered on without there being a
+        column to show. ``kind`` says what a value looks like and ``ops`` which
+        comparisons apply — the vocabulary itself is
+        `app/search/search_query.py`, and this is that, handed over.
+        """
+        return field_catalog()
 
     @Property(int, notify=stats_changed)
     def trackCount(self) -> int:  # noqa: N802
@@ -66,10 +66,5 @@ class LibraryViewModel(QObject):
 
     @Slot(str, result="QVariantList")
     def operatorsFor(self, field_key: str) -> list:  # noqa: N802
-        """The operators that make sense for a field's type."""
-        for field in catalog():
-            if field["key"] == field_key:
-                if field["type"] in ("int", "seconds", "yyyymmdd"):
-                    return list(self.NUMERIC_OPERATORS)
-                return list(self.TEXT_OPERATORS)
-        return []
+        """The operators a filter on *field_key* may use, or ``[]`` for none."""
+        return operators_for(field_key)

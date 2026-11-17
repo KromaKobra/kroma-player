@@ -151,14 +151,14 @@ var COLUMNS = {
     //
     // Narrow, because it draws one centred icon, but not fixed: a column with
     // no width of its own has no divider on its left edge either, and in the
-    // import and web-result lists — the only two that show it — that left the
+    // import and source-row lists — the only two that show it — that left the
     // gap between TIME and STATUS looking like a resize bar that did nothing.
     //
     // `absorbs: false` is what keeps it out of everyone else's way. It sits a
     // few pixels above its own floor, so standing in as the elastic partner
     // for the column to its right would clamp that column's handle almost
     // immediately; the resize chain skips it and reaches the real space
-    // further left. Never auto-dropped, because a web result list that has
+    // further left. Never auto-dropped, because a list of source rows that has
     // hidden its download button is useless.
     status: {
         key: "status", label: "STATUS",
@@ -171,7 +171,7 @@ var COLUMNS = {
 /* Which columns each list offers, and what it shows before the user has said
  * otherwise.
  *
- * The reduced sets are not a style choice. Web results and import candidates
+ * The reduced sets are not a style choice. Source rows and import candidates
  * are not library rows: both arrive as flat dicts carrying title, artist,
  * album, duration, external ids and cover_url and nothing else, so `bpm` or
  * `genres` there would be a permanently blank cell with no error to explain it.
@@ -196,7 +196,7 @@ var PROFILES = {
         available: ["album", "duration", "bpm", "key", "date", "stashedDate", "genres", "isrc"],
         defaults: ["album", "duration"]
     },
-    webSearch: {
+    sourceRows: {
         available: ["album", "duration", "status"],
         defaults: ["album", "duration", "status"]
     },
@@ -315,7 +315,7 @@ function nextSort(keys, field, ascending, directions) {
  * profile does not offer.
  *
  * The last clause is the one that matters in practice. Layout blobs outlive the
- * catalog — a saved `library` layout can be pointed at `webSearch` by a future
+ * catalog — a saved `library` layout can be pointed at `sourceRows` by a future
  * edit, and a column removed from COLUMNS leaves its key in everyone's session
  * file. Both must degrade to "that column is off", never to a column with no
  * definition behind it.

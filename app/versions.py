@@ -13,11 +13,18 @@ from __future__ import annotations
 # half of it, which is the half that can be checked offline.
 APP_VERSION = "1.3.0"
 
-GUI_API_VERSION = 14
-MIN_GUI_API_VERSION = 13
+# 15 reworked `searchVM` and removed members a GUI could bind (see "What
+# changed in version 15" in docs/GUI_API.md), so a GUI written for 14 is
+# refused with the reason rather than opened onto a page that cannot work.
+GUI_API_VERSION = 15
+MIN_GUI_API_VERSION = 15
 
-PLUGIN_API_VERSION = GUI_API_VERSION
-MIN_PLUGIN_API_VERSION = MIN_GUI_API_VERSION
+# Its own pair, no longer an alias of the GUI's. The two contracts used to move
+# together; the search rework broke the GUI's and left the plugin protocol
+# exactly as it was, and a plugin refused for a change it was never part of is
+# a feature gone for nothing. Bump these when the protocol itself changes.
+PLUGIN_API_VERSION = 14
+MIN_PLUGIN_API_VERSION = 13
 
 VAULT_VERSION = 1
 MIN_VAULT_VERSION = 1

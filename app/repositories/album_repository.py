@@ -36,6 +36,9 @@ from app.models.track import (
 )
 from app.plugins import external_ids
 from app.repositories.base_repository import BaseRepository
+from app.search.index import name_entry
+from app.search.normalize import fold
+from app.search.ranking import rank_names
 
 # How :meth:`AlbumRepository.list_all` may be ordered. The same three keys as
 # the artist grid's, because it is the same grid with different pictures in it,
@@ -243,14 +246,31 @@ class AlbumRepository(BaseRepository[Album]):
         return self._rows_to_dicts(self.session.execute(stmt).all())
 
     def search(self, query: str, limit: int = 20) -> List[Dict[str, Any]]:
-        """Albums whose name matches *query*, best match first."""
-        term = (query or "").strip()
-        if not term:
+        """Albums whose name matches *query*, best match first.
+
+        The same rule as `ArtistRepository.search`, for the same reason: names
+        are matched folded, by `rank_names()` in `app/search/ranking.py`, so
+        *Évolution* answers to ``evolution``. Only the rows that survive the
+        cut are read in full — the artwork verdicts are two correlated
+        subqueries per album, and they are worked out for *limit* albums
+        rather than for all of them.
+        """
+        folded = fold(query)
+        if not folded:
+            return []
+        ranked = rank_names(
+            (
+                name_entry({"id": row[0], "name": row[1], "count": row[3]})
+                for row in self.name_rows()
+            ),
+            folded,
+        )
+        # Well under SQLite's host-parameter limit, whatever a caller asks for.
+        wanted = [entry.id for entry in ranked[:max(1, min(int(limit), 500))]]
+        if not wanted:
             return []
 
         assoc = track_albums_association
-        lowered = func.lower(Album.name)
-        rank = func.min(self._match_rank(lowered, term.lower()))
         stmt = (
             select(
                 Album.id,
@@ -263,21 +283,32 @@ class AlbumRepository(BaseRepository[Album]):
             )
             .select_from(Album)
             .outerjoin(assoc, assoc.c.album_id == Album.id)
-            .where(lowered.like(f"%{term.lower()}%"))
+            .where(Album.id.in_(wanted))
             .group_by(Album.id)
-            .order_by(rank.asc(), func.count(assoc.c.track_id).desc(), lowered)
-            .limit(max(1, int(limit)))
         )
-        return self._rows_to_dicts(self.session.execute(stmt).all())
+        found = {int(row[0]): row for row in self.session.execute(stmt).all()}
+        return self._rows_to_dicts([found[i] for i in wanted if i in found])
 
-    @staticmethod
-    def _match_rank(lowered_name, term: str):
-        """0 for an exact name, 1 for a prefix, 2 for a match anywhere else."""
-        return case(
-            (lowered_name == term, 0),
-            (lowered_name.like(f"{term}%"), 1),
-            else_=2,
+    def name_rows(self) -> List[tuple]:
+        """``(id, name, cover_hash, track_count, is_complete)`` for every album.
+
+        Unordered, and without the artwork verdicts `list_all` carries: a
+        search ranking five thousand names needs neither.
+        """
+        assoc = track_albums_association
+        stmt = (
+            select(
+                Album.id,
+                Album.name,
+                Album.cover_hash,
+                func.count(assoc.c.track_id).label("track_count"),
+                Album.is_complete,
+            )
+            .select_from(Album)
+            .outerjoin(assoc, assoc.c.album_id == Album.id)
+            .group_by(Album.id)
         )
+        return [tuple(row) for row in self.session.execute(stmt).all()]
 
     def _rows_to_dicts(self, rows) -> List[Dict[str, Any]]:
         """The list rows as dicts, each carrying every id its album holds.

@@ -36,7 +36,7 @@ if str(REPO_ROOT) not in sys.path:
     sys.path.insert(0, str(REPO_ROOT))
 
 from tests.fakes.providers import FakeAudio, FakeRegistry, FakeTrackSource, row  # noqa: E402
-from app.viewmodels.search_view_model import SearchViewModel  # noqa: E402
+from app.viewmodels.track_source_view_model import TrackSourceViewModel  # noqa: E402
 from app.viewmodels.worker_threads import own_worker  # noqa: E402
 
 
@@ -235,8 +235,7 @@ class _SlowDownload(QObject):
 
 def _search_vm(repo, cache, event_bus, registry):
     source = registry.sources[0] if registry.sources else None
-    vm = SearchViewModel(
-        track_repository=repo,
+    vm = TrackSourceViewModel(
         registry=registry,
         event_bus=event_bus,
         track_service=_StubTrackService(),
@@ -244,7 +243,7 @@ def _search_vm(repo, cache, event_bus, registry):
     )
     if source is not None:
         vm.setSource(source.key)
-        vm._on_web_search_finished(source.key, [
+        vm._on_request_finished(source.key, vm._states[source.key].token, [
             row("A", "X", video="aaaaaaaaaaa"), row("B", "X", video="bbbbbbbbbbb"),
         ])
     return vm
@@ -279,7 +278,7 @@ def test_the_slot_is_held_until_the_thread_has_finished(qt_app, allowing_search_
     however quickly the worker itself got through — which is the point. The
     window this closes is the one where the work is over but the thread is not.
     """
-    from app.viewmodels import search_view_model as module
+    from app.viewmodels import track_source_view_model as module
 
     vm = allowing_search_vm
     first, second = vm._uids[0], vm._uids[1]

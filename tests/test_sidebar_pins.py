@@ -299,8 +299,8 @@ def test_collection_and_search_menus_pin_the_correct_content(qt_app, backend):
         uid = targets[kind]
         vm.unpin(kind, uid)
         search = backend.get_service("search_view_model")
-        search.searchMode = "artists" if kind == "artist" else "albums"
-        search.text_search("Seven" if kind == "artist" else "Horizon")
+        search.kind = "artists" if kind == "artist" else "albums"
+        search.query = "Seven" if kind == "artist" else "Horizon"
         _call(window, qt_app, "go", 2)
         table = next(item for item in window.findChildren(QQuickItem)
                      if item.property("listVM") == search

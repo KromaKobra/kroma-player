@@ -38,8 +38,8 @@ Item {
     TrackQuery {
         id: artistTracks
         filters: root.artistId > 0
-                 ? [{ field: "artistId", operator: "Equals", value: root.artistId }]
-                 : [{ field: "artistId", operator: "Equals", value: -1 }]
+                 ? [{ field: "artistId", op: "eq", value: root.artistId }]
+                 : [{ field: "artistId", op: "eq", value: -1 }]
         sortField: "date"
         sortAscending: false
     }

@@ -1,7 +1,7 @@
-"""Online search results serve their own row data.
+"""A plugin source's rows serve their own row data.
 
-Online results are not library tracks: there is no database row behind them, so
-every field they show has to come out of the row the plugin's track source
+They are not library tracks: there is no database row behind them, so every
+field they show has to come out of the row the plugin's track source
 returned. The fetchable ones go through ``local_value``; the ROW-tier ones —
 ``coverUrl``, the only artwork an online result has — go through ``row_value``,
 because ``data()`` never consults the cache for that tier.
@@ -17,7 +17,7 @@ from PySide6.QtCore import QModelIndex
 
 from app.library.context import LibraryContext, set_library_context
 from app.library.roles import FIELD_TO_ROLE
-from app.viewmodels.search_view_model import SearchViewModel
+from app.viewmodels.track_source_view_model import TrackSourceViewModel
 from tests.fakes.providers import KINDS, VIDEO, FakeRegistry, FakeTrackSource, row
 
 
@@ -47,16 +47,16 @@ def declared(repo, cache, event_bus):
 
 def _web_vm(repo, cache, event_bus):
     source = FakeTrackSource()
-    vm = SearchViewModel(
-        track_repository=repo,
+    vm = TrackSourceViewModel(
         registry=FakeRegistry(sources=[source]),
         event_bus=event_bus,
         track_service=_StubTrackService(),
         row_cache=cache,
     )
-    vm.toggle_search_source()
-    assert not vm.search_in_database
-    vm._on_web_search_finished(source.key, [dict(r) for r in WEB_RESULTS])
+    vm.setSource(source.key)
+    assert vm.source == source.key
+    token = vm._states[source.key].token
+    vm._on_request_finished(source.key, token, [dict(r) for r in WEB_RESULTS])
     return vm
 
 
@@ -91,16 +91,20 @@ def test_web_result_keeps_identity_and_selection(repo, cache, event_bus):
     assert _read(vm, 0, "isSelected") is True
 
 
-def test_database_rows_are_unaffected(repo, cache, event_bus):
-    """Switching back to the library reads from the cache, not the web rows."""
-    vm = _web_vm(repo, cache, event_bus)
-    vm.toggle_search_source()
-    vm.load_all_tracks()
+def test_an_owned_row_still_shows_what_the_source_said(repo, cache, event_bus):
+    """A row the library already holds is still the source's row, not the library's.
 
-    assert _read(vm, 0, "coverUrl") is None, "library rows have a hash, not a URL"
-    _read(vm, 0, "title")
-    vm.flush_now()
-    assert _read(vm, 0, "title") == "Track 00000"
+    It answers from its own dict — the cover URL, the source's title — rather
+    than from the row cache, which would show the library's copy under the
+    source's name and mark it as a result the source never gave.
+    """
+    vm = _web_vm(repo, cache, event_bus)
+    vm._states[vm.source].ids[0] = 1
+    vm._set_vectors(vm._states[vm.source].ids, vm._states[vm.source].uids)
+
+    assert _read(vm, 0, "trackId") == 1
+    assert _read(vm, 0, "title") == "Web Track"
+    assert _read(vm, 0, "coverUrl") == COVER_URL
 
 
 def test_ids_no_enabled_plugin_declares_are_not_shown(repo, cache, event_bus, declared):
@@ -111,4 +115,4 @@ def test_ids_no_enabled_plugin_declares_are_not_shown(repo, cache, event_bus, de
     assert _read(vm, 0, "externalIds") == {}
     assert _read(vm, 0, "externalUrl") == ""
     assert _read(vm, 0, "sourceLabel") == ""
-    assert vm.webResult(_read(vm, 0, "uid"))["external_ids"] == {VIDEO: "vidweb00001"}
+    assert vm.sourceRow(_read(vm, 0, "uid"))["external_ids"] == {VIDEO: "vidweb00001"}

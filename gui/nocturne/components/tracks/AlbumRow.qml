@@ -21,6 +21,9 @@ Item {
     property string coverHash: ""
     property int trackCount: 0
     property bool isComplete: false
+    // What the badge calls the row. A playlist is drawn by this component too
+    // — a square sleeve, a name, a count — and says so here.
+    property string kindLabel: "Album"
 
     // The shared square mask, supplied by the list — the same one every track
     // row's cover uses, because an album sleeve *is* a cover. Never left null in
@@ -121,7 +124,7 @@ Item {
         Text {
             id: badgeLabel
             anchors.centerIn: parent
-            text: "Album"
+            text: root.kindLabel
             color: Theme.dim
             font.family: Theme.fontFamily
             font.pixelSize: Theme.fzTiny

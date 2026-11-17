@@ -69,11 +69,13 @@ QtObject {
         settings: layouts.settings
     }
 
-    // Online results carry title, artist, album, duration and an id, and
-    // nothing else -- so this profile offers far less to switch on, plus the
-    // status cell that gets a result into the library.
-    readonly property TrackColumnLayout webSearch: TrackColumnLayout {
-        profile: "webSearch"
+    // A plugin source's rows carry title, artist, album, duration and an id,
+    // and nothing else -- so this profile offers far less to switch on, plus
+    // the status cell that gets a row into the library.
+    readonly property TrackColumnLayout sourceRows: TrackColumnLayout {
+        profile: "sourceRows"
+        // The key this layout has always been saved under, kept so a layout
+        // the user arranged before the rename is still theirs.
         settingsKey: "columns.webSearch"
         settings: layouts.settings
     }

@@ -5,7 +5,7 @@ It provides the primary interface for all track data access.
 
 Responsibilities:
 - Query tracks by various criteria (ID, title, artist, genre, album)
-- Full-text search on track metadata
+- The text corpus the search index is built from
 - Windowed reads: id vectors and page fetches for the track lists
 - Create new track entries (used by download/import processes)
 
@@ -36,7 +36,8 @@ from app.models.track import (
 )
 from app.repositories.base_repository import BaseRepository
 from app.repositories.playlist_repository import PlaylistRepository
-from app.search.search_query import AdvancedSearchFilter, SearchField, SearchOperator
+from app.repositories.track_filters import clause_expr, sort_unknown_last
+from app.search.search_query import Clause
 
 # SQLite's default host-parameter limit is 999; stay well under it when
 # expanding an `IN (...)` clause for a page of ids.
@@ -130,7 +131,7 @@ class TrackRepository(BaseRepository[Track]):
     - get_by_artist: Get all tracks by a specific artist
     - get_by_genre: Get all tracks in a specific genre
     - get_by_album: Get all tracks in an album
-    - quick_search_ids: Ids of tracks whose title or album matches
+    - search_corpus: The text a search compares against
 
     These queries handle the complexity of joining the many-to-many tables
     (track_artists, track_genres) so callers don't need to think about it.
@@ -232,33 +233,6 @@ class TrackRepository(BaseRepository[Track]):
             .all()
         )
 
-    def _album_name_matches(self, term: str):
-        """An EXISTS over the track's albums, for the plain search bar's OR.
-
-        An EXISTS rather than a join because this sits beside a title match in
-        an ``OR``: a join would multiply the row out once per album and turn a
-        track on four compilations into four search hits.
-        """
-        assoc = track_albums_association
-        return (
-            select(1)
-            .select_from(assoc)
-            .join(Album, Album.id == assoc.c.album_id)
-            .where(assoc.c.track_id == Track.id, Album.name.ilike(term))
-            .exists()
-        )
-
-    def _primary_album_name(self):
-        """Correlated scalar subquery giving the track's primary album name."""
-        assoc = track_albums_association
-        return (
-            select(Album.name)
-            .select_from(assoc)
-            .join(Album, Album.id == assoc.c.album_id)
-            .where(assoc.c.track_id == Track.id, assoc.c.album_position == 0)
-            .scalar_subquery()
-        )
-
     # ------------------------------------------------------------------
     # Windowed reads — id vectors and page fetches
     #
@@ -270,78 +244,155 @@ class TrackRepository(BaseRepository[Track]):
 
     def query_ids(
         self,
-        filters: Optional[List[AdvancedSearchFilter]] = None,
+        filters: Optional[List[Clause]] = None,
         sort_field: str = "",
         ascending: bool = True,
+        extra: Iterable[Any] = (),
     ) -> List[int]:
         """Return the ordered track ids matching *filters*.
 
-        One column, no joins beyond what the filters and sort need, and no row
-        data — this is what lets a list of 10,000 tracks be structurally
-        complete before a single field has been read.
+        One column, no joins beyond what the sort needs, and no row data — this
+        is what lets a list of 10,000 tracks be structurally complete before a
+        single field has been read.
+
+        What each clause selects is `clause_expr()` in
+        `app/repositories/track_filters.py`. Every clause is a ``WHERE`` term of
+        its own — relationships as subqueries, never joins — so the clauses
+        cannot narrow one another and no row is ever returned twice.
 
         Args:
-            filters: AND-ed filter clauses; empty or None means the whole library.
+            filters: AND-ed clauses; empty or None means the whole library.
             sort_field: A field key from the catalog, or "" for insertion order.
             ascending: Sort direction.
+            extra: Further boolean expressions to hold as well — the ones
+                `app/repositories/track_filters.py` builds for questions that
+                are not clauses, like "has no value for this field".
 
         Returns:
             Track ids in display order.
         """
         stmt = select(Track.id).select_from(Track)
-
-        joined: set = set()
-        for f in filters or []:
-            stmt, joined = self._apply_filter_select(stmt, joined, f)
+        for clause in filters or []:
+            stmt = stmt.where(clause_expr(clause))
+        for expression in extra:
+            stmt = stmt.where(expression)
 
         stmt = self._apply_sort(stmt, sort_field, ascending)
         return [row[0] for row in self.session.execute(stmt).all()]
 
-    def quick_search_ids(
-        self, query: str, sort_field: str = "", ascending: bool = True
-    ) -> List[int]:
-        """Ids of tracks whose title or album contains *query*.
+    def value_counts(self, field: str) -> List[tuple]:
+        """``(value, track count)`` for every distinct key or genre in the library.
 
-        The plain search bar's vocabulary. It is an OR, which the AND-ed
-        ``AdvancedSearchFilter`` list cannot express, so it gets its own query
-        rather than being bent into one.
+        What a filter's picker offers: the values that are actually there,
+        commonest first, rather than every key in music or a box to type a
+        genre into and hope. ``field`` is ``"key"`` or ``"genres"``; anything
+        else has no small set of values and answers ``[]``.
         """
-        term = f"%{query}%"
-        stmt = select(Track.id).select_from(Track).where(
-            Track.title.ilike(term) | self._album_name_matches(term)
-        )
-        stmt = self._apply_sort(stmt, sort_field, ascending)
-        return [row[0] for row in self.session.execute(stmt).all()]
+        if field == "key":
+            stmt = (
+                select(Track.musical_key, func.count(Track.id))
+                .where(Track.musical_key.is_not(None), Track.musical_key != "")
+                .group_by(Track.musical_key)
+                .order_by(func.count(Track.id).desc(), Track.musical_key)
+            )
+        elif field == "genres":
+            assoc = track_genres_association
+            stmt = (
+                select(Genre.name, func.count(assoc.c.track_id))
+                .select_from(Genre)
+                .join(assoc, assoc.c.genre_id == Genre.id)
+                .group_by(Genre.id)
+                .order_by(func.count(assoc.c.track_id).desc(), Genre.name)
+            )
+        else:
+            return []
+        return [(str(value), int(count)) for value, count in self.session.execute(stmt)]
 
-    def quick_search_rows(self, query: str) -> List[tuple]:
-        """``(id, title, album)`` for tracks matching *query*, for ranking.
+    def search_corpus(self, ids: Optional[List[int]] = None) -> List[Dict[str, Any]]:
+        """The text a search compares against, for every track or for *ids*.
 
-        The same WHERE clause as :meth:`quick_search_ids`, but carrying the two
-        columns a relevance score has to look at. Kept separate rather than
-        folded in: the plain search returns ids precisely so that no row data is
-        read before something paints it, and making it read two columns for every
-        match would give that up for every caller to serve one.
+        One dict per track::
 
-        Deliberately unbounded. A ranked list that quietly dropped its tail would
-        make "Play all" mean "play the first two hundred", and the rows it dropped
-        would be chosen before anything had scored them.
+            {id, title, release_date, artists, albums, album_position, genres}
+
+        ``artists`` in credit order and ``albums`` with the primary first, so
+        the first of each is the one the track's own columns show.
+        ``album_position`` is where the track sits in that primary album's
+        running order, which is what orders a search that found a record.
+
+        This is what `app.search.index.SearchIndex` is built from. It exists
+        because matching cannot happen in SQL: SQLite folds ASCII and nothing
+        else, so ``LIKE`` could never find *Don’t* from ``dont`` or *BRØWNS*
+        from ``browns``. The text is read once, folded in Python, and searched
+        there.
+
+        Four selects whatever the library's size — the tracks, and each of the
+        three relationships whole — rather than a join that would return a row
+        per credit per album per genre. With *ids* each is restricted and
+        chunked like every other ``IN`` here, which is what patching the index
+        after an edit costs.
         """
-        term = f"%{query}%"
-        stmt = (
-            # The album carried back is the *primary* one, while the match above
-            # accepts any of them. A track found through a compilation therefore
-            # scores nothing for its album and rides on its title alone, which is
-            # the right outcome: it is the title that made it a plausible answer,
-            # and album is already the weakest signal in `score_track`.
-            select(Track.id, Track.title, self._primary_album_name())
-            .select_from(Track)
-            .where(Track.title.ilike(term) | self._album_name_matches(term))
-            .order_by(Track.id)
-        )
-        return [tuple(row) for row in self.session.execute(stmt).all()]
+        wanted = None if ids is None else [int(i) for i in ids]
+        if wanted is not None and not wanted:
+            return []
+
+        def rows(stmt, column):
+            if wanted is None:
+                yield from self.session.execute(stmt)
+                return
+            for chunk in _chunked(wanted):
+                yield from self.session.execute(stmt.where(column.in_(chunk)))
+
+        out: Dict[int, Dict[str, Any]] = {}
+        for track_id, title, release_date in rows(
+            select(Track.id, Track.title, Track.release_date), Track.id,
+        ):
+            out[int(track_id)] = {
+                "id": int(track_id), "title": title or "",
+                "release_date": int(release_date or 0),
+                "artists": [], "albums": [], "album_position": 0, "genres": [],
+            }
+
+        artists = track_artists_association
+        for track_id, name in rows(
+            select(artists.c.track_id, Artist.name)
+            .join(Artist, Artist.id == artists.c.artist_id)
+            .order_by(artists.c.track_id, artists.c.position, artists.c.artist_id),
+            artists.c.track_id,
+        ):
+            row = out.get(int(track_id))
+            if row is not None:
+                row["artists"].append(name or "")
+
+        albums = track_albums_association
+        for track_id, name, album_position, position in rows(
+            select(albums.c.track_id, Album.name, albums.c.album_position, albums.c.position)
+            .join(Album, Album.id == albums.c.album_id)
+            .order_by(albums.c.track_id, albums.c.album_position, albums.c.album_id),
+            albums.c.track_id,
+        ):
+            row = out.get(int(track_id))
+            if row is None:
+                continue
+            if not row["albums"]:
+                row["album_position"] = int(position or 0)
+            row["albums"].append(name or "")
+
+        genres = track_genres_association
+        for track_id, name in rows(
+            select(genres.c.track_id, Genre.name)
+            .join(Genre, Genre.id == genres.c.genre_id)
+            .order_by(genres.c.track_id, genres.c.genre_id),
+            genres.c.track_id,
+        ):
+            row = out.get(int(track_id))
+            if row is not None:
+                row["genres"].append(name or "")
+
+        return list(out.values())
 
     def _apply_sort(self, stmt, sort_field: str, ascending: bool):
-        """Order an id select by a catalog field, collapsing duplicate rows."""
+        """Order an id select by a catalog field."""
         field = FIELDS_BY_KEY.get(sort_field)
 
         # The tiebreak runs with the sort, not against it. Some fields are
@@ -352,10 +403,16 @@ class TrackRepository(BaseRepository[Track]):
         tiebreak = Track.id.asc() if ascending else Track.id.desc()
 
         if field is None or not field.sortable:
-            return stmt.distinct().order_by(tiebreak)
+            return stmt.order_by(tiebreak)
 
-        # Sorting by artist needs its own join, aliased so it cannot collide
-        # with a join a filter already added.
+        # Whatever the direction, a row with no value for the field sorts after
+        # every row that has one. Sorted by tempo, the tracks that *have* a
+        # tempo are what was asked for, whether the fastest or the slowest
+        # leads — and in a library where most rows have none, the alternative
+        # is a first screen of blanks half the time.
+
+        # Sorting by artist needs its own join, aliased so it reads as what it
+        # is in the statement.
         if field.key == "artist":
             assoc = track_artists_association.alias("sort_artists_assoc")
             artist = Artist.__table__.alias("sort_artists")
@@ -364,7 +421,10 @@ class TrackRepository(BaseRepository[Track]):
                 stmt.outerjoin(assoc, assoc.c.track_id == Track.id)
                 .outerjoin(artist, artist.c.id == assoc.c.artist_id)
                 .group_by(Track.id)
-                .order_by(expr.asc() if ascending else expr.desc(), tiebreak)
+                .order_by(
+                    sort_unknown_last(expr, "string"),
+                    expr.asc() if ascending else expr.desc(), tiebreak,
+                )
             )
 
         # And so does sorting by album, for the same reason — with one extra
@@ -384,148 +444,35 @@ class TrackRepository(BaseRepository[Track]):
                 )
                 .outerjoin(album, album.c.id == assoc.c.album_id)
                 .group_by(Track.id)
-                .order_by(expr.asc() if ascending else expr.desc(), tiebreak)
+                .order_by(
+                    sort_unknown_last(expr, "string"),
+                    expr.asc() if ascending else expr.desc(), tiebreak,
+                )
             )
 
         col = field.column
         expr = func.lower(col) if field.type == "string" else col
-        return (
-            stmt.distinct()
-            .order_by(expr.asc() if ascending else expr.desc(), tiebreak)
+        return stmt.order_by(
+            sort_unknown_last(col, field.type),
+            expr.asc() if ascending else expr.desc(), tiebreak,
         )
 
-    def _apply_filter_select(self, stmt, joined: set, f: AdvancedSearchFilter):
-        """Apply one filter to a Core select, tracking which tables are joined.
+    def count_ids(self, filters: Optional[List[Clause]] = None, *extra) -> int:
+        """How many tracks satisfy *filters* and every expression in *extra*.
 
-        Mirrors :meth:`_apply_filter` but for ``select()`` rather than
-        ``Query``. The *joined* set stops a second artist or genre filter from
-        joining the same table twice.
+        The counting twin of :meth:`query_ids`, for the questions a search asks
+        *about* its filters rather than through them: how many tracks a filter
+        being edited would match, how many one would bring back if it were
+        removed, how many were left out because a value was missing. *extra*
+        takes the expressions `app/repositories/track_filters.py` builds for
+        the last of those.
         """
-        field    = f.field
-        operator = f.operator
-        value    = f.value
-
-        if value is None or str(value).strip() == "":
-            return stmt, joined
-
-        # ---- Text fields ----
-        text_field_map = {
-            SearchField.TITLE: Track.title,
-            SearchField.KEY:   Track.musical_key,
-            SearchField.ISRC:  Track.isrc,
-        }
-        if field in text_field_map:
-            col = text_field_map[field]
-            if operator == SearchOperator.CONTAINS:
-                return stmt.where(col.ilike(f"%{value}%")), joined
-            if operator == SearchOperator.EQUALS:
-                return stmt.where(col.ilike(str(value))), joined
-            return stmt, joined
-
-        # ---- One artist, by id ----
-        #
-        # Its own aliased join rather than sharing the name join below, for the
-        # same reason the artist *sort* aliases its own: the two can appear in one
-        # query, and a shared join would make each silently narrow the other. The
-        # alias also means no `Artist` row has to be read at all — the association
-        # table already carries the id being matched.
-        if field == SearchField.ARTIST_ID:
-            try:
-                artist_id = int(value)
-            except (TypeError, ValueError):
-                return stmt, joined
-            if operator not in (SearchOperator.EQUALS, SearchOperator.CONTAINS):
-                return stmt, joined
-            # Every artist-id filter gets a join of its own, unlike the name
-            # filters below which share one. Two of these AND-ed means "credits
-            # both of these artists", and one join could only ever mean "credits
-            # an artist who is somehow two people at once" — which matches nothing.
-            nth = sum(1 for marker in joined if marker.startswith("artist_id:"))
-            assoc = track_artists_association.alias(f"filter_artist_id_{nth}")
-            stmt = stmt.join(assoc, assoc.c.track_id == Track.id)
-            joined = joined | {f"artist_id:{nth}"}
-            return stmt.where(assoc.c.artist_id == artist_id), joined
-
-        # ---- One album, by id ----
-        #
-        # The album twin of the artist-id filter above, and what lets the album
-        # page declare its track list as an ordinary TrackQuery instead of
-        # needing a list model of its own.
-        #
-        # Note what is *not* here: a restriction to `album_position = 0`. Asking
-        # for an album means asking for its whole running order, compilation
-        # appearances included — the album page must show every track on it, not
-        # only the ones that call it home. That is the opposite of what the sort
-        # above needs, which is why the two cannot share a join.
-        if field == SearchField.ALBUM_ID:
-            try:
-                album_id = int(value)
-            except (TypeError, ValueError):
-                return stmt, joined
-            if operator not in (SearchOperator.EQUALS, SearchOperator.CONTAINS):
-                return stmt, joined
-            nth = sum(1 for marker in joined if marker.startswith("album_id:"))
-            assoc = track_albums_association.alias(f"filter_album_id_{nth}")
-            stmt = stmt.join(assoc, assoc.c.track_id == Track.id)
-            joined = joined | {f"album_id:{nth}"}
-            return stmt.where(assoc.c.album_id == album_id), joined
-
-        # ---- Relationship fields ----
-        if field in (SearchField.ARTIST, SearchField.GENRE, SearchField.ALBUM):
-            if field == SearchField.ARTIST:
-                assoc, target, name_col, marker = (
-                    track_artists_association, Artist, Artist.name, "artists",
-                )
-                on_clause = target.id == assoc.c.artist_id
-            elif field == SearchField.ALBUM:
-                # Filtering by album *name* was a plain column match until albums
-                # became rows. It joins now, and matches across every album a
-                # track is on rather than only its primary: someone filtering for
-                # "Discovery" wants the track that appears on it either way.
-                assoc, target, name_col, marker = (
-                    track_albums_association, Album, Album.name, "albums",
-                )
-                on_clause = target.id == assoc.c.album_id
-            else:
-                assoc, target, name_col, marker = (
-                    track_genres_association, Genre, Genre.name, "genres",
-                )
-                on_clause = target.id == assoc.c.genre_id
-
-            if marker not in joined:
-                stmt = stmt.join(assoc, assoc.c.track_id == Track.id).join(target, on_clause)
-                joined = joined | {marker}
-
-            if operator == SearchOperator.CONTAINS:
-                return stmt.where(name_col.ilike(f"%{value}%")), joined
-            if operator == SearchOperator.EQUALS:
-                return stmt.where(name_col.ilike(str(value))), joined
-            return stmt, joined
-
-        # ---- Numeric and date fields (same operator set) ----
-        numeric_field_map = {
-            SearchField.BPM:          Track.bpm,
-            SearchField.DURATION:     Track.duration_seconds,
-            SearchField.DATE:         Track.release_date,
-            SearchField.STASHED_DATE: Track.created_at,
-        }
-        if field in numeric_field_map:
-            try:
-                num = int(value)
-            except (ValueError, TypeError):
-                return stmt, joined
-            col = numeric_field_map[field]
-            clause = {
-                SearchOperator.EQUALS:        col == num,
-                SearchOperator.GREATER_THAN:  col > num,
-                SearchOperator.LESS_THAN:     col < num,
-                SearchOperator.GREATER_EQUAL: col >= num,
-                SearchOperator.LESS_EQUAL:    col <= num,
-            }.get(operator)
-            if clause is not None:
-                return stmt.where(clause), joined
-
-        return stmt, joined
+        stmt = select(func.count()).select_from(Track)
+        for clause in filters or []:
+            stmt = stmt.where(clause_expr(clause))
+        for expression in extra:
+            stmt = stmt.where(expression)
+        return int(self.session.execute(stmt).scalar() or 0)
 
     def fetch_scalar_rows(self, ids: List[int]) -> Dict[int, Dict[str, Any]]:
         """Read every `tracks` column for *ids*, keyed by track id.
