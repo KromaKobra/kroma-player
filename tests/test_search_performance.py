@@ -29,10 +29,18 @@ def _bench():
     return module
 
 
-@pytest.fixture(scope="module")
-def timings(tmp_path_factory):
+@pytest.fixture(scope="module", params=[False, True], ids=["no-history", "full-buckets"])
+def timings(tmp_path_factory, request):
     bench = _bench()
-    return bench.BUDGET[SIZE], bench.measure(SIZE, tmp_path_factory.mktemp("bench"))
+    from app.search.library_search import LibrarySearch
+    original = LibrarySearch.__init__
+    def initialize(search, *args, **kwargs):
+        original(search, *args, **kwargs)
+        if request.param:
+            search.set_play_buckets({i: -(i % 4) for i in range(1, SIZE + 1)})
+    with pytest.MonkeyPatch.context() as patch:
+        patch.setattr(LibrarySearch, '__init__', initialize)
+        return bench.BUDGET[SIZE], bench.measure(SIZE, tmp_path_factory.mktemp("bench"))
 
 
 @pytest.mark.parametrize("label", [

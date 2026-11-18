@@ -281,6 +281,10 @@ class AlbumService:
             self.album_repo.track_count(album_id),
         )
 
+    def get_track_ids(self, album_id: int) -> List[int]:
+        """All tracks in the album's running order."""
+        return self.album_repo.track_ids(album_id)
+
     def visiting_track_ids(self, album_id: int) -> List[int]:
         """Tracks on this album that belong to a different one.
 

@@ -13,10 +13,11 @@ from __future__ import annotations
 # half of it, which is the half that can be checked offline.
 APP_VERSION = "1.3.0"
 
+# 16 adds Home and activity controls; 15 remains supported.
 # 15 reworked `searchVM` and removed members a GUI could bind (see "What
 # changed in version 15" in docs/GUI_API.md), so a GUI written for 14 is
 # refused with the reason rather than opened onto a page that cannot work.
-GUI_API_VERSION = 15
+GUI_API_VERSION = 16
 MIN_GUI_API_VERSION = 15
 
 # Its own pair, no longer an alias of the GUI's. The two contracts used to move

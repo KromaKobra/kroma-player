@@ -209,3 +209,35 @@ def test_an_explicit_sort_drops_approximate_matches(library):
     guessed = lib.tracks("trakc 00001")
     assert guessed.ids and guessed.approximate_from == 0
     assert lib.tracks("trakc 00001", (), "title", True).ids == []
+
+
+def test_play_bucket_breaks_ties_below_every_text_signal(index):
+    index.play_buckets = {14: -3, 2: -3, 4: -3}
+    assert index.search_tracks('echo') == [14, 15, 13]
+    assert index.search_tracks('kyoto') == [1, 2]
+    assert index.search_tracks('work it out') == [5, 4]
+
+
+def test_bucket_update_invalidates_memo_without_changing_library_generation():
+    lib = LibrarySearch(_Corpus())
+    first = lib.tracks('echo')
+    generation = lib.index.generation
+    mapping = {14: -3}
+    lib.set_play_buckets(mapping)
+    mapping.clear()  # the search owns its snapshot
+    assert lib.index.generation == generation
+    assert lib.history_generation == 1
+    assert lib.tracks('echo').ids == [14, 15, 13]
+    assert lib.tracks('echo') is not first
+    lib.set_play_buckets({})
+    assert lib.tracks('echo').ids == first.ids
+
+
+def test_buckets_leave_empty_queries_and_explicit_sorts_unchanged(library):
+    repo, lib = library
+    clause = parse_clause({'field': 'duration', 'op': 'gt', 'value': 0})
+    empty = lib.tracks('', [clause]).ids
+    ordered = lib.tracks('track', (), 'title', True).ids
+    lib.set_play_buckets({i: -(i % 4) for i in repo.get_all_ids()})
+    assert lib.tracks('', [clause]).ids == empty
+    assert lib.tracks('track', (), 'title', True).ids == ordered

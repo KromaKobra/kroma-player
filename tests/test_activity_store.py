@@ -148,3 +148,20 @@ def test_inspect_verify_is_read_only_and_honest_after_pruning(tmp_path, monkeypa
     assert main() == 2
     assert 'pruned' in capsys.readouterr().out
     store.conn.close()
+
+
+def test_clear_everything_reclaims_the_database_and_wal(tmp_path):
+    path = tmp_path / 'activity.db'
+    store = ActivityStore(path)
+    try:
+        with store.conn:
+            for n in range(300):
+                store.resolve_item('track', n, title='Long title ' * 500)
+        store.conn.execute('PRAGMA wal_checkpoint(TRUNCATE)')
+        before = path.stat().st_size
+        store.clear()
+        assert path.stat().st_size < before / 2
+        wal = path.with_name(path.name + '-wal')
+        assert not wal.exists() or wal.stat().st_size == 0
+    finally:
+        store.conn.close()

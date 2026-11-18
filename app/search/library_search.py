@@ -84,6 +84,7 @@ class LibrarySearch:
             ARTIST: artists, ALBUM: albums, PLAYLIST: playlists,
         }
         self.index = SearchIndex()
+        self.history_generation = 0
 
         # Nothing is read until the first search wants it: most launches go
         # straight to playing something, and a library nobody has searched
@@ -96,6 +97,13 @@ class LibrarySearch:
     # ------------------------------------------------------------------
     # Searching
     # ------------------------------------------------------------------
+
+    def set_play_buckets(self, mapping: Mapping[int, int]) -> None:
+        buckets = dict(mapping)
+        if buckets != self.index.play_buckets:
+            self.index.play_buckets = buckets
+            self.history_generation += 1
+            self._memo.clear()
 
     def tracks(
         self,
@@ -112,7 +120,7 @@ class LibrarySearch:
         """
         self._refresh_tracks()
         query = fold(text)
-        key = (self.index.generation, query, _clauses_key(clauses), sort_field, ascending)
+        key = (self.index.generation, self.history_generation, query, _clauses_key(clauses), sort_field, ascending)
         found = self._memo.get(key)
         if found is not None:
             self._memo.move_to_end(key)

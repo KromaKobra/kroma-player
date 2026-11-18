@@ -8,6 +8,7 @@ import "components/dialogs"
 import "components/playback"
 import "components/shell"
 import "components/tracks"
+import "views/home"
 import "views/editing"
 import "views/importing"
 import "views/library"
@@ -541,10 +542,17 @@ Window {
             id: stack
             anchors.fill: parent
 
-            Item {
+            HomeView {
                 id: homePage
                 objectName: "homeView"
-                visible: mainWindow.viewIndex === 13
+                active: mainWindow.viewIndex === 13
+                visible: active
+                onSettingsRequested: mainWindow.openSettings("Playback")
+                onRecentlyAddedRequested: mainWindow.navigate({view: 2, query: "", kind: "tracks",
+                    filters: [{field: "stashedDate", op: "last", value: "30d"}], sort: "", sortAscending: false})
+                onOpenArtistRequested: function(id) { mainWindow.openArtist(id) }
+                onOpenAlbumRequested: function(id) { mainWindow.openAlbum(id) }
+                onOpenPlaylistRequested: function(id) { mainWindow.openPlaylist(id) }
             }
             SizeWhileVisible { target: homePage; width: stack.width; height: stack.height }
 

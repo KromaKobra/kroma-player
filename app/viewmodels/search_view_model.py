@@ -121,6 +121,7 @@ class SearchViewModel(TrackListModel):
         parent=None,
     ) -> None:
         super().__init__(row_cache, None, parent)
+        self.private_session = lambda: False
         self._repo = track_repository
         self.event_bus = event_bus
 
@@ -626,6 +627,8 @@ class SearchViewModel(TrackListModel):
         opened, Enter pressed, the search taken somewhere else. Never on a
         keystroke — that would remember ``s``, ``sk`` and ``skr``.
         """
+        if self.private_session():
+            return
         text = self._query.strip()
         filters = self._get_filters()
         if not text and not filters:
@@ -649,6 +652,9 @@ class SearchViewModel(TrackListModel):
         self.filters_changed.emit()
         self.kind_changed.emit()
         self._run_library()
+
+    def set_play_buckets(self, mapping) -> None:
+        self._library.set_play_buckets(mapping)
 
     @Slot()
     def clearRecent(self) -> None:  # noqa: N802

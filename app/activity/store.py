@@ -91,7 +91,12 @@ class ActivityStore:
         with self.conn:
             self._clear(since)
         if since is None:
-            self.conn.execute('VACUUM')
+            self.reclaim_space()
+
+    def reclaim_space(self):
+        """Finish VACUUM in WAL mode; readers may temporarily defer truncation."""
+        self.conn.execute('VACUUM')
+        return self.conn.execute('PRAGMA wal_checkpoint(TRUNCATE)').fetchone()[0] == 0
 
     def _clear(self, since):
         if since is None:

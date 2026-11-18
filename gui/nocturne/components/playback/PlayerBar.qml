@@ -118,6 +118,15 @@ Rectangle {
                 font.family: Theme.fontFamily
                 font.pixelSize: Theme.fzSmall
             }
+            Text {
+                objectName: "privateSessionIndicator"
+                text: "Private session"
+                visible: typeof activityVM !== "undefined" && activityVM.privateSession
+                color: Theme.accent
+                font.family: Theme.fontFamily
+                font.pixelSize: Theme.fzTiny
+                Accessible.name: "Private listening session. History is not being recorded."
+            }
         }
     }
 

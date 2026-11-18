@@ -2,9 +2,11 @@
 import logging
 import os
 import queue
+import sqlite3
 import threading
 import time
 from .store import ActivityStore
+from .schema import ActivityStoreTooNew
 
 log = logging.getLogger(__name__)
 
@@ -20,6 +22,7 @@ class ActivityWriter(threading.Thread):
         self.dropped = 0
         self._warned = False
         self._lock = threading.Lock()
+        self.on_event = None
 
     def submit(self, operation, *args):
         with self._lock:
@@ -52,14 +55,22 @@ class ActivityWriter(threading.Thread):
                 if self.retention_days:
                     store.prune(int((time.time() - self.retention_days * 86400) * 1000))
         except Exception as exc:
-            self.error = f'History unavailable ({type(exc).__name__})'
-            log.warning(self.error)
+            if isinstance(exc, ActivityStoreTooNew):
+                self.error = 'Listening history needs a newer version of Kroma Player.'
+            elif isinstance(exc, sqlite3.DatabaseError) and getattr(exc, 'sqlite_errorcode', None) in (
+                    sqlite3.SQLITE_CORRUPT, sqlite3.SQLITE_NOTADB):
+                self.error = 'Listening history could not be read. The database may be damaged.'
+            else:
+                self.error = 'Listening history cannot be opened. Check vault permissions and available space.'
+            log.warning('%s (%s)', self.error, type(exc).__name__)
             self.ready.set()
             if store:
                 store.conn.close()
             return
         self.ready.set()
         identities = {}
+
+        events = []
 
         def apply(message):
             op, args = message
@@ -77,6 +88,8 @@ class ActivityWriter(threading.Thread):
                 finalized = store.upsert_play(p)
                 if finalized and os.environ.get('KROMA_ACTIVITY_DEBUG'):
                     log.info('Activity play %s: %s, %d ms', p['play_key'], p['end_reason'], p['listened_ms'])
+                if finalized:
+                    events.append(('changed', None))
                 if p['finalized']:
                     identities.pop(p['play_key'], None)
             elif op == 'discard':
@@ -85,8 +98,35 @@ class ActivityWriter(threading.Thread):
                 store.conn.execute('DELETE FROM plays WHERE play_key=? AND finalized=0', (key,))
             elif op == 'tombstone':
                 store.tombstone(*args)
+                events.append(('changed', None))
+            elif op == 'clear':
+                since, request_id = args
+                store._clear(since)
+                events.append(('cleared', dict(id=request_id, all=since is None)))
+            elif op == 'prune':
+                days, request_id = args
+                if days:
+                    store.prune(int((time.time() - days * 86400) * 1000))
+                events.append(('pruned', dict(id=request_id)))
             else:
                 raise ValueError('Unknown activity operation')
+
+        def notify(kind, data):
+            if self.on_event:
+                try:
+                    self.on_event(kind, data)
+                except Exception:
+                    log.warning('Activity notification failed', exc_info=True)
+
+        def publish():
+            if any(kind == 'cleared' and data['all'] for kind, data in events):
+                try:
+                    store.reclaim_space()
+                except Exception:
+                    log.warning('History cleared, but space could not be reclaimed')
+            for kind, data in events:
+                notify(kind, data)
+            events.clear()
 
         failures = 0
         try:
@@ -106,7 +146,9 @@ class ActivityWriter(threading.Thread):
                         for message in batch:
                             apply(message)
                     failures = 0
+                    publish()
                 except Exception:
+                    events.clear()
                     identities.clear()
                     identities.update(saved)
                     for message in batch:
@@ -115,13 +157,17 @@ class ActivityWriter(threading.Thread):
                             with store.conn:
                                 apply(message)
                             failures = 0
+                            publish()
                         except Exception as exc:
+                            events.clear()
+                            if message[0] in ("clear", "prune"):
+                                notify("failed", dict(id=message[1][-1], error=type(exc).__name__))
                             identities.clear()
                             identities.update(saved)
                             failures += 1
                             if failures >= 5:
-                                self.error = f'History paused after repeated write failures ({type(exc).__name__})'
-                                log.warning(self.error)
+                                self.error = 'Listening history paused after repeated write failures. Playback is still available.'
+                                log.warning('%s (%s)', self.error, type(exc).__name__)
                                 return
                 finally:
                     for _ in batch:

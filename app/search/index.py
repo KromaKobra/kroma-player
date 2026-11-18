@@ -164,6 +164,7 @@ class SearchIndex:
         #: Moves on every change. A result worked out under one generation is
         #: not an answer under the next.
         self.generation = 0
+        self.play_buckets: Dict[int, int] = {}
 
     def __len__(self) -> int:
         return len(self._tracks)
@@ -237,7 +238,7 @@ class SearchIndex:
                 ):
                     break
             else:
-                key = track_key(entry, wanted, query)
+                key = track_key(entry, wanted, query, self.play_buckets.get(entry.id, 0))
                 if key is not None:
                     keys.append(key)
         keys.sort()

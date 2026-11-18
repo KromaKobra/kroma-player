@@ -26,7 +26,7 @@ If you edit your installed copy, the app leaves it alone unless a newer version
 ships — in which case your edits are moved to `nocturne.bak` first. To fork it,
 copy the folder under a new name; the app never touches that one.
 
-Requires GUI API version 13 (Kroma Player with `docs/GUI_API.md`).
+Requires GUI API version 16 (Kroma Player with `docs/GUI_API.md`).
 
 ---
 

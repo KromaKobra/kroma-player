@@ -340,6 +340,10 @@ class ArtistService:
         )
         return ArtistResult(targets[0] if targets else None, "")
 
+    def get_track_ids(self, artist_id: int) -> List[int]:
+        """All tracks credited to the artist, without loading track objects."""
+        return self.artist_repo.track_ids(artist_id)
+
     def sweep_orphans(self) -> int:
         """Delete artists no track credits, reclaiming their portraits."""
         ids = self.artist_repo.orphan_ids()

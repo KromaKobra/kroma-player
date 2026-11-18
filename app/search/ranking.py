@@ -82,7 +82,7 @@ def match_kind(padded: str, needle: Needle) -> int:
     return NONE
 
 
-def track_key(entry: Any, wanted: Sequence[Needle], query: str) -> Optional[tuple]:
+def track_key(entry: Any, wanted: Sequence[Needle], query: str, bucket: int = 0) -> Optional[tuple]:
     """The sort key for *entry* against a query, or ``None`` if it does not match.
 
     Smaller sorts first. The shape is the same in every tier so keys compare
@@ -107,7 +107,7 @@ def track_key(entry: Any, wanted: Sequence[Needle], query: str) -> Optional[tupl
     """
     title_p = entry.title_p
     in_title = [match_kind(title_p, needle) for needle in wanted]
-    tail = (0, -entry.date, entry.title, entry.id)
+    tail = (bucket, -entry.date, entry.title, entry.id)
 
     if min(in_title) >= PREFIX:
         if query == entry.core or query == entry.title:

@@ -94,6 +94,13 @@ class ServiceRegistry:
         return name in self._services
 
 
+def _release_activity(home, activity, tracker):
+    """Release activity resources with their main-thread DI container."""
+    home.shutdown()
+    activity.shutdown()
+    tracker.shutdown()
+
+
 def create_service_registry() -> ServiceRegistry:
     """Create and configure the service registry."""
     registry = ServiceRegistry()
@@ -313,6 +320,10 @@ def create_service_registry() -> ServiceRegistry:
     tracker = PlaybackTracker(player_vm, recorder)
     registry.register('activity_settings', activity_settings)
     registry.register('activity_recorder', recorder)
+    # A discarded DI container must not leave a daemon holding database files.
+    # Normal application shutdown still finalizes the current play explicitly.
+    import weakref
+    weakref.finalize(registry, recorder.shutdown)
     registry.register('playback_tracker', tracker)
     for kind in ('track', 'album', 'artist', 'playlist'):
         event_bus.subscribe(f'{kind}.deleted', lambda item_id, k=kind: recorder.tombstone(k, item_id))
@@ -335,6 +346,26 @@ def create_service_registry() -> ServiceRegistry:
         album_service=album_service, playlist_service=playlist_service,
     )
     registry.register('search_view_model', search_vm)
+
+    from app.activity.home import ActivityPaths
+    from app.viewmodels.activity_view_model import ActivityViewModel
+    from app.viewmodels.home_view_model import HomeViewModel
+    activity_vm = ActivityViewModel(activity_settings, recorder, tracker, settings_store)
+    search_vm.private_session = lambda: recorder.private
+    home_vm = HomeViewModel(ActivityPaths(activity_db_path(), tracks_db_path()), row_cache,
+                            event_bus, activity_vm, search_vm, player_vm,
+                            album_service, artist_service, playlist_service)
+    registry.register('activity_view_model', activity_vm)
+    registry.register('home_view_model', home_vm)
+    weakref.finalize(registry, _release_activity, home_vm, activity_vm, tracker)
+
+    def clear_navigation_history():
+        queue_manager.set_history([])
+        history_vm.notify_reset()
+        history_vm.refresh_selection()
+        search_vm.clearRecent()
+    activity_vm.cleared_all.connect(clear_navigation_history)
+
 
     # A plugin's track sources: what they answer with, and fetching a row into
     # the library. Apart from the library search on purpose — see both
@@ -525,6 +556,14 @@ def persist_app_state(registry: ServiceRegistry) -> None:
     playlist_service = registry.get_service('playlist_service')
     if playlist_service is not None:
         playlist_service.shutdown()
+
+    home_vm = registry.get_service('home_view_model')
+    if home_vm is not None:
+        home_vm.shutdown()
+
+    activity_vm = registry.get_service('activity_view_model')
+    if activity_vm is not None:
+        activity_vm.shutdown()
 
     tracker = registry.get_service('playback_tracker')
     if tracker is not None:

@@ -1,5 +1,6 @@
 """Qt-free, failure-isolated facade. No method may interrupt playback."""
 import logging
+import weakref
 from uuid import uuid4
 from .writer import ActivityWriter
 
@@ -28,8 +29,33 @@ class ActivityRecorder:
         self.writer, self.settings = writer, settings
         self._private = False
         self.on_mode_change = []
-        settings.on_change.append(self._mode_changed)
+        self.on_event = []
+        owner = weakref.ref(self)
+        def dispatch(kind, data):
+            recorder = owner()
+            if recorder is not None:
+                recorder._event(kind, data)
+        writer.on_event = dispatch
+        self._cleanup = weakref.finalize(self, writer.closing.set)
+        def mode_changed():
+            recorder = owner()
+            if recorder is not None:
+                recorder._mode_changed()
+        settings.on_change.append(mode_changed)
         self.run_id = uuid4().hex
+
+    def _event(self, kind, data):
+        for callback in self.on_event:
+            try:
+                callback(kind, data)
+            except Exception:
+                log.warning('Activity notification failed', exc_info=True)
+
+    def clear(self, since, request_id):
+        return self._send('clear', since, request_id)
+
+    def prune(self, days, request_id):
+        return self._send('prune', days, request_id)
 
     def _mode_changed(self):
         for callback in self.on_mode_change:
@@ -105,8 +131,8 @@ def create_recorder(path, settings, library_path=None):
         writer = ActivityWriter(path, library_path, settings.retention_days)
         writer.start()
     except Exception as exc:
-        reason = f'History unavailable ({type(exc).__name__})'
-        log.warning(reason)
+        reason = 'Listening history could not start. Recording is unavailable for this session.'
+        log.warning('%s (%s)', reason, type(exc).__name__)
         return NullRecorder(reason)
     if not writer.ready.wait(2):
         writer.closing.set()
