@@ -19,6 +19,7 @@ class PlayerViewModel(QObject):
     """ViewModel for player controls."""
 
     # Signals
+    playback_error = Signal(int, str)
     track_started = Signal(int, str)
     track_ending = Signal(str)
     current_track_changed = Signal()
@@ -82,6 +83,9 @@ class PlayerViewModel(QObject):
         self.audio_backend.set_output_device(
             self._settings.output_device, self._settings.output_device_name
         )
+
+        if hasattr(self.audio_backend, 'playback_error'):
+            self.audio_backend.playback_error.connect(self._on_playback_error)
 
         # Audio backend connections
         self.audio_backend.position_changed.connect(self._on_position_changed)
@@ -775,6 +779,10 @@ class PlayerViewModel(QObject):
         self.audio_devices_changed.emit()
 
     # ------------------------------------------------------------------
+    def _on_playback_error(self, reason):
+        if self._current_track is not None:
+            self.playback_error.emit(int(self._current_track.id), reason)
+
     # Audio backend callbacks
     # ------------------------------------------------------------------
 

@@ -310,6 +310,7 @@ class ImportStashWorker(CancellableWorker):
             else:
                 self.failed.emit(self._uid, "Stash returned no track id")
         except Exception as exc:  # noqa: BLE001
+            self.error_type = type(exc).__name__
             logger.exception("Stash failed for uid %s", self._uid)
             self.failed.emit(self._uid, str(exc))
         finally:
@@ -381,6 +382,7 @@ class FetchAudioWorker(CancellableWorker):
         except PluginCancelled:
             return
         except Exception as exc:  # noqa: BLE001
+            self.error_type = type(exc).__name__
             if self._stop:
                 return
             logger.warning("Fetch failed for uid %s: %s", self._uid, exc)

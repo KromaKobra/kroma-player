@@ -15,7 +15,7 @@ class PlaybackTracker(QObject):
         if hasattr(recorder, 'on_mode_change'):
             recorder.on_mode_change.append(self.discard)
         self.number = 0
-        self.run_id = uuid4().hex
+        self.run_id = getattr(recorder, 'run_id', None) or uuid4().hex
         player.track_started.connect(self._start)
         player.track_ending.connect(self._end)
         player.position_changed.connect(self._tick)

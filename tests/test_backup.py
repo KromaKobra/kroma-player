@@ -934,7 +934,7 @@ def vm(qt_app, vault, backup):
     model.shutdown()
 
 
-@pytest.mark.parametrize("name", ["includeTracks", "includeBacking", "includeGuis"])
+@pytest.mark.parametrize("name", ["includeTracks", "includeBacking", "includeGuis", "includeHistory"])
 def test_every_include_toggle_actually_toggles(qt_app, vm, name):
     """Each one is written from QML as a plain property assignment.
 
@@ -1061,3 +1061,58 @@ def test_activity_snapshot_and_nonfatal_failure(vault, backup, monkeypatch):
     monkeypatch.setattr(apply_mod, 'snapshot_database', fail_activity)
     result = apply_plan(build_plan(vault, backup, ALL))
     assert any('Listening history' in warning for warning in result.warnings)
+
+
+def test_history_option_excludes_snapshot_and_size_preserving_existing_copy(vault, backup, monkeypatch):
+    _seed_db(vault / '.data' / 'activity.db')
+    included = build_plan(vault, backup, ALL)
+    excluded = build_plan(vault, backup, BackupOptions(history=False))
+    assert excluded.data_bytes < included.data_bytes
+    calls = []
+    real = apply_mod.snapshot_database
+    def observe(source, destination):
+        calls.append(source.name)
+        return real(source, destination)
+    monkeypatch.setattr(apply_mod, 'snapshot_database', observe)
+    apply_plan(excluded)
+    assert 'activity.db' not in calls
+    old = backup / '.data' / 'activity.db'
+    old.write_bytes(b'previous history')
+    apply_plan(build_plan(vault, backup, BackupOptions(history=False)))
+    assert old.read_bytes() == b'previous history'
+
+
+@pytest.mark.parametrize('failed', [False, True])
+def test_backup_journal_records_only_apply_outcome(qt_app, vm, tmp_path, monkeypatch, failed):
+    import json
+    from app.activity.recorder import create_recorder
+    from app.settings.activity import ActivitySettings
+    from app.settings.store import SettingsStore
+    recorder = create_recorder(tmp_path/'journal.db', ActivitySettings(SettingsStore({}, {})))
+    vm._activity = recorder
+    try:
+        vm.scan()
+        _pump(qt_app, vm, lambda: vm.phase == 'review')
+        recorder.writer.queue.join()
+        with sqlite3.connect(recorder.writer.path) as conn:
+            assert conn.execute("SELECT COUNT(*) FROM events WHERE kind='backup'").fetchone()[0] == 0
+        if failed:
+            def fail(*args, **kwargs):
+                raise BackupError('cannot write /private/backup')
+            monkeypatch.setattr('app.backup.workers.apply_plan', fail)
+        vm.confirm()
+        _pump(qt_app, vm, lambda: vm.phase == ('review' if failed else 'done'))
+        recorder.writer.queue.join()
+        with sqlite3.connect(recorder.writer.path) as conn:
+            actual = conn.execute("SELECT ok,finalized,detail FROM events WHERE kind='backup'").fetchall()
+        assert len(actual) == 1
+        assert actual[0][:2] == (int(not failed), 1)
+        detail = json.loads(actual[0][2])
+        assert detail['outcome'] == ('failed' if failed else 'completed')
+        if failed:
+            assert detail['error_type'] == 'BackupError'
+            assert '/private' not in detail['message']
+        else:
+            assert detail['written'] == 5
+    finally:
+        recorder.shutdown()

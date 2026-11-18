@@ -86,8 +86,11 @@ class PluginsViewModel(QObject):
         store: Any,
         track_service: Any = None,
         parent: Optional[QObject] = None,
+        activity=None,
     ) -> None:
         super().__init__(parent)
+        from app.activity.recorder import NullRecorder
+        self._activity = activity if activity is not None else NullRecorder()
         self._host = host
         self._registry = registry
         self._store = store
@@ -189,6 +192,7 @@ class PluginsViewModel(QObject):
 
     @Slot(str, str)
     def _on_plugin_crashed(self, plugin_id: str, reason: str) -> None:
+        self._activity.event('plugin.crashed', ok=0, detail=dict(plugin_id=plugin_id, reason='plugin_exit'))
         record = self._host.record(plugin_id) if self._host is not None else None
         self.plugin_crashed.emit(record.name if record else plugin_id, reason)
 

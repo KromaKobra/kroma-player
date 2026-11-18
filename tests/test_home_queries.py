@@ -229,18 +229,41 @@ def test_recently_added_uses_search_utc_date_at_local_evening(home_library, monk
     assert build_home(f['paths']).tracks['recently_added'] == expected == [f['ids'][1]]
 
 
-@pytest.mark.parametrize('kind', ['corrupt', 'newer', 'malformed'])
+@pytest.mark.parametrize('kind', ['corrupt', 'newer', 'malformed', 'missing_failures'])
 def test_unreadable_history_falls_back_without_modifying_the_file(home_library, kind):
     f = home_library
     path = f['paths'].activity.with_name(kind + '.db')
     if kind == 'corrupt':
         path.write_bytes(b'not a sqlite database')
+    elif kind == 'missing_failures':
+        store = ActivityStore(path)
+        with store.conn:
+            store.conn.execute('DROP TABLE playback_failures')
+        store.conn.close()
     else:
+        from app.activity.schema import SCHEMA_VERSION
         with sqlite3.connect(path) as conn:
-            conn.execute('PRAGMA user_version=' + ('999' if kind == 'newer' else '1'))
+            conn.execute('PRAGMA user_version=' + ('999' if kind == 'newer' else str(SCHEMA_VERSION)))
             conn.execute('CREATE TABLE meta(key TEXT,value TEXT)')
     before = path.read_bytes()
     snapshot = build_home(ActivityPaths(path, f['paths'].library), TODAY)
     assert snapshot.status['reason']
     assert [s['key'] for s in snapshot.sections] == ['recently_added']
     assert path.read_bytes() == before
+
+
+def test_playback_failure_exclusion_and_later_counted_success(home_library):
+    from test_activity_journal import event
+    fixture = home_library
+    identifier = fixture['ids'][-1]
+    store = fixture['store']
+    record(fixture, identifier)
+    with store.conn:
+        store.upsert_event(event('playback.failed', at=int(datetime.combine(TODAY, time(12)).astimezone().timestamp()*1000)+1, item=dict(kind='track', library_id=identifier)))
+    def visible():
+        return {i for ids in build_home(fixture['paths'], TODAY).tracks.values() for i in ids}
+    assert identifier not in visible()
+    record(fixture, identifier, serial=1, listened=2000)
+    assert identifier not in visible(), 'a partial is insufficient to clear a failure'
+    record(fixture, identifier, serial=2)
+    assert identifier in visible()

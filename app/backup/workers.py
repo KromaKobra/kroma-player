@@ -81,10 +81,12 @@ class BackupScanWorker(QObject):
         except BackupCancelled:
             self.cancelled.emit()
         except BackupError as exc:
+            self.error_type = type(exc).__name__
             # Expected refusals — a folder inside the vault, a drive that is
             # not writable. The message is already written for the user.
             self.failed.emit(str(exc))
         except Exception as exc:  # noqa: BLE001
+            self.error_type = type(exc).__name__
             logger.exception("Backup scan failed")
             self.failed.emit(str(exc))
         finally:
@@ -129,8 +131,10 @@ class BackupApplyWorker(QObject):
         except BackupCancelled:
             self.cancelled.emit(self._written)
         except BackupError as exc:
+            self.error_type = type(exc).__name__
             self.failed.emit(str(exc))
         except Exception as exc:  # noqa: BLE001
+            self.error_type = type(exc).__name__
             logger.exception("Backup failed")
             self.failed.emit(str(exc))
         finally:

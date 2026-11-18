@@ -59,6 +59,7 @@ class TrackSourceWorker(QObject):
                 return
             self.finished.emit(self._source.key, self._token, rows)
         except Exception as exc:  # noqa: BLE001
+            self.error_type = type(exc).__name__
             if not self._stop:
                 logger.warning("Query on %s failed: %s", self._source.key, exc)
                 self.failed.emit(self._source.key, self._token, str(exc))

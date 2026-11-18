@@ -1,7 +1,9 @@
 """Writer-thread operations. Callers own transactions, except clear-all VACUUM."""
+import json
 import sqlite3
 import time
 from .schema import open_database
+from .catalog import CATALOG, DIAGNOSTIC_LIMIT
 from .semantics import MIN_LISTEN_MS, SESSION_GAP_MS, classify
 
 
@@ -13,7 +15,7 @@ class ActivityStore:
 
     def resolve_item(self, kind, library_id, title='', subtitle='', duration_s=0):
         row = self.conn.execute('SELECT * FROM items WHERE kind=? AND library_id=?', (kind, library_id)).fetchone()
-        if row and kind == 'track' and abs(row['duration_s'] - duration_s) > 2:
+        if row and kind == 'track' and row['duration_s'] and duration_s and abs(row['duration_s'] - duration_s) > 2:
             self.tombstone(kind, library_id)
             row = None
         if row:
@@ -24,6 +26,8 @@ class ActivityStore:
                                  (kind, library_id, title, subtitle, duration_s)).lastrowid
 
     def tombstone(self, kind, library_id):
+        if kind == 'track':
+            self.conn.execute('DELETE FROM playback_failures WHERE library_id=?', (library_id,))
         self.conn.execute('UPDATE items SET library_id=NULL,removed_at=? WHERE kind=? AND library_id=?',
                           (int(time.time()*1000), kind, library_id))
 
@@ -34,7 +38,7 @@ class ActivityStore:
                 columns = 'id,duration_seconds' if kind == 'track' else 'id'
                 live = dict((r[0], r[1] if kind == 'track' else 0) for r in library.execute(f'SELECT {columns} FROM {table}'))
                 for row in self.conn.execute('SELECT * FROM items WHERE kind=? AND library_id IS NOT NULL', (kind,)).fetchall():
-                    if row['library_id'] not in live or (kind == 'track' and abs(live[row['library_id']] - row['duration_s']) > 2):
+                    if row['library_id'] not in live or (kind == 'track' and row['duration_s'] and live[row['library_id']] and abs(live[row['library_id']] - row['duration_s']) > 2):
                         self.tombstone(kind, row['library_id'])
         finally:
             library.close()
@@ -57,6 +61,8 @@ class ActivityStore:
         self.conn.execute(f"INSERT INTO plays({','.join(fields)}) VALUES({','.join('?' for _ in fields)}) ON CONFLICT(play_key) DO UPDATE SET " + ','.join(f'{k}=excluded.{k}' for k in fields if k != 'play_key'), tuple(p.values()))
         if p['finalized']:
             self.apply_play_delta(p)
+            if p['counted']:
+                self.conn.execute('DELETE FROM playback_failures WHERE library_id=(SELECT library_id FROM items WHERE item_id=?) AND at<?', (p['item_id'], p['started_at']))
         return bool(p['finalized'])
 
     def finalize_play(self, play):
@@ -74,7 +80,64 @@ class ActivityStore:
         for row in self.conn.execute('SELECT * FROM plays WHERE finalized=0 ORDER BY started_at').fetchall():
             self.finalize_play(dict(row, end_reason='interrupted'))
 
+    def upsert_event(self, event, before=None):
+        e = dict(event)
+        update_only = e.pop('update_only', False)
+        old = self.conn.execute('SELECT finalized FROM events WHERE op_id=?', (e['op_id'],)).fetchone() if e['op_id'] else None
+        if (update_only and old is None) or (old and old[0]):
+            return False
+        item, context = e.pop('item', None), e.pop('context', None)
+        def reference(value):
+            if not value:
+                return None
+            if set(value) <= {'kind', 'library_id'}:
+                row = self.conn.execute('SELECT item_id FROM items WHERE kind=? AND library_id=?', (value['kind'], value['library_id'])).fetchone()
+                if row:
+                    return row[0]
+            return self.resolve_item(**value)
+        e['item_id'], e['context_id'] = reference(item), reference(context)
+        e['detail'] = json.dumps(e['detail'], ensure_ascii=False, sort_keys=True)
+        fields = tuple(e)
+        self.conn.execute(f"INSERT INTO events({','.join(fields)}) VALUES({','.join('?' for _ in fields)}) ON CONFLICT(op_id) WHERE op_id IS NOT NULL DO UPDATE SET " + ','.join(f'{k}=excluded.{k}' for k in fields if k not in ('op_id', 'at', 'local_day')), tuple(e.values()))
+        if e['kind'] == 'playback.failed' and item:
+            self.conn.execute('INSERT INTO playback_failures VALUES(?,?) ON CONFLICT(library_id) DO UPDATE SET at=excluded.at', (item['library_id'], e['at']))
+        self.prune_events(before)
+        return True
+
+    def recover_open_events(self):
+        for row in self.conn.execute('SELECT event_id,kind,detail FROM events WHERE finalized=0').fetchall():
+            detail = json.loads(row['detail'])
+            detail['outcome'] = 'unclean_exit' if row['kind'] == 'app.run' else 'interrupted'
+            self.conn.execute('UPDATE events SET finalized=1,ok=0,detail=? WHERE event_id=?', (json.dumps(detail), row['event_id']))
+
+    def prune_events(self, before=None):
+        now = int(time.time()*1000)
+        for kind, spec in CATALOG.items():
+            if spec.days:
+                cutoff = max(now - spec.days*86400000, before or 0)
+                self.conn.execute('DELETE FROM events WHERE kind=? AND at<? AND finalized=1', (kind, cutoff))
+        diagnostic_kinds = tuple(kind for kind, spec in CATALOG.items() if spec.category != 'history')
+        placeholders = ','.join('?' for _ in diagnostic_kinds)
+        self.conn.execute(f"""DELETE FROM events WHERE event_id IN (
+            SELECT event_id FROM events WHERE kind IN ({placeholders})
+            ORDER BY finalized,at DESC,event_id DESC LIMIT -1 OFFSET ?)""", (*diagnostic_kinds, DIAGNOSTIC_LIMIT))
+        self.conn.execute('DELETE FROM playback_failures WHERE at<?', (now-90*86400000,))
+
+    def diagnostics(self):
+        rows = []
+        for row in self.conn.execute("""SELECT at,kind,ok,detail FROM events
+                WHERE ok=0 ORDER BY at DESC,event_id DESC LIMIT 50"""):
+            rows.append(dict(row, detail=json.loads(row['detail'])))
+        return rows
+
+    def clear_diagnostics(self):
+        for kind, spec in CATALOG.items():
+            if spec.category != 'history':
+                self.conn.execute('DELETE FROM events WHERE kind=?', (kind,))
+        self.conn.execute('DELETE FROM playback_failures')
+
     def prune(self, before):
+        self.prune_events(before)
         self.conn.execute('''INSERT INTO pruned_dates(item_id,first_played_at,last_played_at)
             SELECT item_id,MIN(started_at),MAX(started_at) FROM plays
             WHERE finalized=1 AND counted=1 AND started_at<? GROUP BY item_id
@@ -100,13 +163,18 @@ class ActivityStore:
 
     def _clear(self, since):
         if since is None:
-            for table in ('plays', 'item_stats', 'daily_stats', 'pruned_dates', 'items', 'meta'):
+            for table in ('plays', 'item_stats', 'daily_stats', 'pruned_dates'):
                 self.conn.execute(f'DELETE FROM {table}')
+            self.conn.execute("DELETE FROM events WHERE category='history'")
+            self.conn.execute('UPDATE events SET item_id=NULL,context_id=NULL')
+            self.conn.execute('DELETE FROM items')
+            self.conn.execute("DELETE FROM meta WHERE key IN ('tracking_since','detail_pruned_before')")
             self.conn.execute("INSERT INTO meta VALUES('tracking_since',?)", (str(int(time.time()*1000)),))
             return
         cutoff = self.conn.execute("SELECT value FROM meta WHERE key='detail_pruned_before'").fetchone()
         if cutoff and since < int(cutoff[0]):
             raise ValueError('Range includes pruned detail; clear everything instead')
+        self.conn.execute("DELETE FROM events WHERE category='history' AND at>=?", (since,))
         affected = set()
         for row in self.conn.execute('SELECT * FROM plays WHERE started_at>=?', (since,)).fetchall():
             if row['finalized']:

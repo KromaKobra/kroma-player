@@ -47,7 +47,22 @@ def _initial(conn):
             conn.execute(statement)
 
 
-MIGRATIONS = (_initial,)
+def _journal(conn):
+    conn.execute("""CREATE TABLE IF NOT EXISTS events(
+        event_id INTEGER PRIMARY KEY AUTOINCREMENT, at INTEGER NOT NULL,
+        local_day INTEGER NOT NULL, kind TEXT NOT NULL, category TEXT NOT NULL,
+        item_id INTEGER REFERENCES items(item_id), context_id INTEGER REFERENCES items(item_id),
+        op_id TEXT, ok INTEGER, detail TEXT NOT NULL DEFAULT '{}', finalized INTEGER NOT NULL DEFAULT 1)""")
+    conn.execute('CREATE INDEX IF NOT EXISTS events_time ON events(at)')
+    conn.execute('CREATE INDEX IF NOT EXISTS events_kind_time ON events(kind,at)')
+    conn.execute('CREATE INDEX IF NOT EXISTS events_problems ON events(at) WHERE ok=0')
+    conn.execute('CREATE UNIQUE INDEX IF NOT EXISTS events_op ON events(op_id) WHERE op_id IS NOT NULL')
+    # Separate from items so disabling diagnostics can remove all diagnostic state.
+    conn.execute("""CREATE TABLE IF NOT EXISTS playback_failures(
+        library_id INTEGER PRIMARY KEY, at INTEGER NOT NULL)""")
+
+
+MIGRATIONS = (_initial, _journal)
 SCHEMA_VERSION = len(MIGRATIONS)
 
 

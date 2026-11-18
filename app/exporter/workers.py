@@ -59,6 +59,7 @@ class ExportWorker(QObject):
         except ExportCancelled:
             self.cancelled.emit(written)
         except Exception as exc:  # noqa: BLE001
+            self.error_type = type(exc).__name__
             logger.exception("Export failed")
             self.failed.emit(str(exc))
         finally:

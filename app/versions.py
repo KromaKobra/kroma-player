@@ -13,11 +13,12 @@ from __future__ import annotations
 # half of it, which is the half that can be checked offline.
 APP_VERSION = "1.3.0"
 
+# 17 adds journal diagnostics and the optional backup history control.
 # 16 adds Home and activity controls; 15 remains supported.
 # 15 reworked `searchVM` and removed members a GUI could bind (see "What
 # changed in version 15" in docs/GUI_API.md), so a GUI written for 14 is
 # refused with the reason rather than opened onto a page that cannot work.
-GUI_API_VERSION = 16
+GUI_API_VERSION = 17
 MIN_GUI_API_VERSION = 15
 
 # Its own pair, no longer an alias of the GUI's. The two contracts used to move
@@ -51,6 +52,7 @@ def version_report() -> dict:
     session, database and backup packages in at import time would turn this into
     a hub that most of the application transitively depends on.
     """
+    from app.activity.schema import SCHEMA_VERSION as ACTIVITY_SCHEMA_VERSION
     from app.backup.identity import IDENTITY_VERSION
     from app.backup.manifest import MANIFEST_VERSION
     from app.config.kord_config import CONFIG_VERSION
@@ -74,6 +76,7 @@ def version_report() -> dict:
         "min_kpp_format": MIN_KPP_FORMAT_VERSION,
         # File formats, owned by their readers and writers
         "schema": SCHEMA_VERSION,
+        "activity_schema": ACTIVITY_SCHEMA_VERSION,
         "session": SESSION_VERSION,
         "settings": SETTINGS_VERSION,
         "config": CONFIG_VERSION,

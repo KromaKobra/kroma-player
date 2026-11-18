@@ -123,6 +123,7 @@ class QtMultimediaBackend(QObject): # Should also inhert from AudioBackend, but 
 
     position_changed = Signal(float)
     track_finished = Signal()
+    playback_error = Signal(str)
     playback_state_changed = Signal(bool)
     # The set of output devices changed, or the one in use did. Carries nothing:
     # what is available and what is active are both read back off the backend.
@@ -152,8 +153,12 @@ class QtMultimediaBackend(QObject): # Should also inhert from AudioBackend, but 
         # `load()`, so it never outlives the track it belongs to. 1.0 = off.
         self._track_gain = 1.0
         self._fade: QVariantAnimation | None = None
+        self._error_reported = False
 
         for deck in self._decks:
+            deck.player.errorOccurred.connect(
+                lambda error, message, d=deck: self._on_error(d, error)
+            )
             deck.player.positionChanged.connect(
                 lambda ms, d=deck: self._on_position_changed(d, ms)
             )
@@ -345,6 +350,7 @@ class QtMultimediaBackend(QObject): # Should also inhert from AudioBackend, but 
         self._silence(self._idle)
 
         self.current_track = track
+        self._error_reported = False
         track_path = AudioImportService.resolve_track(track, category)
 
         # Read the trim off the track we were handed, before anything is
@@ -550,6 +556,12 @@ class QtMultimediaBackend(QObject): # Should also inhert from AudioBackend, but 
             return
         self.position_changed.emit(position_ms / 1000.0)
 
+    def _on_error(self, deck, error):
+        if (deck is self._active and self.current_track is not None
+                and not self._error_reported and error != QMediaPlayer.Error.NoError):
+            self._error_reported = True
+            self.playback_error.emit(getattr(error, 'name', 'InvalidMedia'))
+
     def _on_media_status_changed(self, deck: _Deck, status) -> None:
         """Apply deferred seeks, and detect the end of the track."""
         if status in _SEEKABLE and deck.pending_seek_ms is not None:
@@ -559,6 +571,9 @@ class QtMultimediaBackend(QObject): # Should also inhert from AudioBackend, but 
                 deck.pending_play = False
                 deck.player.play()
             return
+
+        if status == QMediaPlayer.MediaStatus.InvalidMedia and deck is self._active:
+            self._on_error(deck, QMediaPlayer.Error.FormatError)
 
         if status == QMediaPlayer.MediaStatus.InvalidMedia and deck is not self._active:
             # The replacement never loaded, so there is nothing to hand over

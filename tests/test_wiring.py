@@ -985,6 +985,28 @@ def test_list_totals_sum_track_durations(registry):
 # ============================================ what a shutdown writes, and where
 
 
+def test_playlist_journal_has_one_emitter_and_deletion_tombstones_same_item(registry):
+    import sqlite3
+    recorder = registry.get_service('activity_recorder')
+    service = registry.get_service('playlist_service')
+    session = registry.get_service('db_session')
+    recorder.writer.queue.join()
+    with sqlite3.connect(recorder.writer.path) as conn:
+        before = conn.execute('SELECT COALESCE(MAX(event_id),0) FROM events').fetchone()[0]
+    track_id = session.query(Track.id).first()[0]
+    playlist_id = service.create_playlist('Journal playlist')
+    service.add_track(playlist_id, track_id)
+    service.remove_track(playlist_id, track_id)
+    service.delete_playlist(playlist_id)
+    recorder.writer.queue.join()
+    with sqlite3.connect(recorder.writer.path) as conn:
+        result = conn.execute("SELECT kind,item_id,context_id FROM events WHERE event_id>? AND kind LIKE 'playlist.%' ORDER BY event_id", (before,)).fetchall()
+        assert [r[0] for r in result] == ['playlist.created', 'playlist.track_added', 'playlist.track_removed', 'playlist.deleted']
+        item_id = result[0][1]
+        assert result[1][2] == result[2][2] == result[3][1] == item_id
+        assert conn.execute('SELECT library_id,removed_at FROM items WHERE item_id=?', (item_id,)).fetchone()[0] is None
+
+
 def test_shutdown_puts_the_queue_in_the_session_and_the_volume_in_the_settings(registry):
     """The split, through the real DI graph and the real shutdown pass.
 

@@ -119,8 +119,11 @@ class SearchViewModel(TrackListModel):
         album_service=None,
         playlist_service=None,
         parent=None,
+        activity=None,
     ) -> None:
         super().__init__(row_cache, None, parent)
+        from app.activity.recorder import NullRecorder
+        self._activity = activity if activity is not None else NullRecorder()
         self.private_session = lambda: False
         self._repo = track_repository
         self.event_bus = event_bus
@@ -508,6 +511,12 @@ class SearchViewModel(TrackListModel):
         """
         return [dict(match) for match in self._top_matches]
 
+    @staticmethod
+    def _diagnostic_clauses(clauses):
+        from app.search.search_query import FIELDS
+        return [{'field': c.field, 'op': c.op} for c in clauses
+                if c.field in FIELDS and c.op in FIELDS[c.field].ops]
+
     def _run_library(self) -> None:
         """Answer the query from the library and put the answer in its state."""
         state = self._state
@@ -549,6 +558,9 @@ class SearchViewModel(TrackListModel):
                 state.status = STATE_RESULTS if ids else STATE_EMPTY
             except Exception as exc:  # noqa: BLE001
                 state.status, state.error = STATE_ERROR, str(exc)
+                self._activity.event('search.failed', ok=0,
+                    detail=dict(error_type=type(exc).__name__, result_kind=kind,
+                                clauses=self._diagnostic_clauses(clauses)))
 
         state.ids = list(ids)
         state.uids = self._mint_uids(len(ids))

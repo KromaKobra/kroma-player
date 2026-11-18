@@ -58,6 +58,7 @@ def open_reader(paths, cancel=None):
             conn.execute('SELECT value FROM history.meta LIMIT 1').fetchone()
             for table, columns in (
                 ('items', 'item_id,kind,library_id'),
+                ('playback_failures', 'library_id,at'),
                 ('item_stats', 'item_id,play_count'),
                 ('daily_stats', 'local_day,play_count,listened_ms'),
                 ('plays', 'item_id,context_id,started_at,local_day,intent,counted,skipped,finalized,listened_ms'),
@@ -80,7 +81,10 @@ def _has_history(conn):
 
 def _eligible(conn, alias='t'):
     columns = {r[1] for r in conn.execute('PRAGMA library.table_info(tracks)')}
-    return f'{alias}.is_playable=1' if 'is_playable' in columns else '1=1'
+    eligible = f'{alias}.is_playable=1' if 'is_playable' in columns else '1=1'
+    if _has_history(conn):
+        eligible += f' AND NOT EXISTS (SELECT 1 FROM history.playback_failures f WHERE f.library_id={alias}.id)'
+    return eligible
 
 
 def play_buckets(conn):

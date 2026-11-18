@@ -98,12 +98,13 @@ def apply_plan(
         "tracks": plan.options.tracks,
         "backing": plan.options.backing,
         "guis": plan.options.guis,
+        "history": plan.options.history,
     }
 
     warnings: list[str] = []
     copies = [a for a in plan.actions if a.action is not Action.EXTRA]
     removals = plan.extras if plan.options.delete_extras else ()
-    total = len(copies) + len(removals) + 2 + int(activity_db_path().is_file())
+    total = len(copies) + len(removals) + 2 + int(plan.options.history and activity_db_path().is_file())
 
     with _run_lock(destination):
         # Marked before anything is written, so a run that dies here is
@@ -177,7 +178,7 @@ def apply_plan(
         done += 1
         _progress(on_progress, done, total)
 
-        if activity_db_path().is_file():
+        if plan.options.history and activity_db_path().is_file():
             _check(should_cancel)
             _stage(on_stage, "Copying listening history")
             try:

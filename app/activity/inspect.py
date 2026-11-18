@@ -7,7 +7,7 @@ from pathlib import Path
 
 def main():
     parser = argparse.ArgumentParser(__doc__)
-    parser.add_argument('command', choices=('tail', 'stats', 'verify'))
+    parser.add_argument('command', choices=('tail', 'events', 'stats', 'verify'))
     parser.add_argument('--vault', type=Path)
     args = parser.parse_args()
     from app.utils.library_paths import activity_db_path
@@ -17,6 +17,8 @@ def main():
         conn.execute('PRAGMA query_only=ON')
         if args.command == 'tail':
             rows = conn.execute('SELECT * FROM plays ORDER BY started_at DESC LIMIT 20')
+        elif args.command == 'events':
+            rows = conn.execute('SELECT * FROM events ORDER BY at DESC,event_id DESC LIMIT 20')
         elif args.command == 'stats':
             rows = conn.execute('SELECT SUM(play_count) AS plays,SUM(listened_ms) AS listened_ms FROM daily_stats')
         else:

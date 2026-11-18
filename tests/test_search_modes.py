@@ -287,3 +287,31 @@ def test_all_with_a_filter_has_no_strip(search):
 
     assert vm.topMatches == []
     assert vm.rowCount() == 3
+
+
+def test_failed_search_journal_has_no_text_or_filter_values(search, tmp_path, monkeypatch):
+    import json
+    import sqlite3
+    from app.activity.recorder import create_recorder
+    from app.settings.activity import ActivitySettings
+    from app.settings.store import SettingsStore
+    from app.search.search_query import Clause
+    vm, _ = search
+    recorder = create_recorder(tmp_path/'activity.db', ActivitySettings(SettingsStore({}, {})))
+    vm._activity = recorder
+    vm._query = 'private search text'
+    vm._clauses = [Clause('title', 'contains', 'private filter')]
+    def fail(*args):
+        raise ValueError('private search text private filter https://example.test')
+    monkeypatch.setattr(vm._library, 'tracks', fail)
+    try:
+        vm._run_library()
+        assert vm.state == 'error'
+        recorder.writer.queue.join()
+        with sqlite3.connect(recorder.writer.path) as conn:
+            result = conn.execute("SELECT detail FROM events WHERE kind='search.failed'").fetchall()
+        assert len(result) == 1
+        assert json.loads(result[0][0])['clauses'] == [{'field': 'title', 'op': 'contains'}]
+        assert all(secret not in result[0][0] for secret in ('private search text', 'private filter', 'example.test'))
+    finally:
+        recorder.shutdown()

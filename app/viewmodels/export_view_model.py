@@ -58,8 +58,11 @@ class ExportViewModel(QObject):
         settings: ExportSettings | None = None,
         lyrics_service=None,
         parent: QObject | None = None,
+        activity=None,
     ) -> None:
         super().__init__(parent)
+        from app.activity.recorder import NullRecorder
+        self._activity = activity if activity is not None else NullRecorder()
         self._playlists = playlist_service
         self._tracks = track_service
         self._settings = settings or ExportSettings(None)
@@ -295,6 +298,8 @@ class ExportViewModel(QObject):
         own_worker(thread, worker, self._on_stopped)
         self._thread = thread
         self._worker = worker
+        self._activity_job = self._activity.job('export', what='playlist' if name else 'tracks',
+            name=name, format=self._settings.format, requested=len(items))
         thread.start()
         self.running_changed.emit()
         self.settings_changed.emit()   # canExport is false while running
@@ -327,6 +332,12 @@ class ExportViewModel(QObject):
             return QUrl(text).toLocalFile()
         return text
 
+    def _finish_activity(self, **detail):
+        job = getattr(self, '_activity_job', None)
+        if job:
+            job.finish(**detail)
+            self._activity_job = None
+
     # ---- worker callbacks --------------------------------------------
 
     @Slot(str)
@@ -342,6 +353,7 @@ class ExportViewModel(QObject):
 
     @Slot(int, int, str)
     def _on_finished(self, exported: int, skipped: int, destination: str) -> None:
+        self._finish_activity(ok=True, outcome='completed', exported=exported, skipped=skipped)
         self._last_exported = exported
         self._last_skipped = skipped
         self._last_destination = destination
@@ -351,12 +363,14 @@ class ExportViewModel(QObject):
 
     @Slot(str)
     def _on_failed(self, message: str) -> None:
+        self._finish_activity(outcome='failed', message=message, error_type=getattr(self._worker, 'error_type', 'ExportError'))
         self._stage = ""
         self.progress_changed.emit()
         self.error_occurred.emit(message)
 
     @Slot(int)
     def _on_cancelled(self, written: int) -> None:
+        self._finish_activity(outcome='cancelled', exported=written)
         self._last_exported = written
         self._stage = ""
         self.progress_changed.emit()

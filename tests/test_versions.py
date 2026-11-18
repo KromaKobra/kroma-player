@@ -151,7 +151,7 @@ def test_the_report_names_every_version_in_the_system():
     for key in (
         "app", "gui_api", "min_gui_api", "vault", "min_vault",
         "kpi_format", "min_kpi_format", "schema", "session", "settings",
-        "config", "identity", "backup_manifest",
+        "config", "identity", "backup_manifest", "activity_schema",
         "plugin_api", "min_plugin_api", "kpp_format", "min_kpp_format",
     ):
         assert key in report, f"version_report() is missing '{key}'"

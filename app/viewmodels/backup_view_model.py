@@ -58,8 +58,11 @@ class BackupViewModel(QObject):
         settings: BackupSettings | None = None,
         app_version: str = "",
         parent: QObject | None = None,
+        activity=None,
     ) -> None:
         super().__init__(parent)
+        from app.activity.recorder import NullRecorder
+        self._activity = activity if activity is not None else NullRecorder()
         self._settings = settings or BackupSettings(None)
         self._app_version = app_version
 
@@ -181,6 +184,14 @@ class BackupViewModel(QObject):
     def includeGuis(self, value: bool) -> None:
         self._set_option("guis", bool(value))
 
+    @Property(bool, notify=settings_changed)
+    def includeHistory(self) -> bool:
+        return self._settings.history
+
+    @includeHistory.setter
+    def includeHistory(self, value: bool) -> None:
+        self._set_option('history', bool(value))
+
     @Property(bool, notify=plan_changed)
     def deleteExtras(self) -> bool:
         """Whether this run removes backup files the library no longer has.
@@ -219,7 +230,7 @@ class BackupViewModel(QObject):
             self._phase in (PHASE_IDLE, PHASE_DONE)
             and self.destinationValid
             and (self._settings.tracks or self._settings.backing
-                 or self._settings.guis)
+                 or self._settings.guis or self._settings.history)
         )
 
     # ==================================================================
@@ -403,6 +414,7 @@ class BackupViewModel(QObject):
         if not self._start(worker):
             self.error_occurred.emit("A backup is already running")
             return
+        self._activity_job = self._activity.job('backup')
         self._set_phase(PHASE_APPLYING)
 
     @Slot()
@@ -454,6 +466,7 @@ class BackupViewModel(QObject):
             tracks=self._settings.tracks,
             backing=self._settings.backing,
             guis=self._settings.guis,
+            history=self._settings.history,
             delete_extras=self._delete_extras,
             override_mismatch=self._override_mismatch,
         )
@@ -539,6 +552,12 @@ class BackupViewModel(QObject):
             return QUrl(text).toLocalFile()
         return text
 
+    def _finish_activity(self, **detail):
+        job = getattr(self, '_activity_job', None)
+        if job:
+            job.finish(**detail)
+            self._activity_job = None
+
     # ---- worker callbacks --------------------------------------------
 
     @Slot(str)
@@ -583,6 +602,9 @@ class BackupViewModel(QObject):
         if worker is not None:
             self._result = worker.result   # type: ignore[attr-defined]
         self._stage = ""
+        result = self._result
+        self._finish_activity(ok=True, outcome='completed', written=result.written if result else 0,
+            deleted=result.deleted if result else 0, warning_count=len(result.warnings) if result else 0)
         self._pending_phase = PHASE_DONE
 
         # A successful run restamps the folder with today's date, so the path we
@@ -595,6 +617,7 @@ class BackupViewModel(QObject):
 
     @Slot(str)
     def _on_failed(self, message: str) -> None:
+        self._finish_activity(outcome='failed', message=message, error_type=getattr(self._worker, 'error_type', 'BackupError'))
         self._stage = ""
         # Back to whichever screen the user can act from: a scan that failed
         # returns them to the picker, an apply that failed leaves the plan up so
@@ -606,6 +629,7 @@ class BackupViewModel(QObject):
     # signals, and they carry different arguments — the scan has nothing to
     # report, the apply says how many files it got through.
     def _on_cancelled(self, written: int = 0) -> None:
+        self._finish_activity(outcome='cancelled', written=written)
         self._stage = ""
         self._pending_phase = PHASE_REVIEW if self._plan is not None else PHASE_IDLE
         if written:

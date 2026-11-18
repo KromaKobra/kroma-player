@@ -96,6 +96,14 @@ class BackupSettings:
     def guis(self, value: bool) -> None:
         self._set_flag(GUIS_KEY, value, DEFAULT_GUIS)
 
+    @property
+    def history(self) -> bool:
+        return self._flag('backup_history', True)
+
+    @history.setter
+    def history(self, value: bool) -> None:
+        self._set_flag('backup_history', value, True)
+
     # -- internals ------------------------------------------------------
 
     def _flag(self, key: str, default: bool) -> bool:

@@ -119,18 +119,19 @@ def test_migration_failure_rolls_back_and_retries(tmp_path, monkeypatch):
         conn.execute('CREATE TABLE IF NOT EXISTS extra(id INTEGER)')
         raise RuntimeError('interrupted')
     original = schema.MIGRATIONS
+    version = schema.SCHEMA_VERSION
     monkeypatch.setattr(schema, 'MIGRATIONS', (*original, interrupted))
-    monkeypatch.setattr(schema, 'SCHEMA_VERSION', 2)
+    monkeypatch.setattr(schema, 'SCHEMA_VERSION', version + 1)
     with pytest.raises(RuntimeError):
         schema.open_database(path)
     with sqlite3.connect(path) as conn:
-        assert conn.execute('PRAGMA user_version').fetchone()[0] == 1
+        assert conn.execute('PRAGMA user_version').fetchone()[0] == version
         assert conn.execute("SELECT name FROM sqlite_master WHERE name='extra'").fetchone() is None
     def complete(conn):
         conn.execute('CREATE TABLE IF NOT EXISTS extra(id INTEGER)')
     monkeypatch.setattr(schema, 'MIGRATIONS', (*original, complete))
     conn = schema.open_database(path)
-    assert conn.execute('PRAGMA user_version').fetchone()[0] == 2
+    assert conn.execute('PRAGMA user_version').fetchone()[0] == version + 1
     conn.close()
 
 

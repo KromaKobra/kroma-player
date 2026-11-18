@@ -146,8 +146,15 @@ class TrackSourceViewModel(TrackListModel):
         row_cache: Optional[TrackRowCache] = None,
         lyrics_service=None,
         parent=None,
+        activity=None,
     ) -> None:
         super().__init__(row_cache, None, parent)
+        from app.activity.recorder import NullRecorder
+        self._activity = activity if activity is not None else NullRecorder()
+        self._activity_jobs = {}
+        self._activity_attempts = {}
+        from uuid import uuid4
+        self._activity_request_id = uuid4().hex
         # The providers. ``None`` — a plain install — means there are no
         # sources, and this model is simply empty.
         self._registry = registry
@@ -614,6 +621,10 @@ class TrackSourceViewModel(TrackListModel):
         state = self._states.get(key)
         if state is None or state.token != token:
             return
+        self._activity.event('source.failed', ok=0, op_id=f'source:{self._activity_request_id}:{token}',
+            detail=dict(source=key, plugin_id=self._policy(key).get('plugin', ''),
+                        stage='more' if state.loading_more else 'first',
+                        error_type=getattr(self._request_worker, 'error_type', 'SourceError')))
         if state.loading_more:
             # The rows already here are still an answer. Only the asking for
             # more failed, and that is said beside them rather than instead.
@@ -807,12 +818,14 @@ class TrackSourceViewModel(TrackListModel):
         # before the request goes out.
         source = self._registry.audio_source_for(row) if self._registry is not None else None
         if source is None:
+            self._activity.event('download.blocked', ok=0, detail={'reason': 'no_source'})
             self.download_blocked.emit(
                 uid, "No enabled plugin can fetch this track. "
                      "Install or turn one on in Settings → Plugins.",
             )
             return
         if not self._registry.has_consent(source.plugin_id):
+            self._activity.event('download.blocked', ok=0, detail=dict(reason='no_consent', plugin_id=source.plugin_id))
             self.download_blocked.emit(uid, f"{source.name} needs you to agree to its terms first.")
             return
 
@@ -851,12 +864,20 @@ class TrackSourceViewModel(TrackListModel):
         # to `_on_download_thread_stopped` runs on the main thread — this slot
         # is called from QML, and the worker's signals cross back queued — so
         # the check above and this claim cannot be split by another caller.
+        self._activity_attempts[uid] = self._activity_attempts.get(uid, 0) + 1
+        self._activity_jobs[uid] = self._activity.job('download', surface='source',
+            plugin_id=source.plugin_id, source=self._source, sensitive=(_state.query, self._query),
+            title=row.get('title', ''), artist=row.get('artist', ''), attempt=self._activity_attempts[uid])
         self._downloading_uid = uid
         self._download_thread = thread
         self._download_worker = worker
         thread.start()
         # Last, so nothing handling it can observe a claim without a thread.
         self.downloading_changed.emit()
+
+    def _activity_track(self, track_id):
+        from app.activity.references import track_reference
+        return track_reference(self.track_service, track_id)
 
     @Slot(int, int)
     def _on_download_worker_finished(self, uid: int, track_id: int) -> None:
@@ -868,15 +889,25 @@ class TrackSourceViewModel(TrackListModel):
             if state is self._active:
                 self._set_vectors(state.ids, state.uids)
                 self.dataChanged.emit(self.index(row), self.index(row))
+        job = self._activity_jobs.pop(uid, None)
+        if job:
+            job.finish(ok=True, outcome='completed', item=self._activity_track(track_id) if job.accepted else None)
         self.download_completed.emit(uid, track_id)
 
     @Slot(int, str)
     def _on_download_worker_failed(self, uid: int, error_message: str) -> None:
+        job = self._activity_jobs.pop(uid, None)
+        if job:
+            job.sensitive += (self._query, *(state.query for state in self._states.values()))
+            job.finish(outcome='failed', message=error_message, error_type=getattr(self._download_worker, 'error_type', 'DownloadError'))
         self.download_failed.emit(uid, error_message)
 
     @Slot(int)
     def _on_download_worker_done(self, uid: int) -> None:
         """This download is over. Its thread may not be — see `own_worker`."""
+        job = self._activity_jobs.pop(uid, None)
+        if job:
+            job.finish(outcome='cancelled')
         self.download_finished.emit(uid)
 
     @Slot()

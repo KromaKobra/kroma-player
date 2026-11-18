@@ -212,6 +212,14 @@ Popup {
                 checked: backupVM.includeGuis
                 onToggled: function (value) { backupVM.includeGuis = value }
             }
+            ToggleSwitch {
+                objectName: "backupIncludeHistory"
+                width: parent.width
+                label: "Listening history and diagnostics"
+                description: "Include local activity. Existing backup copies are kept when off."
+                checked: typeof backupVM.includeHistory !== "undefined" ? backupVM.includeHistory : true
+                onToggled: function (value) { backupVM.includeHistory = value }
+            }
         }
 
         Text {

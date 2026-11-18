@@ -66,6 +66,7 @@ class BackupOptions:
     # Set only by an explicit, separate act in the dialog. Without it a
     # mismatched vault id refuses to run.
     override_mismatch: bool = False
+    history: bool = True
 
 
 @dataclass(frozen=True)

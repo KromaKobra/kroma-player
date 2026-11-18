@@ -136,7 +136,7 @@ def build_plan(
         identity=identity,
         actions=tuple(actions),
         unchanged=unchanged,
-        data_bytes=_data_bytes(source),
+        data_bytes=_data_bytes(source, options.history),
         backup_bytes_before=_tree_bytes(destination),
         free_bytes=_free_bytes(destination),
         source_vault_id=vault_id(source),
@@ -430,10 +430,11 @@ def _same_contents(source: Path, destination: Path) -> bool:
 # ======================================================================
 
 
-def _data_bytes(source: Path) -> int:
+def _data_bytes(source: Path, history: bool = True) -> int:
     """Bytes the fixed ``.data`` payload contributes: databases plus json."""
     total = 0
-    for path in (tracks_db_path(), covers_db_path(), activity_db_path()):
+    paths = (tracks_db_path(), covers_db_path()) + ((activity_db_path(),) if history else ())
+    for path in paths:
         total += _size_of(path)
         # A WAL holding uncommitted pages makes the snapshot bigger than the
         # .db on its own suggests. Counted so the free-space check is not

@@ -108,10 +108,10 @@ def test_clear_today_uses_the_offset_at_midnight(qt_app, monkeypatch, day, midni
                     return now
             patch.setattr(module, 'datetime', Clock)
             calls = []
-            def clear(since, request):
+            def clear(since, request, period):
                 calls.append(since)
                 return True
-            recorder = SimpleNamespace(available=True, private=False, reason='', on_event=[], clear=clear)
+            recorder = SimpleNamespace(available=True, private=False, reason='', on_event=[], clear=clear, read_diagnostics=lambda request: False)
             store = SettingsStore({}, {})
             vm = ActivityViewModel(ActivitySettings(store), recorder, SimpleNamespace(discard=lambda: None), store)
             vm.clearHistory('today')

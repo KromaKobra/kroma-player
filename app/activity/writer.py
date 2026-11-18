@@ -5,6 +5,8 @@ import queue
 import sqlite3
 import threading
 import time
+from pathlib import Path
+from .semantics import local_day
 from .store import ActivityStore
 from .schema import ActivityStoreTooNew
 
@@ -14,7 +16,9 @@ log = logging.getLogger(__name__)
 class ActivityWriter(threading.Thread):
     def __init__(self, path, library_path=None, retention_days=0, capacity=2048):
         super().__init__(name='activity-writer', daemon=True)
-        self.path, self.library_path, self.retention_days = path, library_path, retention_days
+        self.path = Path(path)
+        self.library_path = Path(library_path) if library_path is not None else None
+        self.retention_days = retention_days
         self.queue = queue.Queue(capacity)
         self.ready = threading.Event()
         self.closing = threading.Event()
@@ -50,6 +54,8 @@ class ActivityWriter(threading.Thread):
             store = ActivityStore(self.path)
             with store.conn:
                 store.recover_open_plays()
+                store.recover_open_events()
+                store.prune_events()
                 if self.library_path is not None:
                     store.reconcile(self.library_path)
                 if self.retention_days:
@@ -99,15 +105,38 @@ class ActivityWriter(threading.Thread):
             elif op == 'tombstone':
                 store.tombstone(*args)
                 events.append(('changed', None))
+            elif op == 'event':
+                cutoff = int((time.time() - self.retention_days*86400)*1000) if self.retention_days else None
+                if store.upsert_event(args[0], before=cutoff):
+                    events.append(('journal', None))
+                    if args[0]['kind'] == 'playback.failed':
+                        events.append(('changed', None))
+            elif op == 'diagnostics_read':
+                events.append(('diagnostics', dict(id=args[0], rows=store.diagnostics())))
+            elif op == 'diagnostics_clear':
+                store.clear_diagnostics()
+                events.append(('diagnostics_cleared', dict(id=args[0])))
+                events.append(('changed', None))
             elif op == 'clear':
-                since, request_id = args
+                if len(args) == 2:
+                    since, request_id = args
+                    period = 'everything' if since is None else 'range'
+                else:
+                    since, period, request_id = args
                 store._clear(since)
+                # Open play identities may reference items removed by clear-all.
+                if since is None:
+                    identities.clear()
+                stamp = int(time.time()*1000)
+                store.upsert_event(dict(at=stamp, local_day=local_day(stamp)[0], kind='history.cleared',
+                    category='history', op_id='clear:'+request_id, ok=1, finalized=1,
+                    detail={'range': period}))
                 events.append(('cleared', dict(id=request_id, all=since is None)))
             elif op == 'prune':
                 days, request_id = args
                 if days:
                     store.prune(int((time.time() - days * 86400) * 1000))
-                events.append(('pruned', dict(id=request_id)))
+                events.append(('pruned', dict(id=request_id, days=days)))
             else:
                 raise ValueError('Unknown activity operation')
 
@@ -125,6 +154,8 @@ class ActivityWriter(threading.Thread):
                 except Exception:
                     log.warning('History cleared, but space could not be reclaimed')
             for kind, data in events:
+                if kind == 'pruned':
+                    self.retention_days = data['days']
                 notify(kind, data)
             events.clear()
 
@@ -160,7 +191,7 @@ class ActivityWriter(threading.Thread):
                             publish()
                         except Exception as exc:
                             events.clear()
-                            if message[0] in ("clear", "prune"):
+                            if message[0] in ("clear", "prune", "diagnostics_clear", "diagnostics_read"):
                                 notify("failed", dict(id=message[1][-1], error=type(exc).__name__))
                             identities.clear()
                             identities.update(saved)

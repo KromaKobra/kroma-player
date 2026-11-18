@@ -325,8 +325,19 @@ def create_service_registry() -> ServiceRegistry:
     import weakref
     weakref.finalize(registry, recorder.shutdown)
     registry.register('playback_tracker', tracker)
-    for kind in ('track', 'album', 'artist', 'playlist'):
+    for kind in ('track', 'album', 'artist'):
         event_bus.subscribe(f'{kind}.deleted', lambda item_id, k=kind: recorder.tombstone(k, item_id))
+
+    def playlist_event(kind, playlist_id, track_id=None):
+        playlist = dict(kind='playlist', library_id=int(playlist_id))
+        recorder.event(kind, item=dict(kind='track', library_id=int(track_id)) if track_id is not None else playlist,
+                       context=playlist if track_id is not None else None)
+        if kind == 'playlist.deleted':
+            recorder.tombstone('playlist', playlist_id)
+    for event in ('playlist.created', 'playlist.deleted', 'playlist.track_added', 'playlist.track_removed'):
+        event_bus.subscribe(event, lambda *args, k=event: playlist_event(k, *args))
+    player_vm.playback_error.connect(lambda track_id, reason: recorder.event('playback.failed', ok=0,
+        item=dict(kind='track', library_id=track_id), detail=dict(reason=reason)))
 
     # Desktop media integration. Constructed unconditionally and inert until
     # started, so this stays platform-independent; app/main.py calls start()
@@ -343,7 +354,7 @@ def create_service_registry() -> ServiceRegistry:
     # whichever plugin track source is chosen.
     search_vm = SearchViewModel(
         track_repo, event_bus, row_cache, artist_service=artist_service,
-        album_service=album_service, playlist_service=playlist_service,
+        album_service=album_service, playlist_service=playlist_service, activity=recorder,
     )
     registry.register('search_view_model', search_vm)
 
@@ -372,7 +383,7 @@ def create_service_registry() -> ServiceRegistry:
     # classes' docstrings.
     source_vm = TrackSourceViewModel(
         provider_registry, event_bus, track_service, cover_service, row_cache,
-        lyrics_service=lyrics_service,
+        lyrics_service=lyrics_service, activity=recorder,
     )
     registry.register('track_source_view_model', source_vm)
 
@@ -390,13 +401,13 @@ def create_service_registry() -> ServiceRegistry:
         lyrics_service=lyrics_service,
         # So an album search can write down that it found nothing missing. The
         # service is built well above this, with the repositories.
-        album_service=album_service,
+        album_service=album_service, activity=recorder,
     )
     registry.register('import_view_model', import_vm)
 
     # Settings → Plugins, and every slot a plugin fills in a GUI.
     plugins_vm = PluginsViewModel(
-        plugin_host, provider_registry, settings_store, track_service,
+        plugin_host, provider_registry, settings_store, track_service, activity=recorder,
     )
     registry.register('plugins_view_model', plugins_vm)
 
@@ -468,7 +479,7 @@ def create_service_registry() -> ServiceRegistry:
     # Copying audio back out of the vault. Takes both services because a GUI can
     # export a whole playlist or an arbitrary selection of tracks.
     export_vm = ExportViewModel(
-        playlist_service, track_service, export_settings, lyrics_service,
+        playlist_service, track_service, export_settings, lyrics_service, activity=recorder,
     )
     registry.register('export_view_model', export_vm)
 
@@ -478,7 +489,7 @@ def create_service_registry() -> ServiceRegistry:
     # The version is read off the application rather than imported from
     # app.main, which imports this module.
     backup_vm = BackupViewModel(
-        backup_settings, QCoreApplication.applicationVersion(),
+        backup_settings, QCoreApplication.applicationVersion(), activity=recorder,
     )
     registry.register('backup_view_model', backup_vm)
 

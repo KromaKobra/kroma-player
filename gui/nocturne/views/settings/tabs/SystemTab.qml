@@ -2,6 +2,7 @@ import QtQuick
 import Nocturne
 import "../../../components/controls"
 import "../../../components/settings"
+import "../../../components/dialogs"
 
 // The machine Kroma is running on: whether Kroma itself is current, and whether
 // the programs it and its plugins need but do not ship are installed.
@@ -48,6 +49,11 @@ SettingsPane {
     Connections {
         target: pane.hasUpdates ? updatesVM : null
         function onError_occurred(message) { pane.notify(message, true) }
+    }
+
+    Connections {
+        target: typeof activityVM !== "undefined" && typeof activityVM.diagnosticsEnabled !== "undefined" ? activityVM : null
+        function onDiagnostic_report_copied() { pane.notify("Diagnostic report copied", false) }
     }
 
     // One external program: what it is for, whether it was found, and how to
@@ -505,6 +511,80 @@ SettingsPane {
         height: 1
         color: Theme.line
         visible: pane.hasUpdates
+    }
+
+    SettingsGroup {
+        title: "Diagnostics"
+        keywords: "history log problems report privacy crash errors"
+        width: parent.width
+        visible: typeof activityVM !== "undefined" && typeof activityVM.diagnosticsEnabled !== "undefined"
+        spacing: Theme.gapSm
+
+        ToggleSwitch {
+            objectName: "diagnosticsEnabledToggle"
+            width: parent.width
+            label: "Keep a diagnostics log"
+            description: "Keep recent problems on this computer. Independent of listening history; nothing is sent."
+            checked: typeof activityVM !== "undefined" && activityVM.diagnosticsEnabled === true
+            onToggled: function(value) { activityVM.diagnosticsEnabled = value }
+        }
+        Text {
+            width: parent.width
+            wrapMode: Text.WordWrap
+            text: typeof activityVM !== "undefined" ? activityVM.status : ""
+            color: Theme.dim; font.family: Theme.fontFamily; font.pixelSize: Theme.fzSmall
+        }
+        SectionLabel { text: "RECENT PROBLEMS" }
+        Text {
+            text: "No recent problems recorded."
+            visible: typeof activityVM !== "undefined" && activityVM.recentProblems !== undefined && activityVM.recentProblems.length === 0
+            color: Theme.faint; font.family: Theme.fontFamily; font.pixelSize: Theme.fzSmall
+        }
+        Repeater {
+            model: typeof activityVM !== "undefined" && activityVM.recentProblems !== undefined ? activityVM.recentProblems : []
+            delegate: Text {
+                required property var modelData
+                width: parent.width
+                wrapMode: Text.WordWrap
+                text: new Date(modelData.at).toLocaleString() + " · " + modelData.kind
+                    + (modelData.detail.error_type ? " · " + modelData.detail.error_type : "")
+                    + (modelData.detail.plugin_id ? " · " + modelData.detail.plugin_id : "")
+                    + (modelData.detail.outcome ? " · " + modelData.detail.outcome : "")
+                    + (modelData.detail.message ? " · " + modelData.detail.message : "")
+                color: Theme.dim; font.family: Theme.fontFamily; font.pixelSize: Theme.fzSmall
+            }
+        }
+        Row {
+            spacing: Theme.gapSm
+            AppButton {
+                objectName: "copyDiagnosticReportButton"
+                text: "Copy diagnostic report"
+                variant: "ghost"
+                onClicked: activityVM.copyDiagnosticReport()
+            }
+            AppButton {
+                objectName: "clearDiagnosticsButton"
+                text: "Clear diagnostics…"
+                variant: "ghost"
+                enabledAction: typeof activityVM !== "undefined" && activityVM.available && !activityVM.busy
+                onClicked: clearDiagnosticsDialog.open()
+            }
+        }
+        Text {
+            width: parent.width
+            text: typeof activityVM !== "undefined" ? activityVM.error : ""
+            visible: text !== ""
+            wrapMode: Text.WordWrap
+            color: Theme.danger; font.family: Theme.fontFamily; font.pixelSize: Theme.fzSmall
+        }
+    }
+    ConfirmDialog {
+        id: clearDiagnosticsDialog
+        title: "Clear diagnostics?"
+        body: "Remove the diagnostics log and playback failure markers? Listening history is kept. This cannot be undone."
+        confirmText: "Clear diagnostics"
+        danger: true
+        onConfirmed: activityVM.clearDiagnostics()
     }
 
     // ================================================= dependencies

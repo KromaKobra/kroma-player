@@ -306,8 +306,13 @@ class ImportViewModel(QAbstractListModel):
         import_settings: ImportSettings | None = None,
         lyrics_service=None,
         album_service=None,
+        activity=None,
     ) -> None:
         super().__init__(parent)
+        from app.activity.recorder import NullRecorder
+        self._activity = activity if activity is not None else NullRecorder()
+        self._activity_jobs = {}
+        self._activity_attempts = {}
         self._import_service = import_service
         self._track_service = track_service
         # The providers: who can identify a file, fetch a wanted track, resolve
@@ -1083,6 +1088,7 @@ class ImportViewModel(QAbstractListModel):
             "artist_refs": list(metadata.get("artist_refs") or []),
             "album_ref": dict(metadata.get("album_ref") or {}),
             "provider": str(metadata.get("provider") or ""),
+            "metadata_override": True,
         }
 
     @staticmethod
@@ -2212,6 +2218,16 @@ class ImportViewModel(QAbstractListModel):
         own_worker(thread, worker, self._on_stash_stopped)
         self._stash_thread = thread
         self._stash_worker = worker
+        if result.get('is_download'):
+            source = self._registry.audio_source_for(result) if self._registry else None
+            self._activity_attempts[uid] = self._activity_attempts.get(uid, 0) + 1
+            self._activity_jobs[uid] = self._activity.job('download', surface='import',
+                plugin_id=source.plugin_id if source else '', attempt=self._activity_attempts[uid],
+                title=result.get('title', ''), artist=result.get('artist', ''))
+        else:
+            self._activity_jobs[uid] = self._activity.job('import',
+                format=self._source_format(str(result.get('source_path') or '')),
+                metadata_override=bool(result.get('metadata_override') or result.get('csv_override')))
         thread.start()
         self._set_stashing(uid)
         self.stash_started.emit(uid)
@@ -2251,10 +2267,17 @@ class ImportViewModel(QAbstractListModel):
                         idx, idx, [ROLE_TRACK_ID, ROLE_IMPORT_STATE]
                     )
             self.stats_changed.emit()
+        job = self._activity_jobs.pop(uid, None)
+        if job:
+            from app.activity.references import track_reference
+            job.finish(ok=True, outcome='completed', item=track_reference(self._track_service, track_id) if job.accepted else None)
         self.stash_completed.emit(uid, track_id)
 
     @Slot(int, str)
     def _on_stash_failed(self, uid: int, message: str) -> None:
+        job = self._activity_jobs.pop(uid, None)
+        if job:
+            job.finish(outcome='failed', message=message, error_type=getattr(self._stash_worker, 'error_type', 'ImportError'))
         logger.warning("Stash failed for uid %s: %s", uid, message)
         self.stash_failed.emit(uid, message)
 
@@ -2269,6 +2292,9 @@ class ImportViewModel(QAbstractListModel):
         self._stash_pending.discard(uid)
         if self._stashing_uid == uid:
             self._set_stashing(-1)
+        job = self._activity_jobs.pop(uid, None)
+        if job:
+            job.finish(outcome='cancelled')
         self.stash_finished.emit(uid)
 
     @Slot()

@@ -481,3 +481,31 @@ def test_a_source_that_goes_away_takes_its_rows_with_it(qt_app, make):
     assert vm.source == ""
     assert vm.sources == []
     assert vm.rowCount() == 0
+
+
+def test_source_failure_journal_drops_stale_token_and_query_echo(make, tmp_path):
+    from app.activity.recorder import create_recorder
+    from app.settings.activity import ActivitySettings
+    from app.settings.store import SettingsStore
+    import sqlite3
+    vm = make(FakeTrackSource())
+    source = vm.sources[0]['key']
+    vm.setSource(source)
+    state = vm._states[source]
+    state.token = 17
+    state.query = 'private source query'
+    recorder = create_recorder(tmp_path/'activity.db', ActivitySettings(SettingsStore({}, {})))
+    vm._activity = recorder
+    try:
+        vm._on_request_failed(source, 16, 'private source query')
+        vm._on_request_failed(source, 17, 'private source query https://example.test')
+        vm._on_request_failed(source, 17, 'duplicate')
+        recorder.writer.queue.join()
+        with sqlite3.connect(recorder.writer.path) as conn:
+            result = conn.execute("SELECT detail FROM events WHERE kind='source.failed'").fetchall()
+        assert len(result) == 1
+        assert 'private source query' not in result[0][0]
+        assert 'example.test' not in result[0][0]
+        assert json.loads(result[0][0])['plugin_id']
+    finally:
+        recorder.shutdown()

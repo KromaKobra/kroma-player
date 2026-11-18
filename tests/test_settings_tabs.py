@@ -283,3 +283,22 @@ def test_narrow_settings_keep_every_category(gui):
     ]
     window.setWidth(original_width)
     app.processEvents()
+
+
+def test_diagnostics_controls_are_wired_to_backend(gui):
+    from PySide6.QtCore import QObject
+    from PySide6.QtQml import QQmlEngine
+    window, qt_app = gui
+    toggle = window.findChild(QObject, 'diagnosticsEnabledToggle')
+    copy = window.findChild(QObject, 'copyDiagnosticReportButton')
+    clear = window.findChild(QObject, 'clearDiagnosticsButton')
+    assert toggle is not None and copy is not None and clear is not None
+    activity = QQmlEngine.contextForObject(window).contextProperty('activityVM')
+    previous = activity.diagnosticsEnabled
+    try:
+        toggle.toggled.emit(not previous)
+        qt_app.processEvents()
+        assert activity.diagnosticsEnabled is (not previous)
+        assert toggle.property('checked') is (not previous)
+    finally:
+        activity.diagnosticsEnabled = previous

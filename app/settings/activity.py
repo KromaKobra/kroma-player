@@ -23,6 +23,16 @@ class ActivitySettings:
                 callback()
 
     @property
+    def diagnostics_enabled(self):
+        value = self._store.app_get('activity_diagnostics', True) if self._store else True
+        return str(value).lower() not in ('false', '0', 'off')
+
+    @diagnostics_enabled.setter
+    def diagnostics_enabled(self, value):
+        if self._store:
+            self._store.app_set('activity_diagnostics', bool(value))
+
+    @property
     def retention_days(self):
         try:
             value = int(self._store.app_get('activity_retention_days', 0)) if self._store else 0

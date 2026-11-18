@@ -26,7 +26,7 @@ If you edit your installed copy, the app leaves it alone unless a newer version
 ships — in which case your edits are moved to `nocturne.bak` first. To fork it,
 copy the folder under a new name; the app never touches that one.
 
-Requires GUI API version 16 (Kroma Player with `docs/GUI_API.md`).
+Requires GUI API version 17 (Kroma Player with `docs/GUI_API.md`).
 
 ---
 
@@ -614,3 +614,8 @@ platform-supplied momentum is never extended. New input interrupts that release
 flick. Mouse pixel deltas alone never identify a finger gesture.
 `Kroma.Library.WheelForwarder` routes complete wheel events over fixed column
 headers through the same viewport and gesture controller.
+
+
+GUI API 17 adds local diagnostics in Settings → System (collection toggle,
+Recent problems, Copy diagnostic report and confirmed Clear diagnostics), plus
+the optional listening-history/diagnostics snapshot in the backup dialog.

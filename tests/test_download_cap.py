@@ -309,3 +309,34 @@ def test_the_gui_cannot_assign_the_download_state(vm, name):
 
     assert meta.isValid(), f"{name} is not exposed to QML at all"
     assert meta.isWritable() is False, "a writable property would be a bypass"
+
+
+def test_journal_records_one_attempt_no_busy_event_and_stable_refusal_codes(vm, tmp_path):
+    import json
+    import sqlite3
+    from app.activity.recorder import create_recorder
+    from app.settings.activity import ActivitySettings
+    from app.settings.store import SettingsStore
+    recorder = create_recorder(tmp_path / 'activity.db', ActivitySettings(SettingsStore({}, {})))
+    vm._activity = recorder
+    try:
+        vm.downloadRow(A(vm))
+        vm.downloadRow(B(vm))
+        vm._download_worker.error_type = 'PluginError'
+        vm._download_worker.failed.emit(A(vm), 'failed https://example.test/a /var/music/a.opus token=abc')
+        vm._download_worker.failed.emit(A(vm), 'duplicate')
+        vm._download_worker.done.emit(A(vm))
+        vm._download_thread.finish()
+        vm._registry = None
+        vm.downloadRow(B(vm))
+        recorder.writer.queue.join()
+        with sqlite3.connect(recorder.writer.path) as conn:
+            downloads = conn.execute("SELECT ok,detail FROM events WHERE kind='download'").fetchall()
+            assert len(downloads) == 1 and downloads[0][0] == 0
+            detail = json.loads(downloads[0][1])
+            assert detail['plugin_id'] and detail['error_type'] == 'PluginError'
+            assert all(secret not in detail['message'] for secret in ('example.test', '/var/music', 'abc'))
+            refused = conn.execute("SELECT detail FROM events WHERE kind='download.blocked'").fetchall()
+            assert [json.loads(r[0])['reason'] for r in refused] == ['no_source']
+    finally:
+        recorder.shutdown()
