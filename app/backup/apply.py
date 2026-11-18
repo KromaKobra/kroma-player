@@ -42,7 +42,7 @@ from app.backup.plan import (
     FileAction,
 )
 from app.backup.sqlite_copy import snapshot_database
-from app.utils.library_paths import covers_db_path, tracks_db_path
+from app.utils.library_paths import activity_db_path, covers_db_path, tracks_db_path
 
 logger = logging.getLogger(__name__)
 
@@ -103,7 +103,7 @@ def apply_plan(
     warnings: list[str] = []
     copies = [a for a in plan.actions if a.action is not Action.EXTRA]
     removals = plan.extras if plan.options.delete_extras else ()
-    total = len(copies) + len(removals) + 2   # +2 for the two databases
+    total = len(copies) + len(removals) + 2 + int(activity_db_path().is_file())
 
     with _run_lock(destination):
         # Marked before anything is written, so a run that dies here is
@@ -176,6 +176,19 @@ def apply_plan(
             ) from exc
         done += 1
         _progress(on_progress, done, total)
+
+        if activity_db_path().is_file():
+            _check(should_cancel)
+            _stage(on_stage, "Copying listening history")
+            try:
+                result_bytes += snapshot_database(
+                    activity_db_path(), destination / layout.DATA_DIR / "activity.db"
+                )
+            except Exception as exc:
+                logger.warning("Could not snapshot activity.db: %s", exc)
+                warnings.append("Listening history could not be copied. The rest of the backup continues.")
+            done += 1
+            _progress(on_progress, done, total)
 
         _stage(on_stage, "Copying the artwork cache")
         try:

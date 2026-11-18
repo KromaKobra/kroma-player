@@ -358,14 +358,18 @@ def test_naming_the_source_among_the_targets_keeps_it(artists):
 
 def test_a_surviving_source_is_not_announced_as_deleted(artists):
     """An open editor closes on `artist.deleted`, so a false one closes a live page."""
-    service, _, _, rows = artists
+    service, repo, _, rows = artists
     compound_id = rows["person1/person2"].id
+    orphans = set(repo.orphan_ids())
     deleted: list[int] = []
     service.event_bus.subscribe("artist.deleted", deleted.append)
 
     service.split(compound_id, ["person1/person2", "person1"])
 
-    assert deleted == []
+    assert compound_id not in deleted
+    # The sweep now announces unrelated rows it actually removed as well.
+    assert set(deleted) == orphans
+    assert len(deleted) == len(orphans)
 
 
 # ---------------------------------------------------------------------------

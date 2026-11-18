@@ -1045,3 +1045,19 @@ def test_a_refused_destination_reports_an_error_and_stays_idle(qt_app, vm, vault
 
     assert "inside the vault" in errors[0]
     assert vm.phase == "idle"
+
+
+def test_activity_snapshot_and_nonfatal_failure(vault, backup, monkeypatch):
+    _seed_db(vault / '.data' / 'activity.db')
+    result = apply_plan(build_plan(vault, backup, ALL))
+    snapshot = backup / '.data' / 'activity.db'
+    with sqlite3.connect(snapshot) as conn:
+        assert conn.execute('SELECT COUNT(*) FROM t').fetchone()[0] == 50
+    real = apply_mod.snapshot_database
+    def fail_activity(source, destination):
+        if source.name == 'activity.db':
+            raise sqlite3.DatabaseError('simulated')
+        return real(source, destination)
+    monkeypatch.setattr(apply_mod, 'snapshot_database', fail_activity)
+    result = apply_plan(build_plan(vault, backup, ALL))
+    assert any('Listening history' in warning for warning in result.warnings)

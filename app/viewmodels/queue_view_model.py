@@ -126,7 +126,7 @@ class QueueViewModel(TrackListModel):
         The manager reports the range it actually used, so a queue shorter than
         *index* still lands somewhere sensible instead of being guessed at here.
         """
-        pending = list(entries)
+        pending = [dict(entry, via="queued") for entry in entries]
         if not pending:
             return
         first = len(self._ids) if index is None else min(index, len(self._ids))

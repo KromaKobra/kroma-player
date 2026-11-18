@@ -10,6 +10,7 @@ and in the README:
     <vault>/mix/<shard>/<ID>.opus      the audio
     <vault>/bt/<shard>/<ID>.opus       instrumentals, mirroring mix/ exactly
     <vault>/.data/tracks.db            track metadata
+    <vault>/.data/activity.db          local listening history
     <vault>/.data/covers.db            cover thumbnail cache
     <vault>/.data/session.json         queue, history, window state
     <vault>/.data/settings.json        preferences, app and per-GUI

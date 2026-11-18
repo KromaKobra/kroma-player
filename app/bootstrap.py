@@ -304,6 +304,19 @@ def create_service_registry() -> ServiceRegistry:
     )
     registry.register('player_view_model', player_vm)
 
+    from app.activity.recorder import create_recorder
+    from app.activity.playback_tracker import PlaybackTracker
+    from app.settings.activity import ActivitySettings
+    from app.utils.library_paths import activity_db_path
+    activity_settings = ActivitySettings(settings_store)
+    recorder = create_recorder(activity_db_path(), activity_settings, tracks_db_path())
+    tracker = PlaybackTracker(player_vm, recorder)
+    registry.register('activity_settings', activity_settings)
+    registry.register('activity_recorder', recorder)
+    registry.register('playback_tracker', tracker)
+    for kind in ('track', 'album', 'artist', 'playlist'):
+        event_bus.subscribe(f'{kind}.deleted', lambda item_id, k=kind: recorder.tombstone(k, item_id))
+
     # Desktop media integration. Constructed unconditionally and inert until
     # started, so this stays platform-independent; app/main.py calls start()
     # and swallows MprisUnavailable when there is no session bus.
@@ -512,6 +525,10 @@ def persist_app_state(registry: ServiceRegistry) -> None:
     playlist_service = registry.get_service('playlist_service')
     if playlist_service is not None:
         playlist_service.shutdown()
+
+    tracker = registry.get_service('playback_tracker')
+    if tracker is not None:
+        tracker.shutdown()
 
     store = registry.get_service('settings_store')
     queue_manager = registry.get_service('queue_manager')

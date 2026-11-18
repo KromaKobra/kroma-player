@@ -332,11 +332,6 @@ class ArtistService:
         # happened to empty out.
         retired = self.sweep_orphans()
 
-        # Only announce a deletion that happened. When the user kept the source
-        # among the targets it is still there, and telling the open editor its
-        # artist had gone would close a page that is looking at a live row.
-        if self.artist_repo.get_by_id(int(artist_id)) is None:
-            self.event_bus.emit("artist.deleted", int(artist_id))
         for target in targets:
             self.event_bus.emit("artist.updated", target)
         logger.info(
@@ -347,7 +342,10 @@ class ArtistService:
 
     def sweep_orphans(self) -> int:
         """Delete artists no track credits, reclaiming their portraits."""
+        ids = self.artist_repo.orphan_ids()
         deleted, retired = self.artist_repo.delete_orphans()
+        for artist_id in ids:
+            self.event_bus.emit("artist.deleted", int(artist_id))
         if retired:
             self._retire_hashes(retired)
         if deleted:

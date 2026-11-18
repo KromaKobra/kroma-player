@@ -19,6 +19,8 @@ class PlayerViewModel(QObject):
     """ViewModel for player controls."""
 
     # Signals
+    track_started = Signal(int, str)
+    track_ending = Signal(str)
     current_track_changed = Signal()
     is_playing_changed    = Signal()
     position_changed      = Signal()
@@ -59,6 +61,8 @@ class PlayerViewModel(QObject):
         self._backing       = backing_service
         self._backing_settings = backing_settings or BackingTrackSettings(None)
 
+        self._pending_start = "selected"
+        self._pending_end = "replaced"
         self._current_track: Optional[Track] = None
         self._playback_source: dict = {}
         self._is_playing = False
@@ -209,6 +213,7 @@ class PlayerViewModel(QObject):
             self.audio_backend.play()
         else:
             # Nothing loaded yet — load the front of the queue and play.
+            self._pending_start = "resume"
             self._play_current()
 
     @Slot()
@@ -235,13 +240,18 @@ class PlayerViewModel(QObject):
         With backing-track mode on and the missing-instrumental policy set to
         skip, this keeps advancing past tracks that have none.
         """
+        self._advance("next")
+
+    def _advance(self, reason):
+        self._pending_start = "auto" if reason == "finished" else "next"
+        self._pending_end = reason
         self._apply_mutation(self.queue_manager.advance())
         self._skip_tracks_without_backing()
 
         if self.queue_manager.current():
             self._play_current()
         else:
-            self.stop_player()
+            self.stop_player(self._pending_end)
 
     def _skip_tracks_without_backing(self) -> None:
         """Advance past queued tracks that have no instrumental.
@@ -285,15 +295,26 @@ class PlayerViewModel(QObject):
         as played?" is a latch that survives seeking backwards.
         """
         if self._position >= self._settings.listened_threshold_seconds:
-            self.seek(0.0)
+            self._restart()
             return
 
         if not self.queue_manager.history_entries():
-            self.seek(0.0)
+            self._restart()
             return
 
+        self._pending_start, self._pending_end = "previous", "previous"
         self._apply_mutation(self.queue_manager.previous())
         self._play_current()
+
+    def _restart(self):
+        if self._current_track is not None:
+            self.track_ending.emit("restart")
+            self.seek(0.0)
+            self.track_started.emit(int(self._current_track.id), "restart")
+
+    def current_entry(self):
+        """Snapshot of the entry that actually loaded, independent of queue edits."""
+        return dict(self._playback_source) if self._current_track is not None else {}
 
     @Slot("QVariantList")
     def play_queue_rows(self, rows: list) -> None:
@@ -309,6 +330,10 @@ class PlayerViewModel(QObject):
         if not indices:
             return
 
+        self._pending_start, self._pending_end = "selected", "replaced"
+        for row in indices:
+            if 0 <= row < len(self.queue_manager.queue_entries()):
+                self.queue_manager.queue_entries()[row]["via"] = "direct"
         self._apply_mutation(self.queue_manager.play_at(indices, self._listened))
         self._play_current()
 
@@ -331,6 +356,8 @@ class PlayerViewModel(QObject):
         if not entries:
             return
 
+        self._pending_start, self._pending_end = "selected", "replaced"
+        entries = [dict(e, via="direct") for e in entries]
         self._apply_mutation(self.queue_manager.play_entries(entries, self._listened))
         self._play_current()
 
@@ -351,6 +378,8 @@ class PlayerViewModel(QObject):
         if not entries or not self._queue_vm:
             return
 
+        self._pending_start, self._pending_end = "selected", "queue_replaced"
+        entries = [dict(e, via="context") for e in entries]
         self.queue_manager.set_queue(entries)
         self._queue_vm.notify_reset()
         self._queue_vm.refresh_selection()
@@ -365,10 +394,12 @@ class PlayerViewModel(QObject):
         """
         track = self.track_service.get_track_by_id(track_id)
         if track:
+            self.track_ending.emit(self._pending_end)
+            start_reason = self._pending_start
+            self._pending_start, self._pending_end = "selected", "replaced"
             self._current_track = track
             current = self.queue_manager.current() or {}
-            self._playback_source = {key: current[key] for key in ("sourceType", "sourceId")
-                                     if key in current} if current.get("id") == track_id else {}
+            self._playback_source = dict(current) if current.get("id") == track_id else {"id": track_id}
             self._duration      = track.duration_seconds
             self._position      = 0.0
             self._listened      = False
@@ -377,6 +408,7 @@ class PlayerViewModel(QObject):
             self.duration_changed.emit()
             self.position_changed.emit()
             self.backing_track_changed.emit()
+            self.track_started.emit(track_id, start_reason)
 
     @Slot(int)
     def deleteTrack(self, track_id: int) -> None:
@@ -384,8 +416,10 @@ class PlayerViewModel(QObject):
         self.track_service.delete_track(track_id)
 
     @Slot()
-    def stop_player(self) -> None:
+    def stop_player(self, reason="stopped") -> None:
         """Stop playback and clear the currently loaded track state."""
+        self.track_ending.emit(reason)
+        self._pending_start, self._pending_end = "selected", "replaced"
         self.audio_backend.stop()
         self.audio_backend.clear()
 
@@ -403,9 +437,9 @@ class PlayerViewModel(QObject):
     @Slot(float)
     def seek(self, seconds: float) -> None:
         self._position = seconds
+        self.seeked.emit(seconds)
         self.audio_backend.seek(seconds)
         self.position_changed.emit()
-        self.seeked.emit(seconds)
 
     @Slot(float)
     def set_volume(self, volume: float) -> None:
@@ -762,4 +796,4 @@ class PlayerViewModel(QObject):
 
     def _on_track_finished(self) -> None:
         """Auto-advance when a track reaches its end."""
-        self.next()
+        self._advance("finished")

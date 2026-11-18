@@ -128,3 +128,8 @@ def _coerce_local_id(value: str | int) -> int:
     if numeric < 0 or numeric > 0xFFFF:
         raise ValueError("local_id must be within 0000 to FFFF")
     return numeric
+
+
+def activity_db_path(vault: Path | None = None) -> Path:
+    """Local listening history, independent of library metadata."""
+    return data_root(vault) / "activity.db"

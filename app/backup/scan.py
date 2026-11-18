@@ -63,7 +63,7 @@ from app.backup.plan import (
     Identity,
 )
 from app.backup.sqlite_copy import SIDECAR_SUFFIXES
-from app.utils.library_paths import covers_db_path, tracks_db_path
+from app.utils.library_paths import activity_db_path, covers_db_path, tracks_db_path
 
 logger = logging.getLogger(__name__)
 
@@ -433,7 +433,7 @@ def _same_contents(source: Path, destination: Path) -> bool:
 def _data_bytes(source: Path) -> int:
     """Bytes the fixed ``.data`` payload contributes: databases plus json."""
     total = 0
-    for path in (tracks_db_path(), covers_db_path()):
+    for path in (tracks_db_path(), covers_db_path(), activity_db_path()):
         total += _size_of(path)
         # A WAL holding uncommitted pages makes the snapshot bigger than the
         # .db on its own suggests. Counted so the free-space check is not
