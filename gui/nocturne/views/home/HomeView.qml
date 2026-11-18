@@ -9,6 +9,7 @@ Item {
     id: root
     property bool active: false
     signal settingsRequested()
+    signal historyRequested()
     signal recentlyAddedRequested()
     signal openArtistRequested(int id)
     signal openAlbumRequested(int id)
@@ -30,11 +31,17 @@ Item {
         title: "Home"
         subtitle: "Your library, picked up where you left it."
         AppButton {
+            objectName: "homeHistoryButton"
+            text: "Listening history"
+            onClicked: root.historyRequested()
+        }
+        AppButton {
             text: "Refresh"
             visible: root.hasHome && homeVM.state === "error"
             onClicked: homeVM.refresh()
         }
     }
+    WeeklyRecapDialog { id: recapDialog; recap: root.hasHome ? homeVM.recap : ({}) }
     ScrollView {
         anchors.top: header.bottom; anchors.bottom: parent.bottom
         anchors.left: parent.left; anchors.right: parent.right
@@ -80,11 +87,18 @@ Item {
                     objectName: "homeShelf_" + sectionKey
                     title: modelData.title
                     isCards: modelData.kind === "cards"
+                    reasonMap: homeVM.reasons[sectionKey] || ({})
                     // sections changes after the id vectors, keeping cached row data live.
                     trackModel: isCards ? null : homeVM.tracks(sectionKey)
                     cardModel: isCards ? homeVM.cards(sectionKey) : []
                     onSeeAllRequested: root.recentlyAddedRequested()
                 }
+            }
+            AppButton {
+                objectName: "weeklyRecapButton"
+                text: "Your weekly recap"
+                visible: root.hasHome && Object.keys(homeVM.recap).length > 0
+                onClicked: recapDialog.open()
             }
             HomeStatStrip {
                 objectName: "homeStats"

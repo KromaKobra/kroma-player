@@ -237,7 +237,7 @@ Item {
             visible: root.showingSongs && searchVM.count > 0
             onClicked: {
                 searchVM.rememberSearch()
-                playerVM.replace_queue_and_play(searchVM.trackIds())
+                playerVM.replaceQueueAndPlayEntries(table.entriesFor(searchVM.trackIds()))
             }
         }
 
@@ -256,7 +256,7 @@ Item {
                     var t = ids[i]; ids[i] = ids[j]; ids[j] = t
                 }
                 searchVM.rememberSearch()
-                playerVM.replace_queue_and_play(ids)
+                playerVM.replaceQueueAndPlayEntries(table.entriesFor(ids))
             }
         }
 
@@ -433,6 +433,7 @@ Item {
         anchors.bottom: parent.bottom
         sideMargin: Theme.gapXl
 
+        sourceType: "search"
         mode: "search"
         listVM: searchVM
         active: root.active

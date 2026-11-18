@@ -9,6 +9,7 @@ Column {
     property bool isCards: false
     property var trackModel: null
     property var cardModel: []
+    property var reasonMap: ({})
     signal seeAllRequested()
     spacing: 6
     HomeSection {
@@ -19,7 +20,7 @@ Column {
     }
     ListView {
         width: parent.width
-        height: 218
+        height: Object.keys(root.reasonMap).length > 0 ? 282 : 218
         orientation: ListView.Horizontal
         spacing: 12
         clip: true
@@ -33,10 +34,12 @@ Column {
                 required property int index
                 required property string title
                 required property string artist
+                required property int trackId
                 required coverHash
                 // The model role is also the card's public artwork property.
                 cardTitle: title
                 subtitle: artist
+                reason: root.reasonMap[String(trackId)] || ""
                 objectName: "homeTrack_" + root.sectionKey + "_" + index
                 onActivated: homeVM.playTrack(root.sectionKey, index)
                 onPlayRequested: homeVM.playTrack(root.sectionKey, index)

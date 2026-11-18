@@ -31,6 +31,13 @@ Rectangle {
             color: Theme.dim; font.family: Theme.fontFamily; font.pixelSize: Theme.fzBody
         }
         Text {
+            width: parent.width
+            wrapMode: Text.WordWrap
+            text: root.duration(root.stats.open_ms) + " with Kroma open  ·  "
+                  + root.duration(root.stats.foreground_ms) + " in focus this week"
+            color: Theme.dim; font.family: Theme.fontFamily; font.pixelSize: Theme.fzSmall
+        }
+        Text {
             width: parent.width; wrapMode: Text.WordWrap
             text: (root.stats.top_artist ? "Most heard artist: " + root.stats.top_artist + "  ·  " : "")
                   + (root.trackingSince ? "History since " + root.trackingSince : "No listening history yet")

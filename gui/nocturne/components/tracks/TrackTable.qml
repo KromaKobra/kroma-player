@@ -750,8 +750,12 @@ Item {
     }
     function entriesFor(ids) {
         return ids.map(function(id) {
-            return root.sourceType !== "" && root.sourceId > 0
-                ? { id: id, sourceType: root.sourceType, sourceId: root.sourceId } : { id: id }
+            if (root.sourceType === "") return { id: id }
+            if (root.sourceId >= 0)
+                return { id: id, sourceType: root.sourceType, sourceId: root.sourceId }
+            if (["search", "library", "queue", "history", "home"].indexOf(root.sourceType) >= 0)
+                return { id: id, sourceType: root.sourceType }
+            return { id: id }
         })
     }
 

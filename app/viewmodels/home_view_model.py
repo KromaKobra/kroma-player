@@ -17,8 +17,9 @@ class HomeViewModel(QObject):
         self.paths, self.activity, self.search, self.player = paths, activity, search, player
         self._albums, self._artists, self._playlists = album_service, artist_service, playlist_service
         self._models = {key: TrackListModel(row_cache, parent=self) for key in
-                        ('recently_played', 'on_rotation', 'recently_added')}
+                        ('recently_played', 'on_rotation', 'rediscover', 'overlooked', 'more_from_artists', 'from_playlists', 'recently_added')}
         self._sections, self._cards, self._stats = [], {}, {}
+        self._reasons, self._recap = {}, {}
         self._state = 'loading'
         self._today = (date.today(), datetime.now(timezone.utc).date())
         self._calendar = QTimer(self)
@@ -63,6 +64,14 @@ class HomeViewModel(QObject):
     @Property('QVariantMap', notify=changed)
     def stats(self):
         return self._stats
+
+    @Property('QVariantMap', notify=changed)
+    def recap(self):
+        return self._recap
+
+    @Property('QVariantMap', notify=changed)
+    def reasons(self):
+        return self._reasons
 
     @Property(str, notify=changed)
     def state(self):
@@ -110,6 +119,7 @@ class HomeViewModel(QObject):
         for model in self._models.values():
             model.set_ids([])
         self._sections, self._cards, self._stats = [], {}, {}
+        self._reasons, self._recap = {}, {}
         self.changed.emit()
 
     @Slot(str, int)
@@ -154,6 +164,9 @@ class HomeViewModel(QObject):
             for key, model in self._models.items():
                 model.set_ids(snapshot.tracks.get(key, []))
             self._sections, self._cards, self._stats = snapshot.sections, snapshot.cards, snapshot.stats
+            self._recap = snapshot.recap
+            self._reasons = {key: {str(i): text for i, text in reasons.items()}
+                             for key, reasons in snapshot.explanations.items()}
             self._stale = False
         self._state = 'ready'
         self.changed.emit()
@@ -199,6 +212,12 @@ class HomeViewModel(QObject):
         model = self._models.get(key)
         if model and 0 <= row < len(model.track_ids()):
             self.player.playEntries([dict(id=model.track_ids()[row], sourceType='home')])
+
+    @Slot(int)
+    def playRecapTrack(self, row):
+        tracks = self._recap.get('tracks', [])
+        if 0 <= row < len(tracks) and tracks[row]['id'] is not None:
+            self.player.playEntries([dict(id=tracks[row]['id'], sourceType='home')])
 
     @Slot()
     def continueListening(self):

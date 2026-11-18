@@ -62,12 +62,13 @@ def record(fixture, track, days_ago=0, listened=40000, intent='direct', context=
 def test_cold_start_and_unavailable_history_keep_library_useful(home_library):
     fixture = home_library
     snapshot = build_home(fixture['paths'], TODAY)
-    assert [s['key'] for s in snapshot.sections] == ['recently_added']
+    assert [s['key'] for s in snapshot.sections] == ['recently_added', 'from_playlists']
     assert len(snapshot.tracks['recently_added']) == 20
     assert snapshot.stats['plays'] == snapshot.stats['week_ms'] == 0
     missing = ActivityPaths(fixture['paths'].activity.with_name('missing.db'), fixture['paths'].library)
     fallback = build_home(missing, TODAY)
-    assert fallback.tracks == snapshot.tracks
+    assert list(fallback.tracks) == ['recently_added']
+    assert 'from_playlists' not in fallback.tracks
     assert fallback.status['reason']
 
 
@@ -140,7 +141,7 @@ def test_week_stats_include_partials_and_deleted_listening(home_library):
     record(f, f['ids'][1], days_ago=1)  # Monday
     record(f, f['ids'][2], days_ago=2)  # Sunday, previous week
     snapshot = build_home(f['paths'], TODAY)
-    assert snapshot.stats == dict(today_ms=5000, week_ms=45000, plays=1, distinct_tracks=1, top_artist='Artist')
+    assert snapshot.stats == dict(today_ms=5000, week_ms=45000, plays=1, distinct_tracks=1, top_artist='Artist', open_ms=0, foreground_ms=0, launches=0)
 
 
 def test_buckets_exclude_tombstones_and_missing_library_rows(home_library):

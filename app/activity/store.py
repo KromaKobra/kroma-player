@@ -136,7 +136,33 @@ class ActivityStore:
                 self.conn.execute('DELETE FROM events WHERE kind=?', (kind,))
         self.conn.execute('DELETE FROM playback_failures')
 
+    def record_usage(self, rows):
+        for row in rows:
+            if row['open_ms'] < 0 or not 0 <= row['foreground_ms'] <= row['open_ms']:
+                raise ValueError('Invalid usage interval')
+            fields = tuple(row)
+            inserted = self.conn.execute(f"INSERT OR IGNORE INTO usage_intervals({','.join(fields)}) VALUES({','.join('?' for _ in fields)})", tuple(row.values())).rowcount
+            if inserted:
+                self.conn.execute('INSERT OR IGNORE INTO daily_stats(local_day) VALUES(?)', (row['local_day'],))
+                self.conn.execute('UPDATE daily_stats SET open_ms=open_ms+?,foreground_ms=foreground_ms+?,launches=launches+? WHERE local_day=?',
+                    (row['open_ms'], row['foreground_ms'], row['launches'], row['local_day']))
+
+    def _clear_usage(self, since):
+        for row in self.conn.execute('SELECT * FROM usage_intervals WHERE ended_at>=?', (since,)).fetchall():
+            full = row['started_at'] >= since
+            removed = row['open_ms'] if full else min(row['open_ms'], row['ended_at']-since)
+            foreground = row['foreground_ms'] if full else min(removed, row['foreground_ms'])
+            launches = row['launches'] if full else 0
+            self.conn.execute('UPDATE daily_stats SET open_ms=open_ms-?,foreground_ms=foreground_ms-?,launches=launches-? WHERE local_day=?',
+                (removed, foreground, launches, row['local_day']))
+            if full:
+                self.conn.execute('DELETE FROM usage_intervals WHERE usage_key=?', (row['usage_key'],))
+            else:
+                self.conn.execute('UPDATE usage_intervals SET ended_at=?,open_ms=open_ms-?,foreground_ms=foreground_ms-? WHERE usage_key=?',
+                    (since, removed, foreground, row['usage_key']))
+
     def prune(self, before):
+        self.conn.execute('DELETE FROM usage_intervals WHERE ended_at<?', (before,))
         self.prune_events(before)
         self.conn.execute('''INSERT INTO pruned_dates(item_id,first_played_at,last_played_at)
             SELECT item_id,MIN(started_at),MAX(started_at) FROM plays
@@ -163,7 +189,7 @@ class ActivityStore:
 
     def _clear(self, since):
         if since is None:
-            for table in ('plays', 'item_stats', 'daily_stats', 'pruned_dates'):
+            for table in ('plays', 'item_stats', 'daily_stats', 'pruned_dates', 'usage_intervals'):
                 self.conn.execute(f'DELETE FROM {table}')
             self.conn.execute("DELETE FROM events WHERE category='history'")
             self.conn.execute('UPDATE events SET item_id=NULL,context_id=NULL')
@@ -174,6 +200,7 @@ class ActivityStore:
         cutoff = self.conn.execute("SELECT value FROM meta WHERE key='detail_pruned_before'").fetchone()
         if cutoff and since < int(cutoff[0]):
             raise ValueError('Range includes pruned detail; clear everything instead')
+        self._clear_usage(since)
         self.conn.execute("DELETE FROM events WHERE category='history' AND at>=?", (since,))
         affected = set()
         for row in self.conn.execute('SELECT * FROM plays WHERE started_at>=?', (since,)).fetchall():
@@ -193,6 +220,6 @@ class ActivityStore:
         if self.conn.execute("SELECT 1 FROM meta WHERE key='detail_pruned_before'").fetchone():
             raise ValueError('Cannot rebuild lifetime statistics from pruned history')
         self.conn.execute('DELETE FROM item_stats')
-        self.conn.execute('DELETE FROM daily_stats')
+        self.conn.execute('UPDATE daily_stats SET play_count=0,complete_count=0,skip_count=0,listened_ms=0')
         for row in self.conn.execute('SELECT * FROM plays WHERE finalized=1 ORDER BY started_at').fetchall():
             self.apply_play_delta(row)

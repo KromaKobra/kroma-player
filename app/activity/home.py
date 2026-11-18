@@ -35,6 +35,8 @@ class HomeSnapshot:
     stats: dict = field(default_factory=dict)
     status: dict = field(default_factory=dict)
     buckets: dict = field(default_factory=dict)
+    explanations: dict = field(default_factory=dict)
+    recap: dict = field(default_factory=dict)
 
 
 def _uri(path):
@@ -60,7 +62,7 @@ def open_reader(paths, cancel=None):
                 ('items', 'item_id,kind,library_id'),
                 ('playback_failures', 'library_id,at'),
                 ('item_stats', 'item_id,play_count'),
-                ('daily_stats', 'local_day,play_count,listened_ms'),
+                ('daily_stats', 'local_day,play_count,listened_ms,open_ms,foreground_ms,launches'),
                 ('plays', 'item_id,context_id,started_at,local_day,intent,counted,skipped,finalized,listened_ms'),
             ):
                 conn.execute(f'SELECT {columns} FROM history.{table} LIMIT 0')
@@ -118,7 +120,7 @@ def _status(conn, paths, reason):
 
 
 def build_home(paths, today=None, seed=None, include_home=True, cancel=None):
-    """Bounded, indexed time windows. v1 has no random shelf; seed is reserved."""
+    """Bounded history windows and daily-seeded, explainable recommendations."""
     explicit_day = today is not None
     today = today or date.today()
     if isinstance(today, int):
@@ -192,13 +194,20 @@ def build_home(paths, today=None, seed=None, include_home=True, cancel=None):
         added = conn.execute(f'''SELECT t.id FROM library.tracks t WHERE t.created_at>=? AND {eligible}
             ORDER BY t.created_at DESC,t.id DESC LIMIT 60''', (_day(added_today-timedelta(days=30)),))
         shelf('recently_added', 'Recently added', [r[0] for r in added])
+        if _has_history(conn):
+            from .personalization import add_personalization, weekly_recap
+            add_personalization(conn, snapshot, today, seed, used, suppressed, shelf, eligible)
+            snapshot.recap = weekly_recap(conn, today, snapshot.status)
+
         monday = _day(today-timedelta(days=today.weekday()))
-        stats = dict(today_ms=0, week_ms=0, plays=0, distinct_tracks=0, top_artist='')
+        stats = dict(today_ms=0, week_ms=0, plays=0, distinct_tracks=0, top_artist='', open_ms=0, foreground_ms=0, launches=0)
         if _has_history(conn):
             totals = conn.execute('''SELECT COALESCE(SUM(listened_ms),0),COALESCE(SUM(play_count),0),
                 COALESCE(SUM(CASE WHEN local_day=? THEN listened_ms ELSE 0 END),0)
                 FROM history.daily_stats WHERE local_day BETWEEN ? AND ?''', (_day(today), monday, _day(today))).fetchone()
             stats.update(week_ms=totals[0], plays=totals[1], today_ms=totals[2])
+            usage = conn.execute('SELECT COALESCE(SUM(open_ms),0),COALESCE(SUM(foreground_ms),0),COALESCE(SUM(launches),0) FROM history.daily_stats WHERE local_day BETWEEN ? AND ?', (monday, _day(today))).fetchone()
+            stats.update(open_ms=usage[0], foreground_ms=usage[1], launches=usage[2])
             stats['distinct_tracks'] = conn.execute('''SELECT COUNT(DISTINCT item_id) FROM history.plays INDEXED BY plays_day
                 WHERE local_day BETWEEN ? AND ? AND finalized=1 AND counted=1''', (monday, _day(today))).fetchone()[0]
             artist = conn.execute('''SELECT a.name,SUM(p.listened_ms) total FROM history.plays p INDEXED BY plays_day

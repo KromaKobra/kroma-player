@@ -9,6 +9,7 @@ import "components/playback"
 import "components/shell"
 import "components/tracks"
 import "views/home"
+import "views/history"
 import "views/editing"
 import "views/importing"
 import "views/library"
@@ -93,7 +94,8 @@ Window {
         11: { root: 4, mode: 2, depth: 1 },
         12: { root: 4, mode: 2, depth: 2 },
         // A plugin source's page, taken from the Search tab.
-        14: { root: 2, depth: 1 }
+        14: { root: 2, depth: 1 },
+        15: { root: 13, depth: 1 }
     })
 
     function tabRootOf(view) {
@@ -216,7 +218,7 @@ Window {
     NavigationHistory { id: navigationHistory; objectName: "navigationHistory" }
     readonly property var viewLabels: ["Now Playing", "Queue", "Search", "Playlists",
         "Library", "Settings", "Backing tracks", "Edit track", "Import", "Artist",
-        "Edit artist", "Album", "Edit album", "Home", "Source"]
+        "Edit artist", "Album", "Edit album", "Home", "Source", "Listening history"]
 
     // Capture before loading another entity: all profile/editor views reuse a
     // single view model. History owns IDs and labels, never those mutable models.
@@ -548,6 +550,7 @@ Window {
                 active: mainWindow.viewIndex === 13
                 visible: active
                 onSettingsRequested: mainWindow.openSettings("Playback")
+                onHistoryRequested: mainWindow.navigate({view: 15})
                 onRecentlyAddedRequested: mainWindow.navigate({view: 2, query: "", kind: "tracks",
                     filters: [{field: "stashedDate", op: "last", value: "30d"}], sort: "", sortAscending: false})
                 onOpenArtistRequested: function(id) { mainWindow.openArtist(id) }
@@ -555,6 +558,15 @@ Window {
                 onOpenPlaylistRequested: function(id) { mainWindow.openPlaylist(id) }
             }
             SizeWhileVisible { target: homePage; width: stack.width; height: stack.height }
+
+            ActivityHistoryView {
+                id: activityHistoryPage
+                objectName: "activityHistoryView"
+                active: mainWindow.viewIndex === 15
+                visible: active
+                onBackRequested: mainWindow.navigate({view: 13})
+            }
+            SizeWhileVisible { target: activityHistoryPage; width: stack.width; height: stack.height }
 
             NowPlayingView {
                 id: nowPlayingPage

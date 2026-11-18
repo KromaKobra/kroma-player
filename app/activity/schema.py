@@ -62,7 +62,20 @@ def _journal(conn):
         library_id INTEGER PRIMARY KEY, at INTEGER NOT NULL)""")
 
 
-MIGRATIONS = (_initial, _journal)
+def _usage(conn):
+    columns = {r[1] for r in conn.execute('PRAGMA table_info(daily_stats)')}
+    for name in ('open_ms', 'foreground_ms', 'launches'):
+        if name not in columns:
+            conn.execute(f'ALTER TABLE daily_stats ADD COLUMN {name} INTEGER NOT NULL DEFAULT 0')
+    conn.execute("""CREATE TABLE IF NOT EXISTS usage_intervals(
+        usage_key TEXT PRIMARY KEY, started_at INTEGER NOT NULL, ended_at INTEGER NOT NULL,
+        local_day INTEGER NOT NULL, open_ms INTEGER NOT NULL,
+        foreground_ms INTEGER NOT NULL, launches INTEGER NOT NULL)""")
+    conn.execute('CREATE INDEX IF NOT EXISTS usage_time ON usage_intervals(ended_at)')
+    conn.execute('CREATE INDEX IF NOT EXISTS plays_history ON plays(started_at,play_key)')
+
+
+MIGRATIONS = (_initial, _journal, _usage)
 SCHEMA_VERSION = len(MIGRATIONS)
 
 

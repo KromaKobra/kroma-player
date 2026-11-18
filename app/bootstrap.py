@@ -276,17 +276,19 @@ def create_service_registry() -> ServiceRegistry:
     # render. History is restored too because it doubles as the back-stack, so
     # without it the Previous button would be dead after every restart.
     def _restore(key: str) -> list[dict]:
-        """Resolve a saved id list into queue entries, dropping what is gone.
-
-        A queue entry is just an id — the row cache fills in the rest when
-        something paints it, so restoring a long list costs one query.
-        """
-        saved = settings_store.session_app_get(key, [])
-        if not saved:
-            return []
-        ids = [int(tid) for tid in saved]
-        existing = {t.id for t in track_service.get_tracks_by_ids(ids)}
-        return [{"id": tid} for tid in ids if tid in existing]
+        from app.queue.entries import saved_entries
+        legacy = settings_store.session_app_get(key, None)
+        entry_key = key.replace('_track_ids', '_entries')
+        saved = settings_store.session_app_get(entry_key, None)
+        limit = playback_settings.persisted_queue_limit if key.startswith('queue') else playback_settings.max_history_size
+        entries = saved_entries(saved if isinstance(saved, list) else legacy, limit)
+        if isinstance(saved, list) and isinstance(legacy, list):
+            old_entries = saved_entries(legacy, limit)
+            if [e['id'] for e in entries] != [e['id'] for e in old_entries]:
+                # An older build may have updated just the legacy id vector.
+                entries = old_entries
+        existing = {t.id for t in track_service.get_tracks_by_ids([e['id'] for e in entries])}
+        return [e for e in entries if e['id'] in existing]
 
     restored_queue = _restore("queue_track_ids")
     if restored_queue:
@@ -361,7 +363,8 @@ def create_service_registry() -> ServiceRegistry:
     from app.activity.home import ActivityPaths
     from app.viewmodels.activity_view_model import ActivityViewModel
     from app.viewmodels.home_view_model import HomeViewModel
-    activity_vm = ActivityViewModel(activity_settings, recorder, tracker, settings_store)
+    activity_vm = ActivityViewModel(activity_settings, recorder, tracker, settings_store,
+                                    paths=ActivityPaths(activity_db_path(), tracks_db_path()), player=player_vm)
     search_vm.private_session = lambda: recorder.private
     home_vm = HomeViewModel(ActivityPaths(activity_db_path(), tracks_db_path()), row_cache,
                             event_bus, activity_vm, search_vm, player_vm,
@@ -592,8 +595,13 @@ def persist_app_state(registry: ServiceRegistry) -> None:
             # would come back unable to step backwards.
             def saved_ids(entries: list[dict], limit: int) -> list[int]:
                 # ``is not None`` rather than a truth test: an id of 0 is a real id.
-                return [e["id"] for e in entries if e.get("id") is not None][:limit]
+                return [e["id"] for e in saved_entries(entries, limit)]
 
+            from app.queue.entries import saved_entries
+            store.session_app_set('queue_entries', saved_entries(
+                queue_manager.queue_entries(), settings.persisted_queue_limit))
+            store.session_app_set('history_entries', saved_entries(
+                queue_manager.history_entries(), settings.max_history_size))
             store.session_app_set(
                 "queue_track_ids",
                 saved_ids(queue_manager.queue_entries(), settings.persisted_queue_limit),

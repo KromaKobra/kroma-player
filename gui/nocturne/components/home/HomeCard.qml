@@ -8,11 +8,12 @@ Button {
     id: root
     property string cardTitle: ""
     property string subtitle: ""
+    property string reason: ""
     property string coverHash: ""
     signal activated()
     signal playRequested()
     width: 148
-    height: 210
+    height: reason !== "" ? 274 : 210
     padding: 4
     hoverEnabled: true
     Accessible.name: cardTitle + (subtitle ? ", " + subtitle : "")
@@ -53,6 +54,17 @@ Button {
             color: Theme.dim
             font.family: Theme.fontFamily
             font.pixelSize: Theme.fzSmall
+        }
+        Text {
+            width: 140
+            visible: root.reason !== ""
+            text: root.reason
+            wrapMode: Text.WordWrap
+            maximumLineCount: 3
+            elide: Text.ElideRight
+            color: Theme.faint
+            font.family: Theme.fontFamily
+            font.pixelSize: Theme.fzTiny
         }
     }
 }

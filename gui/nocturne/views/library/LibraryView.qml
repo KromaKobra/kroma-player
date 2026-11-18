@@ -99,9 +99,9 @@ Item {
             visible: !root.collectionMode
             songCount: libraryTracks.count
             totalDuration: libraryTracks.totalDuration
-            onPlayRequested: playerVM.replace_queue_and_play(libraryTracks.trackIds())
-            onShuffleRequested: playerVM.replace_queue_and_play(
-                                    root.shuffled(libraryTracks.trackIds()))
+            onPlayRequested: playerVM.replaceQueueAndPlayEntries(libraryTable.entriesFor(libraryTracks.trackIds()))
+            onShuffleRequested: playerVM.replaceQueueAndPlayEntries(
+                                    libraryTable.entriesFor(root.shuffled(libraryTracks.trackIds())))
             showSort: Theme.prefs.songGrid || !libraryTable.columnLayout
             onSortRequested: sortMenu.popup(sortAnchor,
                                             sortAnchor.width - sortMenu.width,
@@ -140,6 +140,7 @@ Item {
         anchors.left: parent.left
         sideMargin: Theme.gapXl
 
+        sourceType: "library"
         mode: "library"
         activationAction: "edit"
         gridAvailable: true

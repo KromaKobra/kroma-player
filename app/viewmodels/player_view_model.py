@@ -338,6 +338,7 @@ class PlayerViewModel(QObject):
         for row in indices:
             if 0 <= row < len(self.queue_manager.queue_entries()):
                 self.queue_manager.queue_entries()[row]["via"] = "direct"
+                self.queue_manager.queue_entries()[row].setdefault("sourceType", "queue")
         self._apply_mutation(self.queue_manager.play_at(indices, self._listened))
         self._play_current()
 

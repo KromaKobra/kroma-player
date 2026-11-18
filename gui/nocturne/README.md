@@ -26,7 +26,7 @@ If you edit your installed copy, the app leaves it alone unless a newer version
 ships — in which case your edits are moved to `nocturne.bak` first. To fork it,
 copy the folder under a new name; the app never touches that one.
 
-Requires GUI API version 17 (Kroma Player with `docs/GUI_API.md`).
+Requires GUI API version 18 (Kroma Player with `docs/GUI_API.md`).
 
 ---
 
@@ -619,3 +619,8 @@ headers through the same viewport and gesture controller.
 GUI API 17 adds local diagnostics in Settings → System (collection toggle,
 Recent problems, Copy diagnostic report and confirmed Clear diagnostics), plus
 the optional listening-history/diagnostics snapshot in the backup dialog.
+
+GUI API 18 adds daily-seeded rediscovery and curation shelves, explanatory track
+cards, a complete-week recap, and a Listening history page linked from Home with
+paginated plays and JSON export. Session queue entries retain their origin and
+intent across restarts; the weekly stat strip also reports open and focus time.

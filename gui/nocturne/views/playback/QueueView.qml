@@ -59,6 +59,7 @@ Item {
         anchors.bottom: parent.bottom
         sideMargin: Theme.gapXl
 
+        sourceType: root.showingHistory ? "history" : "queue"
         mode: root.showingHistory ? "history" : "queue"
         listVM: root.activeVM
         active: root.active

@@ -3,7 +3,10 @@ from datetime import datetime, time, timedelta
 from uuid import uuid4
 import json
 from app.activity.catalog import TITLE_FIELDS
-from PySide6.QtCore import QObject, Property, QTimer, Signal, Slot
+from PySide6.QtCore import QObject, Property, QTimer, QThread, QUrl, Signal, Slot
+from app.activity.history_model import ActivityHistoryModel
+from app.activity.history_workers import HistoryWorker
+from app.viewmodels.worker_threads import own_worker
 
 
 class ActivityViewModel(QObject):
@@ -12,9 +15,10 @@ class ActivityViewModel(QObject):
     cleared_all = Signal()
     clear_finished = Signal(str)
     diagnostic_report_copied = Signal()
+    history_exported = Signal(str)
     _writer_event = Signal(str, object)
 
-    def __init__(self, settings, recorder, tracker, settings_store, parent=None):
+    def __init__(self, settings, recorder, tracker, settings_store, parent=None, paths=None, player=None):
         super().__init__(parent)
         self.settings, self.recorder, self.tracker = settings, recorder, tracker
         self._store = settings_store
@@ -39,6 +43,143 @@ class ActivityViewModel(QObject):
         self._diagnostic_timer.setInterval(100)
         self._diagnostic_timer.timeout.connect(self.refreshProblems)
         self.refreshProblems()
+        self.paths, self.player = paths, player
+        self._history_model = ActivityHistoryModel(self)
+        self._history_active = False
+        self._history_generation = 0
+        self._history_stale = True
+        self._history_more = False
+        self._history_cursor = None
+        self._history_pending = False
+        self._history_thread = self._history_worker = None
+        self._export_thread = self._export_worker = None
+        self._history_error = ''
+        self.history_changed.connect(self._invalidate_history)
+
+    @Property(QObject, constant=True)
+    def historyModel(self):
+        return self._history_model
+
+    @Property(bool, notify=changed)
+    def historyLoading(self):
+        return self._history_thread is not None
+
+    @Property(bool, notify=changed)
+    def historyHasMore(self):
+        return self._history_more
+
+    @Property(bool, notify=changed)
+    def exportBusy(self):
+        return self._export_thread is not None
+
+    @Property(str, notify=changed)
+    def historyError(self):
+        return self._history_error
+
+    @Slot(bool)
+    def setHistoryActive(self, active):
+        self._history_active = bool(active)
+        if active and self._history_stale:
+            self.refreshHistory()
+
+    @Slot()
+    def _invalidate_history(self):
+        self._history_stale = True
+        self._history_generation += 1
+        if self._history_active:
+            self.refreshHistory()
+
+    @Slot()
+    def refreshHistory(self):
+        if self._closed or self.paths is None:
+            return
+        if self._history_thread is not None:
+            self._history_pending = True
+            self._history_worker.cancel()
+            return
+        self._history_model.reset()
+        self._history_cursor = None
+        self._history_more = False
+        self._start_history()
+
+    @Slot()
+    def loadMoreHistory(self):
+        if self._history_more and not self.historyLoading:
+            self._start_history()
+
+    def _start_history(self):
+        if self._closed or self.paths is None:
+            return
+        worker = HistoryWorker(self.paths, self._history_generation, self._history_cursor)
+        thread = QThread(self)
+        worker.moveToThread(thread)
+        thread.started.connect(worker.run)
+        worker.finished.connect(self._history_result)
+        worker.failed.connect(self._history_failed)
+        own_worker(thread, worker, self._history_stopped)
+        self._history_thread, self._history_worker = thread, worker
+        self._history_error = ''
+        thread.start()
+        self.changed.emit()
+
+    @Slot()
+    def _history_result(self):
+        worker = self._history_worker
+        if self._closed or worker.generation != self._history_generation:
+            return
+        self._history_model.append(worker.result['rows'])
+        self._history_cursor, self._history_more = worker.result['cursor'], worker.result['more']
+        self._history_stale = False
+        self.changed.emit()
+
+    @Slot(str)
+    def _history_failed(self, message):
+        if not self._closed:
+            self._history_error = message
+            self.changed.emit()
+
+    @Slot()
+    def _history_stopped(self):
+        self._history_thread = self._history_worker = None
+        pending, self._history_pending = self._history_pending, False
+        if pending and not self._closed:
+            self.refreshHistory()
+        self.changed.emit()
+
+    @Slot(int)
+    def playHistoryRow(self, row):
+        if self.player is not None and 0 <= row < len(self._history_model.rows):
+            track_id = self._history_model.rows[row]['trackId']
+            if track_id is not None:
+                self.player.playEntries([dict(id=track_id, sourceType='history')])
+
+    @Slot(str)
+    def exportHistory(self, destination):
+        if self._closed or self.exportBusy or self.paths is None:
+            return
+        url = QUrl(destination)
+        path = url.toLocalFile() if url.isLocalFile() else destination
+        worker = HistoryWorker(self.paths, destination=path)
+        thread = QThread(self)
+        worker.moveToThread(thread)
+        thread.started.connect(worker.run)
+        worker.finished.connect(self._export_result)
+        worker.failed.connect(self._history_failed)
+        own_worker(thread, worker, self._export_stopped)
+        self._export_thread, self._export_worker = thread, worker
+        self._history_error = ''
+        thread.start()
+        self.changed.emit()
+
+    @Slot()
+    def _export_result(self):
+        if not self._closed:
+            self.history_exported.emit(self._export_worker.result)
+
+    @Slot()
+    def _export_stopped(self):
+        self._export_thread = self._export_worker = None
+        self.changed.emit()
 
     @Property(bool, notify=changed)
     def diagnosticsEnabled(self):
@@ -240,6 +381,9 @@ class ActivityViewModel(QObject):
             self.history_changed.emit()
             return
         if kind in ('cleared', 'pruned'):
+            self._history_model.reset()
+            self._history_cursor = None
+            self._history_more = False
             self._diagnostic_timer.start()
             if data['id'] == self._pending:
                 self._pending = ''
@@ -272,5 +416,13 @@ class ActivityViewModel(QObject):
         self._closed = True
         self._health.stop()
         self._diagnostic_timer.stop()
+        for worker, thread in ((self._history_worker, self._history_thread), (self._export_worker, self._export_thread)):
+            if worker is not None:
+                worker.cancel()
+            if thread is not None:
+                thread.quit()
+                thread.wait()
+        self._history_thread = self._history_worker = None
+        self._export_thread = self._export_worker = None
         if hasattr(self.recorder, 'on_event') and self._event_callback in self.recorder.on_event:
             self.recorder.on_event.remove(self._event_callback)

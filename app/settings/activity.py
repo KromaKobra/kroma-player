@@ -7,6 +7,7 @@ class ActivitySettings:
     def __init__(self, store):
         self._store = store
         self.on_change = []
+        self.on_before_change = []
 
     @property
     def enabled(self):
@@ -16,6 +17,9 @@ class ActivitySettings:
     @enabled.setter
     def enabled(self, value):
         previous = self.enabled
+        if bool(value) != previous:
+            for callback in self.on_before_change:
+                callback()
         if self._store:
             self._store.app_set('activity_enabled', bool(value))
         if self.enabled != previous:

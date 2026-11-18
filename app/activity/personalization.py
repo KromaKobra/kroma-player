@@ -1,0 +1,168 @@
+"""Explainable, daily-stable recommendations over live library identities."""
+from datetime import datetime, timedelta
+import hashlib
+import math
+import random
+
+from .home import _day, _midnight
+
+RECOMMEND_MIN = 4
+
+
+def _rng(today, seed, key):
+    digest = hashlib.sha256(f'{today.isoformat()}:{seed}:{key}'.encode()).digest()
+    return random.Random(int.from_bytes(digest[:16], 'big'))
+
+
+def _sample(pool, today, seed, key, weights=None, limit=12, per_artist=2):
+    """Stable input order and weighted sampling without replacement."""
+    rng = _rng(today, seed, key)
+    ranked = []
+    for row in sorted(pool, key=lambda r: r['id']):
+        weight = max(.01, weights(row) if weights else 1)
+        ranked.append((-math.log(max(rng.random(), 1e-15))/weight, row['id'], row))
+    counts, chosen = {}, []
+    for _, _, row in sorted(ranked):
+        artists = row.get('quota_artists') or [row['artist_id'] if row['artist_id'] is not None else ('unknown', row['id'])]
+        if all(counts.get(artist, 0) < per_artist for artist in artists):
+            chosen.append(row)
+            for artist in artists:
+                counts[artist] = counts.get(artist, 0) + 1
+            if len(chosen) == limit:
+                break
+    return chosen
+
+
+def add_personalization(conn, snapshot, today, seed, used, suppressed, shelf, eligible):
+    tracking = snapshot.status['tracking_since']
+    if not tracking:
+        return
+    tracking_date = datetime.fromtimestamp(tracking/1000).date()
+    age = (today-tracking_date).days
+    cutoff = _midnight(today-timedelta(days=60))
+    # Lifetime counters are bounded by library size, including when detail was pruned.
+    rows = [dict(r) for r in conn.execute(f'''SELECT t.id,t.title,t.created_at,
+        i.item_id,COALESCE(s.play_count,0) plays,COALESCE(s.complete_count,0) completes,
+        s.last_played_at last_at,
+        (SELECT artist_id FROM library.track_artists WHERE track_id=t.id
+         ORDER BY position,artist_id LIMIT 1) artist_id
+        FROM library.tracks t LEFT JOIN history.items i ON i.kind='track' AND i.library_id=t.id
+        LEFT JOIN history.item_stats s USING(item_id) WHERE {eligible} ORDER BY t.id''')]
+    by_id = {r['id']: r for r in rows}
+    credits = {}
+    for track_id, artist_id in conn.execute('SELECT track_id,artist_id FROM library.track_artists ORDER BY track_id,position,artist_id'):
+        credits.setdefault(track_id, []).append(artist_id)
+    for row in rows:
+        row['quota_artists'] = credits.get(row['id'], [])
+    artists = {r[0]: r[1] for r in conn.execute('SELECT id,name FROM library.artists')}
+    artist_plays = {r['id']: dict(r) for r in conn.execute('''SELECT a.id,
+        COUNT(*) plays,SUM(CASE WHEN p.intent='context' THEN 0.5 ELSE 1 END) weight
+        FROM history.plays p INDEXED BY plays_time JOIN history.items i USING(item_id)
+        JOIN library.track_artists ta ON ta.track_id=i.library_id
+        JOIN library.artists a ON a.id=ta.artist_id
+        WHERE p.started_at>=? AND p.finalized=1 AND p.counted=1 AND i.kind='track'
+        GROUP BY a.id ORDER BY weight DESC,a.id''', (cutoff,))}
+    explanations = snapshot.explanations
+
+    def available():
+        return [r for r in rows if r['id'] not in used and r['item_id'] not in suppressed]
+
+    def recommend(key, title, pool, explain, weights=None, **kwargs):
+        chosen = _sample(pool, today, seed, key, weights, **kwargs)
+        shelf(key, title, [r['id'] for r in chosen], RECOMMEND_MIN)
+        if key in snapshot.tracks:
+            explanations[key] = {r['id']: explain(r) for r in chosen}
+
+    if age >= 60:
+        pool = []
+        for r in available():
+            if r['plays'] >= 4 and r['completes'] >= 2 and r['last_at'] is not None:
+                days = (today-datetime.fromtimestamp(r['last_at']/1000).date()).days
+                if days >= 45:
+                    pool.append((r['plays']*min(days/45, 4), r))
+        pool.sort(key=lambda pair: (-pair[0], pair[1]['id']))
+        recommend('rediscover', 'Rediscover', [r for _, r in pool[:60]],
+                  lambda r: f"Played {r['plays']} times, last in {datetime.fromtimestamp(r['last_at']/1000):%B}")
+    if age >= 21:
+        recommend('overlooked', 'Overlooked',
+                  [r for r in available() if not r['plays'] and r['created_at'] and r['created_at'] <= _day(today-timedelta(days=21))],
+                  lambda r: f'Not played since {tracking_date:%b %d, %Y}',
+                  weights=lambda r: 1+sum(artist_plays.get(a, {}).get('weight', 0) for a in r['quota_artists']))
+    top = [identifier for identifier, data in artist_plays.items() if data['plays'] >= 5][:5]
+    more = []
+    for row in available():
+        chosen_artist = next((a for a in top if a in row['quota_artists']), None)
+        if chosen_artist is not None and row['plays'] <= 1:
+            more.append(dict(row, artist_id=chosen_artist))
+    recommend('more_from_artists', 'More from artists you play', more,
+              lambda r: f"Because you played {artists[r['artist_id']]} {artist_plays[r['artist_id']]['plays']} times in the last 60 days",
+              per_artist=3)
+    curated = {r[0] for r in conn.execute('''SELECT DISTINCT pt.track_id FROM library.playlist_tracks pt
+        JOIN library.playlists pl ON pl.id=pt.playlist_id''')}
+    recommend('from_playlists', 'From your playlists',
+              [r for r in available() if r['id'] in curated and (r['last_at'] is None or r['last_at'] < cutoff)],
+              lambda r: f'In your playlists · Not played since {max(tracking_date, today-timedelta(days=60)):%b %d, %Y}',
+              per_artist=12)
+
+    album_tracks = {}
+    for track_id, album_id in conn.execute('SELECT track_id,album_id FROM library.track_albums'):
+        if track_id in by_id:
+            album_tracks.setdefault(album_id, set()).add(track_id)
+    heard = {r[0] for r in conn.execute('''SELECT DISTINCT i.library_id
+        FROM history.plays p INDEXED BY plays_time JOIN history.items i USING(item_id)
+        WHERE p.started_at>=? AND p.finalized=1 AND p.counted=1 AND i.kind='track' ''', (cutoff,))}
+    previous = {(c['kind'], c['id']) for cards in snapshot.cards.values() for c in cards}
+    albums = {r[0]: r for r in conn.execute('SELECT id,name,cover_hash FROM library.albums')}
+    cards = []
+    for album_id, ids in sorted(album_tracks.items(), key=lambda pair: (-len(pair[1] & heard), pair[0])):
+        if len(ids) >= 4 and len(ids & heard) >= 3 and ('album', album_id) not in previous:
+            album = albums[album_id]
+            cards.append(dict(id=album_id, kind='album', title=album[1], coverHash=album[2] or '',
+                              subtitle=f'{len(ids & heard)} tracks played in the last 60 days'))
+            if len(cards) == 8:
+                break
+    if cards:
+        snapshot.cards['albums_on_rotation'] = cards
+        snapshot.sections.append(dict(key='albums_on_rotation', title='Albums on rotation', kind='cards', count=len(cards)))
+
+
+def weekly_recap(conn, today, status):
+    """Frozen local-day sums; never infer elapsed week length across DST."""
+    end = today-timedelta(days=today.weekday())
+    start = end-timedelta(days=7)
+    first, last = _day(start), _day(end-timedelta(days=1))
+    start_ms, end_ms = _midnight(start), _midnight(end)
+    if status.get('tracking_since', 0) > start_ms or status.get('detail_pruned_before', 0) > start_ms:
+        return {}
+    total = conn.execute('''SELECT COALESCE(SUM(listened_ms),0),COALESCE(SUM(play_count),0)
+        FROM history.daily_stats WHERE local_day BETWEEN ? AND ?''', (first, last)).fetchone()
+    if total[0] < 1800000:
+        return {}
+    previous_start = start-timedelta(days=7)
+    previous = conn.execute('''SELECT COALESCE(SUM(listened_ms),0) FROM history.daily_stats
+        WHERE local_day>=? AND local_day<?''', (_day(previous_start), first)).fetchone()[0]
+    complete_previous = status.get('tracking_since', 0) <= _midnight(previous_start)
+    tracks = [dict(r) for r in conn.execute('''SELECT i.item_id,i.library_id id,
+        COALESCE(t.title,i.title) title,COUNT(*) plays,SUM(p.listened_ms) listened_ms
+        FROM history.plays p INDEXED BY plays_day JOIN history.items i USING(item_id)
+        LEFT JOIN library.tracks t ON t.id=i.library_id
+        WHERE p.local_day BETWEEN ? AND ? AND p.finalized=1 AND p.counted=1
+        GROUP BY i.item_id ORDER BY plays DESC,listened_ms DESC,i.item_id LIMIT 5''', (first, last))]
+    artists = [dict(r) for r in conn.execute('''SELECT COALESCE(a.name,NULLIF(i.subtitle,''),'Unknown artist') name,
+        SUM(p.listened_ms) listened_ms FROM history.plays p INDEXED BY plays_day
+        JOIN history.items i USING(item_id)
+        LEFT JOIN library.track_artists ta ON ta.track_id=i.library_id AND ta.artist_id=(
+            SELECT artist_id FROM library.track_artists WHERE track_id=i.library_id ORDER BY position,artist_id LIMIT 1)
+        LEFT JOIN library.artists a ON a.id=ta.artist_id
+        WHERE p.local_day BETWEEN ? AND ? AND p.finalized=1
+        GROUP BY name ORDER BY listened_ms DESC,name LIMIT 3''', (first, last))]
+    busiest = conn.execute('''SELECT local_day FROM history.daily_stats WHERE local_day BETWEEN ? AND ?
+        ORDER BY listened_ms DESC,local_day LIMIT 1''', (first, last)).fetchone()
+    first_heard = conn.execute('''SELECT COUNT(DISTINCT s.item_id) FROM history.item_stats s
+        JOIN history.plays p ON p.item_id=s.item_id AND p.started_at=s.first_played_at
+        WHERE p.local_day BETWEEN ? AND ? AND p.finalized=1 AND p.counted=1''', (first, last)).fetchone()[0]
+    return dict(start=start.isoformat(), end=(end-timedelta(days=1)).isoformat(),
+                listened_ms=total[0], plays=total[1], tracks=tracks, artists=artists,
+                busiest_day=str(busiest[0]), first_heard=first_heard,
+                previous_ms=previous if complete_previous else None,
+                change_ms=total[0]-previous if complete_previous else None)

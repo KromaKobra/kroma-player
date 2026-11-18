@@ -24,6 +24,8 @@ class NullRecorder:
         return False
     def tombstone(self, *args):
         return False
+    def usage(self, *args):
+        return False
     def event(self, *args, **kwargs):
         return False
     def job(self, *args, **kwargs):
@@ -41,6 +43,7 @@ class ActivityRecorder:
         self.writer, self.settings = writer, settings
         self._private = False
         self.on_mode_change = []
+        self.on_before_mode_change = []
         self.on_event = []
         owner = weakref.ref(self)
         def dispatch(kind, data):
@@ -54,6 +57,11 @@ class ActivityRecorder:
             if recorder is not None:
                 recorder._mode_changed()
         settings.on_change.append(mode_changed)
+        def before_mode_changed():
+            recorder = owner()
+            if recorder is not None:
+                recorder._before_mode_changed()
+        settings.on_before_change.append(before_mode_changed)
         self.run_id = uuid4().hex
         self._run = None
         self._jobs = weakref.WeakSet()
@@ -133,6 +141,18 @@ class ActivityRecorder:
     def prune(self, days, request_id):
         return self._send('prune', days, request_id)
 
+    def usage(self, rows):
+        if self.settings.enabled and not self.private:
+            return self._send('usage', rows)
+        return False
+
+    def _before_mode_changed(self):
+        for callback in self.on_before_mode_change:
+            try:
+                callback()
+            except Exception:
+                log.warning('Usage flush failed', exc_info=True)
+
     def _mode_changed(self):
         for callback in self.on_mode_change:
             try:
@@ -148,6 +168,7 @@ class ActivityRecorder:
     def private(self, value):
         value = bool(value)
         if value != self._private:
+            self._before_mode_changed()
             self._private = value
             self._mode_changed()
 
