@@ -798,6 +798,7 @@ Item {
                         visible: !root.editing && (lyricVM.is_synced || root.retiming)
                         clip: true
                         model: root.retiming ? lyricVM.retime_lines : lyricVM.synced_lines
+                        readonly property var timestamps: lyricVM.synced_timestamps
                         spacing: 14
                         currentIndex: lyricVM.current_line_index
                         preferredHighlightBegin: height * 0.36
@@ -820,6 +821,24 @@ Item {
                             implicitHeight: Math.max(lyricText.implicitHeight,
                                                      stampText.visible ? stampText.implicitHeight : 0)
                             height: implicitHeight
+
+                            AbstractButton {
+                                id: seekLine
+                                anchors.fill: parent
+                                visible: !root.retiming && lyricRow.index >= 0
+                                         && lyricRow.index < lyricsList.timestamps.length
+                                text: lyricRow.modelData
+                                hoverEnabled: true
+                                onClicked: playerVM.seek(lyricsList.timestamps[lyricRow.index])
+
+                                HoverHandler { cursorShape: Qt.PointingHandCursor }
+                                background: Rectangle {
+                                    radius: 4
+                                    color: seekLine.down ? Theme.alpha(Theme.accent, 0.22)
+                                         : seekLine.hovered || seekLine.visualFocus ? Theme.accentSoft
+                                         : "transparent"
+                                }
+                            }
 
                             // The timings as they stand, shown only while a
                             // retime is running. A line already stamped shows
@@ -857,7 +876,8 @@ Item {
                                 // being sung carries the eye, what is coming is
                                 // legible, and what has gone is nearly out of
                                 // the way.
-                                color: lyricRow.isCurrent ? Theme.text
+                                color: seekLine.visible && (seekLine.hovered || seekLine.down || seekLine.visualFocus)
+                                       ? Theme.accent : lyricRow.isCurrent ? Theme.text
                                      : (lyricRow.isPast ? Theme.alpha(Theme.text, 0.16)
                                                         : Theme.alpha(Theme.text, 0.55))
                                 font.family: Theme.displayFamily

@@ -79,6 +79,7 @@ from __future__ import annotations
 
 import logging
 from bisect import bisect_left
+from operator import itemgetter
 from pathlib import Path
 from typing import Any, Dict, List, Optional
 
@@ -562,10 +563,7 @@ class ImportViewModel(QAbstractListModel):
     def _resync_visible(self) -> None:
         """Bring `_visible` in line with the setting, as removals and inserts.
 
-        The one place a row changes between shown and hidden, whichever way it
-        got there: the setting was flipped, or a row finished stashing and is
-        now in the library. Both want the same two things — the departures named
-        before they go, and each change bracketed so the view animates it.
+        Reconcile all rows when the visibility setting or row metadata changes.
 
         Every departure is announced, because every one of them is a row leaving
         under its own steam: nothing else can hide a row. The GUI needs the uid
@@ -2246,26 +2244,17 @@ class ImportViewModel(QAbstractListModel):
             # `_remove_rows` is the only thing that takes it back off, and only
             # when the row itself goes.
             self._in_database += 1
-            if self._imports.clear_imported:
-                # Off screen, not out of the list: it goes on holding the count
-                # the `in library` chip draws, and it comes back if the setting
-                # does. `_resync_visible` names it through `imported_removed`
-                # before it goes, which is what lets the GUI give a row that
-                # finished the exit it has earned rather than the one a row the
-                # user threw off the list gets.
-                self._resync_visible()
-            else:
-                model_row = self._model_row(row)
-                if model_row is not None:
+            model_row = self._model_row(row)
+            if model_row is not None:
+                if self._is_hidden(self._results[row]):
+                    # Announce the UID while the delegate can still read it.
+                    self.imported_removed.emit(uid)
+                    self.beginRemoveRows(QModelIndex(), model_row, model_row)
+                    del self._visible[model_row]
+                    self.endRemoveRows()
+                else:
                     idx = self.index(model_row)
-                    # `importState` is computed from `id`, so the row's whole
-                    # marking — its chip, its wash, whether it fades — turns on
-                    # that line above. A dataChanged that named only the track id
-                    # would leave the row still offering to import something it
-                    # has just imported.
-                    self.dataChanged.emit(
-                        idx, idx, [ROLE_TRACK_ID, ROLE_IMPORT_STATE]
-                    )
+                    self.dataChanged.emit(idx, idx, [ROLE_TRACK_ID, ROLE_IMPORT_STATE])
             self.stats_changed.emit()
         job = self._activity_jobs.pop(uid, None)
         if job:
@@ -2571,10 +2560,8 @@ class ImportViewModel(QAbstractListModel):
     # ==================================================================
 
     def _result_by_uid(self, uid: int) -> Optional[Dict[str, Any]]:
-        for result in self._results:
-            if result.get("uid") == uid:
-                return result
-        return None
+        row = self._row_by_uid(uid)
+        return self._results[row] if row is not None else None
 
     def external_ids_for_uid(self, uid: int) -> Dict[str, str]:
         """Every id the row with *uid* carries — for a context menu's actions."""
@@ -2582,9 +2569,10 @@ class ImportViewModel(QAbstractListModel):
         return dict((result or {}).get("external_ids") or {})
 
     def _row_by_uid(self, uid: int) -> Optional[int]:
-        for row, result in enumerate(self._results):
-            if result.get("uid") == uid:
-                return row
+        # UIDs increase on append, and removing rows preserves that order.
+        row = bisect_left(self._results, uid, key=itemgetter("uid"))
+        if row < len(self._results) and self._results[row]["uid"] == uid:
+            return row
         return None
 
     @staticmethod

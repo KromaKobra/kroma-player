@@ -35,11 +35,29 @@ class ActivityStore:
         library = sqlite3.connect(library_path.resolve().as_uri() + '?mode=ro', uri=True)
         try:
             for kind, table in (('track', 'tracks'), ('album', 'albums'), ('artist', 'artists'), ('playlist', 'playlists')):
-                columns = 'id,duration_seconds' if kind == 'track' else 'id'
-                live = dict((r[0], r[1] if kind == 'track' else 0) for r in library.execute(f'SELECT {columns} FROM {table}'))
-                for row in self.conn.execute('SELECT * FROM items WHERE kind=? AND library_id IS NOT NULL', (kind,)).fetchall():
-                    if row['library_id'] not in live or (kind == 'track' and row['duration_s'] and live[row['library_id']] and abs(live[row['library_id']] - row['duration_s']) > 2):
-                        self.tombstone(kind, row['library_id'])
+                items = self.conn.execute(
+                    'SELECT library_id,duration_s FROM items WHERE kind=? AND library_id IS NOT NULL',
+                    (kind,),
+                ).fetchall()
+                if items and not library.in_transaction:
+                    library.execute("BEGIN")
+                duration = 'duration_seconds' if kind == 'track' else '0'
+                # Keep each indexed lookup within SQLite's bind-parameter limit.
+                for start in range(0, len(items), 500):
+                    batch = items[start:start + 500]
+                    ids = [row['library_id'] for row in batch]
+                    placeholders = ','.join('?' for _ in ids)
+                    live = dict(library.execute(
+                        f'SELECT id,{duration} FROM {table} WHERE id IN ({placeholders})', ids,
+                    ))
+                    for row in batch:
+                        item_id = row['library_id']
+                        old_duration = row['duration_s']
+                        new_duration = live.get(item_id)
+                        if item_id not in live or (
+                            old_duration and new_duration and abs(new_duration - old_duration) > 2
+                        ):
+                            self.tombstone(kind, item_id)
         finally:
             library.close()
 

@@ -238,6 +238,23 @@ def test_a_row_that_finishes_leaves_the_screen(vm):
     assert _listed(vm) == ["One", "Two"], "off screen, not out of the list"
 
 
+def test_finishing_one_row_only_checks_its_visibility(vm, monkeypatch):
+    vm._on_search_finished([_row("Known"), _row("One"), _row("Two"), _row("Three")])
+    uid = vm.uidAt(1)
+    checked = []
+    is_hidden = vm._is_hidden
+
+    def record_check(result):
+        checked.append(result["uid"])
+        return is_hidden(result)
+
+    monkeypatch.setattr(vm, "_is_hidden", record_check)
+    vm._on_stash_finished(uid, 77)
+
+    assert checked == [uid]
+    assert _titles(vm) == ["One", "Three"]
+
+
 def test_it_is_named_before_it_goes(vm):
     """`markAdvanceRemoved` is keyed by uid, and reads it off the row.
 
