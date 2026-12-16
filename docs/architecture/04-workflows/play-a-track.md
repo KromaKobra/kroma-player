@@ -1,0 +1,357 @@
+# Play a track
+
+Read this if you are changing what happens between a click on a row and sound
+coming out — or what happens to everything else in the queue when it does.
+
+**Prerequisites:** [Containers](../02-containers.md) ·
+[render-a-track-list](render-a-track-list.md).
+
+---
+
+## 1. Trigger
+
+`gui/nocturne/components/tracks/TrackTable.qml`, in `playRows()`:
+
+```qml
+if (mode === "queue")
+    playerVM.play_queue_rows(rows)
+else if (trackIds.length > 0)
+    playerVM.play_from_ids(trackIds)
+```
+
+> In the queue, position is the identity — the same track can sit in it twice —
+> so queue rows go by index and everything else by track id.
+
+Three other entry points reach the same place:
+
+| Gesture | Call | Difference |
+|---|---|---|
+| A row, anywhere but the queue | `play_from_ids()` | Tracks go to the front; **the existing queue survives below them** |
+| A row in the queue | `play_queue_rows()` | The same, by index |
+| A header Play or Shuffle button | `replace_queue_and_play()` | **The one path that discards a queue.** History untouched |
+| Transport buttons, media keys | `next()`, `previous()`, `toggle_playback()` | See [navigation](#navigation-and-the-three-rules) |
+
+---
+
+## 2. Sequence
+
+```mermaid
+sequenceDiagram
+    participant QML as QML (main thread)
+    participant PVM as PlayerViewModel
+    participant QM as QueueManager
+    participant QVM as QueueViewModel / HistoryViewModel
+    participant TS as TrackService
+    participant AB as QtMultimediaBackend
+    participant Audio as audio server
+    participant MP as MprisService
+
+    QML->>PVM: play_from_ids([42, 43])
+    PVM->>TS: get_tracks_by_ids([42, 43])
+    Note over PVM,TS: one query — ids that no longer resolve are dropped
+    PVM->>QM: play_entries(entries, listened)
+    QM->>QM: displace the current track per the policy
+    QM-->>PVM: QueueMutation
+    PVM->>QVM: notify_played / notify_removed / notify_inserted / notify_reset
+    PVM->>QVM: refresh_selection()
+    PVM->>QM: current()
+    PVM->>TS: get_track_by_id(42)
+    PVM->>AB: load(path, category)
+    PVM->>AB: play()
+    AB->>Audio: a stream named "Kroma Player"
+    AB-->>PVM: playback_state_changed, position_changed
+    PVM-->>QML: is_playing_changed, current_track_changed
+    PVM-->>MP: the same signals
+    MP-->>MP: PropertiesChanged on the session bus
+```
+
+---
+
+## 3. Step by step
+
+### Resolving what to play
+
+`_resolve_entries()` turns ids into queue entries in **one query**, dropping ones
+that no longer resolve. A queue entry is just `{"id": n}` — the row cache fills
+in everything else when something paints it, which is why restoring a
+five-hundred-track queue at startup costs one query.
+
+### The queue decides what happens to everything else
+
+`QueueManager` is where the three rules live, and they are worth stating in full
+because everything about the queue follows from them:
+
+> - **The queue is resilient.** A track leaves it only by being played through,
+>   by being skipped with the Next button, or by being removed by hand. Nothing
+>   leaves it by being *passed over* — jumping to the bottom of the queue plays
+>   that track and leaves everything above it exactly where it was.
+> - **A track heard for less than the listen threshold never lands in history.**
+>   If something else starts playing while it is still that young, it does not
+>   disappear: it drops to `queue[1]` and plays next.
+> - **The one exception is the Next button** (and a track reaching its end),
+>   which is a deliberate "done with this" and always records the play. **The
+>   Previous button is the opposite exception:** a rewind records nothing,
+>   however long the outgoing track played for.
+
+All of them are implemented in **exactly one place** — `_displace_current()` —
+and every navigation method routes through it:
+
+```python
+current = self._queue.pop(0)
+self._queue_selected.discard(current["uid"])   # leaving the queue drops its selection
+if not listened:
+    return current, False                      # hand it back to be re-seated at queue[1]
+return current, self._history_prepend(current)
+```
+
+`self._listened` on `PlayerViewModel` is set once a track has played for
+`PlaybackSettings.listened_threshold_seconds`, and it is **irreversible per
+track** — seeking backwards does not un-listen it.
+
+### History is the back-stack
+
+There is no separate previous stack to keep in sync:
+
+> Previous pulls `history[0]` back into the queue and shifts everything else back
+> one slot, so pressing Previous repeatedly walks backwards through what was
+> played while stacking the tracks it passes at the front of the queue; pressing
+> Next then walks straight back forward.
+
+`previous()` is the only place a history row is consumed, and it is the right one
+— Previous undoes a play, so that play stops being in the past.
+
+It is also the one navigation method that never *writes* to history, and with
+one list serving as both the record and the back-stack it has to be:
+
+> A track recorded on the way past would be in history **and** at `queue[1]`, so
+> the next Previous would pull the same track back out and the queue would hold
+> it twice. Leaving it unrecorded loses nothing — it is the very next thing
+> ahead of the listener, and playing it through is what records it.
+
+A row re-entering the queue gets a **fresh uid**, so it is a distinct instance
+from any copy history still holds.
+
+### Telling the views
+
+`QueueManager` returns a `QueueMutation` describing what changed, and
+`_apply_mutation()` fans it out so each model emits the correct `begin*`/`end*`
+signals rather than resetting.
+
+That precision is why the queue can animate. `notify_played()` takes the removal
+and the move **as one call**, not a removal followed by a reorder, because the
+steps are indexed against each other's intermediate states and have to be walked
+together.
+
+`play_entries()` is the one navigation method that still resets, and only when
+it moves more than one thing at once — a block of new rows arriving while the
+track that was playing leaves for history is a creation and a removal together,
+and no single row signal says both.
+
+Previous is deliberately not in that company. Every rewind is one insert at the
+front of the queue and one removal from the top of history, because the outgoing
+track keeps its uid and simply shifts down a slot — which is what lets the queue
+animate a rewind rather than blink.
+
+Then both models get `refresh_selection()`:
+
+> navigation also drops selection — a row played through leaves the queue and
+> loses it, and one pulled back out of history re-enters as a new instance that
+> was never selected. The manager has already done that by the time we get here,
+> so each model is asked to re-announce.
+
+Without it the GUI's mirror keeps a uid that no longer exists and the details
+panel goes on showing a track that is no longer selected.
+
+### Loading the audio
+
+`load_track()` reads the `Track`, decides the category — `bt` if the instrumental
+toggle is on and one exists, otherwise `mix` — and hands
+`QtMultimediaBackend.load()` the path from `track_path()`.
+
+### Two trims, one multiplication
+
+`_level()` is the only place a level is computed, and it multiplies the master
+volume by two independent trims:
+
+| Trim | Says | Scope |
+|---|---|---|
+| `Track.gain_db` | this *recording* was mastered away from the rest of the library | both variants of one track |
+| `BackingTrackSettings.gain_db` | separation hands back a quieter instrumental than the mix | every instrumental |
+
+They stack rather than one replacing the other, because a quietly-mastered song
+with a quiet instrumental wants both. Only the second is per-deck — during a
+crossfade the two decks hold different variants and the whole point of that trim
+is that they do not play at the same level, whereas the track gain is the same on
+both because it is the same recording.
+
+The track's trim is read in `load()`, off the `Track` already being handed over,
+so it is in place before the first sample. `set_track_gain_db()` overrides it
+until the next `load()`, which is what the editor's live slider uses — and what
+makes abandoning a preview cost nothing.
+
+Neither trim can exceed the output's ceiling. Qt clamps at 1.0, so with the
+volume near maximum a boost arrives as full scale; the alternative is turning
+everything else down to make room, which is worse.
+
+### Two decks, and why
+
+`QtMultimediaBackend` holds **two** `QMediaPlayer` + `QAudioOutput` pairs. One is
+active — audible, and the only one whose signals are believed — and the other is
+idle, standing by.
+
+> The second deck exists for exactly one reason: switching between a mix and its
+> instrumental mid-playback has to be inaudible. Doing that on a single player
+> cannot work — `setSource` is asynchronous, so there is a gap between the old
+> media stopping and the new one being seekable, and no amount of care hides it.
+> With two decks the replacement is already playing, in sync and silent, before
+> anything is taken away from the listener.
+
+`crossfade_to()` is the toggle; `FADE_MS` is 150.
+
+Both decks always point at the same output device, **and this module is the only
+thing that decides which one**:
+
+> Qt pins each stream to the device its `QAudioOutput` was holding, and tears the
+> stream down and rebuilds it on every `setSource`. So a device chosen anywhere
+> else — the system mixer, say — survives exactly as long as the current track,
+> and the next one snaps back to whatever the output was constructed with. Owning
+> the choice here is what makes it stick.
+
+That is also why `PlayerViewModel` pushes the saved volume, gain and device to
+the backend **in its constructor**: the first track has to come out at the saved
+level, through the chosen device.
+
+### Navigation and the three rules
+
+| Called | Does |
+|---|---|
+| `next()` | `advance()` — records the play **however short it was**, the single exception to the threshold. Stops playback if the queue is empty afterwards |
+| `previous()` | `previous()` — pulls `history[0]` back and shifts everything down one. Records nothing |
+| a track ending | `_on_track_finished()` → `advance()` |
+
+`next()` additionally honours `BEHAVIOR_SKIP`: with the instrumental toggle on
+and "skip tracks with no instrumental" set, `_skip_tracks_without_backing()`
+walks forward past tracks that have none.
+
+### The desktop hears about it
+
+`MprisService` connects to the same signals QML binds. `Seeked` hangs off
+`PlayerViewModel.seeked` rather than `position_changed`, because the latter also
+fires several times a second as playback simply advances and a listener cannot
+tell a seek from progress by watching it.
+
+---
+
+## 4. Where state lands
+
+| Where | What | When |
+|---|---|---|
+| `QueueManager._queue` / `._history` | in memory | immediately |
+| `queue_track_ids`, `history_track_ids` | `session.json`, `app` scope | on shutdown, via `persist_app_state()`, capped by `persisted_queue_limit` and `max_history_size` |
+| `volume` | `settings.json`, `app` scope | on change |
+| `audio_output_device` / `_name` | `settings.json`, `app` scope | on change |
+| the session bus | `PropertiesChanged` | coalesced |
+
+**Playback writes nothing to `tracks.db`.** There is no play count and no
+last-played column.
+
+It does *read* one thing from it: `gain_db`, the playing track's level trim,
+which `load()` takes off the `Track` it is already handed. Nothing is written
+back — the editor is the only thing that sets it.
+
+---
+
+## 5. Failure modes
+
+| What happens | What the user sees |
+|---|---|
+| An id no longer resolves | Silently dropped by `_resolve_entries()` |
+| The audio file is missing | Qt reports an error; the deck does not start. The row stays at the front of the queue |
+| The saved output device is gone | `audioOutputDeviceMissing` is true; playback falls back to the system default and the settings list updates itself |
+| A device is unplugged mid-playback | `output_devices_changed` fires and the list refreshes — devices come and go while the app runs, and that is exactly when someone is plugging things in |
+| No session bus | MPRIS registration is skipped at startup. Playback is **identical** |
+| The playing track is edited | `track.updated` reaches `_on_track_updated()`, which emits `current_track_changed` so the title bar follows |
+| The playing track is deleted | `track.deleted` removes it from the queue and history models; the deck keeps playing the open file |
+| The instrumental toggle is on and none exists | `BEHAVIOR_PLAY_MIX` plays the mix; `BEHAVIOR_SKIP` skips forward |
+
+---
+
+## 6. Where to change what
+
+### Change what a gesture does to the queue
+
+`QueueManager`. Every navigation method routes through `_displace_current()`, so
+that is the one function to read first. **If a change makes one of the three
+rules untrue somewhere, it belongs in `_displace_current()`, not in a caller.**
+
+### Add a playback mode (shuffle, repeat)
+
+Today shuffle is an *action* — `replace_queue_and_play()` with a shuffled id list
+built in QML — not a state. Making it a state means:
+
+1. state on `QueueManager`, honoured in `advance()` and `previous()`;
+2. a `PlaybackSettings` key;
+3. properties on `PlayerViewModel`;
+4. `LoopStatus`/`Shuffle` on `_PlayerAdaptor` — see
+   [ADR 0006](../decisions/0006-mpris-omits-shuffle-and-repeat.md), which
+   describes exactly what to add.
+
+### Change what "listened" means
+
+`PlaybackSettings.listened_threshold_seconds` and where `self._listened` is set
+in `_on_position_changed()`. Note it is irreversible per track by design.
+
+### Add an audio format
+
+`QtMultimediaBackend` plays whatever Qt Multimedia supports; the constraint is
+that the library only ever *stores* Opus. See
+[import](../03-components/import.md).
+
+### Change how a level is worked out
+
+`_level()` in `app/audio/qt_multimedia_backend.py`, and nowhere else. Every path
+that sets an output volume re-asserts through it, so a new factor is one line
+there plus a way to set it — the bounds and the dB→linear conversion already
+live in `app/audio/gain.py`. **Resist computing a level at a call site**; that is
+what makes the crossfade, the device swap and the volume slider agree today.
+
+### Change crossfade behaviour
+
+`FADE_MS`, `crossfade_to()` and `_apply_fade()` in
+`app/audio/qt_multimedia_backend.py`. The two-deck design is what makes any of it
+possible; do not collapse it to one player.
+
+### Add a transport control
+
+A slot on `PlayerViewModel`, a property if it has state, and — if the desktop
+should see it — a method on `_PlayerAdaptor` that calls the same slot. **Never
+reimplement the logic on the MPRIS side**; it is a mirror.
+
+---
+
+## 7. Tests
+
+| File | What it pins |
+|---|---|
+| `tests/test_queue_policy.py` | The three rules, including that a passed-over track stays |
+| `tests/test_queue_playback.py` | Loading, advancing, previous-as-back-stack |
+| `tests/test_queue_removal.py`, `tests/test_queue_dismiss.py` | Removal, and what happens to selection |
+| `tests/test_audio_device.py` | `resolve_output_device()` when the saved device has gone |
+| `tests/test_mpris.py` | That the D-Bus surface mirrors the view model |
+| `tests/test_instrumental_import.py` | The instrumental toggle's preconditions |
+
+The queue tests assert the **rules** rather than the shape of
+`_displace_current()`, which is what lets that function be rewritten without
+rewriting its tests.
+
+## Local listening history
+
+Playback still leaves tracks.db unchanged. It now records listening in the separate
+activity.db through PlaybackTracker and a bounded writer queue. See
+[Activity](../03-components/activity.md) for thresholds, transition reasons,
+checkpoint recovery, and identity. Collection provenance and via travel on queue
+entries. Session restoration retains sourceType/sourceId and via alongside the
+legacy id vectors, falling back to context intent for a legacy bare-id entry.
+Search/library/Home/history surfaces can carry a sourceType without sourceId;
+queries and filter values are never provenance. Usage is separately metered by
+the same tracker heartbeat and does not affect credited audio listening time.

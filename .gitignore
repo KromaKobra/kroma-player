@@ -24,7 +24,6 @@ wheels/
 venv/
 ENV/
 env/
-.vscode/
 .idea/
 .direnv/
 *.db
@@ -34,9 +33,8 @@ env/
 .coverage
 htmlcov/
 UIConcepts/
+design/
 kroma-showcase.html
-docs/*
-!docs/changelog/
 assets/gui-concept/*
 .codex/*
 .claude/*

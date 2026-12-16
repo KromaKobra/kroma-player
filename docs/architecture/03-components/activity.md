@@ -1,0 +1,292 @@
+# Local activity history
+
+The local listening store lives in `.data/activity.db`. Home and history controls
+are exposed through GUI API 18, with version-15 interfaces still supported.
+
+`app/activity/semantics.py` owns the fixed rules: count a play at the lesser of
+30 seconds and half the known duration; discard instances below one second;
+complete when both time heard and furthest progress reach the duration tolerance.
+Only user Next below the count threshold is a skip. The queue's three-second
+navigation latch is independent.
+
+`PlayerViewModel` announces track_started and track_ending, with reasons. Natural
+end uses finished/auto; Previous restarting opens a fresh restart instance.
+`PlaybackTracker` observes these signals. Position ticks update a pure PlayMeter
+with a monotonic clock. Pauses, seeks, zero volume and discontinuities add no
+listening time. There is no disk access or queue message on a tick. Every 30
+seconds it sends an absolute checkpoint, and boundaries finalize the same key.
+
+`ActivityRecorder` gates enabled/private collection and isolates failures.
+Changing either mode discards the current instance; recording resumes at the next
+track start. Private state lives in memory only. ActivitySettings persists
+activity_enabled (default true) and activity_retention_days (0, 90, 365, 730, 1825).
+
+`ActivityWriter` owns one sqlite3 connection on a daemon thread. Its nonblocking
+queue holds 2,048 messages and batches up to 256. Failed batches roll back and
+retry individually; five consecutive failed messages disable the writer for this
+run. Startup errors return NullRecorder. Playback continues without history.
+Shutdown finalizes app_quit and drains for up to two seconds before settings flush.
+
+The store uses WAL, synchronous NORMAL, versioned atomic migrations, and a
+never-reused item_id. Track deletion tombstones the current mapping. Startup
+reconciliation checks existence and duration against a separate read-only library
+connection. Same-id, same-duration replacement without a deletion event cannot be
+identified reliably; no heuristic can guarantee detecting that case.
+
+Checkpoints and finals upsert the same play_key. Only a finalized transition
+updates item_stats and daily_stats, in the same transaction. Recovery finalizes
+open checkpoints as interrupted. UTC timestamps and the local day/offset frozen
+at start preserve DST and travel semantics. Repeat means the immediately previous
+counted play was the same item within 30 minutes.
+
+Retention deletes detail while preserving lifetime counters and pruned first/last
+play dates. Range clearing subtracts recorded contributions; ranges older than
+retained detail are refused. Clear everything resets metadata and vacuums the
+file. Rebuild and verify refuse to claim lifetime accuracy once detail is pruned.
+ActivityViewModel connects clear-all to the Previous back-stack and recent searches.
+
+Backups snapshot activity.db through SQLite when present and BackupOptions.history
+is selected (default true). Failure is a warning. Turning the option off leaves
+existing backup copies untouched; it does not delete older history from a backup.
+
+Use `python -m app.activity.inspect verify --vault PATH` to compare aggregates
+with retained plays, or tail and stats to inspect them read-only.
+KROMA_ACTIVITY_DEBUG=1 logs each final play without its title.
+
+## Phase 2: Home and controls
+
+`homeVM` (HomeViewModel) exposes sections, tracks(key), cards(key), stats,
+trackingSince and state. Track shelves are TrackListModel instances using the
+shared TrackRowCache. Continue uses the existing queue/player state in QML.
+Collection cards open or play the live artist, album or playlist; collection plays
+carry sourceType/sourceId and context intent. Track cards play with direct intent.
+
+HomeBuildWorker reads through a separate in-memory SQLite connection with the
+library and history attached via read-only URIs and query_only enabled. Missing,
+corrupt or newer history still permits Recently added. The library currently has
+no unplayable flag; an is_playable column, if introduced, is respected. The exact
+library schema dependency is listed in app/activity/home.py and tested against
+the real ORM schema. Started-at windows explicitly use plays_time; week queries
+use plays_day so grouping cannot make SQLite scan lifetime plays.
+
+Shelves follow the feature plan: collection contexts need three live tracks;
+Recently played needs three counted tracks in sixty days; On rotation needs
+three counted plays across two days in twenty-eight days and five eligible tracks.
+Its score gives passive plays half weight. Repeated passive skips temporarily
+suppress a rotation candidate until another counted play. Track shelves do not
+repeat ids shown higher. Recently added uses the existing stashedDate last 30d
+search filter. Weekly stats include partial listening time and label tracking age.
+No random shelves exist in v1, so the reserved seed does not affect results.
+
+Only one read worker runs at a time. Changes debounce for two seconds, with one
+pending rebuild if they arrive during work. Generation checks discard stale
+snapshots. Inactive Home refreshes only metadata and search buckets; entering Home
+builds shelves if stale. A calendar timer invalidates after the local day changes.
+Shutdown interrupts SQLite through its progress handler before joining the worker.
+
+`activityVM` (ActivityViewModel) exposes enabled, privateSession, retentionDays,
+explainerDismissed, busy, available, trackingSince, status and error. It accepts
+clearHistory with hour, today, week or everything, and dismissExplainer. Clear
+requires confirmation in QML. The UI stays busy until the writer confirms a
+committed transaction. Clear-all also empties Previous, in-memory recent searches,
+Home snapshots and search buckets, then rebuilds from the library. Retention changes
+prune detail immediately without changing lifetime totals. Failures clear busy and
+report a reason. Private mode is session-only and suppresses rememberSearch.
+
+Writer notifications are Qt-free callbacks emitted after successful commit. The
+view model bounces them through a Qt signal onto the UI thread. Rolled-back batches
+emit nothing; individual control failures are acknowledged so a failed clear cannot
+leave the UI busy forever. Clear-all VACUUM occurs after commit on the writer.
+
+PlayBucketWorker shares the same read setup. Lifetime counts map to 0, -1, -2, -3
+for zero, one/two, three/nine, ten-plus plays. LibrarySearch receives only a dict,
+bumps history_generation, and invalidates memoized relevance results. Search itself
+imports no activity module and does no history I/O. Explicit sorts and filter-only
+queries retain their previous order.
+
+Writer ownership also follows the DI container's lifetime. A registry finalizer
+closes its recorder as a fallback for embedded callers and tests that discard a
+container without persisting it. Recorder callbacks use weak references, and a
+standalone recorder finalizer stops the writer without joining its own thread.
+Normal shutdown still finalizes the active play and drains explicitly. This avoids
+retaining old registries and exhausting database file descriptors in long runs.
+
+Recently added uses UTC day boundaries, matching library stashed dates and Search.
+Listening statistics use local day boundaries. Calendar invalidation watches both.
+Clear Today resolves midnight in the local timezone before converting to UTC,
+so a DST change later that day does not shift the deletion boundary by an hour.
+
+
+## Phase 3: journal and diagnostics
+
+Schema migration 2 appends `events` and `playback_failures`; it leaves the v1
+initializer unchanged. Event names, retention and payload keys are defined in
+`app/activity/catalog.py`. Payloads pass the recorder's allowlist and sanitizer
+before joining the writer queue. Query text, filter values, external URLs and
+paths are never journal fields. Library-search and track-source errors omit the
+exception message entirely, since redacting URLs alone cannot remove a plugin's
+query echo. Download errors redact both the answered and current source queries.
+Other job errors retain the exception type and a sanitized 300-character message.
+
+Diagnostics has its own default-on `activity_diagnostics` setting. It continues
+when listening collection is off or private; new diagnostic references contain
+no titles. Jobs can serve history and diagnostics: they are collected when either
+gate permits, with names only when listening history permits. An already accepted
+attempt is finalized if preferences change; its final payload is redacted again.
+A job begun privately never gains its private name if privacy is later disabled.
+
+`ActivityJob` opens one row with an op_id, then replaces its payload with a final
+outcome. Duplicate terminal messages do nothing. A terminal update cannot insert
+a missing row, so clear operations cannot be undone by a late worker completion.
+Startup marks unfinished jobs interrupted and unfinished app.run rows unclean_exit.
+Clean shutdown finalizes pending jobs as interrupted and app.run as clean_close
+before draining. The run id is also the prefix
+of play keys. Job error types are copied from workers without changing their
+existing GUI signals. Busy refusals do not start attempts; download.blocked uses
+no_source/no_consent. Stale source tokens produce no row. Playlist events have
+one bus subscriber each, with deletion recorded before tombstoning its identity.
+
+Catalog retention is 90 or 365 days; user detail retention can shorten it.
+The history.cleared audit is exempt from retention. Diagnostic-purpose rows (including shared job outcomes) are capped
+at 5,000. Open operations are retained ahead of finalized rows within the cap.
+Range history clears remove history-category events with the plays and aggregates
+in one transaction. Clear-all removes listening items/aggregates and resets
+tracking_since; independent diagnostic events survive with item references removed.
+Clear diagnostics removes diagnostic-purpose event kinds (including shared job
+outcomes) and failure markers, while retaining plays, aggregates and playlist edits.
+An in-flight operation cleared in either way cannot restore its removed row.
+
+Only active-deck errors are forwarded, once per load. playback.failed creates a
+90-day failure marker keyed by live library id. Every Home shelf excludes these
+tracks. Only a counted play started after the failure clears it; finalizing the
+failed instance or a later partial does not. Deletion, diagnostics clearing or
+expiry also clears a marker. Disabling diagnostics prevents new markers.
+
+`activityVM` adds diagnosticsEnabled, recentProblems, refreshProblems,
+copyDiagnosticReport and clearDiagnostics. System settings show up to 50 recent
+problems and ask for confirmation before clearing. Reads execute on the owned
+writer connection and are acknowledged only after commit. Copy queues a fresh
+snapshot behind pending writes. Reports include version_report and structured
+problems, never copied title/artist/name fields; private reports also omit all
+freeform messages and reasons, including those in earlier public records.
+
+Inspect the journal read-only with `python -m app.activity.inspect events --vault
+PATH`. The database remains an ordinary local SQLite file and sends nothing.
+
+
+## Historical Phase 3 review gate — 2026-11-18
+
+This records the completed Phase 3 gate before Phase 4 implementation. Current versions: activity schema 2, GUI API 17 (minimum 15), plugin
+API 14 (minimum 13); application release version remains 1.3.0.
+
+The final, unchanged-tree offscreen suite completed with **2,842 passed,
+7 skipped, 3 failed** in 11m42s, using only a test-process soft file limit of
+4096. The failures are the previously documented album-contributor-chip,
+import-menu alignment and library-layout-switch context-menu baseline cases.
+The previously documented sidebar-header reversal test passed this time.
+The final focused activity/Home/wiring/settings/version gate passed 121 tests.
+An earlier broad changed-area run passed 923 tests and reproduced only the
+baseline import-menu failure; later additions were included in the final suite.
+
+The documentation checker still reports 159 pre-existing issues. No activity
+references were reported broken. These architecture and guide documents remain
+ignored by the repository and must be carried explicitly with a checkout handoff.
+No release build was run; PyInstaller is unavailable in this environment.
+No commit or release was made.
+
+
+## Phase 4: personalized Home, usage and listening history
+
+The current activity schema is 3. Migration 3 appends usage_intervals and daily
+open_ms, foreground_ms and launches columns, plus the history pagination index.
+It preserves existing journal rows, plays, counters and diagnostics controls.
+
+Personalization lives in personalization.py. The v1 shelves retain their order;
+new shelves follow Recently added and cannot repeat track ids shown above them.
+Rediscover requires 60 days of tracking, four counted plays, two completions and
+45 days since the last play. It samples twelve from the top sixty by the planned
+play-count/absence score, with two per credited artist. Overlooked requires 21
+days of tracking and 21-day-old additions, samples twelve unplayed-on-record
+tracks with two per credited artist, and weights familiar artists by recent plays.
+Their reasons label the recorded history boundary rather than claim lifetime
+knowledge. Artist recommendations use the top five credited artists in sixty
+days (five plays minimum), candidates with at most one play, and a three-per-
+credited-artist limit. Playlist candidates use current explicit membership and
+no counted play in sixty days. The label uses tracking_since when tracking is
+younger than that window. Recommendation track shelves need four visible picks.
+Albums require four live/playable tracks and three distinct counted tracks in
+sixty days; an album already in Jump back in is not repeated. Existing passive-
+skip suppression and playback-failure exclusions apply to the new track pools.
+
+SHA-256-derived Random seeds include the local date, caller seed and shelf key.
+Sampling is weighted without replacement over an explicitly sorted pool, so it
+is stable across processes and changes on the next local day. There is no
+impression state or hidden model. Lifetime pools are bounded by library size;
+play windows explicitly use time indexes.
+
+Weekly recap covers the last complete Monday–Sunday week only after a full
+tracked week with thirty minutes of listening. It includes time, plays, five
+tracks, three primary artists, busiest day, first-heard tracks and the change
+from the prior complete tracked week. Frozen local_day drives week membership,
+including both DST transitions. A week whose detail has been pruned is hidden
+rather than showing incomplete top lists. The dialog is opened from Home.
+
+UsageMeter shares PlaybackTracker's 30-second heartbeat, using monotonic deltas.
+A tick credits at most thirty seconds, drops gaps over forty-five seconds and
+rejects wall-clock jumps. Focus changes settle the previous state's interval.
+Intervals split at actual local midnights and at five minutes; only already-
+collected intervals are batched to the writer every five minutes, at mode changes
+before their gate closes, and at shutdown. Nothing is enqueued on position ticks.
+Private/off intervals never count. Launches count only when collection permits
+at launch. Keys are run-id/sequence, and INSERT OR IGNORE makes retries harmless.
+Range clearing clips overlapping usage intervals and subtracts the same totals
+transactionally; clear-all removes usage too. Pruning retains lifetime daily
+usage counters; listening-stat rebuilds preserve those usage counters.
+
+The Listening history page is reached from Home (view 15, under the Home tab).
+ActivityHistoryModel exposes finalized instances, including partials and skips,
+with live titles/artists and last-known deleted-item names. Deleted tracks cannot
+play. Page cursors are started_at/play_key pairs, avoiding duplicates at equal
+timestamps. Reads use one cancellable worker with generation rejection and one
+pending refresh. Clears immediately invalidate loaded pages. Workers join before
+recorder shutdown. Export uses a separate cancellable reader, one SQLite read
+transaction, a temporary sibling file, fsync and atomic replace. It streams
+items referenced by listening history, finalized plays, history-category events,
+item/daily counters and retained usage intervals, with retention metadata and
+format_version=1. It neither exports diagnostic events nor touches managed data
+files. A failed/cancelled export leaves an existing destination unchanged.
+
+Queue session persistence is additive within session version 2. Rich entries
+carry only id, sourceType, sourceId for collections and via; transient uids and
+all arbitrary strings/queries/filter values are dropped. Legacy id vectors are
+also saved. If an older build changes those vectors, they take precedence over
+stale rich entries on the next launch. Missing library tracks are dropped in
+one lookup. No plays are backfilled. Queue-row playback preserves existing
+collection origin, and labels otherwise bare entries as queue-originated.
+
+Optional history search-filter syntax remains deferred. Existing search grammar,
+matching and textual ranking are unchanged; search playback now records the
+search surface without storing its text.
+
+
+## Phase 4 review gate — 2026-11-18
+
+The required Phase 4 features are implemented. Optional history search-filter
+syntax remains deferred. Activity schema is 3, GUI API is 18 (minimum 15),
+plugin API is unchanged at 14 (minimum 13), and release version remains 1.3.0.
+
+The final unchanged-implementation offscreen run completed with **2,868 passed,
+7 skipped, 4 failed** in 11m54s. The failures match all four recorded baseline
+UI cases: album contributor chips, import-menu alignment, the outdated library
+layout-switch context-menu call, and intermittent sidebar-header reversal.
+The final broad focused gate passed 498 tests; final compatibility/rule checks
+passed 25. These counts overlap and must not be added together.
+
+The synthetic 300,000-play/60,000-track indexed Home budget passed. Both DST
+recap cases, midnight usage splitting, private/public usage boundaries, rich and
+legacy restart provenance, removed-item history, equal-timestamp cursor paging,
+clear-during-read rejection, atomic/cancelled export, and real history/recap QML
+rendering passed. No release packaging build was run. The documentation checker
+still reports the same 159 existing issues. Architecture/API documents remain
+ignored by the repository and must be carried explicitly in a checkout handoff.
+The Phase 4 work is uncommitted; no release or deployment was performed.
