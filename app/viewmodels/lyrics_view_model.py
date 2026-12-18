@@ -194,6 +194,9 @@ class LyricsViewModel(QObject):
         if value:
             if self._dirty:
                 self._load()
+            # The highlight stood still while hidden, and a paused track will
+            # not send the tick that would move it.
+            self._on_position_changed()
             # The table exists for this tab, so this is the right moment to pay
             # for filling it — and a user who never opens Now Playing never does.
             self._maybe_start_sweep()
@@ -410,7 +413,27 @@ class LyricsViewModel(QObject):
         if track is None:
             self.edit_failed.emit("Nothing is playing")
             return
+        self._save_document(int(track.id), times, lines, self._lrc_header)
 
+    @Slot(int, 'QVariantList', 'QVariantList')
+    def saveLyricsFor(self, track_id, times, lines) -> None:  # noqa: N802 — a QML slot
+        """:meth:`saveLyrics`, for the track a draft was opened on.
+
+        A draft can outlive the track it belongs to being the one playing: the
+        queue moves on while somebody is still typing. Saving "the playing
+        track's lyrics" at that point writes one song's words onto another, so
+        an editor that stays open across tracks names the one it means.
+        """
+        if self._service is None:
+            return
+        track_id = int(track_id)
+        if not self._service.has_track(track_id):
+            self.edit_failed.emit("This track is no longer in your library")
+            return
+        header = parse_lrc_header(self._service.get(track_id) or "")
+        self._save_document(track_id, times, lines, header)
+
+    def _save_document(self, track_id: int, times, lines, header: str) -> None:
         try:
             stamps = self._read_times(times, len(lines))
         except ValueError as exc:
@@ -422,7 +445,7 @@ class LyricsViewModel(QObject):
             texts.pop()
         stamps = stamps[:len(texts)]
 
-        self._store(int(track.id), stamps, texts)
+        self._store(track_id, stamps, texts, header)
 
     def _read_times(self, times, count: int) -> list[Optional[float]]:
         """Normalise whatever QML handed over into seconds-or-None, per line.
@@ -452,7 +475,7 @@ class LyricsViewModel(QObject):
             stamps.append(value)
         return stamps
 
-    def _store(self, track_id: int, stamps: list, texts: list[str]) -> None:
+    def _store(self, track_id: int, stamps: list, texts: list[str], header: str) -> None:
         """Serialise and hand to the service. The end of every editing path."""
         if not any(text.strip() for text in texts):
             try:
@@ -462,7 +485,7 @@ class LyricsViewModel(QObject):
                 self.edit_failed.emit(str(exc))
             return
 
-        document = format_lrc(stamps, texts, header=self._lrc_header)
+        document = format_lrc(stamps, texts, header=header)
         try:
             self._service.save(track_id, document, SOURCE_MANUAL)  # type: ignore[union-attr]
         except Exception as exc:  # noqa: BLE001 — a failed write must not kill the tab
@@ -703,7 +726,7 @@ class LyricsViewModel(QObject):
 
         self._end_retime()
         if track is not None:
-            self._store(int(track.id), stamps, texts)
+            self._store(int(track.id), stamps, texts, self._lrc_header)
 
     @Slot()
     def cancelRetime(self) -> None:  # noqa: N802 — a QML slot
@@ -867,6 +890,10 @@ class LyricsViewModel(QObject):
         # moving it would fight the user: they are stamping the line they can
         # hear, and the stored timings are exactly the ones being replaced.
         if self._retiming:
+            return
+        # Hidden, there is no highlight to move, and after a track change the
+        # timings held here are still the previous track's. `active` catches up.
+        if not self._active:
             return
         if not self._is_synced or not self._synced_timestamps:
             return

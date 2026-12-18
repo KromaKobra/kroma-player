@@ -145,6 +145,8 @@ def test_page_margin_drag_keeps_selection_and_escape_clears_it(compiled):
 
 
 WORKSPACE = "window.workspace"
+# Closed until somebody adds them, and listed as closed in every saved layout.
+MUSIC_PANELS = ["queue", "lyrics", "artwork"]
 
 
 def click_action(window, label):
@@ -191,7 +193,7 @@ def test_layout_transaction_and_restart(compiled):
 
     dock.customize()
     # Simulate the result of a tab drop and a split using Quilt's public format.
-    layout = dict(version=1, windows=[], closed=[], main={"row": [
+    layout = dict(version=1, windows=[], closed=MUSIC_PANELS, main={"row": [
         dict(tabs=["main", "details"], current="main", size=0.7),
         dict(tabs=["nav"], current="nav", size=0.3)]})
     assert dock.restoreLayout(json.dumps(layout))
@@ -261,5 +263,5 @@ def test_workspace_recovery_and_reset(compiled, raw):
     assert not dock.property("custom")
     assert dock.property("panelCount") == 2
     window.close()
-    assert json.loads(settings.sessionValue(WORKSPACE, ""))["layout"]["closed"] == ["details"]
+    assert json.loads(settings.sessionValue(WORKSPACE, ""))["layout"]["closed"] == ["details", *MUSIC_PANELS]
     assert not warnings

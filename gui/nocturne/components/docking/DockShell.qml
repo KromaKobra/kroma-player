@@ -1,9 +1,11 @@
 pragma ComponentBehavior: Bound
 
 import QtQuick
+import Nocturne
 import Quilt as Q
 import Quilt.Style as S
 
+import "../playback"
 import "Workspace.js" as Workspace
 
 // In the default row, sidebar gestures supply preferred extents. Only Quilt sizes
@@ -25,17 +27,30 @@ Q.DockArea {
     readonly property alias navHost: rail
     readonly property alias mainHost: center
     readonly property alias detailsHost: details
+    readonly property alias queueHost: queue
+    readonly property alias lyricsHost: lyrics
+    // Where playback and deselect keys go when a music panel leaves them alone.
+    property Item keyTarget: null
 
     // The instantaneous fixed extents can shrink when the window shrinks.
     // Only their expanded minima should constrain a native window resize.
-    readonly property real minimumRowWidth: center.minimumWidth + 200 + 240
-        + 2 * (style.margin + style.gap)
+    readonly property real minimumRowWidth: freeLayout ? minimumWidth
+        : center.minimumWidth + 200 + 240 + 2 * (style.margin + style.gap)
 
     component WorkspacePanel: Q.DockPanel {
         movable: dock.editing
         closable: dock.editing && panelId !== "main"
         floatable: false
         background: "transparent"
+        onVisibleChanged: if (!visible) Qt.callLater(dock.releaseKeys)
+    }
+    // Optional, so closed until somebody adds it. Opens beside or among the
+    // details, which is where a first-time visitor will look for it.
+    component MusicPanel: WorkspacePanel {
+        area: Q.Dock.Right
+        areaSize: 0.3
+        openOnStart: false
+        Keys.forwardTo: dock.keyTarget ? [dock.keyTarget] : []
     }
 
     WorkspacePanel {
@@ -63,6 +78,66 @@ Q.DockArea {
         minimumWidth: dock.freeLayout ? 240 : Math.min(dock.detailsWidth,
                                Math.max(0, dock.width - dock.railWidth - center.minimumWidth))
         maximumWidth: dock.freeLayout ? Infinity : minimumWidth
+    }
+
+    MusicPanel {
+        id: queue
+        panelId: "queue"
+        title: "Queue"
+        minimumWidth: 320
+        minimumHeight: 200
+    }
+    MusicPanel {
+        id: lyrics
+        panelId: "lyrics"
+        title: "Lyrics"
+        minimumWidth: 280
+        minimumHeight: 200
+    }
+    MusicPanel {
+        id: artwork
+        panelId: "artwork"
+        title: "Artwork"
+        minimumWidth: 280
+        minimumHeight: 320
+
+        // Nothing to keep, so it is built the first time it is seen and let go
+        // of when the panel closes.
+        property bool wanted: false
+        onVisibleChanged: if (visible) wanted = true
+        onIsOpenChanged: if (!isOpen) wanted = false
+
+        Loader {
+            anchors.fill: parent
+            anchors.margins: Theme.gap
+            active: artwork.wanted
+            sourceComponent: Item {
+                ArtworkPane {
+                    id: sleeve
+                    objectName: "artworkPanel"
+                    anchors.fill: parent
+                    visible: playerVM.has_current_track
+                    coverHash: ""
+                    onDetailsRequested: dock.windowState.showDetails(true)
+                }
+                // Behind another tab it keeps the last cover and asks for none.
+                Binding {
+                    target: sleeve
+                    property: "coverHash"
+                    value: playerVM.current_track_cover_hash
+                    when: sleeve.visible
+                    restoreMode: Binding.RestoreNone
+                }
+                Text {
+                    anchors.centerIn: parent
+                    visible: !playerVM.has_current_track
+                    text: "Nothing playing"
+                    color: Theme.faint
+                    font.family: Theme.fontFamily
+                    font.pixelSize: Theme.fzBody
+                }
+            }
+        }
     }
 
     // Park after settling, so a held drag can reverse even at zero.
@@ -103,7 +178,18 @@ Q.DockArea {
         return restoreLayout(state.layout)
     }
 
-    // Called by the window after DockArea has registered all three panels.
+    // Qt leaves the keyboard with an item that is hidden, so whoever was typing
+    // in a panel would go on typing into a draft behind another tab. A closed
+    // panel takes it away altogether, and playback keys with it.
+    function releaseKeys() {
+        if (!ready || !keyTarget) return
+        const item = dock.Window.activeFocusItem
+        if (item && item.visible && item !== dock.parent) return
+        if (item && item !== keyTarget) item.focus = false
+        keyTarget.forceActiveFocus()
+    }
+
+    // Called by the window after DockArea has registered every panel.
     function initialize(settings, host, nav) {
         store = settings
         windowState = host

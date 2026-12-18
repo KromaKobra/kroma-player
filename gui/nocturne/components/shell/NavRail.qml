@@ -18,6 +18,9 @@ Item {
     property bool reducedMotion: false
     property bool drawSurface: true
     property bool fixedSidebar: true
+    // The queue has a panel of its own, so its entry shows that panel rather
+    // than a page. The wheel steps between pages and passes it by.
+    property bool queueDocked: false
     property Item resizeHost: null
     property Item headerHost: null
     readonly property Item headerToggle: toggleButton
@@ -128,6 +131,7 @@ Item {
         onStepped: function (delta) {
             if (root.currentSlot < 0) return
             var next = Math.max(0, Math.min(root.items.length - 1, root.currentSlot + delta))
+            if (root.queueDocked && root.items[next].view === 1) next += delta < 0 ? -1 : 1
             if (next !== root.currentSlot) root.activate(root.items[next])
         }
     }

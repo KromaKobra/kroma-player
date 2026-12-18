@@ -132,6 +132,47 @@ def _stored(db, track) -> str | None:
 # ==================================================================
 
 
+def test_a_draft_is_saved_to_the_track_it_was_opened_on(qt_app, track, service, db):
+    """The queue moves on while somebody types. Their words must not follow it."""
+    vm = _vm(qt_app, track, service, stored="[ar:Someone]\n" + SYNCED)
+    other = db.session.query(Track).order_by(Track.id).offset(1).first()
+    service.save(int(other.id), "[ar:Nobody]\n[00:03.00]theirs", SOURCE_SEARCH, write_tag=False)
+    before = _stored(db, other)
+    vm._test_player._current_track = other
+    vm._test_player.current_track_changed.emit()
+
+    vm.saveLyricsFor(int(track.id), ["00:02.00"], ["mine"])
+
+    assert parse_lrc(_stored(db, track)) == parse_lrc("[00:02.00]mine")
+    assert "[ar:Someone]" in _stored(db, track)
+    assert _stored(db, other) == before
+    assert list(vm.synced_lines) == ["theirs"]
+
+
+def test_a_draft_for_a_track_that_is_gone_is_refused(qt_app, track, service, db):
+    vm = _vm(qt_app, track, service, stored=SYNCED)
+    refused = []
+    vm.edit_failed.connect(refused.append)
+    vm.saveLyricsFor(999_999, ["00:02.00"], ["mine"])
+    assert len(refused) == 1
+    assert db.session.get(TrackLyrics, 999_999) is None
+    assert list(vm.synced_lines) == ["one", "two", "three"]
+
+
+def test_the_highlight_rests_while_hidden_and_catches_up(qt_app, track, service):
+    """Paused, no position tick arrives to correct it, so `active` has to."""
+    vm = _vm(qt_app, track, service, stored=SYNCED)
+    moved = []
+    vm.current_line_changed.connect(lambda: moved.append(vm.current_line_index))
+    vm.active = False
+    for moment in (1.5, 5.5, 9.5):
+        vm._test_player.position = moment
+        vm._test_player.position_changed.emit()
+    assert moved == []
+    vm.active = True
+    assert moved == [2]
+
+
 def test_an_edited_document_is_stored_as_the_user_wrote_it(qt_app, track, service, db):
     vm = _vm(qt_app, track, service, stored=SYNCED)
 

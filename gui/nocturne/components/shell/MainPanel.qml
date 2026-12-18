@@ -1,5 +1,6 @@
 import QtQuick
 import Nocturne
+import "../controls"
 import "../tracks"
 import "../../views/home"
 import "../../views/history"
@@ -27,6 +28,25 @@ FocusScope {
     signal discardRequested(int view)
     signal replaceRequested(var route, int historyIndex)
     signal navigationFailed(string message)
+    signal panelRequested(string panelId)
+
+    // The dock panels showing the queue and the lyrics, or null while those are
+    // on their own pages. The views belong to this file either way: a panel
+    // borrows the one there is, so its rows, selection and unsaved words are the
+    // same ones, and nothing is loaded or listened to twice.
+    property Item queueHost: null
+    property Item lyricsHost: null
+
+    // With no list on this page in use, the details describe what the page is
+    // about, which for everything but the track editor is the playing track.
+    Connections {
+        target: TrackSelection
+        function onTableChanged() {
+            if (TrackSelection.table) return
+            if (content.viewIndex === 7) trackEditPage.reportSelection()
+            else sidebarVM.setSelection([])
+        }
+    }
 
     Component.onCompleted: navigationHistory.push(currentRoute())
 
@@ -113,6 +133,10 @@ FocusScope {
     // takes you to its root, the way a tab bar does; choosing another returns
     // to the page you left it on, if that page still has something to show.
     function selectTab(view, mode) {
+        if (view === 1 && queueHost) {
+            panelRequested("queue")
+            return
+        }
         if (view === 4 && mode === undefined) mode = Theme.prefs.libraryMode
         var root = { view: view, entityId: 0 }
         if (view === 4) root.libraryMode = mode
@@ -345,7 +369,7 @@ FocusScope {
         HomeView {
             id: homePage
             objectName: "homeView"
-            active: content.viewIndex === 13
+            active: content.viewIndex === 13 && content.visible
             visible: active
             onSettingsRequested: content.openSettings("Playback")
             onHistoryRequested: content.navigate({view: 15})
@@ -360,7 +384,7 @@ FocusScope {
         ActivityHistoryView {
             id: activityHistoryPage
             objectName: "activityHistoryView"
-            active: content.viewIndex === 15
+            active: content.viewIndex === 15 && content.visible
             visible: active
             onBackRequested: content.navigate({view: 13})
         }
@@ -369,23 +393,59 @@ FocusScope {
         NowPlayingView {
             id: nowPlayingPage
             active: content.viewIndex === 0
+            shown: active && content.visible
+            lyricsHost: content.lyricsHost
             opacity: active ? 1 : 0
             visible: opacity > 0
             onDetailsRequested: content.detailsRequested()
             Behavior on opacity { NumberAnimation { duration: Theme.normal } }
         }
         SizeWhileVisible { target: nowPlayingPage; width: stack.width; height: stack.height }
-        QueueView {
+        Item {
             id: queuePage
-            columnLayouts: trackColumns
-            active: content.viewIndex === 1
+            property bool active: content.viewIndex === 1
             opacity: active ? 1 : 0
             visible: opacity > 0
-            onGenerateBackingRequested: function (ids) {
-                content.generateBackingFor(ids)
-            }
-            onEditTrackRequested: function (id) { content.editTrack(id) }
             Behavior on opacity { NumberAnimation { duration: Theme.normal } }
+
+            // History, or a panel opened from this page, can still land here.
+            Column {
+                objectName: "queueElsewhere"
+                anchors.centerIn: parent
+                spacing: Theme.gap
+                visible: content.queueHost !== null
+                Text {
+                    anchors.horizontalCenter: parent.horizontalCenter
+                    text: "The queue is in its own panel"
+                    color: Theme.faint
+                    font.family: Theme.fontFamily
+                    font.pixelSize: Theme.fzBody
+                }
+                AppButton {
+                    anchors.horizontalCenter: parent.horizontalCenter
+                    text: "Show queue"
+                    iconName: "navQueue"
+                    onClicked: content.panelRequested("queue")
+                }
+            }
+
+            QueueView {
+                id: queueView
+                objectName: "queueView"
+                parent: content.queueHost || queuePage
+                docked: content.queueHost !== null
+                columnLayouts: trackColumns
+                active: docked ? parent.visible : queuePage.active
+                onGenerateBackingRequested: function (ids) {
+                    content.generateBackingFor(ids)
+                }
+                onEditTrackRequested: function (id) { content.editTrack(id) }
+            }
+            SizeWhileVisible {
+                target: queueView
+                width: queueView.parent.width
+                height: queueView.parent.height
+            }
         }
         SizeWhileVisible { target: queuePage; width: stack.width; height: stack.height }
         SearchView {
@@ -599,8 +659,12 @@ FocusScope {
     // a transport key, and it belongs here rather than in NowPlayingView
     // because a field the user is typing in still has to win first — which
     // is exactly what putting it on the focus scope buys.
+    //
+    // Only while the lines can be seen. A session outlives being hidden, and a
+    // space bar that stamps lines nobody is looking at is just a broken one.
     readonly property bool retiming: typeof lyricVM !== "undefined"
                                      && lyricVM.is_retiming
+                                     && nowPlayingPage.lyrics.visible
 
     Keys.onPressed: function (event) {
         switch (event.key) {

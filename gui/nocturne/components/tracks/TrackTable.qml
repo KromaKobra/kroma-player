@@ -32,6 +32,8 @@ Item {
     property string mode: "library"
     property var listVM: null
     property bool active: false
+    // Set when the list is in a dock panel of its own. See TrackSelection.
+    property bool docked: false
     property bool gridMode: false
     property bool gridAvailable: false
     property int tileSize: 200
@@ -709,7 +711,8 @@ Item {
     function reportSelection() {
         var shapes = ({})
         var ids = []
-        var report = active && listVM && typeof sidebarVM !== "undefined"
+        var report = active && TrackSelection.table === root && listVM
+                     && typeof sidebarVM !== "undefined"
         if (listVM && selectedIds.size > 0) {
             var previousRow = -2
             var previousUid = -1
@@ -740,11 +743,18 @@ Item {
 
     function _rowOfUid(uid) { return selection.rowOf(uid) }
     function _selectRange(fromUid, toUid) { selection.selectRange(fromUid, toUid) }
-    function handleClick(uid, ctrl, shift) { selection.click(uid, ctrl, shift) }
+    // The click lands first, so taking over the details reports it only once.
+    function handleClick(uid, ctrl, shift) {
+        selection.click(uid, ctrl, shift)
+        if (active) TrackSelection.use(root)
+    }
     function clearSelection() { selection.clear() }
-    function prepareActivation(uid) { selection.activate(uid) }
-    function activateRow(uid, row, trackId) {
+    function prepareActivation(uid) {
         selection.activate(uid)
+        if (active) TrackSelection.use(root)
+    }
+    function activateRow(uid, row, trackId) {
+        prepareActivation(uid)
         if (activationAction === "edit" && trackId > 0) editTrackRequested(trackId)
         else playRow(row, trackId)
     }
@@ -787,8 +797,7 @@ Item {
 
     function openTrackMenu(uid, trackId, row, title, contentType, contentId) {
         deselectTimer.stop()
-        if (!selectedIds.has(uid))
-            handleClick(uid, false, false)
+        prepareActivation(uid)
         _menuUid = uid
         _menuTrackId = trackId
         _menuRow = row
@@ -831,18 +840,13 @@ Item {
     }
     // Registering here is what lets Escape and a press on the ambient
     // background reach this list without every view in between forwarding a
-    // signal for it. The guard on the way out matters: a view change
-    // re-evaluates both tables' `active` bindings in no particular order, and
-    // the outgoing one must not clear a registration the incoming one has
-    // already made.
+    // signal for it. A view change re-evaluates both tables' `active` bindings
+    // in no particular order, which TrackSelection allows for.
     onActiveChanged: {
-        if (active) {
-            TrackSelection.table = root
-            reportSelection()
-        } else if (TrackSelection.table === root) {
-            TrackSelection.table = null
-        }
+        if (active) TrackSelection.show(root)
+        else TrackSelection.hide(root)
     }
+    Component.onDestruction: TrackSelection.hide(root)
 
     onSelectedIdsChanged: reportSelection()
 

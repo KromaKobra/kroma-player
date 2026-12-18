@@ -14,7 +14,7 @@ selection, clipboard, input helpers, and its existing public primitives.
 | `editing/` | Metadata field/slider rows, external IDs, album split/unify dialogs |
 | `importing/` | Import sources, split button, status legend, scan options dialog |
 | `library/` | Collection grids/lists, cards/delegates, detail hero, badges, display options |
-| `playback/` | Player bar, seek/volume, lyrics timeline, equalizer, focus handle |
+| `playback/` | Player bar, seek/volume, `LyricsPane` (reading, editing, retiming), its timeline, `ArtworkPane`, equalizer, focus handle |
 | `search/` | `SearchChip`, `FilterPopup`, `TopMatches`, `SearchMessage`, and `Filters.js` (all filter wording) |
 | `settings/` | Searchable setting controls, page/tab layout, vault move guide |
 | `shell/` | Title bar, navigation/history, sidebars/details, resize handles/grips |

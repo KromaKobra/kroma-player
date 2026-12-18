@@ -28,7 +28,7 @@ import "../controls"
  * Every draft mutation leaves by a signal. This component owns geometry and
  * gesture and nothing else — it never computes a timecode, exactly as the row
  * editor never does, so the draft's rules stay in one place in
- * `views/playback/NowPlayingView.qml`.
+ * `LyricsPane.qml`.
  */
 Item {
     id: root
@@ -37,6 +37,7 @@ Item {
     property var seconds: []            // its timecodes as numbers, -1 for none
     property real extent: 1             // how long the timeline is, in seconds
     property real position: 0           // playerVM.position
+    property bool live: true            // whether that is a position in this draft
 
     // Height is time. 25 is where the editor opens — a three-minute song is
     // ~4500px, which is a long scroll but the one that keeps a four-second
@@ -203,9 +204,11 @@ Item {
         root._followNow()
     }
 
-    onPositionChanged: root._placePlayhead(true)
+    // Hidden, the crawl would keep the whole window drawing frames for a line
+    // nobody can see. Coming back puts the playhead straight where it belongs.
+    onPositionChanged: if (root.visible) root._placePlayhead(true)
     onPxPerSecChanged: root._placePlayhead(false)
-    onVisibleChanged: if (root.visible) { root._placePlayhead(false); root._followNow() }
+    onVisibleChanged: { root._placePlayhead(false); root._followNow() }
     Component.onCompleted: root._placePlayhead(false)
 
     // ------------------------------------------------------------ following
@@ -232,7 +235,7 @@ Item {
     // 35% down the viewport: enough of what is coming to read ahead, enough of
     // what has gone to see what a drag just did.
     function _followNow() {
-        if (!root.follow || !root.visible)
+        if (!root.follow || !root.visible || !root.live)
             return
         root._setContentY(root.playheadY - flick.height * 0.35)
     }
@@ -339,7 +342,7 @@ Item {
                     readonly property real endTime: root.endOf(index)
                     // Whether the playhead is inside this block — which is the
                     // whole of what a timing *means*, so it is worth showing.
-                    readonly property bool current: root.position >= startTime
+                    readonly property bool current: root.live && root.position >= startTime
                                                     && root.position < endTime
                     readonly property bool roomy: block.height >= 22
 
@@ -395,7 +398,8 @@ Item {
                         clearable: false
                         placeholder: "…"
                         forwardMultilinePaste: true
-                        Component.onCompleted: text = block.words
+                        // A long line in a narrow panel reads from its beginning.
+                        Component.onCompleted: { text = block.words; cursorPosition = 0 }
                         onEdited: function (value) { root.wordsEdited(block.index, value) }
                         onPastedLines: function (lines) {
                             var at = cursorPosition
@@ -434,7 +438,10 @@ Item {
                     }
 
                     onTimeChanged: if (!timeField.inputFocus) timeField.text = block.time
-                    onWordsChanged: if (!wordsField.inputFocus) wordsField.text = block.words
+                    onWordsChanged: if (!wordsField.inputFocus) {
+                        wordsField.text = block.words
+                        wordsField.cursorPosition = 0
+                    }
                 }
             }
 
@@ -445,6 +452,7 @@ Item {
 
             Item {
                 id: playhead
+                visible: root.live
                 y: root.playheadY
                 width: content.width
                 height: 2

@@ -216,6 +216,11 @@ Item {
             onClicked: root.workspace.openPanel("details")
         }
         LayoutButton {
+            id: addPanel
+            text: "Add Panel"
+            onClicked: panelMenu.popup(addPanel, 0, addPanel.height)
+        }
+        LayoutButton {
             text: "Reset Layout"
             onClicked: root.workspace.reset()
         }
@@ -259,6 +264,25 @@ Item {
             text: "Close"; glyph: "winClose"; closing: true
             width: 46; height: 40
             onClicked: if (root.targetWindow) root.targetWindow.close()
+        }
+    }
+
+    // Panels that are not part of the familiar row. Choosing one that is
+    // already open brings it forward.
+    NocturneMenu {
+        id: panelMenu
+        objectName: "addPanelMenu"
+        MenuRow {
+            text: "Queue"; iconName: "navQueue"
+            onTriggered: root.workspace.openPanel("queue")
+        }
+        MenuRow {
+            text: "Lyrics"; iconName: "stage-mic"
+            onTriggered: root.workspace.openPanel("lyrics")
+        }
+        MenuRow {
+            text: "Artwork"; iconName: "disc"
+            onTriggered: root.workspace.openPanel("artwork")
         }
     }
 

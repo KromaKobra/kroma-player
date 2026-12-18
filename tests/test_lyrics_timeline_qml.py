@@ -509,6 +509,21 @@ def test_a_seek_snaps_the_playhead_rather_than_gliding_to_it(editor, timeline):
     assert timeline.property("follow") is True
 
 
+def test_nothing_crawls_while_the_timeline_is_hidden(editor, timeline):
+    """A crawl that nobody can see still redraws the whole window to show it."""
+    editor.open_with(SYNCED)
+    _play_to(editor, timeline, 12.0)
+    timeline.setProperty("visible", False)
+    before = timeline.property("playheadY")
+    editor.lyric_vm._player_vm._position = 18.0
+    editor.lyric_vm._player_vm.position_changed.emit()
+    editor.settle()
+    assert timeline.property("playheadY") == before
+
+    timeline.setProperty("visible", True)
+    assert timeline.property("playheadY") == pytest.approx(18.0 * PX)
+
+
 # ==================================================================
 # Nothing above emits a QML warning
 # ==================================================================

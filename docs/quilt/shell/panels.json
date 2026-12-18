@@ -1,0 +1,580 @@
+{
+ "head-fixed": [
+  {
+   "launch": {
+    "ms": 635.7,
+    "rssKiB": 371308
+   },
+   "familiar": {
+    "cpuPct": 2.6,
+    "frames": 45,
+    "changeMs": 3.45,
+    "objects": 14033
+   }
+  },
+  {
+   "launch": {
+    "ms": 614.1,
+    "rssKiB": 371424
+   },
+   "familiar": {
+    "cpuPct": 2.72,
+    "frames": 48,
+    "changeMs": 3.31,
+    "objects": 14033
+   }
+  },
+  {
+   "launch": {
+    "ms": 607.4,
+    "rssKiB": 371200
+   },
+   "familiar": {
+    "cpuPct": 1.74,
+    "frames": 20,
+    "changeMs": 4.06,
+    "objects": 14033
+   }
+  },
+  {
+   "launch": {
+    "ms": 608.1,
+    "rssKiB": 370360
+   },
+   "familiar": {
+    "cpuPct": 2.92,
+    "frames": 47,
+    "changeMs": 3.26,
+    "objects": 14033
+   }
+  },
+  {
+   "launch": {
+    "ms": 619.8,
+    "rssKiB": 371412
+   },
+   "familiar": {
+    "cpuPct": 1.99,
+    "frames": 30,
+    "changeMs": 3.53,
+    "objects": 14033
+   }
+  }
+ ],
+ "now-fixed": [
+  {
+   "launch": {
+    "ms": 635.5,
+    "rssKiB": 371876
+   },
+   "familiar": {
+    "cpuPct": 2.73,
+    "frames": 50,
+    "changeMs": 4.16,
+    "objects": 14166
+   }
+  },
+  {
+   "launch": {
+    "ms": 606.0,
+    "rssKiB": 372108
+   },
+   "familiar": {
+    "cpuPct": 2.35,
+    "frames": 50,
+    "changeMs": 3.42,
+    "objects": 14166
+   }
+  },
+  {
+   "launch": {
+    "ms": 612.1,
+    "rssKiB": 372060
+   },
+   "familiar": {
+    "cpuPct": 1.65,
+    "frames": 20,
+    "changeMs": 3.69,
+    "objects": 14166
+   }
+  },
+  {
+   "launch": {
+    "ms": 602.9,
+    "rssKiB": 371052
+   },
+   "familiar": {
+    "cpuPct": 2.27,
+    "frames": 46,
+    "changeMs": 3.3,
+    "objects": 14166
+   }
+  },
+  {
+   "launch": {
+    "ms": 625.4,
+    "rssKiB": 372172
+   },
+   "familiar": {
+    "cpuPct": 2.45,
+    "frames": 49,
+    "changeMs": 3.7,
+    "objects": 14166
+   }
+  }
+ ],
+ "head-quilt": [
+  {
+   "launch": {
+    "ms": 651.0,
+    "rssKiB": 376652
+   },
+   "familiar": {
+    "cpuPct": 2.2,
+    "frames": 36,
+    "changeMs": 4.8,
+    "objects": 14080
+   }
+  },
+  {
+   "launch": {
+    "ms": 647.0,
+    "rssKiB": 377012
+   },
+   "familiar": {
+    "cpuPct": 1.8,
+    "frames": 27,
+    "changeMs": 4.84,
+    "objects": 14080
+   }
+  },
+  {
+   "launch": {
+    "ms": 635.6,
+    "rssKiB": 376952
+   },
+   "familiar": {
+    "cpuPct": 1.77,
+    "frames": 27,
+    "changeMs": 4.25,
+    "objects": 14080
+   }
+  },
+  {
+   "launch": {
+    "ms": 638.3,
+    "rssKiB": 376756
+   },
+   "familiar": {
+    "cpuPct": 2.54,
+    "frames": 51,
+    "changeMs": 4.56,
+    "objects": 14080
+   }
+  },
+  {
+   "launch": {
+    "ms": 639.2,
+    "rssKiB": 377000
+   },
+   "familiar": {
+    "cpuPct": 2.72,
+    "frames": 49,
+    "changeMs": 4.79,
+    "objects": 14080
+   }
+  }
+ ],
+ "now-quilt": [
+  {
+   "launch": {
+    "ms": 638.7,
+    "rssKiB": 380036
+   },
+   "familiar": {
+    "cpuPct": 1.36,
+    "frames": 28,
+    "changeMs": 4.81,
+    "objects": 14224
+   },
+   "closed": {
+    "cpuPct": 1.33,
+    "frames": 20,
+    "changeMs": 4.91,
+    "objects": 14224
+   },
+   "visible": {
+    "cpuPct": 1.56,
+    "frames": 31,
+    "changeMs": 8.97,
+    "objects": 14378
+   },
+   "hidden": {
+    "cpuPct": 1.61,
+    "frames": 20,
+    "changeMs": 4.4,
+    "objects": 14378
+   },
+   "closedAgain": {
+    "cpuPct": 1.14,
+    "frames": 20,
+    "changeMs": 4.95,
+    "objects": 14229
+   },
+   "cycles": [
+    [
+     435956,
+     14229
+    ],
+    [
+     435996,
+     14229
+    ],
+    [
+     436004,
+     14229
+    ],
+    [
+     436008,
+     14229
+    ],
+    [
+     436008,
+     14229
+    ],
+    [
+     436012,
+     14229
+    ],
+    [
+     436012,
+     14229
+    ],
+    [
+     436012,
+     14229
+    ],
+    [
+     436012,
+     14229
+    ],
+    [
+     436012,
+     14229
+    ]
+   ]
+  },
+  {
+   "launch": {
+    "ms": 659.2,
+    "rssKiB": 377612
+   },
+   "familiar": {
+    "cpuPct": 2.49,
+    "frames": 32,
+    "changeMs": 4.53,
+    "objects": 14224
+   },
+   "closed": {
+    "cpuPct": 1.19,
+    "frames": 20,
+    "changeMs": 4.86,
+    "objects": 14224
+   },
+   "visible": {
+    "cpuPct": 1.65,
+    "frames": 30,
+    "changeMs": 10.74,
+    "objects": 14378
+   },
+   "hidden": {
+    "cpuPct": 2.53,
+    "frames": 20,
+    "changeMs": 7.38,
+    "objects": 14378
+   },
+   "closedAgain": {
+    "cpuPct": 1.67,
+    "frames": 20,
+    "changeMs": 5.03,
+    "objects": 14229
+   },
+   "cycles": [
+    [
+     435144,
+     14229
+    ],
+    [
+     435220,
+     14229
+    ],
+    [
+     435232,
+     14229
+    ],
+    [
+     435232,
+     14229
+    ],
+    [
+     435240,
+     14229
+    ],
+    [
+     435240,
+     14229
+    ],
+    [
+     435240,
+     14229
+    ],
+    [
+     435240,
+     14229
+    ],
+    [
+     435244,
+     14229
+    ],
+    [
+     435248,
+     14229
+    ]
+   ]
+  },
+  {
+   "launch": {
+    "ms": 646.2,
+    "rssKiB": 376780
+   },
+   "familiar": {
+    "cpuPct": 1.44,
+    "frames": 21,
+    "changeMs": 4.42,
+    "objects": 14224
+   },
+   "closed": {
+    "cpuPct": 1.22,
+    "frames": 20,
+    "changeMs": 4.33,
+    "objects": 14224
+   },
+   "visible": {
+    "cpuPct": 1.53,
+    "frames": 31,
+    "changeMs": 9.53,
+    "objects": 14378
+   },
+   "hidden": {
+    "cpuPct": 1.34,
+    "frames": 20,
+    "changeMs": 4.52,
+    "objects": 14378
+   },
+   "closedAgain": {
+    "cpuPct": 1.11,
+    "frames": 20,
+    "changeMs": 4.79,
+    "objects": 14229
+   },
+   "cycles": [
+    [
+     434664,
+     14229
+    ],
+    [
+     434736,
+     14229
+    ],
+    [
+     434804,
+     14229
+    ],
+    [
+     434808,
+     14229
+    ],
+    [
+     434816,
+     14229
+    ],
+    [
+     434816,
+     14229
+    ],
+    [
+     434816,
+     14229
+    ],
+    [
+     434816,
+     14229
+    ],
+    [
+     434816,
+     14229
+    ],
+    [
+     434820,
+     14229
+    ]
+   ]
+  },
+  {
+   "launch": {
+    "ms": 630.8,
+    "rssKiB": 376740
+   },
+   "familiar": {
+    "cpuPct": 2.49,
+    "frames": 53,
+    "changeMs": 4.7,
+    "objects": 14224
+   },
+   "closed": {
+    "cpuPct": 1.16,
+    "frames": 20,
+    "changeMs": 4.45,
+    "objects": 14224
+   },
+   "visible": {
+    "cpuPct": 1.43,
+    "frames": 30,
+    "changeMs": 8.6,
+    "objects": 14378
+   },
+   "hidden": {
+    "cpuPct": 1.39,
+    "frames": 20,
+    "changeMs": 4.62,
+    "objects": 14378
+   },
+   "closedAgain": {
+    "cpuPct": 1.07,
+    "frames": 20,
+    "changeMs": 5.07,
+    "objects": 14229
+   },
+   "cycles": [
+    [
+     434816,
+     14229
+    ],
+    [
+     434944,
+     14229
+    ],
+    [
+     434952,
+     14229
+    ],
+    [
+     434952,
+     14229
+    ],
+    [
+     434960,
+     14229
+    ],
+    [
+     434960,
+     14229
+    ],
+    [
+     434960,
+     14229
+    ],
+    [
+     434960,
+     14229
+    ],
+    [
+     434964,
+     14229
+    ],
+    [
+     434964,
+     14229
+    ]
+   ]
+  },
+  {
+   "launch": {
+    "ms": 636.5,
+    "rssKiB": 377248
+   },
+   "familiar": {
+    "cpuPct": 1.25,
+    "frames": 28,
+    "changeMs": 4.85,
+    "objects": 14224
+   },
+   "closed": {
+    "cpuPct": 1.16,
+    "frames": 20,
+    "changeMs": 4.17,
+    "objects": 14224
+   },
+   "visible": {
+    "cpuPct": 1.61,
+    "frames": 35,
+    "changeMs": 8.58,
+    "objects": 14378
+   },
+   "hidden": {
+    "cpuPct": 1.36,
+    "frames": 20,
+    "changeMs": 4.57,
+    "objects": 14378
+   },
+   "closedAgain": {
+    "cpuPct": 1.16,
+    "frames": 20,
+    "changeMs": 4.5,
+    "objects": 14229
+   },
+   "cycles": [
+    [
+     435180,
+     14229
+    ],
+    [
+     435300,
+     14229
+    ],
+    [
+     435320,
+     14229
+    ],
+    [
+     435320,
+     14229
+    ],
+    [
+     435328,
+     14229
+    ],
+    [
+     435328,
+     14229
+    ],
+    [
+     435328,
+     14229
+    ],
+    [
+     435328,
+     14229
+    ],
+    [
+     435328,
+     14229
+    ],
+    [
+     435328,
+     14229
+    ]
+   ]
+  }
+ ]
+}

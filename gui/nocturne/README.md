@@ -38,9 +38,14 @@ Requires GUI API version 18 (Kroma Player with `docs/GUI_API.md`).
   handle fades in at the bottom of it, and pressing that gives that half the
   width and hides the other. Pressing it again brings the split back. The
   choice is remembered between launches, and a window too narrow to have two
-  halves (under 900px) shows the artwork alone as it always has.
+  halves (under 900px) shows the artwork alone as it always has. Lyrics being
+  edited stay open when you go elsewhere or the track changes, and are saved to
+  the track they were opened on.
 - **Queue** — the queue and play history behind one toggle, with the playing
   row marked by an animated level meter.
+- **Music panels** — with the experimental dock shell, Queue, Lyrics and Artwork
+  can each have a panel of their own. See
+  [the dock shell guide](../../docs/quilt/shell/README.md#music-panels-phase-07).
 - **Search** — the search box always searches your library, as you type:
   songs in a list, with the artists, albums and playlists whose name matched in
   a strip above it and as tabs. `Filter` builds structured conditions (BPM,
@@ -124,8 +129,8 @@ including tiling window managers; no manual window geometry is used.
 Transport keys are bound on a focus scope rather than as global shortcuts, so
 typing a space into the search box types a space.
 
-While a **retime** is running in Now Playing, four of them mean something else —
-the one place in the interface where that is true:
+While a **retime** is running and its lines are on screen, four of them mean
+something else — the one place in the interface where that is true:
 
 | Key | Action |
 |---|---|
@@ -393,7 +398,7 @@ Nocturne/             QML module — design tokens and primitives
   Theme.qml             dark and light palettes, spacing, type, motion, accents
   Icons.qml             ~40 icons as inline SVG; no image files ship
   Fmt.qml               duration/date/count formatting
-  TrackSelection.qml    registry of the visible track list — see Selection
+  TrackSelection.qml    the visible track lists and the one in use — see Selection
   Icon, IconButton, Pill, NocturneTooltip
   WheelSteps.qml        wheel input read as whole steps, for the rail and tabs
   ScrollGesture.qml     Wayland finger-release momentum using Qt's native flick
@@ -403,13 +408,14 @@ components/           Reusable pieces, grouped by responsibility
   artwork/              covers, shared corner masks, ambient background
   chips/                artist/album pickers and contributor chip stacks
   controls/             buttons, fields, menus, labels, headers, toast
-  docking/              Nocturne's theme for Quilt panels; not loaded by main.qml yet,
-                        see docs/quilt/theme.md
+  docking/              the optional Quilt shell, its saved layout and theme, see
+                        docs/quilt/shell/README.md
   dialogs/              shared prompts, playlists, backup/export, consent, updates
   editing/              metadata field rows and album split/unify dialogs
   importing/            import button, legend, options, ImportSources.js
   library/              collection layouts, cards, heroes, badges, display options
-  playback/             transport, seek/volume, lyrics, meters, focus handle
+  playback/             transport, seek/volume, lyrics and artwork panes, meters,
+                        focus handle
   search/               chips, filter popup, top-matches strip, messages, Filters.js
   settings/             searchable controls, pane, tab bar, vault move guide
   shell/                navigation, title bar, sidebars, details, window resizing
@@ -607,6 +613,12 @@ Escape and the ambient press are window-level gestures, but the selection lives
 in whichever `TrackTable` is on screen. The `TrackSelection` singleton is how
 they meet: the table registers itself there while it is `active`, so nothing in
 between has to forward a signal it has no other use for.
+
+A docked Queue puts a second list on screen. Each list keeps its own selection
+and both gestures clear all of them. The details panel can describe only one, so
+`TrackSelection.table` names the list used last and only that one reports to
+`sidebarVM`. Showing a panel does not count as using it. When the list in use
+goes away, the page's own list takes over, or the page decides.
 
 Scrolling uses native Qt Quick viewports. At startup the app doubles Qt's
 platform wheel-line hint for farther mouse-wheel travel, without scaling finger

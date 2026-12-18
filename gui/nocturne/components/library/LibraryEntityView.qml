@@ -25,9 +25,17 @@ Item {
     signal createRequested()
 
     LibrarySelection { id: selection; model: root.model }
-    function handleClick(uid, ctrl, shift) { selection.click(uid, ctrl, shift) }
+    function handleClick(uid, ctrl, shift) {
+        selection.click(uid, ctrl, shift)
+        if (active) TrackSelection.use(root)
+    }
     function clearSelection() { selection.clear() }
-    function prepareActivation(uid) { selection.activate(uid) }
+    function prepareActivation(uid) {
+        selection.activate(uid)
+        if (active) TrackSelection.use(root)
+    }
+    // The details panel describes tracks, and a selected artist is not one.
+    function reportSelection() { sidebarVM.setSelection([]) }
     function playEntity(uid) {
         selection.deselectTimer.stop()
         playerVM.playEntries(model.playbackEntries([uid]))
@@ -45,11 +53,10 @@ Item {
         contextMenu.popup()
     }
     onActiveChanged: {
-        if (active) {
-            TrackSelection.table = root
-            sidebarVM.setSelection([])
-        } else if (TrackSelection.table === root) TrackSelection.table = null
+        if (active) TrackSelection.show(root)
+        else TrackSelection.hide(root)
     }
+    Component.onDestruction: TrackSelection.hide(root)
     LibraryCollectionMenu {
         id: ownMenu
         objectName: root.viewKey + "CollectionMenu"

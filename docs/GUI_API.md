@@ -1348,6 +1348,7 @@ check `mode` and `selectionCount`. Signals: `info_changed`, `active_changed`.
 `synced_lines`, `synced_timestamps`, `current_line_index`, `is_fetching`,
 `is_retiming`, `retime_lines`, `retime_times`, `retime_index`,
 `can_finish_retime`. Slots: `fetchLyrics()`, `saveLyrics(times, lines)`,
+`saveLyricsFor(trackId, times, lines)`,
 `insertionTimes(times, index, count)`, `sortedIndex(times, index)`,
 `splitPastedLines(text)`, `parseTimes(times)`, `beginRetime()`, `markLine()`, `undoMark()`,
 `finishRetime()`, `cancelRetime()`. Signals: `lyrics_changed`, `current_line_changed`,
@@ -1380,7 +1381,9 @@ it: `currentIndex: -1` is fine for a `ListView`, but a delegate that decides
 nothing has been reached yet.
 
 Set `active` to `false` while your lyrics panel is hidden. Lyrics are loaded on
-demand and the backend skips that work while inactive — and the first time you
+demand and the backend skips that work while inactive. `current_line_index`
+stands still too, and setting `active` back to `true` brings both up to date at
+once, paused or not. The first time you
 set it `true`, the backend also copies any lyrics embedded in the library's audio
 files into its database, once per library, in the background. That is a
 read-only walk; your files are not touched by it.
@@ -1429,6 +1432,12 @@ Two outcomes worth handling:
   the signal has already arrived by the time it returns.
 - **A document with nothing in it deletes the lyrics** rather than saving an
   empty one, so clearing the editor does what it looks like it does.
+
+`saveLyrics` writes to whichever track is playing *when it is called*. If your
+editor can stay open while the queue moves on, remember
+`playerVM.current_track_id` when the draft is opened and call
+`saveLyricsFor(trackId, times, lines)` instead. It takes the same arguments and
+refuses the same way, also when the track has since been deleted.
 
 #### The editor's rules
 
@@ -3139,6 +3148,10 @@ Additive. GUI APIs 15–17 remain supported. Plugin API remains 14, minimum 13.
 - Session queue_entries/history_entries persist only id, allowlisted sourceType,
   collection sourceId and via. Legacy bare-id vectors remain available. Search,
   library, queue, history and Home surfaces never carry query/filter text.
+- `lyricVM.saveLyricsFor(trackId, times, lines)`: `saveLyrics` for a named track,
+  so a draft that outlives its track does not land on the next one.
+- `lyricVM.current_line_index` no longer moves while `active` is `false`. It is
+  brought up to date when `active` becomes `true`.
 
 #### What changed in version 17
 

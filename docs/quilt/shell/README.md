@@ -30,9 +30,70 @@ In the original row the sidebars retain the phase 05 gestures. While editing and
 
 Nocturne stores one JSON string under the GUI-scoped session key `window.workspace`. Version 1 contains Quilt's public layout, the custom flag and remembered sidebar sizes and collapse state. The window still writes the four legacy sidebar keys for the fixed fallback. A valid workspace takes precedence on the next Quilt launch. No named preferences or Quilt autosave key are used.
 
-[Workspace.js](../../../gui/nocturne/components/docking/Workspace.js) checks the versions, panel inventory, current tabs, split fractions and sidebar widths before restore. Every panel must occur once, either in the tree or explicitly closed. Main must be in the tree. A missing or invalid workspace starts from the legacy sidebar keys and Quilt's reset layout. An ordinary launch without the switch ignores the workspace.
+[Workspace.js](../../../gui/nocturne/components/docking/Workspace.js) checks the versions, panel inventory, current tabs, split fractions and sidebar widths before restore. Navigation, Main and Details must occur once, either in the tree or explicitly closed. The music panels may occur once or be missing, which means closed, so a session from phase 06 still loads. Main must be in the tree. A missing or invalid workspace starts from the legacy sidebar keys and Quilt's reset layout. An ordinary launch without the switch ignores the workspace.
 
 The window initializes the dock after registration. The dock coalesces settled changes for 300 ms before handing them to settingsVM, which has its own disk flush timer. It skips duplicate snapshots, active split drags and drafts. Closing saves settled changes before the window syncs the session. A crash before the timers fire can lose the newest change.
+
+## Music panels (phase 07)
+
+Queue, Lyrics and Artwork can each have a panel. Choose **Customize Layout**, then **Add Panel**. A new panel opens on the right, or in the right-hand tab group if there is one. Drag its tab to place it, then choose Done. Close it with its tab's close button while editing. The familiar row has none of them, and Reset Layout returns to it. The existing Details panel is the track information panel: it describes the selection, or the playing track when nothing is selected.
+
+Phase 06 builds do not know the new IDs. Going back to one after saving a layout with a music panel starts from the familiar row.
+
+### Who owns what
+
+| Panel | View | Unsaved or selected state |
+|---|---|---|
+| Queue | The one QueueView, borrowed from its page | Its own selection, kept in the queue's model |
+| Lyrics | The one [LyricsPane](../../../gui/nocturne/components/playback/LyricsPane.qml), borrowed from Now Playing | The lyric draft and the track it was opened on. A retime session stays in the view model |
+| Artwork | Its own [ArtworkPane](../../../gui/nocturne/components/playback/ArtworkPane.qml), built when first seen and released when closed | None |
+| Details | The one InfoPanel, as before | None |
+| Main | Every page and editor | Metadata edits, held by the edit view models |
+
+- Borrowing changes an item's visual parent, as phase 05 does for the sidebars. There is no second editor for a record and no second set of subscriptions. While Queue is docked its page shows a button that raises the panel, and choosing Queue in the rail or pressing Ctrl+2 raises it too. While Lyrics is docked, Now Playing shows Up Next.
+- A lyric draft survives page changes, moving, tabbing, closing and a change of track. Under its header it then names the track it belongs to, and it saves to that track. Closing the application still discards it, as before.
+- Every list on screen keeps its own selection. The details describe the one used last. Opening a panel does not count as using it. When that list goes away, the page's list or the track editor takes the details back. Escape and a press on the background clear every list on screen.
+- Playback keys work from a music panel, because the dock passes them on to Main's key handler. Qt leaves the keyboard with a hidden item, so when a panel is closed or goes behind a tab the dock moves the focus to Main. Otherwise typing would continue in a draft nobody can see. Retime keys apply only while the lines are visible.
+
+### What runs when
+
+| | On screen | Behind a tab | Closed |
+|---|---|---|---|
+| Lyrics | Loads and follows the playhead | Nothing until it returns, then loads once | Same, unless Now Playing shows them |
+| Lyric timeline | Crawls with the playhead | Still, then jumps to the current position | Still |
+| Artwork | Requests each new cover | Holds the last cover, then requests the current one | Not built |
+| Details | Reads the selected or playing track | Marks itself stale, then reads once | Same |
+| Queue | Draws its rows | Its model follows the queue, which playback needs anyway. Its equalizer stops | Same |
+| Home and History in Main | As before | Inactive, then refreshed | Main cannot be closed |
+
+The view models already had an `active` flag with catch-up, so this needed no lifecycle support in Quilt. `panel.visible` and `panel.isOpen` were enough.
+
+### What it costs
+
+Median and range of five warm processes each, Kroma 8aa6a05 against this phase, alternating revisions and shells. Software renderer, 1440 × 900, 1200 tracks, Songs page, local Opus playing. [Raw data](panels.json), [script](../../../tests/nocturne_panels.py).
+
+| Familiar row | Fixed before | Fixed after | Dock before | Dock after |
+|---|---:|---:|---:|---:|
+| Launch ms | 614 (607–636) | 612 (603–636) | 639 (636–651) | 639 (631–659) |
+| Launch RSS MiB | 362.6 | 363.3 | 368.1 | 368.4 |
+| Playing CPU % | 2.6 (1.7–2.9) | 2.4 (1.7–2.7) | 2.2 (1.8–2.7) | 1.4 (1.3–2.5) |
+| Track change ms | 3.5 (3.3–4.1) | 3.7 (3.3–4.2) | 4.8 (4.3–4.8) | 4.7 (4.4–4.9) |
+
+| Dock after | All closed | All visible | Hidden behind Main | Closed again |
+|---|---:|---:|---:|---:|
+| Playing CPU % | 1.2 (1.2–1.3) | 1.6 (1.4–1.7) | 1.4 (1.3–2.5) | 1.1 (1.1–1.7) |
+| Frames in one second | 20 | 31 (30–35) | 20 | 20 |
+| Track change ms | 4.5 (4.2–4.9) | 9.0 (8.6–10.7) | 4.6 (4.4–7.4) | 5.0 (4.5–5.1) |
+| Objects in the window | 14224 | 14378 | 14378 | 14229 |
+
+- The familiar arrangement shows no change outside the ranges, apart from under 1 MiB of memory. Its playback samples were taken right after startup and vary widely. The second table is steadier.
+- Hidden panels cost what closed ones do. Visible ones add frames, for the lyrics and equalizer, and about 4.5 ms of work per track change.
+- The object count stayed the same through ten cycles of opening and closing all three panels, in every run, and memory rose by 56–156 KiB. Subscriptions to the player, lyrics and queue did not grow either. Rows that a list has released stay subscribed until QML collects them. That also happens at 8aa6a05 on an ordinary track change, so the test collects before it counts.
+- Track change is the time the announcement takes, not the time until the next frame. GPU rendering, longer sessions and larger queues are unmeasured.
+
+No shared control was swapped for a Quilt one. The panels reuse existing Nocturne controls, so there was nothing to gain, and the row and album delegates are unchanged.
+
+Added panels raise the window's minimum size, up to the size of the screen. Past that they are squeezed below their own minimum, and their buttons can be clipped.
 
 ## Ownership and constraints
 
@@ -48,7 +109,8 @@ Use the offscreen test defaults. Run the same tests with and without the environ
 
 ```bash
 KROMA_TEST_QUILT_SHELL=1 python -m pytest -q tests/test_{sidebar,sidebar_elastic,right_sidebar,live_resize,tab_navigation,grid_reflow,track_selection_qml,grid_selection_qml,title_bar,sidebar_header,sidebar_pins,scroll_tabs,library_collection_behavior,queue_dismiss}.py
-python -m pytest -q tests/test_quilt_theme.py tests/test_quilt_docking.py tests/test_quilt_shell.py tests/test_gui_packages.py tests/test_smoke_mode.py
+python -m pytest -q tests/test_quilt_theme.py tests/test_quilt_docking.py tests/test_quilt_shell.py tests/test_quilt_music_panels.py tests/test_gui_packages.py tests/test_smoke_mode.py
+CAPTURE=panels.json KROMA_TEST_QUILT_SHELL=1 QT_QUICK_BACKEND=software python -m pytest -q tests/nocturne_panels.py
 sh tests/capture-nocturne.sh
 KROMA_TEST_QUILT_SHELL=1 sh tests/capture-nocturne.sh
 ```

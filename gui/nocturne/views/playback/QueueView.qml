@@ -11,6 +11,10 @@ Item {
     id: root
 
     property bool active: false
+    // In a dock panel of its own, which can be far narrower than a page.
+    property bool docked: false
+    readonly property bool compact: docked && width < 480
+    readonly property int sideMargin: docked ? Theme.gap : Theme.gapXl
     property var columnLayouts: null
 
     // Forwarded up to the window, which owns navigation.
@@ -25,6 +29,7 @@ Item {
         anchors.top: parent.top
         anchors.left: parent.left
         anchors.right: parent.right
+        sideMargin: root.sideMargin
         title: root.showingHistory ? "History" : "Queue"
         subtitle: root.showingHistory
                   ? Fmt.count(table.count, "track") + " played"
@@ -37,13 +42,16 @@ Item {
             anchors.verticalCenter: parent.verticalCenter
             id: toggle
             options: ["Queue", "History"]
+            itemPadding: root.compact ? 10 : 18
             currentIndex: 0
         }
 
         AppButton {
             anchors.verticalCenter: parent.verticalCenter
-            text: "Clear"
+            text: root.compact ? "" : "Clear"
             iconName: "trash"
+            Accessible.role: Accessible.Button
+            Accessible.name: "Clear the queue"
             variant: "ghost"
             visible: !root.showingHistory && table.count > 0
             onClicked: confirmClear.open()
@@ -57,7 +65,8 @@ Item {
         anchors.left: parent.left
         anchors.right: parent.right
         anchors.bottom: parent.bottom
-        sideMargin: Theme.gapXl
+        sideMargin: root.sideMargin
+        docked: root.docked
 
         sourceType: root.showingHistory ? "history" : "queue"
         mode: root.showingHistory ? "history" : "queue"

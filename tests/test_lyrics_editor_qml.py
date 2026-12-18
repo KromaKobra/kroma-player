@@ -3,7 +3,7 @@
 `tests/test_lyrics_edit.py` covers what the view model does with a finished
 draft, and `tests/test_lyrics_editing.py` covers the arithmetic under it. What
 neither reaches is the part in between: the draft itself lives in a QML
-`ListModel` in `gui/nocturne/views/playback/NowPlayingView.qml`, deliberately, because a
+`ListModel` in `gui/nocturne/components/playback/LyricsPane.qml`, deliberately, because a
 per-keystroke conversation with the backend would rewrite the list the editor's
 own text fields are reading and Qt drops a field's binding the moment somebody
 types into it.
@@ -118,7 +118,7 @@ def editor(qt_app, tmp_path_factory):
         player._current_track = track_service.track_repo.session.get(Track, track_id)
         player.current_track_changed.emit()
 
-        view = window.findChild(QObject, "npv")
+        view = window.findChild(QObject, "lyricsEditor")
         model = window.findChild(QObject, "lyricsDraft")
         assert view is not None and model is not None
 

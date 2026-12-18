@@ -1,0 +1,148 @@
+import QtQuick
+import QtQuick.Effects
+import Nocturne
+import "../artwork"
+import "../controls"
+import "../dialogs"
+
+// The playing track's sleeve, its name, and what can be done with it. Holds no
+// state, so Now Playing and the Artwork panel each have their own.
+Item {
+    id: root
+
+    property string coverHash: playerVM.current_track_cover_hash
+    // Where the column ends, for whatever sits beneath it.
+    readonly property real contentBottom: artColumn.y + artColumn.height
+
+    signal detailsRequested()
+
+    Column {
+        id: artColumn
+        anchors.centerIn: parent
+        width: parent.width
+        spacing: Theme.gapLg
+
+        Item {
+            // Square, so whichever of the three limits binds first
+            // wins: the column's width, its height less the 224px the
+            // title/artist block, the button row and the focus handle
+            // below need, or the ceiling. That 224 is a constant rather
+            // than a measurement on purpose — measuring the siblings
+            // would make the column's height depend on the art's, which
+            // depends on the column's height.
+            //
+            // It was 190 before the handle: a gapXl more, which is what
+            // keeps the handle inside the half at the window's minimum
+            // height with a one-line title. Unconditional, so the
+            // artwork never resizes for a reason nobody can see.
+            //
+            // 800 is the backend's ORIGINAL_SIZE: the master embedded
+            // in the file is encoded at that edge, so there is no more
+            // artwork above this size to show and growing further only
+            // stretches what there is.
+            width: Math.min(parent.width, root.height - 224, 800)
+            height: width
+            anchors.horizontalCenter: parent.horizontalCenter
+
+            // Accent-tinted glow pooling under the sleeve. The blur is
+            // allowed to bleed past its own bounds (autoPadding), which
+            // is what turns a plain rounded rect into a halo.
+            Item {
+                id: glowLayer
+                // Slightly larger than the sleeve and pushed down, so the
+                // halo pools below it instead of hiding behind it.
+                width: parent.width * 1.04
+                height: parent.height * 1.04
+                anchors.horizontalCenter: parent.horizontalCenter
+                y: parent.height * 0.05
+
+                Rectangle {
+                    id: glowSource
+                    anchors.fill: parent
+                    radius: Theme.radiusXl
+                    visible: false
+                    gradient: Gradient {
+                        orientation: Gradient.Horizontal
+                        GradientStop { position: 0.0; color: Theme.accent }
+                        GradientStop { position: 1.0; color: Theme.accentAlt }
+                    }
+                }
+
+                MultiEffect {
+                    anchors.fill: parent
+                    source: glowSource
+                    blurEnabled: true
+                    blur: 1.0
+                    blurMax: 64
+                    blurMultiplier: 1.6
+                    opacity: 0.55
+                }
+            }
+
+            CoverArt {
+                anchors.fill: parent
+                radius: Theme.radiusXl
+                tier: 512
+                hash: root.coverHash
+                placeholderText: playerVM.current_track_title
+            }
+        }
+
+        Column {
+            width: parent.width
+            spacing: 6
+
+            Text {
+                width: parent.width
+                text: playerVM.current_track_title
+                horizontalAlignment: Text.AlignHCenter
+                wrapMode: Text.WordWrap
+                maximumLineCount: 2
+                elide: Text.ElideRight
+                color: Theme.text
+                font.family: Theme.displayFamily
+                font.pixelSize: Theme.fzTitle
+                font.weight: Font.DemiBold
+                font.letterSpacing: -0.4
+            }
+
+            Text {
+                width: parent.width
+                text: playerVM.current_track_artist
+                horizontalAlignment: Text.AlignHCenter
+                wrapMode: Text.WordWrap
+                maximumLineCount: 2
+                elide: Text.ElideRight
+                color: Theme.dim
+                font.family: Theme.fontFamily
+                font.pixelSize: Theme.fzMed
+            }
+        }
+
+        Row {
+            anchors.horizontalCenter: parent.horizontalCenter
+            spacing: Theme.gapSm
+
+            AppButton {
+                text: "Add to playlist"
+                iconName: "playlist"
+                variant: "soft"
+                onClicked: addDialog.openFor([playerVM.current_track_id])
+            }
+
+            AppButton {
+                text: "Details"
+                iconName: "info"
+                variant: "ghost"
+                // Nothing is selected on this page, so the panel already
+                // falls back to the playing track — opening it is the
+                // whole action. Pinning the selection to the current id
+                // instead would freeze the panel on this track once
+                // playback moved on.
+                onClicked: root.detailsRequested()
+            }
+        }
+    }
+
+    AddToPlaylistDialog { id: addDialog }
+}

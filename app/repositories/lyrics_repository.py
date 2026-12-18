@@ -118,6 +118,10 @@ class LyricsRepository(BaseRepository[TrackLyrics]):
         self.session.commit()
         return True
 
+    def has_track(self, track_id: int) -> bool:
+        """Whether the track exists. A row for a missing one breaks its foreign key."""
+        return self.session.query(Track.id).filter(Track.id == track_id).first() is not None
+
     def track_ids_without_lyrics(self) -> List[int]:
         """Every track id with no lyrics row, ascending.
 

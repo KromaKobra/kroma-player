@@ -25,9 +25,11 @@ Window {
     height: settingsVM.sessionValue("window.height", 780)
     // Temporary launch switch. A normal launch needs no native Quilt modules.
     property bool quiltShell: Qt.application.arguments.includes("--quilt-shell")
-    minimumWidth: Math.max(940, shell.item ? shell.item.minimumRowWidth : 0)
-    minimumHeight: Math.max(600, titleBar.height + player.height
-                           + (shell.item ? shell.item.minimumHeight : 0))
+    // Added panels can ask for more than the screen has. They are squeezed
+    // then, which beats a window whose far side cannot be reached.
+    minimumWidth: Math.max(940, Math.min(Screen.width, shell.item ? shell.item.minimumRowWidth : 0))
+    minimumHeight: Math.max(600, Math.min(Screen.height, titleBar.height + player.height
+                           + (shell.item ? shell.item.minimumHeight : 0)))
     visible: true
     color: Theme.bg
     title: "Kroma Player"
@@ -58,6 +60,10 @@ Window {
 
     readonly property var workspace: quiltShell && shell.status === Loader.Ready ? shell.item : null
     readonly property bool freeLayout: !!workspace && workspace.freeLayout
+
+    // Open is not the same as on screen once the details can share a tab group.
+    readonly property bool detailsShown: infoOpen
+        && (!freeLayout || workspace.detailsHost.visible)
 
     function showDetails(show) {
         if (freeLayout) {
@@ -242,6 +248,7 @@ Window {
         onCollapsedChanged: if (mainWindow.workspace) mainWindow.workspace.schedule()
         // The tab, not the page: an artist lights Artists, an editor its tab.
         currentIndex: content.tabRootOf(mainWindow.viewIndex)
+        queueDocked: content.queueHost !== null
         libraryMode: Theme.prefs.libraryMode
         reducedMotion: Theme.prefs.reducedMotion
         expandedWidth: settingsVM.sessionValue("window.sidebarWidth", 240)
@@ -274,6 +281,11 @@ Window {
         id: content
         parent: shell.item ? shell.item.mainHost : null
         anchors.fill: parent
+        queueHost: mainWindow.workspace && mainWindow.workspace.queueHost.isOpen
+            ? mainWindow.workspace.queueHost : null
+        lyricsHost: mainWindow.workspace && mainWindow.workspace.lyricsHost.isOpen
+            ? mainWindow.workspace.lyricsHost : null
+        onPanelRequested: panelId => mainWindow.workspace.openPanel(panelId)
         onPageRequested: {
             if (mainWindow.freeLayout && !visible) mainWindow.workspace.openPanel("main")
         }
@@ -298,7 +310,7 @@ Window {
         objectName: "infoPanel"
         parent: shell.item ? shell.item.detailsHost : null
         anchors.fill: parent
-        open: mainWindow.infoOpen
+        open: mainWindow.detailsShown
         drawSurface: false
         clip: true
         visible: width > 0
@@ -345,8 +357,8 @@ Window {
         anchors.left: parent.left
         anchors.right: parent.right
         anchors.bottom: parent.bottom
-        infoOpen: mainWindow.infoOpen
-        onInfoToggled: mainWindow.showDetails(!mainWindow.infoOpen)
+        infoOpen: mainWindow.detailsShown
+        onInfoToggled: mainWindow.showDetails(!mainWindow.detailsShown)
         onArtworkClicked: mainWindow.go(0)
         onBackingToggled: playerVM.toggleBackingTrack()
         onBackingGenerateRequested:
@@ -376,7 +388,7 @@ Window {
     Shortcut { sequence: "Ctrl+4"; onActivated: content.selectTab(3) }
     Shortcut { sequence: "Ctrl+5"; onActivated: content.selectTab(4) }
     Shortcut { sequence: "Ctrl+6"; onActivated: content.selectTab(5) }
-    Shortcut { sequence: "Ctrl+I"; onActivated: mainWindow.showDetails(!mainWindow.infoOpen) }
+    Shortcut { sequence: "Ctrl+I"; onActivated: mainWindow.showDetails(!mainWindow.detailsShown) }
 
     // -------------------------------------------------------- blocked download
 
@@ -545,7 +557,10 @@ Window {
     Component.onCompleted: {
         // Loader establishes its own focus scope while it creates the row.
         // Select the page scope once both the hosts and their children exist.
-        if (workspace) workspace.initialize(settingsVM, mainWindow, nav)
+        if (workspace) {
+            workspace.keyTarget = content
+            workspace.initialize(settingsVM, mainWindow, nav)
+        }
         content.focus = true
         if (settingsVM.sessionValue("window.maximized", false))
             showMaximized()
