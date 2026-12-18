@@ -25,6 +25,7 @@ def add_import_path(engine):
         engine.addImportPath(str(root))
 
 
-def preview_of(resolved):
+def preview_of(resolved, *, dock=False):
     """*resolved*, a Nocturne bundle, opened at its Quilt preview."""
-    return replace(resolved, manifest=replace(resolved.manifest, entry=PREVIEW_ENTRY))
+    entry = "previews/DockPreview.qml" if dock else PREVIEW_ENTRY
+    return replace(resolved, manifest=replace(resolved.manifest, entry=entry))

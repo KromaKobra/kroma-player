@@ -17,6 +17,7 @@ Item {
     property real maximumWidth: 360
     property bool reducedMotion: false
     property bool drawSurface: true
+    property Item resizeHost: null
     property Item headerHost: null
     readonly property Item headerToggle: toggleButton
     property bool headerHovered: false
@@ -342,6 +343,14 @@ Item {
     }
     SidebarResizeHandle {
         id: resizeHandle
+        // Keep the grip above both panels, including its outer six pixels.
+        parent: root.resizeHost || root
+        z: 1
+        // The outer half covers the page margin. A click there still
+        // deselects, while dragging the grip preserves the selection.
+        onTapped: localX => {
+            if (root.resizeHost && localX >= width / 2) TrackSelection.clear()
+        }
         objectName: "sidebarResizeHandle"
         x: root.width - width / 2
         height: parent.height

@@ -20,10 +20,11 @@ Window {
             }
         }
     }
-    Component.onCompleted: S.Theme.spec = spec
 
     DockArea {
         id: dock
+        // This probe shares an engine with the active GUI. Keep its theme local.
+        S.ThemeScope.spec: spec
         anchors.fill: parent
         DockPanel {
             panelId: "main"
@@ -36,7 +37,7 @@ Window {
 
     property string result: ""
     function check() {
-        if (S.Theme.spec !== spec || !button.visible || button.width <= 0)
+        if (!Qt.colorEqual(button.S.ThemeScope.instance.palette.accent, "#288672") || !button.visible || button.width <= 0)
             return
         const before = JSON.stringify(dock.saveLayout())
         dock.closePanel("details")

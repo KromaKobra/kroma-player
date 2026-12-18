@@ -83,8 +83,8 @@ def test_capture(qt_app, db, isolated_library_root, monkeypatch):
     settings.setValue("themeMode", "dark")
     engine = _build_engine(registry)
     directory = bundled_gui_root() / "nocturne"
-    engine.addImportPath(str(directory))
-    engine.load(QUrl.fromLocalFile(str(directory / "main.qml")))
+    from nocturne_shell import load_window
+    load_window(engine, directory)
     window = engine.rootObjects()[0]
 
     def item(name, parent=window):

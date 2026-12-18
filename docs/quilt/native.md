@@ -1,6 +1,6 @@
 # Native Quilt modules for Kroma
 
-Nocturne still uses the phase 01 shell. Running it from source requires no Quilt build. Build Quilt to run the integration probe, develop a GUI that imports Quilt or freeze Kroma. Nothing is installed into a user's vault by these build commands.
+Nocturne defaults to the fixed layout. The [development shell](shell/README.md) uses Quilt when launched with `--quilt-shell`. A regular source launch requires no Quilt build. Build Quilt to run the integration probe, develop a GUI that imports Quilt or freeze Kroma. Nothing is installed into a user's vault by these build commands.
 
 ## Toolchain
 
@@ -25,7 +25,7 @@ python -m PyInstaller --noconfirm kroma-player.spec
 python scripts/smoke-quilt dist/kroma-player
 ```
 
-The default build fetches KromaKobra/quilt commit b03f6a6d582c2701155824df2fbef1dad1afad2e into a temporary directory and removes the checkout after staging. The pin lives in [app/gui/quilt.py](../../app/gui/quilt.py). For development, substitute `python scripts/build-quilt --source ../quilt` to use the working tree including edits. Rerun the default command before packaging. Close running instances first on Windows so DLLs can be replaced.
+The default build fetches KromaKobra/quilt commit b03f6a6d582c2701155824df2fbef1dad1afad2e into a temporary directory, applies the [phase 04 docking patch](docking.md), and removes the checkout after staging. The pin lives in [app/gui/quilt.py](../../app/gui/quilt.py). For development, substitute `python scripts/build-quilt --source ../quilt` to use the working tree including edits. Rerun the default command before packaging. Close running instances first on Windows so DLLs can be replaced.
 
 Both smoke commands use a temporary working directory, the application's disposable smoke vault and offscreen software rendering. They clear developer import paths and require successful quilt and quilt_theme stages in the JSON report. The second loads [Nocturne's theme preview](theme.md) from the official bundle. A source checkout without staged modules can still run the ordinary application smoke test. The explicit Quilt check and frozen smoke always require them.
 

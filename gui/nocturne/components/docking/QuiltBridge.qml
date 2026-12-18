@@ -27,6 +27,7 @@ QtObject {
     // Panels are clear over the backdrop. Give a panel `sidebar` to draw it, its
     // tab strip included, in the sidebars' material wherever it is docked.
     readonly property S.ThemeSpec page: NocturneSpec { }
+    readonly property S.ThemeSpec shell: NocturneSpec { windowDividers: true }
     readonly property S.ThemeSpec sidebar: NocturneSpec { sidebar: true }
 
     readonly property list<QtObject> _bindings: [

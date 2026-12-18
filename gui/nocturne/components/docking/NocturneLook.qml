@@ -19,6 +19,7 @@ S.Look {
     id: look
 
     property bool sidebar: false
+    property bool windowDividers: false
 
     // ---------------------------------------------------------------- docking
 
@@ -29,7 +30,7 @@ S.Look {
         rest.fill: "transparent"
         painter: look.sidebar ? sidebarMaterial : null
     }
-    panelDivider: S.PartStyle { rest.fill: Theme.panelLine }
+    panelDivider: S.PartStyle { rest.fill: look.windowDividers ? "transparent" : Theme.panelLine }
 
     // A hairline under the tabs; the strip itself is the panel's material.
     tabStrip: S.PartStyle {

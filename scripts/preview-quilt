@@ -33,7 +33,7 @@ def cover(hue):
     return data.getvalue()
 
 
-def build_engine(work):
+def build_engine(work, *, dock=False):
     """An engine showing the preview, and the window in it."""
     from PySide6.QtGui import QImage
     from PySide6.QtQml import QQmlApplicationEngine
@@ -59,12 +59,12 @@ def build_engine(work):
         sys.exit(candidate.error)
     engine = QQmlApplicationEngine()
     engine.addImageProvider("cover", Covers())
-    engine.setInitialProperties({
+    engine.setInitialProperties({} if dock else {
         "covers": [str(hue) for hue in HUES],
         "palettes": [extract_palette(cover(hue)) for hue in HUES],
     })
     resolved = ResolvedGui(candidate.manifest, bundle, candidate.build_id, "nocturne")
-    if not _load_gui(engine, preview_of(resolved)):
+    if not _load_gui(engine, preview_of(resolved, dock=dock)):
         sys.exit("The preview did not load. Run scripts/build-quilt first.")
     return engine, engine.rootObjects()[0]
 
@@ -195,11 +195,37 @@ def capture(engine, window, out, only=()):
             save(state_sheet(window), f"states-{name}")
 
 
+def capture_dock(engine, window, out, only):
+    from PySide6.QtTest import QTest
+
+    out.mkdir(parents=True, exist_ok=True)
+
+    def save(name):
+        QTest.qWait(500)
+        if not only or name in only:
+            path = out / f"{name}.png"
+            if not window.grabWindow().save(str(path)):
+                sys.exit(f"Could not save {path}")
+            print(path)
+
+    save("locked")
+    window.toggleDetails()
+    save("details")
+    theme_prefs(engine).setProperty("reducedMotion", True)
+    window.setWidth(940)
+    window.setProperty("editing", True)
+    save("edit")
+    window.groupDetails()
+    window.setProperty("editing", False)
+    save("grouped")
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("--capture", type=Path, metavar="DIR", help="save PNGs and exit")
     parser.add_argument("--only", nargs="+", default=(), metavar="NAME", help="capture just these, without the states")
     parser.add_argument("--platform", default="offscreen", help="Qt platform to capture on (%(default)s)")
+    parser.add_argument("--dock", action="store_true", help="try the three-panel docking fixture")
     args = parser.parse_args()
     if args.capture:
         os.environ["QT_QPA_PLATFORM"] = args.platform
@@ -220,9 +246,10 @@ def main():
         settings = SettingsViewModel(SettingsStore({}, {}), "preview")
         _register_qml_types()
         register_settings_singleton(settings)
-        engine, window = build_engine(work)
+        engine, window = build_engine(work, dock=args.dock)
         if args.capture:
-            capture(engine, window, args.capture, args.only)
+            render = capture_dock if args.dock else capture
+            render(engine, window, args.capture, args.only)
             status = 0
         else:
             status = app.exec()

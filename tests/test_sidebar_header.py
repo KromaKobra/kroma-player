@@ -208,7 +208,12 @@ def test_expanding_closed_sidebar_moves_toggle_up_while_mouse_is_held(sidebar_he
     handle, start = start_resize(window, rail)
     end = move_resize(window, start, handle.property("effectiveExpansionThreshold") + 1)
     if not reduced_motion:
-        QTest.qWait(40)
+        # Wait for the spring to leave its collapsed position. The first
+        # animation frame can arrive after 40 ms on a loaded machine.
+        for _ in range(25):
+            QTest.qWait(10)
+            if toggle.y() < 72:
+                break
         assert 14 < toggle.y() < 72
     QTest.qWait(350)
     assert handle.property("pressed")

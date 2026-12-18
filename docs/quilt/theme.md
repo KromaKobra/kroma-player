@@ -1,6 +1,6 @@
 # Nocturne's theme for Quilt
 
-How Quilt's panels and controls come to look like Nocturne, how to use that in a window, and how to check it. Nocturne's own window does not use it yet. Only the preview does.
+How Quilt's panels and controls come to look like Nocturne, how to use that in a window, and how to check it. The [optional docked window](shell/README.md) uses the same theme as the preview.
 
 **Prerequisites:** the native modules are built ([native.md](native.md)), and you know that Nocturne's colours, sizes and timings all live in one file, [Theme.qml](../../gui/nocturne/Nocturne/Theme.qml).
 

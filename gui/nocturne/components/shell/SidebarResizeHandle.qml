@@ -41,6 +41,7 @@ MouseArea {
     property real displayedWidth: 0
     property real velocity: 0
 
+    signal tapped(real x)
     signal resizeCommitted(real preferredWidth, bool collapsed)
 
     width: 12
@@ -57,6 +58,7 @@ MouseArea {
 
     property bool _ready: false
     property bool _finishing: false
+    property bool _moved: false
     property bool _dragging: false
     property bool _previewCollapsed: false
     property bool _anticipatingExpansion: false
@@ -127,6 +129,7 @@ MouseArea {
         _springOffset = 0
         // Global coordinates remain stable even when an ancestor moves or the
         // handle disappears into a collapsed edge. Never rebase during a drag.
+        _moved = false
         _pressX = mapToGlobal(event.x, event.y).x
         _startWidth = displayedWidth
         _pointerWidth = _startWidth
@@ -142,6 +145,7 @@ MouseArea {
     }
 
     function updateDrag(globalX) {
+        if (globalX !== _pressX) _moved = true
         var oldTarget = _dragTarget
         var now = Date.now()
         var direction = rightSidebar ? -1 : 1
@@ -214,6 +218,7 @@ MouseArea {
         finish(false)
     }
     onCanceled: finish(true)
+    onClicked: event => { if (!_moved) tapped(event.x) }
 
     // Like the track-list removal bed, reveal a tint as resistance builds.
     // Collapse uses the accent since it preserves content.

@@ -182,7 +182,7 @@ def test_window_routes_home_library_and_persists_sidebar(application_gui):
     assert window.property("viewIndex") == 13
     assert window.findChild(QQuickItem, "homeView").isVisible()
     content = window.findChild(QQuickItem, "contentArea")
-    assert content.x() == rail.width()
+    assert content.mapToScene(QPointF()).x() == rail.width()
     for label, mode in [("Albums", 2), ("Artists", 1), ("Songs", 0)]:
         _click(window, _visual_item(rail, "nav_" + label))
         assert window.property("viewIndex") == 4

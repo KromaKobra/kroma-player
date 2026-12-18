@@ -303,7 +303,16 @@ def _load(app, registry, warnings: list[str], engine_box: list) -> dict:
     fatal = [w for w in warnings if any(marker in w for marker in FATAL_QML_WARNINGS)]
     if fatal:
         raise RuntimeError("; ".join(fatal[:5]))
-    return {"gui": resolved.manifest.name, "warnings": len(warnings)}
+    detail = {"gui": resolved.manifest.name, "warnings": len(warnings)}
+    if "--quilt-shell" in app.arguments() and resolved.manifest.name == "nocturne":
+        from PySide6.QtQuick import QQuickItem
+
+        window = engine.rootObjects()[0]
+        dock = window.findChild(QQuickItem, "nocturneDock")
+        if dock is None or not dock.isVisible():
+            raise RuntimeError("Nocturne did not load the requested Quilt shell")
+        detail["quilt_shell"] = True
+    return detail
 
 
 def _update_facts(run: _Run) -> dict:

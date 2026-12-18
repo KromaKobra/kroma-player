@@ -10,7 +10,9 @@ import tempfile
 
 parser = argparse.ArgumentParser(description=__doc__)
 parser.add_argument("package", nargs="?", type=Path, help="frozen dist/kroma-player folder")
-package = parser.parse_args().package
+parser.add_argument("--shell", action="store_true", help="require the locked Quilt shell in the main window")
+args = parser.parse_args()
+package = args.package
 if package:
     package = package.resolve()
     windows = sys.platform == "win32"
@@ -21,6 +23,9 @@ if package:
     command = [package / ("kroma-player.exe" if windows else "kroma-player")]
 else:
     command = [sys.executable, Path(__file__).resolve().parents[1] / "run.py"]
+
+if args.shell:
+    command.append("--quilt-shell")
 
 env = os.environ.copy()
 for key in ("QML_IMPORT_PATH", "QML2_IMPORT_PATH", "QT_PLUGIN_PATH", "QT_QPA_PLATFORM_PLUGIN_PATH",
@@ -37,3 +42,5 @@ with tempfile.TemporaryDirectory() as work:
     stages = {stage["name"]: stage for stage in data["stages"]}
     if result.returncode or not data["ok"] or data["frozen"] != bool(package) or not {"quilt", "quilt_theme"} <= stages.keys():
         sys.exit("Application or Quilt smoke failed")
+    if args.shell and not stages["gui"]["detail"].get("quilt_shell"):
+        sys.exit("The main window did not use the Quilt shell")

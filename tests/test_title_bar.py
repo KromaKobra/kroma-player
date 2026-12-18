@@ -227,7 +227,7 @@ def test_sidebar_materials_reach_header_and_follow_panel_width(application):
                                      ("detailsSurface", "infoPanel")]:
         surface, panel = item(window, surface_name), item(window, panel_name)
         assert surface.y() == 0
-        assert panel.y() == 64
+        assert panel.mapToScene(QPointF()).y() == 64
         assert surface.width() == panel.width()
 
 

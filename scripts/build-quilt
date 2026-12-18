@@ -25,6 +25,8 @@ def build(work, source):
         run("git", "-C", source, "fetch", "--depth=1",
             "https://github.com/KromaKobra/quilt.git", REVISION)
         run("git", "-C", source, "checkout", "--detach", REVISION)
+        # Unreleased docking changes already present in the development sibling.
+        run("git", "-C", source, "apply", ROOT / "packaging/quilt/docking.patch")
     project = ROOT / "packaging" / "quilt"
     build_dir = work / "build"
     stage = work / "runtime"

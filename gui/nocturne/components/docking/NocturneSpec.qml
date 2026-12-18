@@ -17,9 +17,10 @@ S.ThemeSpec {
     // Draw panels in the sidebars' translucent material instead of leaving
     // them clear over the backdrop. See QuiltBridge.
     property bool sidebar: false
+    property bool windowDividers: false
 
     name: sidebar ? "Nocturne sidebar" : "Nocturne"
-    look: Component { NocturneLook { sidebar: spec.sidebar } }
+    look: Component { NocturneLook { sidebar: spec.sidebar; windowDividers: spec.windowDividers } }
 
     light: S.Colors {
         dark: !Theme.isLight

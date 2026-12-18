@@ -42,7 +42,6 @@ BETWEEN_STEPS = 0.2
 @pytest.fixture(scope="module")
 def gui(qt_app, tmp_path_factory):
     """The real window over a throwaway vault."""
-    from PySide6.QtCore import QUrl
     from PySide6.QtQml import QQmlApplicationEngine
 
     from app.artwork.cover_provider import CoverImageProvider
@@ -69,8 +68,8 @@ def gui(qt_app, tmp_path_factory):
     context = engine.rootContext()
     for qml_name, service in CONTEXT_PROPERTIES.items():
         context.setContextProperty(qml_name, registry.get_service(service))
-    engine.addImportPath(str(directory))
-    engine.load(QUrl.fromLocalFile(str(directory / "main.qml")))
+    from nocturne_shell import load_window
+    load_window(engine, directory)
 
     roots = engine.rootObjects()
     assert roots, "the GUI failed to load"

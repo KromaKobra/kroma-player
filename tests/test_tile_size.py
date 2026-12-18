@@ -22,7 +22,6 @@ failure, so only a real engine can say the wall came up.
 from __future__ import annotations
 
 import pytest
-from PySide6.QtCore import QUrl
 from PySide6.QtQml import QQmlApplicationEngine
 
 from app.gui.gui_paths import bundled_gui_root
@@ -95,8 +94,8 @@ def _load(qt_app, backend):
     warnings: list = []
     engine.warnings.connect(lambda w: warnings.extend(w))
 
-    engine.addImportPath(str(directory))
-    engine.load(QUrl.fromLocalFile(str(directory / "main.qml")))
+    from nocturne_shell import load_window
+    load_window(engine, directory)
 
     assert engine.rootObjects(), "nocturne failed to load:\n" + "\n".join(
         w.toString() for w in warnings
