@@ -56,6 +56,18 @@ Window {
     readonly property real infoEffectiveWidth:
         infoResize.targetWidth
 
+    readonly property var workspace: quiltShell && shell.status === Loader.Ready ? shell.item : null
+    readonly property bool freeLayout: !!workspace && workspace.freeLayout
+
+    function showDetails(show) {
+        if (freeLayout) {
+            if (show) workspace.openPanel("details")
+            else workspace.closePanel("details")
+        } else infoOpen = show
+    }
+
+    onInfoWidthChanged: if (workspace) workspace.schedule()
+
     // Window entry points shared by chrome and automation. The panel owns
     // each route and keeps editor state across all navigation paths.
     property alias viewIndex: content.viewIndex
@@ -131,6 +143,7 @@ Window {
     // below start below the toolbar; the toolbar's drag region remains above.
     SidebarSurface {
         objectName: "navigationSurface"
+        visible: !mainWindow.freeLayout
         anchors.left: parent.left
         anchors.top: parent.top
         anchors.bottom: player.top
@@ -147,7 +160,7 @@ Window {
         anchors.top: parent.top
         anchors.bottom: player.top
         width: infoPanel.width
-        visible: width > 0
+        visible: !mainWindow.freeLayout && width > 0
         Rectangle {
             anchors.left: parent.left
             width: 1; height: parent.height
@@ -164,8 +177,9 @@ Window {
         objectName: "titleBar"
         z: 10
         targetWindow: mainWindow
-        sidebarWidth: nav.width
-        sidebarToggleControl: nav.headerToggle
+        workspace: mainWindow.workspace
+        sidebarWidth: mainWindow.freeLayout ? 160 : nav.width
+        sidebarToggleControl: mainWindow.freeLayout ? null : nav.headerToggle
         canGoBack: content.history.canGoBack
         canGoForward: content.history.canGoForward
         historyEntries: content.history.entries
@@ -223,6 +237,9 @@ Window {
         parent: shell.item ? shell.item.navHost : null
         anchors.fill: parent
         resizeHost: shell
+        fixedSidebar: !mainWindow.freeLayout
+        onExpandedWidthChanged: if (mainWindow.workspace) mainWindow.workspace.schedule()
+        onCollapsedChanged: if (mainWindow.workspace) mainWindow.workspace.schedule()
         // The tab, not the page: an artist lights Artists, an editor its tab.
         currentIndex: content.tabRootOf(mainWindow.viewIndex)
         libraryMode: Theme.prefs.libraryMode
@@ -257,7 +274,10 @@ Window {
         id: content
         parent: shell.item ? shell.item.mainHost : null
         anchors.fill: parent
-        onDetailsRequested: mainWindow.infoOpen = true
+        onPageRequested: {
+            if (mainWindow.freeLayout && !visible) mainWindow.workspace.openPanel("main")
+        }
+        onDetailsRequested: mainWindow.showDetails(true)
         onBackupRequested: thenUpdate => mainWindow.openBackup(thenUpdate)
         onNavigationFailed: message => navigationToast.show(message, true)
         onDiscardRequested: view => {
@@ -289,6 +309,7 @@ Window {
     SidebarResizeHandle {
         id: infoResize
         objectName: "infoResizeHandle"
+        visible: !mainWindow.freeLayout
         x: Math.min(mainWindow.width - infoPanel.width - width / 2, mainWindow.width - width)
         anchors.top: shell.top
         anchors.bottom: shell.bottom
@@ -325,7 +346,7 @@ Window {
         anchors.right: parent.right
         anchors.bottom: parent.bottom
         infoOpen: mainWindow.infoOpen
-        onInfoToggled: mainWindow.infoOpen = !mainWindow.infoOpen
+        onInfoToggled: mainWindow.showDetails(!mainWindow.infoOpen)
         onArtworkClicked: mainWindow.go(0)
         onBackingToggled: playerVM.toggleBackingTrack()
         onBackingGenerateRequested:
@@ -336,7 +357,11 @@ Window {
 
     Shortcut {
         sequence: "Ctrl+B"
-        onActivated: nav.toggle()
+        onActivated: {
+            if (!mainWindow.freeLayout) nav.toggle()
+            else if (nav.visible) mainWindow.workspace.closePanel("nav")
+            else mainWindow.workspace.openPanel("nav")
+        }
     }
 
     Shortcut {
@@ -351,7 +376,7 @@ Window {
     Shortcut { sequence: "Ctrl+4"; onActivated: content.selectTab(3) }
     Shortcut { sequence: "Ctrl+5"; onActivated: content.selectTab(4) }
     Shortcut { sequence: "Ctrl+6"; onActivated: content.selectTab(5) }
-    Shortcut { sequence: "Ctrl+I"; onActivated: mainWindow.infoOpen = !mainWindow.infoOpen }
+    Shortcut { sequence: "Ctrl+I"; onActivated: mainWindow.showDetails(!mainWindow.infoOpen) }
 
     // -------------------------------------------------------- blocked download
 
@@ -520,6 +545,7 @@ Window {
     Component.onCompleted: {
         // Loader establishes its own focus scope while it creates the row.
         // Select the page scope once both the hosts and their children exist.
+        if (workspace) workspace.initialize(settingsVM, mainWindow, nav)
         content.focus = true
         if (settingsVM.sessionValue("window.maximized", false))
             showMaximized()
@@ -529,6 +555,7 @@ Window {
     // into session.json. Keys are scoped to this GUI package, so they never
     // collide with the ones kroma writes under the same names.
     onClosing: function (close) {
+        if (workspace) workspace.shutdown()
         var maximized = visibility === Window.Maximized
         settingsVM.setSessionValue("window.maximized", maximized)
         if (!maximized) {

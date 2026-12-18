@@ -21,6 +21,7 @@ FocusScope {
     readonly property alias history: navigationHistory
     readonly property alias search: searchPage
     readonly property alias playlistId: playlistsPage.openId
+    signal pageRequested()
     signal detailsRequested()
     signal backupRequested(bool thenUpdate)
     signal discardRequested(int view)
@@ -242,6 +243,7 @@ FocusScope {
 
     function navigate(route, historyIndex, discardApproved) {
         if (!route || route.view < 0 || route.view >= viewLabels.length) return
+        pageRequested()
         var entityId = route.entityId || 0
         var trackChange = route.view === 7 && editVM.trackId !== entityId
         var artistChange = (route.view === 9 || route.view === 10)

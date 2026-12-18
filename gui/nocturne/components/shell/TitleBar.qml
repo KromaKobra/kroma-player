@@ -7,6 +7,8 @@ import "../controls"
 // The native drag surface sits behind real controls, also over the sidebars.
 Item {
     id: root
+    property var workspace: null
+    readonly property bool editing: !!workspace && workspace.editing
     property var targetWindow: null
     property real sidebarWidth: 240
     property Item sidebarToggleControl: null
@@ -147,6 +149,7 @@ Item {
 
     Row {
         id: navigation
+        visible: !root.editing
         x: root.sidebarWidth + 16
         anchors.verticalCenter: parent.verticalCenter
         spacing: 4
@@ -174,6 +177,7 @@ Item {
 
     NocturneField {
         id: search
+        visible: !root.editing
         objectName: "globalSearchField"
         x: navigation.x + navigation.width + 20
         anchors.verticalCenter: parent.verticalCenter
@@ -187,11 +191,55 @@ Item {
         onAccepted: function (text) { root.searchAccepted(text) }
     }
 
+    component LayoutButton: ChromeButton {
+        id: action
+        implicitWidth: implicitContentWidth + 20
+        contentItem: Text {
+            text: action.text
+            color: Theme.text
+            font.pixelSize: Theme.fzBody
+            verticalAlignment: Text.AlignVCenter
+            horizontalAlignment: Text.AlignHCenter
+        }
+    }
+
+    Row {
+        visible: root.editing
+        x: navigation.x
+        anchors.verticalCenter: parent.verticalCenter
+        LayoutButton {
+            text: "Show Navigation"
+            onClicked: root.workspace.openPanel("nav")
+        }
+        LayoutButton {
+            text: "Show Details"
+            onClicked: root.workspace.openPanel("details")
+        }
+        LayoutButton {
+            text: "Reset Layout"
+            onClicked: root.workspace.reset()
+        }
+        LayoutButton {
+            text: "Cancel"
+            onClicked: root.workspace.cancel()
+        }
+        LayoutButton {
+            text: "Done"
+            onClicked: root.workspace.done()
+        }
+    }
+
     Row {
         id: controls
         anchors.right: parent.right
         anchors.rightMargin: 8
         anchors.verticalCenter: parent.verticalCenter
+        LayoutButton {
+            objectName: "customizeLayout"
+            text: "Customize Layout"
+            visible: !!root.workspace && !root.editing
+            onClicked: root.workspace.customize()
+        }
         ChromeButton {
             objectName: "windowMinimizeButton"
             text: "Minimize"; glyph: "winMin"

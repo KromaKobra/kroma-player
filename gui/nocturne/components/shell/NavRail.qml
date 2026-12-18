@@ -17,6 +17,7 @@ Item {
     property real maximumWidth: 360
     property bool reducedMotion: false
     property bool drawSurface: true
+    property bool fixedSidebar: true
     property Item resizeHost: null
     property Item headerHost: null
     readonly property Item headerToggle: toggleButton
@@ -86,6 +87,7 @@ Item {
     }
     Button {
         id: toggleButton
+        visible: root.fixedSidebar
         objectName: "sidebarToggle"
         // One control retains focus and identity in both presentations. Its
         // visual parent is the toolbar, while this rail owns its behaviour.
@@ -343,6 +345,7 @@ Item {
     }
     SidebarResizeHandle {
         id: resizeHandle
+        visible: root.fixedSidebar
         // Keep the grip above both panels, including its outer six pixels.
         parent: root.resizeHost || root
         z: 1

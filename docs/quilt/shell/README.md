@@ -1,4 +1,4 @@
-# The locked Nocturne shell
+# The Nocturne dock shell
 
 Phase 05 puts the real navigation rail, page stack and details panel in one Quilt dock. It is a development option. Ordinary launches still use the fixed layout, including on installations without the native modules.
 
@@ -14,16 +14,32 @@ python run.py --quilt-shell
 
 Use the bundled Nocturne GUI. Close the player and run `python run.py` for the fixed version. The switch lasts one launch. Both versions read and write the same sidebar and window session keys. A missing dock import produces a diagnostic and loads the fixed row.
 
-Try Ctrl+B, Ctrl+I, dragging either divider, and pulling in from the far right edge. Shrink the window to 940 × 600 and enlarge it again. Open an editor, move to another tab and return. Ctrl+F and Alt+Left/Right still use the window search and history controls. Layout editing and separate windows are disabled.
+Try Ctrl+B, Ctrl+I, dragging either divider, and pulling in from the far right edge. Shrink the window to 940 × 600 and enlarge it again. Open an editor, move to another tab and return. Ctrl+F and Alt+Left/Right still use the window search and history controls. The row starts locked. Separate windows remain disabled.
 
 For a disposable offscreen run, use `python scripts/smoke-quilt --shell`. It checks that the requested dock is visible in the compiled GUI. The ordinary smoke command without the flag still tests the fixed shell. Both also run the independent Quilt and theme probes. Add a PyInstaller directory as the last argument to check a portable build.
+
+## Customize one layout (phase 06)
+
+Choose **Customize Layout** in the title bar. Drag a panel tab into another strip to group them, or onto an edge to split them. Use the close button on Navigation or Details to hide it. Main always remains available, including as a tab. Choosing a page brings Main forward.
+
+**Show Navigation** and **Show Details** open or raise the respective panel. **Reset Layout** stages the original expanded 240 px rail, Main and closed Details with a remembered width of 320 px. **Done** accepts the arrangement and locks it. **Cancel** restores the entry snapshot. Closing while editing also discards the draft. All these controls stay outside the dock.
+
+In the original row the sidebars retain the phase 05 gestures. While editing and in a customized arrangement, Quilt sizes the splits proportionally and draws their dividers. Drag a divider even after Done. Ctrl+B hides or shows Navigation in this arrangement, and Ctrl+I toggles Details. Use Reset Layout followed by Done to return to the original gestures.
+
+### Session and recovery
+
+Nocturne stores one JSON string under the GUI-scoped session key `window.workspace`. Version 1 contains Quilt's public layout, the custom flag and remembered sidebar sizes and collapse state. The window still writes the four legacy sidebar keys for the fixed fallback. A valid workspace takes precedence on the next Quilt launch. No named preferences or Quilt autosave key are used.
+
+[Workspace.js](../../../gui/nocturne/components/docking/Workspace.js) checks the versions, panel inventory, current tabs, split fractions and sidebar widths before restore. Every panel must occur once, either in the tree or explicitly closed. Main must be in the tree. A missing or invalid workspace starts from the legacy sidebar keys and Quilt's reset layout. An ordinary launch without the switch ignores the workspace.
+
+The window initializes the dock after registration. The dock coalesces settled changes for 300 ms before handing them to settingsVM, which has its own disk flush timer. It skips duplicate snapshots, active split drags and drafts. Closing saves settled changes before the window syncs the session. A crash before the timers fire can lose the newest change.
 
 ## Ownership and constraints
 
 - [main.qml](../../../gui/nocturne/main.qml) keeps the title bar and native grips, backdrop, full-height sidebar surfaces and dividers, transport, dialogs, toasts, shortcuts and session writes. One loader creates either [FixedShell.qml](../../../gui/nocturne/components/shell/FixedShell.qml) or [DockShell.qml](../../../gui/nocturne/components/docking/DockShell.qml). Each exposes three visual parents. There is one copy of each view. The content focus scope takes keyboard focus after the loader creates its own scope.
 - [MainPanel.qml](../../../gui/nocturne/components/shell/MainPanel.qml) owns the router, NavigationHistory, page instances, column layouts, dirty-editor checks and transport key handlers. Signals request global dialogs, backup, details and errors. The window forwards navigation calls used by existing controls and automation. No new host property or API level is needed. Nocturne and the host use API 18.
-- The dock uses stable IDs nav, main and details. All three panels disallow moving, closing via chrome and floating. The window can still open or park details through the public API. Closed details stay instantiated. A closed panel may initially measure 0 × 0 in Quilt. It occupies zero row width in both layouts.
-- Both edges use the [phase 04 gestures](../docking.md). The left grip is visually above the row, where the stack clip cannot cut off half its hit area. A stationary click on its page side still clears selection. The right grip remains reachable when details are parked. The dock uses equal minimum and maximum side extents and owns all panel geometry. The main panel reserves 380 px. The right constraint uses the rail's requested extent to avoid a geometry feedback loop. During a rapid shrink, details yield space while the spring settles. Window minimums use the expanded side minima and external chrome so a wide saved preference cannot pin the window open.
+- The dock uses stable IDs nav, main and details. Outside editing, all three panels disallow moving and closing via chrome. Floating is always disabled. The window can still open or park details through the public API. Closed details stay instantiated. A closed panel may initially measure 0 × 0 in Quilt. It occupies zero row width in both layouts.
+- In the default row both edges use the [phase 04 gestures](../docking.md). The left grip is visually above the row, where the stack clip cannot cut off half its hit area. A stationary click on its page side still clears selection. The right grip remains reachable when details are parked. The dock uses equal minimum and maximum side extents and owns all panel geometry. The main panel reserves 380 px. The right constraint uses the rail's requested extent to avoid a geometry feedback loop. During a rapid shrink, details yield space while the spring settles. Window minimums use the expanded side minima and external chrome so a wide saved preference cannot pin the window open.
 - LiveResize follows both grips, their springs and the dock's public resizing state. The shell disables Quilt split grab width and layout interpolation. QuiltBridge.shell suppresses the extra divider paint under the window's continuous material. The separate smoke probe scopes its style to its own dock so a shared engine keeps the application's theme.
 
 ## Reproduce the checks
