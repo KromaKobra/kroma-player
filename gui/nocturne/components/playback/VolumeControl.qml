@@ -44,9 +44,9 @@ Row {
             anchors.left: parent.left
             anchors.right: parent.right
             anchors.verticalCenter: parent.verticalCenter
-            height: slideMouse.containsMouse || slideMouse.pressed ? 5 : 4
+            height: slideMouse.containsMouse || slideMouse.pressed ? 5 : Theme.grooveHeight
             radius: height / 2
-            color: Theme.alpha(Theme.text, 0.13)
+            color: Theme.groove
 
             Behavior on height { NumberAnimation { duration: Theme.fast } }
 

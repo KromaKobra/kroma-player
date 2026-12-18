@@ -1,0 +1,30 @@
+"""Host-owned Quilt modules. A GUI package never supplies the native path."""
+from dataclasses import replace
+from pathlib import Path
+import sys
+
+REVISION = "b03f6a6d582c2701155824df2fbef1dad1afad2e"
+
+# Nocturne's controls beside Quilt's, inside Nocturne's own bundle. No launch
+# loads it: scripts/preview-quilt, the smoke test and the theme tests do.
+PREVIEW_ENTRY = "previews/QuiltPreview.qml"
+
+
+def runtime_root() -> Path:
+    if getattr(sys, "frozen", False):
+        base = Path(sys._MEIPASS)
+    else:
+        base = Path(__file__).resolve().parents[2] / "build"
+    return base / "quilt-runtime"
+
+
+def add_import_path(engine):
+    # addImportPath prepends. Call *after* adding each bundle, including fallback.
+    root = runtime_root()
+    if root.is_dir():
+        engine.addImportPath(str(root))
+
+
+def preview_of(resolved):
+    """*resolved*, a Nocturne bundle, opened at its Quilt preview."""
+    return replace(resolved, manifest=replace(resolved.manifest, entry=PREVIEW_ENTRY))

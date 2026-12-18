@@ -19,6 +19,7 @@ from app.backup.identity import ensure_vault_id
 from app.gui.bundle import BundleError, mount
 from app.gui.gui_paths import bundled_gui_bundle, gui_cache_dir, gui_root
 from app.library.track_query import TrackQuery
+from app.gui import quilt
 from app.gui.native_window import enable_for_root_objects
 from app.gui.wheel_forwarder import WheelForwarder
 from app.gui.scroll_gesture import ScrollGestureController, configure_wheel_scrolling
@@ -258,14 +259,31 @@ def _load_gui(engine: QQmlApplicationEngine, resolved: ResolvedGui) -> bool:
     # modules (a folder with a qmldir) and import them by name, exactly as it
     # could when the package was a folder.
     engine.addImportPath(resolved.import_path)
-    engine.load(resolved.entry_url)
-    if not engine.rootObjects():
+    quilt.add_import_path(engine)
+    previous = len(engine.rootObjects())
+    errors = []
+
+    def collect(messages):
+        errors.extend(message.toString() for message in messages)
+
+    engine.warnings.connect(collect)
+    try:
+        engine.load(resolved.entry_url)
+    finally:
+        engine.warnings.disconnect(collect)
+    if len(engine.rootObjects()) == previous:
+        detail = "\n".join(errors)
+        logger.error("Cannot load %s from %s. %s", resolved.manifest.name,
+                     resolved.entry_url.toString(), detail)
+        if "quilt" in detail.lower():
+            logger.error("Check the Quilt plugins in %s. Rebuild with scripts/build-quilt "
+                         "using the matching Qt SDK or reinstall Kroma.", quilt.runtime_root())
         return False
 
     # A GUI that drew its own title bar asked Qt for a frameless window, which
     # on Windows costs it snapping, taskbar minimising and the rest. QML cannot
     # reach the native handle to get those back, so the backend does it.
-    enable_for_root_objects(engine.rootObjects())
+    enable_for_root_objects(engine.rootObjects()[previous:])
     return True
 
 

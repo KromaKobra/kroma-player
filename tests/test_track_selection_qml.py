@@ -205,3 +205,14 @@ def test_scrolling_reuses_cached_shapes_without_uid_queries(table):
     settle()
     assert backdrop(99).property("bottomLeftRadius") > 0
     assert model.uid_reads == 0
+
+
+def test_shift_range_and_ctrl_toggle_distinguish_duplicate_recordings(table):
+    root, _, model, *_ = table
+    call(root, "handleClick", model.uidAt(4), False, False)
+    call(root, "handleClick", model.uidAt(1), False, True)
+    assert model.selectedRows() == [1, 2, 3, 4]
+    call(root, "handleClick", model.uidAt(2), True, False)
+    assert model.selectedRows() == [1, 3, 4]
+    call(root, "clearSelection")
+    assert model.selectedRows() == []

@@ -1,0 +1,234 @@
+#!/usr/bin/env python3
+"""Show Nocturne's controls beside Quilt's in the Nocturne theme.
+
+    python scripts/preview-quilt                  # a window to try
+    python scripts/preview-quilt --capture DIR    # PNGs of each theme and state, then exit
+
+Compiles gui/nocturne and loads its preview out of the bundle, with the staged
+Quilt modules (scripts/build-quilt). Settings stay in memory and the library is
+a temporary folder, so nothing reaches a vault.
+"""
+import argparse
+import io
+import os
+from pathlib import Path
+import sys
+import tempfile
+
+ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT))
+
+HUES = (18, 140, 265)
+COMPARED = ("button", "primary", "icon", "field", "choice", "segments", "switch", "check", "slider")
+
+
+def cover(hue):
+    """A two-tone cover as PNG bytes, like the fixture in tests/nocturne_capture.py."""
+    from PIL import Image, ImageDraw
+
+    art = Image.new("RGB", (128, 128), f"hsl({hue},70%,35%)")
+    ImageDraw.Draw(art).ellipse((12, 12, 116, 116), fill=f"hsl({(hue + 35) % 360},85%,65%)")
+    data = io.BytesIO()
+    art.save(data, "PNG")
+    return data.getvalue()
+
+
+def build_engine(work):
+    """An engine showing the preview, and the window in it."""
+    from PySide6.QtGui import QImage
+    from PySide6.QtQml import QQmlApplicationEngine
+    from PySide6.QtQuick import QQuickImageProvider
+
+    from app.artwork.palette import extract_palette
+    from app.gui.compiler import build_bundle
+    from app.gui.quilt import preview_of
+    from app.gui.resolver import ResolvedGui, inspect_bundle
+    from app.main import _load_gui
+
+    class Covers(QQuickImageProvider):
+        def __init__(self):
+            super().__init__(QQuickImageProvider.ImageType.Image)
+
+        def requestImage(self, key, size, requested):
+            return QImage.fromData(cover(int(key)))
+
+    bundle = work / "nocturne.kpi"
+    build_bundle(ROOT / "gui" / "nocturne", bundle)
+    candidate = inspect_bundle(bundle)
+    if candidate.manifest is None:
+        sys.exit(candidate.error)
+    engine = QQmlApplicationEngine()
+    engine.addImageProvider("cover", Covers())
+    engine.setInitialProperties({
+        "covers": [str(hue) for hue in HUES],
+        "palettes": [extract_palette(cover(hue)) for hue in HUES],
+    })
+    resolved = ResolvedGui(candidate.manifest, bundle, candidate.build_id, "nocturne")
+    if not _load_gui(engine, preview_of(resolved)):
+        sys.exit("The preview did not load. Run scripts/build-quilt first.")
+    return engine, engine.rootObjects()[0]
+
+
+def target(item):
+    """The part of a preview control that takes the keyboard focus, if any does."""
+    if item.property("activeFocusOnTab"):
+        return item
+    return next((found for child in item.childItems() if (found := target(child))), None)
+
+
+def scene_rect(item):
+    """Where *item* is in its window."""
+    from PySide6.QtCore import QPointF, QRectF
+
+    return QRectF(item.mapToScene(QPointF()), item.size())
+
+
+def enter_state(window, item, state):
+    """Put *item* in *state* with real input, and return what undoes it."""
+    from PySide6.QtCore import QPoint, Qt
+    from PySide6.QtTest import QTest
+
+    stop = target(item)
+    rect = scene_rect(stop or item)
+    # On a switch's track, but on the unchosen one of two segments.
+    along = 0.75 if item.parentItem().parentItem().objectName() == "segments" else 0.2
+    point = QPoint(round(rect.left() + rect.width() * along), round(rect.center().y()))
+    # Straight down, so leaving a pressed slider or switch does not drag it.
+    away = QPoint(point.x(), window.height() - 4)
+    left, none = Qt.MouseButton.LeftButton, Qt.KeyboardModifier.NoModifier
+    QTest.mouseMove(window, away)
+    # A press leaves the focus behind, and taking it twice is no change.
+    if window.activeFocusItem():
+        window.activeFocusItem().setFocus(False)
+    if state == "focus" and stop:
+        stop.forceActiveFocus(Qt.FocusReason.TabFocusReason)
+        return lambda: stop.setFocus(False)
+    if state in ("hover", "pressed"):
+        QTest.mouseMove(window, point)
+    if state == "pressed":
+        QTest.mousePress(window, left, none, point)
+        # Let go elsewhere, so nothing is clicked.
+        return lambda: (QTest.mouseMove(window, away), QTest.mouseRelease(window, left, none, away))
+    return lambda: None
+
+
+def state_sheet(window):
+    """Each compared control by each state, Nocturne's on the left of a cell."""
+    from PySide6.QtCore import QPointF, QRectF, Qt
+    from PySide6.QtGui import QColor, QImage, QPainter
+    from PySide6.QtQuick import QQuickItem
+    from PySide6.QtTest import QTest
+
+    states = ("rest", "hover", "pressed", "focus")
+    width, height, side, head = 500, 52, 80, 28
+    ratio = window.effectiveDevicePixelRatio()
+    sheet = QImage(int((side + len(states) * width) * ratio), int((head + len(COMPARED) * height) * ratio),
+                   QImage.Format.Format_RGB32)
+    sheet.setDevicePixelRatio(ratio)
+    sheet.fill(window.property("color"))
+    painter = QPainter(sheet)
+    painter.setPen(QColor("#888888"))
+    for column, state in enumerate(states):
+        painter.drawText(QPointF(side + column * width, 18), f"{state}: Nocturne, Quilt")
+    QTest.qWait(250)
+    resting = window.grabWindow()
+    for row, name in enumerate(COMPARED):
+        top = head + row * height
+        painter.drawText(QPointF(8, top + 30), name)
+        pair = window.findChild(QQuickItem, name)
+        for column, state in enumerate(states):
+            for half, kit in enumerate(("nocturne", "quilt")):
+                item = pair.property(kit)
+                shot = resting
+                if state != "rest":
+                    undo = enter_state(window, item, state)
+                    QTest.qWait(180)
+                    shot = window.grabWindow()
+                    undo()
+                rect = scene_rect(item).adjusted(-6, -6, 6, 6)
+                cell = QRectF(side + column * width + half * width / 2, top, rect.width(), rect.height())
+                painter.drawImage(cell, shot, QRectF(rect.topLeft() * ratio, rect.size() * ratio))
+    painter.end()
+    return sheet
+
+
+def theme_prefs(engine):
+    """Nocturne's Theme.prefs, which is where every appearance setting lives."""
+    from PySide6.QtCore import QUrl
+    from PySide6.QtQml import QQmlComponent
+
+    component = QQmlComponent(engine)
+    component.setData(b"import QtQuick\nimport Nocturne\nQtObject { property QtObject prefs: Theme.prefs }", QUrl())
+    holder = component.create()
+    holder.setParent(engine)
+    return holder.property("prefs")
+
+
+def capture(engine, window, out, only=()):
+    """One PNG per appearance the theme has to follow, changed live."""
+    from PySide6.QtTest import QTest
+
+    prefs = theme_prefs(engine)
+    out.mkdir(parents=True, exist_ok=True)
+
+    def save(image, name):
+        if not image.save(str(out / f"{name}.png")):
+            sys.exit(f"Could not save {name}")
+        print(out / f"{name}.png")
+
+    for name, cover_index, mode, plain in (
+        ("dark", -1, "dark", False),
+        ("light", -1, "light", False),
+        ("artwork-light", 1, "light", False),
+        ("artwork-dark", 1, "dark", False),
+        ("solid-reduced-motion", -1, "dark", True),
+    ):
+        if only and name not in only:
+            continue
+        window.setProperty("cover", cover_index)
+        prefs.setProperty("themeMode", mode)
+        prefs.setProperty("ambient", not plain)
+        prefs.setProperty("reducedMotion", plain)
+        QTest.qWait(1000 if cover_index >= 0 else 500)      # a cover has to load, blur and fade in
+        save(window.grabWindow(), name)
+        if name in ("dark", "light") and not only:
+            save(state_sheet(window), f"states-{name}")
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
+    parser.add_argument("--capture", type=Path, metavar="DIR", help="save PNGs and exit")
+    parser.add_argument("--only", nargs="+", default=(), metavar="NAME", help="capture just these, without the states")
+    parser.add_argument("--platform", default="offscreen", help="Qt platform to capture on (%(default)s)")
+    args = parser.parse_args()
+    if args.capture:
+        os.environ["QT_QPA_PLATFORM"] = args.platform
+
+    from PySide6.QtGui import QGuiApplication
+    from PySide6.QtQuickControls2 import QQuickStyle
+
+    from app.main import _register_qml_types, register_settings_singleton
+    from app.settings.store import SettingsStore
+    from app.utils.library_paths import set_library_root
+    from app.viewmodels.settings_view_model import SettingsViewModel
+
+    QQuickStyle.setStyle("Fusion")
+    app = QGuiApplication(sys.argv[:1])
+    with tempfile.TemporaryDirectory() as folder:
+        work = Path(folder)
+        set_library_root(work)      # where a settings flush would go
+        settings = SettingsViewModel(SettingsStore({}, {}), "preview")
+        _register_qml_types()
+        register_settings_singleton(settings)
+        engine, window = build_engine(work)
+        if args.capture:
+            capture(engine, window, args.capture, args.only)
+            status = 0
+        else:
+            status = app.exec()
+        del window, engine
+    return status
+
+
+if __name__ == "__main__":
+    sys.exit(main())

@@ -23,6 +23,9 @@ through every step a launch takes and writes down how each one went:
     The resolved GUI, loaded into the same engine a launch builds. Any warning
     that a module "is not installed" or a name "is not a type" fails it — those
     are how a missing QML plugin shows itself, and the window may still appear.
+``quilt``
+    Load the native modules and restore the probe layout in packaged builds
+    and source checkouts with a staged runtime.
 ``updates``
     What :mod:`app.update.install_kind` makes of this copy: the CI install test
     reads ``install_kind`` and ``installer_scope`` out of the report.
@@ -191,6 +194,7 @@ def run_smoke_test(app, report: Path, linger: float = 0.0) -> int:
     fails is a line in the report and a non-zero exit, which is what CI needs.
     """
     from PySide6.QtCore import QTimer
+    from app.gui.quilt import runtime_root
 
     run = _Run()
     vault = Path(tempfile.mkdtemp(prefix="kroma-smoke-")) / "venomvault"
@@ -211,6 +215,11 @@ def run_smoke_test(app, report: Path, linger: float = 0.0) -> int:
             run.stage("qml_types", lambda: _register_types(registry))
             run.stage("gui", lambda: _load(app, registry, warnings, engine_box))
             engine = engine_box[0] if engine_box else None
+            if getattr(sys, "frozen", False) or runtime_root().exists():
+                run.stage("quilt", lambda: _check_quilt(app, engine))
+                resolved = registry.get_service("resolved_gui")
+                if resolved is not None and resolved.manifest.name == "nocturne":
+                    run.stage("quilt_theme", lambda: _check_quilt_theme(app, engine, resolved))
     run.stage("updates", lambda: _update_facts(run))
 
     if engine is not None:
@@ -313,3 +322,71 @@ def _app_version() -> str:
     from app.versions import APP_VERSION
 
     return APP_VERSION
+
+
+def _check_quilt(app, engine):
+    """Load the compiled probe with the same providers and import order as a GUI."""
+    from PySide6.QtCore import QFile
+    from app.gui.quilt import runtime_root
+    from app.gui.resolver import ResolvedGui, inspect_bundle
+    from app.main import _load_gui
+
+    path = runtime_root() / "probe.kpi"
+    candidate = inspect_bundle(path)
+    if not candidate.manifest or candidate.error:
+        raise RuntimeError(f"Invalid Quilt probe at {path}: {candidate.error}")
+    resolved = ResolvedGui(candidate.manifest, path, candidate.build_id, "probe")
+    if engine is None:
+        raise RuntimeError("Application engine unavailable")
+    errors = []
+    engine.warnings.connect(lambda messages: errors.extend(m.toString() for m in messages))
+    if not _load_gui(engine, resolved):
+        raise RuntimeError(f"Quilt import failed at {path}: {errors}")
+    window = engine.rootObjects()[-1]
+    try:
+        _draw(app, window)
+        if not QFile.exists(":/qt/qml/Quilt/Style/native/shaders/box.frag.qsb"):
+            raise RuntimeError("Missing Quilt.Style shader resource")
+        window.check()
+        app.processEvents()
+        saved = window.property("result")
+        if errors or not saved:
+            raise RuntimeError(f"Quilt theme, close or restore failed: {errors}")
+        layout = json.loads(saved)
+        if [stack["tabs"] for stack in layout["main"]["row"]] != [["nav"], ["main"], ["details"]]:
+            raise RuntimeError(f"Unexpected Quilt layout: {layout}")
+        return layout
+    finally:
+        window.close()
+
+
+def _check_quilt_theme(app, engine, resolved):
+    """Draw Nocturne's Quilt theme out of the same bundle the GUI came from."""
+    from app.gui.quilt import preview_of
+    from app.main import _load_gui
+
+    if engine is None:
+        raise RuntimeError("Application engine unavailable")
+    errors = []
+    engine.warnings.connect(lambda messages: errors.extend(m.toString() for m in messages))
+    if not _load_gui(engine, preview_of(resolved)):
+        raise RuntimeError(f"The Quilt preview failed to load: {errors}")
+    window = engine.rootObjects()[-1]
+    try:
+        _draw(app, window)
+        if errors or not window.property("themed"):
+            raise RuntimeError(f"Quilt is not drawing in Nocturne's theme: {errors}")
+        return {"entry": preview_of(resolved).manifest.entry}
+    finally:
+        window.close()
+
+
+def _draw(app, window):
+    """Wait for *window* to be shown and render one frame of it."""
+    deadline = time.monotonic() + 5
+    while not window.isExposed() and time.monotonic() < deadline:
+        app.processEvents()
+        time.sleep(0.01)
+    app.processEvents()
+    if window.grabWindow().isNull():
+        raise RuntimeError(f"{window.title()!r} failed to render")

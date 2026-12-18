@@ -1,0 +1,3 @@
+singleton QuiltBridge QuiltBridge.qml
+NocturneLook NocturneLook.qml
+NocturneSpec NocturneSpec.qml

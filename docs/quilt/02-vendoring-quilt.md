@@ -1,5 +1,7 @@
 # Vendoring Quilt into the package
 
+> **Obsolete for current Quilt.** Follow [phase 02 of the implementation plan](PLAN.md#phase-02--load-and-package-quilt) for native module packaging.
+
 Read this to get Quilt importable from Nocturne, compiled into
 `gui/nocturne.kpi`, and kept up to date.
 

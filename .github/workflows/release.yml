@@ -187,7 +187,7 @@ jobs:
       - name: Install dependencies
         run: |
           python -m pip install --upgrade pip
-          pip install -r requirements.txt pyinstaller pytest
+          pip install -r requirements.txt pyinstaller==6.22.3 pytest
 
       # The modules that read the registry, build paths and launch the
       # installer, on the platform they were written for. Linux runs them in
@@ -208,8 +208,13 @@ jobs:
       - name: Compile the official GUI
         run: python scripts/build-gui
 
+      - uses: ./.github/actions/quilt
+
       - name: PyInstaller
         run: pyinstaller --noconfirm kroma-player.spec
+
+      - name: Check packaged Quilt and Nocturne
+        run: python scripts/smoke-quilt dist/kroma-player
 
       # kroma-plugin-host is frozen from its own Analysis, with a standard
       # library collected by hand. Start it on the fixture plugin the way Kroma
@@ -297,13 +302,18 @@ jobs:
       - name: Install dependencies
         run: |
           python -m pip install --upgrade pip
-          pip install -r requirements.txt pyinstaller
+          pip install -r requirements.txt pyinstaller==6.22.3
 
       - name: Compile the official GUI
         run: python scripts/build-gui
 
+      - uses: ./.github/actions/quilt
+
       - name: PyInstaller
         run: pyinstaller --noconfirm kroma-player.spec
+
+      - name: Check packaged Quilt and Nocturne
+        run: python scripts/smoke-quilt dist/kroma-player
 
       # kroma-plugin-host is frozen from its own Analysis, with a standard
       # library collected by hand. Start it on the fixture plugin the way Kroma

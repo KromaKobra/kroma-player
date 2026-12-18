@@ -1,7 +1,7 @@
 #!/bin/sh
 # Assemble dist/kroma-player/ into a single-file AppImage.
 #
-#     scripts/build-gui && pyinstaller kroma-player.spec
+#     scripts/build-gui && python scripts/build-quilt && pyinstaller kroma-player.spec
 #     packaging/build-appimage 1.2.0
 #
 # Writes dist/kroma-player-<version>-<arch>.AppImage.
@@ -44,7 +44,7 @@ OUTPUT="$REPO_ROOT/dist/kroma-player-$VERSION-$ARCH.AppImage"
 
 if [ ! -x "$DIST/kroma-player" ]; then
     echo "build-appimage: no PyInstaller output at $DIST" >&2
-    echo "                run: scripts/build-gui && pyinstaller kroma-player.spec" >&2
+    echo "                run: scripts/build-gui && python scripts/build-quilt && pyinstaller kroma-player.spec" >&2
     exit 1
 fi
 

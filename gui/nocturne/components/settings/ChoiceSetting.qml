@@ -36,7 +36,7 @@ SettingRow {
         id: combo
         visible: !root.segmented
         width: parent.width
-        height: 36
+        height: Theme.controlHeight
         model: root.segmented ? [] : root.options
         currentIndex: root.currentIndex
         Accessible.name: root.label
@@ -59,7 +59,7 @@ SettingRow {
             radius: Theme.radiusSm
             color: combo.down ? Theme.raised : Theme.sunken
             border.color: combo.visualFocus ? Theme.accent : Theme.line
-            border.width: combo.visualFocus ? 2 : 1
+            border.width: combo.visualFocus ? Theme.focusWidth : 1
         }
         contentItem: Text {
             text: combo.displayText

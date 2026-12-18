@@ -385,3 +385,22 @@ def test_held_collapse_reopens_before_pointer_reaches_minimum(edge, reduced_moti
     assert panel.width() == minimum
     assert window.property("preferred") == minimum
     assert window.property("commits") == 1
+
+
+def test_exact_collapse_boundary_and_reversal(edge):
+    window, panel, handle = edge
+    boundary = 156 if handle.property("rightSidebar") else 140
+    start = _start(window, handle)
+    _move(window, handle, start, boundary + 1)
+    assert not handle.property("previewCollapsed")
+    _move(window, handle, start, boundary)
+    assert handle.property("previewCollapsed")
+    reopen = 200 if handle.property("rightSidebar") else 160
+    _move(window, handle, start, reopen - 1)
+    assert handle.property("previewCollapsed")
+    end = _move(window, handle, start, reopen)
+    assert not handle.property("previewCollapsed")
+    assert window.property("commits") == 0
+    _release(window, end)
+    assert window.property("commits") == 1
+    assert panel.width() == pytest.approx(handle.property("minimumExpandedWidth"), abs=0.25)

@@ -38,8 +38,8 @@ Item {
         anchors.left: parent.left
         anchors.top: parent.top
         anchors.topMargin: 5
-        width: 18
-        height: 18
+        width: Theme.checkSize
+        height: Theme.checkSize
         radius: Theme.radiusSm
         color: root.checked ? Theme.accent : "transparent"
         border.width: 1

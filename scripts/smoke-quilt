@@ -1,0 +1,39 @@
+#!/usr/bin/env python3
+"""Run the staged or frozen application from an empty directory and require Quilt."""
+import argparse
+import json
+import os
+from pathlib import Path
+import subprocess
+import sys
+import tempfile
+
+parser = argparse.ArgumentParser(description=__doc__)
+parser.add_argument("package", nargs="?", type=Path, help="frozen dist/kroma-player folder")
+package = parser.parse_args().package
+if package:
+    package = package.resolve()
+    windows = sys.platform == "win32"
+    core = "Qt6Core.dll" if windows else "libQt6Core.so.6"
+    copies = {file.resolve() for file in package.rglob(core)}
+    if len(copies) != 1 or "PySide6" not in next(iter(copies)).parts:
+        sys.exit(f"Expected one PySide6 Qt runtime, found {copies}")
+    command = [package / ("kroma-player.exe" if windows else "kroma-player")]
+else:
+    command = [sys.executable, Path(__file__).resolve().parents[1] / "run.py"]
+
+env = os.environ.copy()
+for key in ("QML_IMPORT_PATH", "QML2_IMPORT_PATH", "QT_PLUGIN_PATH", "QT_QPA_PLATFORM_PLUGIN_PATH",
+            "LD_LIBRARY_PATH", "PYTHONPATH", "KROMA_GUI", "KROMA_GUI_DIR"):
+    env.pop(key, None)
+env.update(QT_QPA_PLATFORM="offscreen", QT_QUICK_BACKEND="software")
+with tempfile.TemporaryDirectory() as work:
+    report = Path(work) / "report.json"
+    result = subprocess.run([*command, f"--smoke-test={report}"], cwd=work, env=env, timeout=90)
+    if not report.exists():
+        sys.exit(f"Missing smoke report, exit {result.returncode}")
+    data = json.loads(report.read_text(encoding="utf-8"))
+    print(json.dumps(data, indent=2))
+    stages = {stage["name"]: stage for stage in data["stages"]}
+    if result.returncode or not data["ok"] or data["frozen"] != bool(package) or not {"quilt", "quilt_theme"} <= stages.keys():
+        sys.exit("Application or Quilt smoke failed")

@@ -424,6 +424,12 @@ QtObject {
     readonly property color accentGlow: alpha(accent, 0.16)
     readonly property color accentSoft: alpha(accent, 0.10)
 
+    // The unfilled part of a seek bar, slider or level.
+    readonly property color groove: alpha(text, 0.13)
+    // Between a sidebar and the page. Softer over solid panels, which already
+    // differ from the page, than over the artwork.
+    readonly property color panelLine: prefs.ambient ? line : lineSoft
+
     // -------------------------------------------------------------- geometry
 
     readonly property int radiusSm: 6
@@ -441,6 +447,17 @@ QtObject {
     readonly property int navWidth:      74
     readonly property int playerHeight:  86
     readonly property int titleBarHeight: 64
+
+    // Standard controls. Quilt's controls read the same values through
+    // components/docking/NocturneSpec.qml, so the two sets line up.
+    readonly property int controlHeight: 36
+    readonly property int focusWidth:     2
+    readonly property int switchWidth:   46
+    readonly property int switchHeight:  26
+    readonly property int checkSize:     18
+    readonly property int grooveHeight:   4
+    readonly property int thumbSize:     12
+    readonly property int tooltipDelay: 480
 
     // ------------------------------------------------------------ typography
 

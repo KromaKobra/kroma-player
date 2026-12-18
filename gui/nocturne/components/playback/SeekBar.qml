@@ -13,7 +13,7 @@ Item {
     property real position: 0
     property real duration: 0
     property bool interactive: true
-    property int grooveHeight: 4
+    property int grooveHeight: Theme.grooveHeight
     property int hoverHeight: 6
 
     signal seeked(real seconds)
@@ -39,7 +39,7 @@ Item {
         anchors.verticalCenter: parent.verticalCenter
         height: root.hot ? root.hoverHeight : root.grooveHeight
         radius: height / 2
-        color: Theme.alpha(Theme.text, 0.13)
+        color: Theme.groove
 
         Behavior on height {
             NumberAnimation { duration: Theme.fast; easing.type: Theme.easing }

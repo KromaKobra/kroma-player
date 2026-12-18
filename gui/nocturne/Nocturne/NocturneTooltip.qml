@@ -5,7 +5,7 @@ import QtQuick.Controls
 ToolTip {
     id: root
 
-    delay: 480
+    delay: Theme.tooltipDelay
     padding: 0
     margins: 0
     x: Math.round((parent ? parent.width : 0) / 2 - implicitWidth / 2)

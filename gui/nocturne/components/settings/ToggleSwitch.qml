@@ -12,7 +12,7 @@ SettingRow {
     AbstractButton {
         id: control
         width: 50
-        height: 36
+        height: Theme.controlHeight
         padding: 0
         checked: root.checked
         Accessible.name: root.accessibleLabel
@@ -24,12 +24,12 @@ SettingRow {
         background: Rectangle {
             x: 2
             y: 5
-            width: 46
-            height: 26
-            radius: 13
+            width: Theme.switchWidth
+            height: Theme.switchHeight
+            radius: height / 2
             color: root.checked ? Theme.accent : Theme.alpha(Theme.text, control.down ? 0.25 : 0.15)
             border.color: control.visualFocus ? Theme.text : "transparent"
-            border.width: 2
+            border.width: Theme.focusWidth
             Rectangle {
                 x: root.checked ? 23 : 3
                 y: 3

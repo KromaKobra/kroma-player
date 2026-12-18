@@ -9,7 +9,7 @@ SettingRow {
     signal edited(string text)
     TextField {
         width: parent.width
-        height: 36
+        height: Theme.controlHeight
         text: root.text
         placeholderText: root.placeholder
         selectByMouse: true

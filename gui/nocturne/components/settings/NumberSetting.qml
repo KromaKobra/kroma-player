@@ -33,7 +33,7 @@ SettingRow {
             id: input
             objectName: "numberInput"
             width: root.valueWidth
-            height: 36
+            height: Theme.controlHeight
             text: root.value.toFixed(root.decimals)
             selectByMouse: true
             horizontalAlignment: TextInput.AlignHCenter

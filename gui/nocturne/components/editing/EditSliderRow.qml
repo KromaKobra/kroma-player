@@ -147,7 +147,7 @@ Item {
             anchors.verticalCenter: parent.verticalCenter
             height: mouse.containsMouse || root.dragging ? 6 : 4
             radius: height / 2
-            color: Theme.alpha(Theme.text, 0.13)
+            color: Theme.groove
 
             Behavior on height {
                 NumberAnimation { duration: Theme.fast; easing.type: Theme.easing }

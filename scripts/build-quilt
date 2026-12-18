@@ -1,0 +1,56 @@
+#!/usr/bin/env python3
+"""Build the pinned Quilt runtime, or --source ../quilt for local development."""
+import argparse
+from pathlib import Path
+import subprocess
+import sys
+import tempfile
+
+from PySide6.QtCore import qVersion
+
+ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT))
+from app.gui.quilt import REVISION, runtime_root
+from app.gui.compiler import build_bundle
+
+
+def run(*args):
+    subprocess.run(args, check=True)
+
+
+def build(work, source):
+    if source is None:
+        source = work / "source"
+        run("git", "init", "-q", source)
+        run("git", "-C", source, "fetch", "--depth=1",
+            "https://github.com/KromaKobra/quilt.git", REVISION)
+        run("git", "-C", source, "checkout", "--detach", REVISION)
+    project = ROOT / "packaging" / "quilt"
+    build_dir = work / "build"
+    stage = work / "runtime"
+    run("cmake", "-S", project, "-B", build_dir, "-G", "Ninja",
+        "-DCMAKE_BUILD_TYPE=Release", f"-DQUILT_SOURCE={source.resolve()}",
+        f"-DKROMA_QT_VERSION={qVersion()}")
+    run("cmake", "--build", build_dir, "--parallel", "4")
+    run("cmake", "--install", build_dir, "--prefix", stage)
+    build_bundle(project / "probe", stage / "probe.kpi")
+    dest = runtime_root()
+    previous = work / "previous"
+    if dest.exists():
+        dest.rename(previous)
+    try:
+        stage.rename(dest)
+    except OSError:
+        if previous.exists():
+            previous.rename(dest)
+        raise
+    print("Staged Quilt at", dest)
+
+
+if __name__ == "__main__":
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--source", type=Path, help="local Quilt repository root")
+    args = parser.parse_args()
+    runtime_root().parent.mkdir(exist_ok=True)
+    with tempfile.TemporaryDirectory(dir=runtime_root().parent) as folder:
+        build(Path(folder), args.source)

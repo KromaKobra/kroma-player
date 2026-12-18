@@ -315,6 +315,14 @@ Two things follow for a GUI:
 
 ### Your own QML modules
 
+When installed, the host's native Quilt modules take precedence over modules
+with the same name in a GUI bundle. Reserve Quilt, Quilt.Style, Quilt.Controls
+and Quilt.Params for the host. Keep native libraries out of the .kpi file.
+Existing API 18 packages need no changes. The [native build guide](quilt/native.md)
+covers availability and the optional source build. A GUI that imports these
+modules needs a host with Quilt installed. The API number alone does not
+guarantee their presence.
+
 The package's mount root is added to the QML import path, so a subfolder with a
 `qmldir` can be imported by name — including a `pragma Singleton`:
 

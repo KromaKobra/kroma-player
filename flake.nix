@@ -15,7 +15,7 @@
         # wheels against the store means PySide6 finds its Qt plugins and QML
         # modules without a wrapper; pip wheels would need nix-ld to run at all.
         pythonEnv = pkgs.python313.withPackages (ps: [
-          ps.pyside6      # requirements: >= 6.7
+          ps.pyside6      # paired with the same flake-locked Qt SDK below
           ps.sqlalchemy   # >= 2.0
           ps.mutagen      # >= 1.47
           ps.pillow       # >= 12.2, with AVIF
@@ -40,6 +40,7 @@
         qtModules = with pkgs.qt6; [
           qtbase
           qtdeclarative
+          qtshadertools # qsb for Quilt.Style
           qtsvg         # libqsvg.so — Nocturne draws every icon as an SVG data URI
           qtmultimedia  # ffmpeg/gstreamer playback backends
         ];
@@ -56,6 +57,13 @@
         devShells.default = pkgs.mkShell {
           packages = [
             pythonEnv
+            pkgs.cmake
+            pkgs.ninja
+            pkgs.git
+            pkgs.qt6.qtbase.dev
+            pkgs.qt6.qtdeclarative.dev
+            pkgs.qt6.qtshadertools
+            (pkgs.lib.getDev pkgs.qt6.qtshadertools)
             pkgs.ffmpeg   # provides ffprobe too — audio conversion
             # Nothing online lives here: search and fetching are plugins, and
             # the programs a plugin needs come with that plugin's own shell

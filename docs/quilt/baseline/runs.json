@@ -1,0 +1,1372 @@
+{
+  "cold1": {
+    "launch": {
+      "ms": 721.5,
+      "rssKiB": 370684
+    },
+    "dark": {
+      "window": [
+        1280,
+        780
+      ],
+      "title": [
+        1280.0,
+        64.0
+      ],
+      "nav": [
+        240.0,
+        630.0
+      ],
+      "content": [
+        1040.0,
+        630.0
+      ],
+      "details": [
+        0.0,
+        630.0
+      ],
+      "accent": "#7c6cff"
+    },
+    "idle": {
+      "cpuPct": 0.27,
+      "rssKiB": 376752,
+      "frames": 13,
+      "advance": 0.0
+    },
+    "playing": {
+      "cpuPct": 2.03,
+      "rssKiB": 386920,
+      "frames": 40,
+      "advance": 1.96
+    },
+    "tracks": {
+      "frames": 68,
+      "median": 16.37,
+      "p95": 26.71,
+      "over25": 6,
+      "requests": 34,
+      "additions": 14
+    },
+    "albums": {
+      "frames": 69,
+      "median": 16.29,
+      "p95": 27.32,
+      "over25": 9,
+      "requests": 16,
+      "additions": 14
+    },
+    "drag": {
+      "frames": 92,
+      "median": 10.84,
+      "p95": 21.52,
+      "over25": 0,
+      "requests": 0,
+      "additions": 0,
+      "during": 1,
+      "after": 0
+    },
+    "artwork": {
+      "window": [
+        1440,
+        900
+      ],
+      "title": [
+        1440.0,
+        64.0
+      ],
+      "nav": [
+        240.0,
+        750.0
+      ],
+      "content": [
+        880.0,
+        750.0
+      ],
+      "details": [
+        320.0,
+        750.0
+      ],
+      "accent": "#0c9d89"
+    },
+    "light": {
+      "window": [
+        940,
+        600
+      ],
+      "title": [
+        940.0,
+        64.0
+      ],
+      "nav": [
+        64.0,
+        450.0
+      ],
+      "content": [
+        556.0,
+        450.0
+      ],
+      "details": [
+        320.0,
+        450.0
+      ],
+      "accent": "#5a45e0"
+    },
+    "before": {
+      "instances": 1,
+      "objects": 127,
+      "running": 0,
+      "connections": 0
+    },
+    "cycles": [
+      492552,
+      492560,
+      492560,
+      492564,
+      492300,
+      492308,
+      492308,
+      492308,
+      492308,
+      492560
+    ],
+    "after": {
+      "instances": 1,
+      "objects": 127,
+      "running": 0,
+      "connections": 0
+    }
+  },
+  "cold2": {
+    "launch": {
+      "ms": 764.0,
+      "rssKiB": 369000
+    },
+    "dark": {
+      "window": [
+        1280,
+        780
+      ],
+      "title": [
+        1280.0,
+        64.0
+      ],
+      "nav": [
+        240.0,
+        630.0
+      ],
+      "content": [
+        1040.0,
+        630.0
+      ],
+      "details": [
+        0.0,
+        630.0
+      ],
+      "accent": "#7c6cff"
+    },
+    "idle": {
+      "cpuPct": 0.28,
+      "rssKiB": 377240,
+      "frames": 14,
+      "advance": 0.0
+    },
+    "playing": {
+      "cpuPct": 2.02,
+      "rssKiB": 387380,
+      "frames": 40,
+      "advance": 2.0
+    },
+    "tracks": {
+      "frames": 67,
+      "median": 16.59,
+      "p95": 27.08,
+      "over25": 6,
+      "requests": 28,
+      "additions": 14
+    },
+    "albums": {
+      "frames": 66,
+      "median": 16.47,
+      "p95": 27.02,
+      "over25": 10,
+      "requests": 15,
+      "additions": 14
+    },
+    "drag": {
+      "frames": 90,
+      "median": 10.96,
+      "p95": 21.69,
+      "over25": 1,
+      "requests": 0,
+      "additions": 0,
+      "during": 1,
+      "after": 0
+    },
+    "artwork": {
+      "window": [
+        1440,
+        900
+      ],
+      "title": [
+        1440.0,
+        64.0
+      ],
+      "nav": [
+        240.0,
+        750.0
+      ],
+      "content": [
+        880.0,
+        750.0
+      ],
+      "details": [
+        320.0,
+        750.0
+      ],
+      "accent": "#0c9d89"
+    },
+    "light": {
+      "window": [
+        940,
+        600
+      ],
+      "title": [
+        940.0,
+        64.0
+      ],
+      "nav": [
+        64.0,
+        450.0
+      ],
+      "content": [
+        556.0,
+        450.0
+      ],
+      "details": [
+        320.0,
+        450.0
+      ],
+      "accent": "#5a45e0"
+    },
+    "before": {
+      "instances": 1,
+      "objects": 127,
+      "running": 0,
+      "connections": 0
+    },
+    "cycles": [
+      494016,
+      494024,
+      494024,
+      494028,
+      493820,
+      493836,
+      493836,
+      493836,
+      493836,
+      494016
+    ],
+    "after": {
+      "instances": 1,
+      "objects": 127,
+      "running": 0,
+      "connections": 0
+    }
+  },
+  "cold3": {
+    "launch": {
+      "ms": 759.0,
+      "rssKiB": 371032
+    },
+    "dark": {
+      "window": [
+        1280,
+        780
+      ],
+      "title": [
+        1280.0,
+        64.0
+      ],
+      "nav": [
+        240.0,
+        630.0
+      ],
+      "content": [
+        1040.0,
+        630.0
+      ],
+      "details": [
+        0.0,
+        630.0
+      ],
+      "accent": "#7c6cff"
+    },
+    "idle": {
+      "cpuPct": 0.33,
+      "rssKiB": 376920,
+      "frames": 14,
+      "advance": 0.0
+    },
+    "playing": {
+      "cpuPct": 1.77,
+      "rssKiB": 387032,
+      "frames": 40,
+      "advance": 2.0
+    },
+    "tracks": {
+      "frames": 67,
+      "median": 16.56,
+      "p95": 27.17,
+      "over25": 9,
+      "requests": 30,
+      "additions": 14
+    },
+    "albums": {
+      "frames": 64,
+      "median": 16.42,
+      "p95": 27.38,
+      "over25": 13,
+      "requests": 16,
+      "additions": 14
+    },
+    "drag": {
+      "frames": 93,
+      "median": 10.54,
+      "p95": 21.61,
+      "over25": 1,
+      "requests": 0,
+      "additions": 0,
+      "during": 1,
+      "after": 0
+    },
+    "artwork": {
+      "window": [
+        1440,
+        900
+      ],
+      "title": [
+        1440.0,
+        64.0
+      ],
+      "nav": [
+        240.0,
+        750.0
+      ],
+      "content": [
+        880.0,
+        750.0
+      ],
+      "details": [
+        320.0,
+        750.0
+      ],
+      "accent": "#0c9d89"
+    },
+    "light": {
+      "window": [
+        940,
+        600
+      ],
+      "title": [
+        940.0,
+        64.0
+      ],
+      "nav": [
+        64.0,
+        450.0
+      ],
+      "content": [
+        556.0,
+        450.0
+      ],
+      "details": [
+        320.0,
+        450.0
+      ],
+      "accent": "#5a45e0"
+    },
+    "before": {
+      "instances": 1,
+      "objects": 127,
+      "running": 0,
+      "connections": 0
+    },
+    "cycles": [
+      492084,
+      492092,
+      492092,
+      492096,
+      492476,
+      492480,
+      492480,
+      492480,
+      492480,
+      492360
+    ],
+    "after": {
+      "instances": 1,
+      "objects": 127,
+      "running": 0,
+      "connections": 0
+    }
+  },
+  "cold4": {
+    "launch": {
+      "ms": 781.2,
+      "rssKiB": 368348
+    },
+    "dark": {
+      "window": [
+        1280,
+        780
+      ],
+      "title": [
+        1280.0,
+        64.0
+      ],
+      "nav": [
+        240.0,
+        630.0
+      ],
+      "content": [
+        1040.0,
+        630.0
+      ],
+      "details": [
+        0.0,
+        630.0
+      ],
+      "accent": "#7c6cff"
+    },
+    "idle": {
+      "cpuPct": 0.27,
+      "rssKiB": 376384,
+      "frames": 14,
+      "advance": 0.0
+    },
+    "playing": {
+      "cpuPct": 1.93,
+      "rssKiB": 386544,
+      "frames": 40,
+      "advance": 2.0
+    },
+    "tracks": {
+      "frames": 68,
+      "median": 16.51,
+      "p95": 26.45,
+      "over25": 6,
+      "requests": 27,
+      "additions": 14
+    },
+    "albums": {
+      "frames": 74,
+      "median": 16.05,
+      "p95": 17.7,
+      "over25": 3,
+      "requests": 16,
+      "additions": 14
+    },
+    "drag": {
+      "frames": 92,
+      "median": 10.81,
+      "p95": 21.66,
+      "over25": 0,
+      "requests": 0,
+      "additions": 0,
+      "during": 1,
+      "after": 0
+    },
+    "artwork": {
+      "window": [
+        1440,
+        900
+      ],
+      "title": [
+        1440.0,
+        64.0
+      ],
+      "nav": [
+        240.0,
+        750.0
+      ],
+      "content": [
+        880.0,
+        750.0
+      ],
+      "details": [
+        320.0,
+        750.0
+      ],
+      "accent": "#0c9d89"
+    },
+    "light": {
+      "window": [
+        940,
+        600
+      ],
+      "title": [
+        940.0,
+        64.0
+      ],
+      "nav": [
+        64.0,
+        450.0
+      ],
+      "content": [
+        556.0,
+        450.0
+      ],
+      "details": [
+        320.0,
+        450.0
+      ],
+      "accent": "#5a45e0"
+    },
+    "before": {
+      "instances": 1,
+      "objects": 127,
+      "running": 0,
+      "connections": 0
+    },
+    "cycles": [
+      493616,
+      493624,
+      493624,
+      493628,
+      493424,
+      493436,
+      493436,
+      493436,
+      493436,
+      493612
+    ],
+    "after": {
+      "instances": 1,
+      "objects": 127,
+      "running": 0,
+      "connections": 0
+    }
+  },
+  "cold5": {
+    "launch": {
+      "ms": 761.2,
+      "rssKiB": 370200
+    },
+    "dark": {
+      "window": [
+        1280,
+        780
+      ],
+      "title": [
+        1280.0,
+        64.0
+      ],
+      "nav": [
+        240.0,
+        630.0
+      ],
+      "content": [
+        1040.0,
+        630.0
+      ],
+      "details": [
+        0.0,
+        630.0
+      ],
+      "accent": "#7c6cff"
+    },
+    "idle": {
+      "cpuPct": 0.29,
+      "rssKiB": 379992,
+      "frames": 13,
+      "advance": 0.0
+    },
+    "playing": {
+      "cpuPct": 1.71,
+      "rssKiB": 388164,
+      "frames": 40,
+      "advance": 1.98
+    },
+    "tracks": {
+      "frames": 67,
+      "median": 16.48,
+      "p95": 26.73,
+      "over25": 8,
+      "requests": 29,
+      "additions": 14
+    },
+    "albums": {
+      "frames": 72,
+      "median": 16.16,
+      "p95": 17.7,
+      "over25": 2,
+      "requests": 16,
+      "additions": 14
+    },
+    "drag": {
+      "frames": 90,
+      "median": 10.86,
+      "p95": 21.51,
+      "over25": 1,
+      "requests": 0,
+      "additions": 0,
+      "during": 1,
+      "after": 0
+    },
+    "artwork": {
+      "window": [
+        1440,
+        900
+      ],
+      "title": [
+        1440.0,
+        64.0
+      ],
+      "nav": [
+        240.0,
+        750.0
+      ],
+      "content": [
+        880.0,
+        750.0
+      ],
+      "details": [
+        320.0,
+        750.0
+      ],
+      "accent": "#0c9d89"
+    },
+    "light": {
+      "window": [
+        940,
+        600
+      ],
+      "title": [
+        940.0,
+        64.0
+      ],
+      "nav": [
+        64.0,
+        450.0
+      ],
+      "content": [
+        556.0,
+        450.0
+      ],
+      "details": [
+        320.0,
+        450.0
+      ],
+      "accent": "#5a45e0"
+    },
+    "before": {
+      "instances": 1,
+      "objects": 127,
+      "running": 0,
+      "connections": 0
+    },
+    "cycles": [
+      492952,
+      492960,
+      492960,
+      492964,
+      493268,
+      493288,
+      493288,
+      493288,
+      493288,
+      493084
+    ],
+    "after": {
+      "instances": 1,
+      "objects": 127,
+      "running": 0,
+      "connections": 0
+    }
+  },
+  "warm1": {
+    "launch": {
+      "ms": 612.7,
+      "rssKiB": 366740
+    },
+    "dark": {
+      "window": [
+        1280,
+        780
+      ],
+      "title": [
+        1280.0,
+        64.0
+      ],
+      "nav": [
+        240.0,
+        630.0
+      ],
+      "content": [
+        1040.0,
+        630.0
+      ],
+      "details": [
+        0.0,
+        630.0
+      ],
+      "accent": "#7c6cff"
+    },
+    "idle": {
+      "cpuPct": 0.31,
+      "rssKiB": 374884,
+      "frames": 13,
+      "advance": 0.0
+    },
+    "playing": {
+      "cpuPct": 1.8,
+      "rssKiB": 384928,
+      "frames": 40,
+      "advance": 2.0
+    },
+    "tracks": {
+      "frames": 69,
+      "median": 16.46,
+      "p95": 26.88,
+      "over25": 6,
+      "requests": 35,
+      "additions": 14
+    },
+    "albums": {
+      "frames": 70,
+      "median": 16.03,
+      "p95": 27.05,
+      "over25": 4,
+      "requests": 16,
+      "additions": 14
+    },
+    "drag": {
+      "frames": 90,
+      "median": 10.8,
+      "p95": 21.93,
+      "over25": 1,
+      "requests": 0,
+      "additions": 0,
+      "during": 1,
+      "after": 0
+    },
+    "artwork": {
+      "window": [
+        1440,
+        900
+      ],
+      "title": [
+        1440.0,
+        64.0
+      ],
+      "nav": [
+        240.0,
+        750.0
+      ],
+      "content": [
+        880.0,
+        750.0
+      ],
+      "details": [
+        320.0,
+        750.0
+      ],
+      "accent": "#0c9d89"
+    },
+    "light": {
+      "window": [
+        940,
+        600
+      ],
+      "title": [
+        940.0,
+        64.0
+      ],
+      "nav": [
+        64.0,
+        450.0
+      ],
+      "content": [
+        556.0,
+        450.0
+      ],
+      "details": [
+        320.0,
+        450.0
+      ],
+      "accent": "#5a45e0"
+    },
+    "before": {
+      "instances": 1,
+      "objects": 127,
+      "running": 0,
+      "connections": 0
+    },
+    "cycles": [
+      489940,
+      489948,
+      489948,
+      489952,
+      490268,
+      490276,
+      490276,
+      490276,
+      490276,
+      490204
+    ],
+    "after": {
+      "instances": 1,
+      "objects": 127,
+      "running": 0,
+      "connections": 0
+    }
+  },
+  "warm2": {
+    "launch": {
+      "ms": 637.6,
+      "rssKiB": 369076
+    },
+    "dark": {
+      "window": [
+        1280,
+        780
+      ],
+      "title": [
+        1280.0,
+        64.0
+      ],
+      "nav": [
+        240.0,
+        630.0
+      ],
+      "content": [
+        1040.0,
+        630.0
+      ],
+      "details": [
+        0.0,
+        630.0
+      ],
+      "accent": "#7c6cff"
+    },
+    "idle": {
+      "cpuPct": 0.27,
+      "rssKiB": 375200,
+      "frames": 14,
+      "advance": 0.0
+    },
+    "playing": {
+      "cpuPct": 1.85,
+      "rssKiB": 385404,
+      "frames": 40,
+      "advance": 2.0
+    },
+    "tracks": {
+      "frames": 68,
+      "median": 16.6,
+      "p95": 26.75,
+      "over25": 9,
+      "requests": 32,
+      "additions": 14
+    },
+    "albums": {
+      "frames": 75,
+      "median": 15.84,
+      "p95": 18.1,
+      "over25": 3,
+      "requests": 16,
+      "additions": 14
+    },
+    "drag": {
+      "frames": 93,
+      "median": 10.87,
+      "p95": 21.48,
+      "over25": 1,
+      "requests": 0,
+      "additions": 0,
+      "during": 1,
+      "after": 0
+    },
+    "artwork": {
+      "window": [
+        1440,
+        900
+      ],
+      "title": [
+        1440.0,
+        64.0
+      ],
+      "nav": [
+        240.0,
+        750.0
+      ],
+      "content": [
+        880.0,
+        750.0
+      ],
+      "details": [
+        320.0,
+        750.0
+      ],
+      "accent": "#0c9d89"
+    },
+    "light": {
+      "window": [
+        940,
+        600
+      ],
+      "title": [
+        940.0,
+        64.0
+      ],
+      "nav": [
+        64.0,
+        450.0
+      ],
+      "content": [
+        556.0,
+        450.0
+      ],
+      "details": [
+        320.0,
+        450.0
+      ],
+      "accent": "#5a45e0"
+    },
+    "before": {
+      "instances": 1,
+      "objects": 127,
+      "running": 0,
+      "connections": 0
+    },
+    "cycles": [
+      491720,
+      491728,
+      491728,
+      491732,
+      491588,
+      491604,
+      491604,
+      491604,
+      491604,
+      491720
+    ],
+    "after": {
+      "instances": 1,
+      "objects": 127,
+      "running": 0,
+      "connections": 0
+    }
+  },
+  "warm3": {
+    "launch": {
+      "ms": 618.5,
+      "rssKiB": 366836
+    },
+    "dark": {
+      "window": [
+        1280,
+        780
+      ],
+      "title": [
+        1280.0,
+        64.0
+      ],
+      "nav": [
+        240.0,
+        630.0
+      ],
+      "content": [
+        1040.0,
+        630.0
+      ],
+      "details": [
+        0.0,
+        630.0
+      ],
+      "accent": "#7c6cff"
+    },
+    "idle": {
+      "cpuPct": 0.28,
+      "rssKiB": 375124,
+      "frames": 14,
+      "advance": 0.0
+    },
+    "playing": {
+      "cpuPct": 1.9,
+      "rssKiB": 385264,
+      "frames": 40,
+      "advance": 2.0
+    },
+    "tracks": {
+      "frames": 66,
+      "median": 16.58,
+      "p95": 26.92,
+      "over25": 9,
+      "requests": 29,
+      "additions": 14
+    },
+    "albums": {
+      "frames": 68,
+      "median": 16.32,
+      "p95": 27.28,
+      "over25": 7,
+      "requests": 16,
+      "additions": 14
+    },
+    "drag": {
+      "frames": 91,
+      "median": 10.75,
+      "p95": 20.64,
+      "over25": 1,
+      "requests": 0,
+      "additions": 0,
+      "during": 1,
+      "after": 0
+    },
+    "artwork": {
+      "window": [
+        1440,
+        900
+      ],
+      "title": [
+        1440.0,
+        64.0
+      ],
+      "nav": [
+        240.0,
+        750.0
+      ],
+      "content": [
+        880.0,
+        750.0
+      ],
+      "details": [
+        320.0,
+        750.0
+      ],
+      "accent": "#0c9d89"
+    },
+    "light": {
+      "window": [
+        940,
+        600
+      ],
+      "title": [
+        940.0,
+        64.0
+      ],
+      "nav": [
+        64.0,
+        450.0
+      ],
+      "content": [
+        556.0,
+        450.0
+      ],
+      "details": [
+        320.0,
+        450.0
+      ],
+      "accent": "#5a45e0"
+    },
+    "before": {
+      "instances": 1,
+      "objects": 127,
+      "running": 0,
+      "connections": 0
+    },
+    "cycles": [
+      492400,
+      492216,
+      492216,
+      492216,
+      492220,
+      492220,
+      492332,
+      492348,
+      492348,
+      492348
+    ],
+    "after": {
+      "instances": 1,
+      "objects": 127,
+      "running": 0,
+      "connections": 0
+    }
+  },
+  "warm4": {
+    "launch": {
+      "ms": 621.0,
+      "rssKiB": 366860
+    },
+    "dark": {
+      "window": [
+        1280,
+        780
+      ],
+      "title": [
+        1280.0,
+        64.0
+      ],
+      "nav": [
+        240.0,
+        630.0
+      ],
+      "content": [
+        1040.0,
+        630.0
+      ],
+      "details": [
+        0.0,
+        630.0
+      ],
+      "accent": "#7c6cff"
+    },
+    "idle": {
+      "cpuPct": 0.27,
+      "rssKiB": 375172,
+      "frames": 14,
+      "advance": 0.0
+    },
+    "playing": {
+      "cpuPct": 1.81,
+      "rssKiB": 385384,
+      "frames": 40,
+      "advance": 2.0
+    },
+    "tracks": {
+      "frames": 67,
+      "median": 16.58,
+      "p95": 26.73,
+      "over25": 5,
+      "requests": 29,
+      "additions": 14
+    },
+    "albums": {
+      "frames": 66,
+      "median": 16.37,
+      "p95": 27.12,
+      "over25": 9,
+      "requests": 16,
+      "additions": 14
+    },
+    "drag": {
+      "frames": 91,
+      "median": 10.76,
+      "p95": 21.56,
+      "over25": 2,
+      "requests": 0,
+      "additions": 0,
+      "during": 1,
+      "after": 0
+    },
+    "artwork": {
+      "window": [
+        1440,
+        900
+      ],
+      "title": [
+        1440.0,
+        64.0
+      ],
+      "nav": [
+        240.0,
+        750.0
+      ],
+      "content": [
+        880.0,
+        750.0
+      ],
+      "details": [
+        320.0,
+        750.0
+      ],
+      "accent": "#0c9d89"
+    },
+    "light": {
+      "window": [
+        940,
+        600
+      ],
+      "title": [
+        940.0,
+        64.0
+      ],
+      "nav": [
+        64.0,
+        450.0
+      ],
+      "content": [
+        556.0,
+        450.0
+      ],
+      "details": [
+        320.0,
+        450.0
+      ],
+      "accent": "#5a45e0"
+    },
+    "before": {
+      "instances": 1,
+      "objects": 127,
+      "running": 0,
+      "connections": 0
+    },
+    "cycles": [
+      491420,
+      491428,
+      491428,
+      491432,
+      491292,
+      491304,
+      491304,
+      491304,
+      491304,
+      491424
+    ],
+    "after": {
+      "instances": 1,
+      "objects": 127,
+      "running": 0,
+      "connections": 0
+    }
+  },
+  "warm5": {
+    "launch": {
+      "ms": 591.7,
+      "rssKiB": 366640
+    },
+    "dark": {
+      "window": [
+        1280,
+        780
+      ],
+      "title": [
+        1280.0,
+        64.0
+      ],
+      "nav": [
+        240.0,
+        630.0
+      ],
+      "content": [
+        1040.0,
+        630.0
+      ],
+      "details": [
+        0.0,
+        630.0
+      ],
+      "accent": "#7c6cff"
+    },
+    "idle": {
+      "cpuPct": 0.3,
+      "rssKiB": 374796,
+      "frames": 14,
+      "advance": 0.0
+    },
+    "playing": {
+      "cpuPct": 1.86,
+      "rssKiB": 384924,
+      "frames": 40,
+      "advance": 1.98
+    },
+    "tracks": {
+      "frames": 68,
+      "median": 16.36,
+      "p95": 26.89,
+      "over25": 9,
+      "requests": 27,
+      "additions": 14
+    },
+    "albums": {
+      "frames": 68,
+      "median": 16.16,
+      "p95": 27.18,
+      "over25": 5,
+      "requests": 16,
+      "additions": 14
+    },
+    "drag": {
+      "frames": 89,
+      "median": 10.92,
+      "p95": 22.83,
+      "over25": 3,
+      "requests": 0,
+      "additions": 0,
+      "during": 1,
+      "after": 0
+    },
+    "artwork": {
+      "window": [
+        1440,
+        900
+      ],
+      "title": [
+        1440.0,
+        64.0
+      ],
+      "nav": [
+        240.0,
+        750.0
+      ],
+      "content": [
+        880.0,
+        750.0
+      ],
+      "details": [
+        320.0,
+        750.0
+      ],
+      "accent": "#0c9d89"
+    },
+    "light": {
+      "window": [
+        940,
+        600
+      ],
+      "title": [
+        940.0,
+        64.0
+      ],
+      "nav": [
+        64.0,
+        450.0
+      ],
+      "content": [
+        556.0,
+        450.0
+      ],
+      "details": [
+        320.0,
+        450.0
+      ],
+      "accent": "#5a45e0"
+    },
+    "before": {
+      "instances": 1,
+      "objects": 127,
+      "running": 0,
+      "connections": 0
+    },
+    "cycles": [
+      490620,
+      490628,
+      490628,
+      490668,
+      491060,
+      491080,
+      491080,
+      491080,
+      491080,
+      490748
+    ],
+    "after": {
+      "instances": 1,
+      "objects": 127,
+      "running": 0,
+      "connections": 0
+    }
+  }
+}

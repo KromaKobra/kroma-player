@@ -16,7 +16,7 @@ Item {
 
     signal clicked()
 
-    implicitHeight: 36
+    implicitHeight: Theme.controlHeight
     implicitWidth: content.implicitWidth + hPadding * 2
 
     readonly property color baseColor: danger ? Theme.danger : Theme.accent

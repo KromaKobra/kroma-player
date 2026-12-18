@@ -88,8 +88,10 @@ def test_the_whole_application_starts_and_reports(qt_app, tmp_path):
     assert not failures, "\n\n".join(failures)
     assert code == 0
     assert document["ok"] is True
+    from app.gui.quilt import runtime_root
+    quilt = ["quilt", "quilt_theme"] if runtime_root().exists() else []
     assert [stage["name"] for stage in document["stages"]] == [
-        "imports", "vault", "registry", "qml_types", "gui", "updates", "shutdown",
+        "imports", "vault", "registry", "qml_types", "gui", *quilt, "updates", "shutdown",
     ]
 
     vault_stage = document["stages"][1]["detail"]

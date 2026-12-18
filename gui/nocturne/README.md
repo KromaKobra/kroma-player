@@ -403,6 +403,8 @@ components/           Reusable pieces, grouped by responsibility
   artwork/              covers, shared corner masks, ambient background
   chips/                artist/album pickers and contributor chip stacks
   controls/             buttons, fields, menus, labels, headers, toast
+  docking/              Nocturne's theme for Quilt panels; not loaded by main.qml yet,
+                        see docs/quilt/theme.md
   dialogs/              shared prompts, playlists, backup/export, consent, updates
   editing/              metadata field rows and album split/unify dialogs
   importing/            import button, legend, options, ImportSources.js
@@ -412,6 +414,7 @@ components/           Reusable pieces, grouped by responsibility
   settings/             searchable controls, pane, tab bar, vault move guide
   shell/                navigation, title bar, sidebars, details, window resizing
   tracks/               TrackTable, rows, columns, skeletons, TrackColumns.js
+previews/             development windows; scripts/preview-quilt opens QuiltPreview
 views/                Complete destinations, grouped by feature
   editing/              AlbumEditView, ArtistEditView, TrackEditView
   importing/            ImportView

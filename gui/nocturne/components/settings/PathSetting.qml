@@ -16,7 +16,7 @@ SettingRow {
         spacing: 8
         TextField {
             width: parent.width
-            height: 36
+            height: Theme.controlHeight
             text: root.path
             placeholderText: root.placeholder
             readOnly: true

@@ -436,7 +436,7 @@ Window {
         Rectangle {
             anchors.right: parent.right
             width: 1; height: parent.height
-            color: Theme.prefs.ambient ? Theme.line : Theme.lineSoft
+            color: Theme.panelLine
         }
     }
     SidebarSurface {
@@ -449,7 +449,7 @@ Window {
         Rectangle {
             anchors.left: parent.left
             width: 1; height: parent.height
-            color: Theme.prefs.ambient ? Theme.line : Theme.lineSoft
+            color: Theme.panelLine
         }
     }
     // ------------------------------------------------------------------ chrome

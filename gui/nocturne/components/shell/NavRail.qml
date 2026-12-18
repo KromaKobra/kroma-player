@@ -81,7 +81,7 @@ Item {
         visible: root.drawSurface
         anchors.right: parent.right
         height: parent.height; width: 1
-        color: Theme.prefs.ambient ? Theme.line : Theme.lineSoft
+        color: Theme.panelLine
     }
     Button {
         id: toggleButton

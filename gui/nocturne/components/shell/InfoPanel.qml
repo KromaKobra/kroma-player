@@ -38,7 +38,7 @@ Item {
         anchors.top: parent.top
         anchors.bottom: parent.bottom
         width: 1
-        color: Theme.prefs.ambient ? Theme.line : Theme.lineSoft
+        color: Theme.panelLine
     }
 
     Flickable {

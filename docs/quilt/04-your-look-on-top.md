@@ -1,5 +1,7 @@
 # Your look on top
 
+> **Historical.** The theme that was built is described in [theme.md](theme.md). The code below uses an older Quilt API and will not load.
+
 Read this to make Quilt's chrome — tab strips, split lines, drop previews, the
 tab menu — look like Nocturne, and to keep it looking like Nocturne when the
 user changes accent, mode or motion settings.

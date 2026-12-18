@@ -1,0 +1,227 @@
+# Nocturne on Quilt
+
+Migrate Kroma Player one working phase at a time. Preserve Nocturne's default appearance, keyboard behavior, artwork colors, and responsiveness. Give users a way to rearrange panels, save workspaces, and move panels across monitors.
+
+This is the implementation plan. The [earlier design notes](README.md) describe an older Quilt revision. In particular, copying QML into a GUI bundle no longer provides a working Quilt installation.
+
+## Prompt for one AI session
+
+Copy this block into an agent working from the Kroma repository. Replace N with a phase number, or use “first incomplete”.
+
+> Read docs/quilt/PLAN.md and implement phase N only. Read the handoff notes and verify prerequisites against the current code in Kroma and the sibling Quilt repository. Respect local instructions and preserve unrelated work in both repositories. Briefly state the intended changes, then implement, test, and document them. You may improve Quilt under the framework criteria in this plan. Keep the change usable on its own. If an earlier prerequisite is missing, repair it within scope or record the specific blocker. Do not start a subsequent phase. Update the checklist and append a handoff with evidence, including anything unverified. Finish with the result, how to try it, and the next phase. Do not commit, push, publish, or release unless requested.
+
+## Progress
+
+Check a box only once the phase's exit checks pass. Record partial work under [Handoff log](#handoff-log). Resume partial phases from that evidence.
+
+- [x] 01 — Capture the existing experience and performance
+- [ ] 02 — Load and package native Quilt modules ([Linux verified, CI pending](native.md))
+- [x] 03 — Build the Nocturne theme and representative controls ([theme.md](theme.md), Linux only)
+- [ ] 04 — Make docking fit the existing shell
+- [ ] 05 — Replace the fixed shell with three panels
+- [ ] 06 — Add layout editing and session recovery
+- [ ] 07 — Extract music panels and manage their activity
+- [ ] 08 — Support independent browsing panels
+- [ ] 09 — Add named workspaces and presets
+- [ ] 10 — Enable detached windows
+- [ ] 11 — Verify performance, packaging, and upgrade behavior
+
+## Decisions that apply throughout
+
+- Keep Python responsible for playback, storage, services and ViewModels. Keep Nocturne replaceable as a GUI bundle. Ship Quilt's native dependencies with the application. Preserve existing third-party GUI loading and avoid making those GUIs import Quilt.
+- Keep the title bar, player bar, ambient backdrop and global overlays outside the main dock. Start with one navigation rail, one central router and an optional details panel. Keep the existing main view tabs distinct from dock groups.
+- Default to a locked workspace with normal sidebar resizing. Expose rearrangement through **Customize Layout**. Make new capabilities opt-in until verified. Keep a working fallback during the shell migration, with one shell instantiated at a time.
+- Keep the last active layout in disposable session state. Treat explicitly saved user presets as durable preferences. Respect [the settings and session boundary](../architecture/decisions/0009-preferences-and-session-state-are-separate-files.md). Never write test data into a user's vault.
+- Verify the live GUI contract in the source and [manifest](../../gui/nocturne/gui.json). Older documentation disagrees about the API version. Review compatibility and update the contract when changing what the host exposes to GUI packages.
+
+### When to change Quilt
+
+Apply these criteria in **every** phase. Check the current public API, tests and examples before proposing additions. The sibling checkout is available at `../quilt` from Kroma's root. If it is missing, use the pinned source revision recorded by the build.
+
+1. Describe the missing behavior and a second plausible use outside music software. A collapsible file browser or a tabless single viewport qualifies. Playback commands and library navigation belong in Nocturne.
+2. Try existing public configuration or ordinary QML composition first. Change Quilt when it can solve the problem cleanly for other applications, especially where the layout engine owns geometry, input or lifetime. Avoid app-specific branches and private API dependencies.
+3. Preserve existing behavior by default, including saved layouts, keyboard access and existing examples. Prefer a small optional property or signal. Avoid speculative abstractions, background timers, extra windows and per-delegate work for unused features.
+4. Compare the same representative Quilt example before and after, with the feature disabled and enabled. Measure the relevant cost using the protocol below. A disabled feature should add no recurring work or meaningful measured overhead. If the cost exceeds measurement noise, investigate, simplify or keep the behavior in Kroma. Document the result and tradeoff.
+5. Make reusable changes in Quilt itself. Add regression tests, update its public reference and demonstrate the feature in a small example. Run Quilt's `./run-tests.sh` from its root. Update Kroma's dependency reference and rebuild against the tested version. Record any uncommitted dependency across repositories so a clean checkout can reproduce it before release.
+
+### Verification and performance protocol
+
+Run focused tests with the selected Kroma interpreter, for example `python -m pytest -q tests/test_live_resize.py`. Rebuild with `python scripts/build-gui` when the GUI changes and exercise the compiled package too. Use the repository's offscreen test defaults. Follow [local test instructions](../../CLAUDE.md) for desktop tests. Offscreen tests alone cannot establish native drag behavior, GPU frame pacing or multi-monitor correctness.
+
+Use the same machine, runtime, renderer, scale, window size, library fixture, artwork cache state and scripted actions for comparisons. Record the fixture size, build revisions and run instructions. Separate cold launches from warm launches. Repeat each scenario at least five times, record the median and spread, and compare frame-time distributions including p95. Repeat noisy results before drawing conclusions.
+
+| Scenario | Record |
+|---|---|
+| Launch to usable library | Elapsed time, resident memory and loaded modules |
+| Idle and playing for a fixed interval | CPU, memory, recurring updates and audio interruptions |
+| Scroll a large track list and album grid | Frame times, missed frames, delegate creation and artwork requests |
+| Drag a divider continuously | Frame times, grid reflows and work deferred until release |
+| Repeatedly open, hide and close panels | Live instances, active timers, subscriptions and retained memory |
+| Switch workspaces and detach panels | Restore time, extra windows, memory and focus failures |
+
+Compare the default workspace with phase 01. Measure extra visible content separately. For new features, compare equivalent content with the feature off and on. Investigate reproducible regressions outside baseline variation. Treat playback interruptions, unbounded growth, lost edits and visible input stalls as blockers. Document residual costs explicitly. Do not infer a performance result from a successful import or a control microbenchmark.
+
+## Phase 01 — Capture the baseline
+
+**Goal** — Establish what must survive before changing the UI.
+
+1. Read [main.qml](../../gui/nocturne/main.qml), [Theme.qml](../../gui/nocturne/Nocturne/Theme.qml), [LiveResize.qml](../../gui/nocturne/Nocturne/LiveResize.qml), the GUI loader and existing sidebar, navigation and selection tests. Map who owns sizes, focus, routing, session keys and open editors.
+2. Create reproducible fixtures and a capture procedure for light, dark, artwork accent, reduced motion, narrow and wide windows, expanded and collapsed navigation, and open and closed details. Capture representative screenshots and key dimensions.
+3. Record the applicable baseline scenarios above. Add missing behavioral tests, including keyboard navigation, track selection, sidebar thresholds, and playback while browsing. Record pre-existing failures separately.
+
+**Exit** — Another agent can reproduce the baseline from documented commands and fixtures. Reference images, measurements and test results are locatable. Production behavior is unchanged.
+
+## Phase 02 — Load and package Quilt
+
+**Goal** — Prove the native dependency works before Nocturne requires it.
+
+At planning time, Kroma `55d3573` and Quilt `2de3c65` were inspected. Quilt.Style uses native C++ and compiled shaders. A system PySide6 smoke test created a custom ThemeSpec and restored three panels. Kroma's virtual environment failed to load the same plugin with a missing `Qt_6.12_PRIVATE_API` symbol. Both reported PySide6 6.12.1. Recheck with the current toolchains.
+
+1. Inspect Quilt's root and Style CMake files, [app/main.py](../../app/main.py), [the packaging spec](../../kroma-player.spec), developer environments and release workflows. Choose and document a reproducible, pinned Qt SDK and PySide6 runtime pairing per platform. Account for Quilt's Qt 6.8 minimum and Shader Tools. Align dependency declarations.
+2. Build shared QML modules from a pinned Quilt revision. Support a local sibling override for development. Stage the generated module metadata, plugins, backing libraries, resources and runtime dependencies in an app-owned location. Verify library discovery without system Qt paths or the source tree. Avoid shipping a second Qt runtime.
+3. Register the trusted module import root before loading the GUI. Keep application binaries outside the replaceable bundle. Test import precedence, missing or incompatible plugins, useful diagnostics and recovery with an existing GUI.
+4. Automate a smoke test using the actual application engine setup. Load a small bundled GUI with a ThemeSpec, styled control and three panels. Render a frame, close one panel, restore the saved JSON and verify the original IDs and arrangement. Exercise Linux and Windows packaging in CI or equivalent clean environments.
+
+**Exit** — The development interpreter and clean packaged builds load the modules and pass the smoke test without the sibling checkout. Existing GUI bundle and package tests still pass. Record platform evidence separately. Keep Nocturne's existing shell active.
+
+## Phase 03 — Build the Nocturne theme
+
+**Goal** — Make Quilt content visually consistent before converting the shell.
+
+1. Create a Nocturne ThemeSpec in the GUI package. Map the existing palette, artwork accent, typography, metrics, radii, motion and accessibility preferences. Keep one authoritative set of values and use qualified imports to disambiguate Theme, Icon, Menu and ToolTip.
+2. Style panel surfaces, tabs, dividers, handles, drop indicators and focus states. Preserve translucent surfaces over the ambient backdrop. Verify initialization before first paint and live changes without rebuilding the UI.
+3. Build a small preview with a standard control, a custom music control and a dock group. Reuse Quilt primitives where they match. Preserve specialized seek, volume, selection and artwork interactions. Avoid replacing every track delegate in this phase.
+
+**Exit** — Compare the preview to phase 01 images, including keyboard focus, hover, disabled and pressed states. Verify light, dark, artwork changes, scaling and reduced motion. No duplicate preference store or binding loops.
+
+## Phase 04 — Make docking fit Nocturne
+
+**Goal** — Prove the required interactions in a small three-panel fixture. Apply the Quilt criteria above to each gap separately.
+
+1. Hide tab chrome for single-panel groups while locked. Keep multi-tab groups navigable. Verify layout bounds, minimum sizes, hit testing, drop zones and keyboard focus all agree when a strip appears or disappears.
+2. Separate layout editing from ordinary resizing. Prevent rearrangement, unintended closing and detaching while locked. Preserve access to legitimate panel toggles. Use existing panel restrictions wherever sufficient.
+3. Reproduce rail collapse, details dismissal, remembered expanded sizes, threshold dragging and reduced-motion behavior. Test narrow windows and resizing from both sides. Consider a reusable collapsed extent or programmatic sizing API only if public Quilt behavior falls short.
+4. Connect live resize to a supported signal or property. Check whether the current resize state needs documenting. Verify cancellation, release and animation completion clear the state. Preserve visible dividers without stacking redundant layers.
+
+**Exit** — The fixture reproduces the measured sidebar behavior and can enter and leave editing without layout drift. Existing Quilt applications retain their defaults. Record which changes landed in Quilt, which stayed local, and their measured cost.
+
+## Phase 05 — Replace the fixed shell
+
+**Goal** — Ship a testable candidate for the familiar default window.
+
+1. Extract the existing central FocusScope and router as one panel. Preserve navigation history, in-app tabs, shortcuts, drag and drop, selection clearing and editor lifetime. Pass dependencies explicitly where extraction breaks QML scope.
+2. Create a single main DockArea with stable IDs `nav`, `main` and `details`. Keep main non-closable. Preserve initial sidebar widths, collapse state and details visibility from existing session keys. Give Quilt sole ownership of outer panel geometry. Remove competing resize handles from hosted content.
+3. Keep title-bar native interactions, player, backdrop and global overlays at window level. Route resize activity to LiveResize. Respect dock minimums and external chrome. Keep pop-outs disabled and editing locked by default.
+4. Provide a temporary development switch to compare old and new shells against the same fixture. Adapt tests that rely on old object ownership while preserving user-visible assertions.
+
+**Exit** — Compare both shells at phase 01 sizes. Exercise sidebar, elastic resize, right sidebar, live resize, tab navigation, grid reflow and selection tests. Verify audio continues through navigation. Record and resolve unexpected screenshot differences and performance regressions.
+
+## Phase 06 — Layout editing and session recovery
+
+**Goal** — Let users customize one workspace safely.
+
+1. Add discoverable Customize Layout, Done, Cancel, reopen-panel and Reset Layout actions. Capture a snapshot on entry. Keep ordinary resizing available outside editing. Keep recovery actions reachable even when panels are hidden.
+2. Use Quilt's public save, restore and reset APIs. Store versioned, GUI-specific data through settingsVM session methods. Debounce changes, flush settled state on shutdown, and protect the last valid snapshot during startup, cancellation and teardown. Avoid a second Quilt autosave store.
+3. Restore after panel registration and before presenting the settled UI. Validate required panels and sizes. Fall back safely on malformed or incompatible state. Migrate existing sidebar settings when no workspace exists and preserve the old keys while fallback remains available.
+
+**Exit** — Test rearrange, split, tab, close, reopen, cancel, reset and restart. Cover empty, corrupt, unknown-version and missing-panel layouts. Verify required content remains reachable and divider dragging does not write session data on every frame.
+
+## Phase 07 — Extract music panels
+
+**Goal** — Make useful content independently dockable without duplicating expensive work.
+
+1. Start with Queue as a complete example. Then extract lyrics, artwork and track information where the existing UI supports them. Keep the default arrangement familiar and make additional panels optional. Reuse the same actions and shared playback state.
+2. Define ownership of selection, current track and editing state for each panel. Preserve unsaved lyric or metadata edits across movement, tab changes and closing. Avoid two competing editors for the same record.
+3. Use visibility, current-tab state and lazy loading to stop unnecessary timers, artwork requests, animation and subscriptions. Preserve inexpensive state across reactivation. Measure before adding generic lifecycle machinery to Quilt.
+4. Convert shared controls incrementally where the phase 03 preview demonstrates parity. Benchmark any change in repeated track or album delegates independently.
+
+**Exit** — Each new panel works docked, tabbed, hidden and reopened. Track changes reach visible content immediately and hidden content catches up on return. Repeated operations do not multiply event handlers, playback commands or model instances.
+
+## Phase 08 — Independent browsing panels
+
+**Goal** — Let two browsing panels show different content simultaneously.
+
+1. Audit shared artist, album, playlist, search and editor ViewModels. Separate panel-specific navigation, filters, selection and scroll state from shared repositories, caches, queue and transport. Keep the default router intact.
+2. Implement two independent artist views first. Give each instance a stable ID and explicit owner. Route keyboard commands and selection to the focused panel. Cancel or ignore stale async results and release instance resources on removal.
+3. Extend the proven pattern to applicable album and playlist views. Preserve existing GUI bindings. Define how edits propagate across views and prevent conflicting saves. Avoid duplicating the entire library model for each panel.
+4. Save the minimal instance descriptors needed for restoration. Recreate and register dynamic panels before restoring Quilt layout JSON. Handle deleted entities and unavailable sources gracefully.
+
+**Exit** — Two artist panels retain different routes, selections and scroll positions through refresh and restart. Closing one leaves the other functioning. Verify rapid navigation, stale results, shared updates and bounded memory after repeated creation and destruction.
+
+## Phase 09 — Named workspaces and presets
+
+**Goal** — Let users switch tasks without rebuilding a layout.
+
+1. Provide Default, Listening and Library Management presets composed from available panels. Keep Default equivalent to phase 05. Allow saving, duplicating, renaming and deleting personal layouts. Preserve built-ins and prevent accidental overwrites.
+2. Keep Quilt's layout payload separate from application metadata such as workspace name, schema version and panel descriptors. Use the existing durable preferences mechanism for named presets and session storage for the active working copy. Exclude transient selections and editor drafts from shared layout definitions.
+3. Validate and stage a target workspace before replacing the current one. Preserve unsaved work and restore the previous workspace on failure. Keep playback and the queue continuous.
+
+**Exit** — Test all preset operations, duplicate names, failed restores, new and retired panel IDs, deleted entities and restart. Clearing session state retains named presets. Switching repeatedly does not leak views or change playback.
+
+## Phase 10 — Detached windows
+
+**Goal** — Support moving appropriate panels between windows and monitors.
+
+1. Use Quilt's window component hook. Reuse theme, scale, focus and shortcut behavior. Audit popups, menus, tooltips, dialogs and coordinate mapping for assumptions about the main window. Keep global transport actions single-dispatch.
+2. Start with panels safe to detach. Preserve editor state when moving between hosts. Define return-on-close behavior, main-window shutdown and layout saving order. Avoid stale window references or writes after teardown.
+3. Restore into available screen bounds and handle display removal, mixed scale factors and unsupported window positioning. Verify Windows frameless behavior before applying custom chrome to secondary windows. Prefer working native decorations when needed.
+4. Cover programmatic detach, redock, close and restore offscreen. Separately record desktop checks for real pointer drags, cancellation, focus, monitor changes and native window behavior on supported Linux and Windows environments.
+
+**Exit** — A user can detach lyrics, move another panel into that window, restart, close the window and recover both panels. No lost edits, invisible windows or orphan processes. Record desktop checks that remain unverified and keep the affected behavior gated until validated.
+
+## Phase 11 — Validate and switch the default
+
+**Goal** — Make the Quilt shell the normal startup path with a documented recovery route.
+
+1. Repeat the phase 01 captures and measurements on the same fixtures. Compare default and customized workspaces separately. Investigate differences in startup, memory, frame times, idle activity and playback. Publish a concise before/after table with limitations in the repository.
+2. Run the full Kroma suite with `python -m pytest`, rebuild the GUI and run Quilt's full suite against the recorded dependency. Verify clean Linux and Windows packages, launch without developer paths, upgrade from an old session, alternate GUI selection, layout reset and recovery from missing modules.
+3. Make the new shell default after the checks pass. Remove the temporary comparison path and obsolete geometry code once rollback is reproducible using a known-good build and preserved compatible state. Keep user presets and unrelated GUI packages intact.
+4. Update build instructions, GUI contract, workspace help and dependency upgrade procedure. Retire obsolete design guidance. Record final revisions, release risks and recovery instructions. Leave publishing to a separate request.
+
+**Exit** — Default appearance and interactions match the agreed baseline, all required tests and package checks have evidence, remaining costs are documented, and recovery has been exercised.
+
+## Handoff log
+
+Append one entry per session here. Link large reports or fixtures instead of pasting logs. Use repository-relative paths and include both revisions when Quilt changes.
+
+```text
+Phase NN — date — complete / partial / blocked
+Starting revisions and local changes in Kroma and Quilt
+What changed and how to try it
+Quilt decision, other use case and measured overhead (if applicable)
+Tests and commands, platforms, results and evidence paths
+Baseline differences and unresolved checks
+Recovery steps and next phase or exact resume point
+```
+
+### Phase 01 — 2026-12-18 — complete
+
+Started at Kroma 55d3573 with this plan, README and 02-vendoring-quilt already staged under docs/quilt. Preserved the index. Sibling Quilt b03f6a6 was clean and remains unchanged. The current Style build uses native code and shaders. Measuring the existing shell required no framework change. No earlier handoff entries or phase dependencies.
+
+- [Baseline and reproduction commands](baseline/README.md) cover ownership, fixtures, three reference PNGs and dimensions. Run `sh tests/capture-nocturne.sh` with the Kroma virtual environment active. Outputs go to a fresh temporary directory. No production files or GUI packages changed.
+- Linux offscreen, software, scale 1, PySide6 6.12.1. The seven focused pytest files listed in the report passed before additions (91) and after (96 in 103.63 s). Added shortcut/history, selection, both exact thresholds and playback command checks. Sandbox audio IPC blocked the first attempt. Reran offscreen with local audio access.
+- Five cold/warm pairs passed with advancing silent Opus playback across browsing. See [measurements](baseline/measurements.md) and [raw results](baseline/runs.json). All 30 PNGs verified, with consistent geometry and accents. Album scroll timings varied. Software captures leave masked covers blank. Desktop rendering, physical missed frames, audible gaps, exact delegate allocations and all backend subscriptions remain unverified. No workspace or detach behavior exists yet.
+- The documentation checker reports 159 unrelated issues outside docs/quilt. Full suites, compiled package and desktop checks were not run. No rollout or rollback is needed. Keep the reference files and rerun in a fresh directory for comparisons. Next is phase 02, native module loading and packaging. Recheck SDK compatibility there.
+
+### Phase 02 — 2026-12-18 — partial, platform verification pending
+
+Started at Kroma 55d3573 with phase 01 work and earlier documentation changes present. Quilt b03f6a6 was clean. The Kroma index changed during this session and includes an intermediate snapshot. The latest work is in the working tree. No staging, commits or publishing by the agent.
+
+- Phase 01 fixtures and handoff were present. Reproduced the distribution QML cache generator's private symbol mismatch with PySide6 6.12.1. Built shared modules from the pinned remote and sibling override with cache generation disabled and compiled shaders retained. No missing framework feature or Quilt edits. The official Nocturne shell is unchanged. API 18 remains compatible, with optional native imports documented.
+- [Native build, smoke commands, recovery and evidence](native.md). Run `python scripts/build-quilt` then `python scripts/smoke-quilt`. The source and Linux PyInstaller probes rendered and restored nav/main/details in order with the same sizes. A relocated copy loaded Qt and all four module pairs from its own directory. Removing the Style plugin failed the Quilt stage while Nocturne passed. The probe shares the real engine to avoid double ownership of its image provider.
+- Fedora 45 offscreen, Qt SDK and PySide6 6.12.1. All 39 focused tests in the guide passed with one existing SQLAlchemy fixture warning. Both smoke reports had zero QML warnings. Local Qt Multimedia reported unavailable SSL symbols. Network playback was not tested. The documentation checker still reports the same 159 existing problems. No full suite, desktop, Nix, AppImage or installer run.
+- Resume by verifying the Linux and Windows quilt-package jobs in checks.yml on clean runners. The workflow definitions parsed locally. No Windows runner or CI dispatch was available in this session. Fix any platform failures and record both reports before checking phase 02. Phase 03 (Nocturne theme) has not started.
+
+### Phase 03 — 2026-12-18 — complete on Linux
+
+Started at Kroma 55d3573 with the phase 01 and 02 work staged, and Quilt b03f6a6 clean. Phase 02 is still unticked because its CI jobs have not run. Its source smoke test, 39 focused tests and pinned revision were checked again first and passed, so this phase went ahead on Linux. The staged work was left as it was. Nothing was staged, committed or published.
+
+- Added Nocturne's theme for Quilt in `gui/nocturne/components/docking/` and a side-by-side preview. [theme.md](theme.md) explains how to use it, its two lifetime rules, the deliberate differences and the timings. Try it with `python scripts/preview-quilt`. Sizes and colours that were repeated across controls moved into `Theme.qml` with the same values. `main.qml` does not load any of the new files, so Nocturne still runs from source without Quilt.
+- `scripts/smoke-quilt` gained a `quilt_theme` stage, and the quilt-package CI job now runs `tests/test_quilt_theme.py`. `tests/test_gui_packages.py` now resolves Quilt as the app does, and leaves out files that import it when it is not built. Without that, the ordinary CI job would have failed.
+- No Quilt change. One defect to consider there: a control that is restyled after its ThemeSpec is destroyed reads a null metrics object and crashes, in `QuiltPart::restyle`. Any app that declares its spec inside a window can hit it on close. Keeping the spec in a singleton avoids it here.
+- Fedora 45, Qt and PySide6 6.12.1. The 57 focused tests pass. A PyInstaller 6.22.3 build passed every smoke stage with no QML warnings. The preview rendered offscreen in software, and on an AMD RX 7700 XT with OpenGL and Vulkan in an invisible KWin session. Scales 1, 1.5 and 2 were tested in software only.
+- Against phase 01: the existing window's light and artwork pictures are identical. The dark one differs only in the last visible cover, as it did before this phase, because covers load asynchronously. In the preview, sidebar and page colours are within one level of the phase 01 pictures. The line between them is slightly dimmer in dark mode.
+- Full suite, in six parallel groups: 2895 passed. Two failures were the package test described above, now fixed. Three fail the same way on an untouched copy of the staged tree: `test_too_many_names_are_held_back`, `test_the_menu_opens_under_the_button_and_hangs_left` and `test_song_selection_and_context_actions_survive_a_layout_switch`. `test_sidebar_header.py` fails now and then on both copies when the machine is busy. The documentation checker still reports the same 159 problems, none under docs/quilt.
+- Unverified: Windows, hosted Linux, Nix, AppImage and installers, a visible desktop session, fractional scale on a graphics card, screen readers, and a real tab drag (the drop indicator was drawn on its own).
+- To undo this phase, remove `components/docking`, `previews`, `scripts/preview-quilt` and the theme test, and revert the smoke stage. The `Theme.qml` values can stay. No settings or session data changed.
+- Next is phase 04, docking behaviour in a three-panel fixture, starting from `QuiltBridge` and the preview. Dock tabs cannot be reached from the keyboard in Quilt today, which belongs there. Run the Windows quilt-package job before phase 05, when Nocturne's own window starts to depend on Quilt.

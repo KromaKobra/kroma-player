@@ -5,7 +5,7 @@ import Nocturne
 // Native button semantics, keyboard activation, focus ring and instant press.
 Button {
     id: root
-    implicitHeight: 36
+    implicitHeight: Theme.controlHeight
     implicitWidth: Math.max(36, label.implicitWidth + 26)
     hoverEnabled: true
     font.family: Theme.fontFamily
@@ -24,6 +24,6 @@ Button {
         radius: Theme.radiusSm
         color: root.down ? Theme.accentSoft : root.hovered ? Theme.raised : Theme.sunken
         border.color: root.visualFocus ? Theme.accent : Theme.line
-        border.width: root.visualFocus ? 2 : 1
+        border.width: root.visualFocus ? Theme.focusWidth : 1
     }
 }

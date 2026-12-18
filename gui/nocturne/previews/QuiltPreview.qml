@@ -1,0 +1,333 @@
+pragma ComponentBehavior: Bound
+
+import QtQuick
+import QtQuick.Layouts
+import Nocturne
+import Quilt as Q
+import Quilt.Controls as C
+import Quilt.Style as S
+import "../components/artwork"
+import "../components/controls"
+import "../components/docking"
+import "../components/library"
+import "../components/playback"
+import "../components/settings"
+
+// Nocturne's controls beside Quilt's in Nocturne's theme, inside real dock
+// groups. Development only: main.qml never loads it. Run it with
+// scripts/preview-quilt, which keeps its settings in memory.
+//
+// Each row of the comparison is named, with its two controls in `nocturne` and
+// `quilt`, which is how tests/test_quilt_theme.py finds them.
+Window {
+    id: window
+
+    // Stand-ins for a playing track: covers to take the backdrop from, and the
+    // palettes extracted from them, in the shape of artworkPaletteVM.palette.
+    property var covers: []
+    property var palettes: []
+    property int cover: -1
+
+    // Both themes Quilt was given have Nocturne's colours. Read by the smoke test.
+    readonly property bool themed: [S.Theme.palette, appearance.S.ThemeScope.instance.palette].every(
+        palette => Qt.colorEqual(palette.accent, Theme.accent) && Qt.colorEqual(palette.text, Theme.text))
+
+    width: 1180
+    height: 760
+    minimumWidth: dock.minimumWidth
+    minimumHeight: dock.minimumHeight
+    visible: true
+    color: Theme.bg
+    title: "Nocturne on Quilt"
+
+    Binding {
+        target: Theme
+        property: "artworkPalette"
+        value: window.palettes[window.cover] || ({})
+    }
+
+    AmbientBackdrop {
+        anchors.fill: parent
+        hash: window.covers[window.cover] || ""
+        intensity: Theme.prefs.ambient ? 1 : 0
+    }
+
+    component Caption: Text {
+        color: Theme.dim
+        font.family: Theme.fontFamily
+        font.pixelSize: Theme.fzSmall
+    }
+
+    // One control, twice.
+    component Pair: RowLayout {
+        id: pair
+        property string label: ""
+        property Item nocturne: null
+        property Item quilt: null
+        spacing: Theme.gapLg
+        Caption { text: pair.label; Layout.preferredWidth: 78 }
+        Item {
+            data: [pair.nocturne]
+            implicitHeight: pair.nocturne ? pair.nocturne.height : 0
+            Layout.preferredWidth: 220
+        }
+        Item {
+            data: [pair.quilt]
+            implicitHeight: pair.quilt ? pair.quilt.height : 0
+            Layout.preferredWidth: 220
+        }
+    }
+
+    Q.DockArea {
+        id: dock
+        objectName: "dock"
+        anchors.fill: parent
+        allowPopOut: false
+        S.ThemeScope.spec: QuiltBridge.page
+
+        // ------------------------------------------------------ live settings
+
+        Q.DockPanel {
+            id: appearance
+            panelId: "appearance"
+            title: "Appearance"
+            area: Q.Dock.Left
+            areaSize: 0.22
+            minimumWidth: 220
+            closable: false
+            S.ThemeScope.spec: QuiltBridge.sidebar
+
+            Column {
+                x: Theme.gap
+                y: Theme.gap
+                width: parent.width - 2 * x
+                spacing: Theme.gapSm
+
+                Pill {
+                    objectName: "modePill"
+                    itemPadding: 13
+                    options: Theme.modeLabels
+                    currentIndex: Theme.modeKeys.indexOf(Theme.prefs.themeMode)
+                    onSelected: index => Theme.setMode(Theme.modeKeys[index])
+                }
+                Flow {
+                    width: parent.width
+                    spacing: Theme.gapXs
+                    Repeater {
+                        model: Theme.accentKeys
+                        delegate: C.Button {
+                            required property string modelData
+                            text: Theme.accentTable[modelData].label
+                            checkable: true
+                            checked: Theme.prefs.accent === modelData
+                            onClicked: Theme.setAccent(modelData)
+                        }
+                    }
+                }
+                SettingButton {
+                    visible: window.palettes.length > 0
+                    text: window.cover < 0 ? "Play a cover" : "Next cover"
+                    onClicked: window.cover = (window.cover + 1) % window.palettes.length
+                }
+                Repeater {
+                    model: [["followArtwork", "Follow the artwork"],
+                            ["ambient", "Ambient backdrop"],
+                            ["reducedMotion", "Reduce motion"]]
+                    delegate: ToggleSwitch {
+                        required property var modelData
+                        width: parent.width
+                        label: modelData[1]
+                        checked: Theme.prefs[modelData[0]]
+                        onToggled: value => Theme.prefs[modelData[0]] = value
+                    }
+                }
+            }
+        }
+
+        // ---------------------------------------------------------- standard
+
+        Q.DockPanel {
+            panelId: "controls"
+            title: "Controls"
+            minimumWidth: 600
+
+            ColumnLayout {
+                x: Theme.gapLg
+                y: Theme.gapLg
+                spacing: Theme.gap
+
+                RowLayout {
+                    spacing: Theme.gapLg
+                    SectionLabel { Layout.preferredWidth: 78 }
+                    SectionLabel { text: "NOCTURNE"; Layout.preferredWidth: 220 }
+                    SectionLabel { text: "QUILT"; Layout.preferredWidth: 220 }
+                }
+                Pair {
+                    objectName: "button"
+                    label: "Button"
+                    nocturne: SettingButton { text: "Rescan" }
+                    quilt: C.Button { text: "Rescan"; font.pixelSize: Theme.fzSmall }
+                }
+                Pair {
+                    objectName: "primary"
+                    label: "Main action"
+                    nocturne: AppButton { text: "Import"; variant: "filled" }
+                    quilt: C.Button { text: "Import"; primary: true; font.weight: Font.DemiBold; horizontalPadding: 16 }
+                }
+                Pair {
+                    objectName: "disabled"
+                    label: "Disabled"
+                    nocturne: AppButton { text: "Import"; variant: "filled"; enabledAction: false }
+                    quilt: C.Button { text: "Import"; primary: true; enabled: false; font.weight: Font.DemiBold; horizontalPadding: 16 }
+                }
+                Pair {
+                    objectName: "icon"
+                    label: "Icon"
+                    nocturne: IconButton { icon: "settings" }
+                    quilt: C.IconButton { iconName: "settings"; tip: "Settings" }
+                }
+                Pair {
+                    objectName: "field"
+                    label: "Text"
+                    nocturne: NocturneField { width: 220; height: Theme.controlHeight; placeholder: "Title" }
+                    quilt: C.TextField { width: 220; placeholderText: "Title" }
+                }
+                Pair {
+                    objectName: "choice"
+                    label: "Choice"
+                    nocturne: ChoiceSetting { width: 220; controlWidth: 220; height: Theme.controlHeight; stacked: false; options: ["Opus", "FLAC", "MP3"]; currentIndex: 0 }
+                    quilt: C.ComboBox { width: 220; model: ["Opus", "FLAC", "MP3"]; currentIndex: 0; font.pixelSize: Theme.fzSmall }
+                }
+                Pair {
+                    objectName: "segments"
+                    label: "Segments"
+                    nocturne: Pill { options: ["Queue", "History"] }
+                    quilt: C.SegmentedButton {
+                        property string shown: "Queue"
+                        model: ["Queue", "History"]
+                        font.pixelSize: Theme.fzSmall
+                        value: shown
+                        onEdited: value => shown = value
+                    }
+                }
+                Pair {
+                    objectName: "switch"
+                    label: "Switch"
+                    nocturne: ToggleSwitch {
+                        width: 220
+                        height: Theme.controlHeight
+                        label: "Normalise"
+                        onToggled: value => checked = value
+                    }
+                    quilt: C.Switch { text: "Normalise"; onEdited: value => checked = value }
+                }
+                Pair {
+                    objectName: "check"
+                    label: "Check"
+                    nocturne: CheckRow { width: 220; label: "Lyrics"; onToggled: value => checked = value }
+                    quilt: C.CheckBox { text: "Lyrics"; checked: true; onEdited: value => checked = value }
+                }
+                Pair {
+                    objectName: "slider"
+                    label: "Slider"
+                    nocturne: TileSizeSlider { viewportWidth: 1000; sliderWidth: 160; onSizeRequested: size => tileSize = size }
+                    quilt: C.Slider { width: 160; value: 0.4; onEdited: next => value = next }
+                }
+                Pair {
+                    objectName: "menu"
+                    label: "Menu"
+                    nocturne: SettingButton {
+                        text: "Open"
+                        onClicked: nocturneMenu.popup(this, 0, height + 4)
+                        NocturneMenu {
+                            id: nocturneMenu
+                            MenuRow { text: "Play next" }
+                            MenuRow { text: "Edit track"; shortcutHint: "E" }
+                            MenuRow { text: "Unavailable"; enabled: false }
+                        }
+                    }
+                    quilt: C.Button {
+                        text: "Open"
+                        font.pixelSize: Theme.fzSmall
+                        onClicked: quiltMenu.popup(this, 0, height + 4)
+                        S.Menu {
+                            id: quiltMenu
+                            objectName: "quiltMenu"
+                            S.MenuItem { text: "Play next" }
+                            S.MenuItem { text: "Edit track"; shortcutText: "E" }
+                            S.MenuItem { text: "Unavailable"; enabled: false }
+                        }
+                    }
+                }
+            }
+        }
+
+        // A second tab, for the tab states.
+        Q.DockPanel {
+            panelId: "empty"
+            title: "Clear panel"
+            Caption { anchors.centerIn: parent; text: "The backdrop, with nothing drawn over it." }
+        }
+
+        // ------------------------------------------------------------- music
+
+        // Nocturne's transport controls, unchanged, in a dock panel.
+        Q.DockPanel {
+            panelId: "transport"
+            title: "Playback"
+            area: Q.Dock.Right
+            areaSize: 0.26
+            S.ThemeScope.spec: QuiltBridge.sidebar
+
+            Column {
+                id: transport
+                property real position: 74
+                property real volume: 0.6
+                x: Theme.gap
+                y: Theme.gapLg
+                width: parent.width - 2 * x
+                spacing: Theme.gap
+
+                SeekBar {
+                    objectName: "seekBar"
+                    width: parent.width
+                    position: transport.position
+                    duration: 214
+                    onSeeked: seconds => transport.position = seconds
+                }
+                Item {
+                    width: parent.width
+                    height: 14
+                    Caption { text: Fmt.duration(transport.position) }
+                    Caption { anchors.right: parent.right; text: Fmt.duration(214) }
+                }
+                VolumeControl {
+                    objectName: "volume"
+                    volume: transport.volume
+                    sliderWidth: 120
+                    onVolumeRequested: value => transport.volume = value
+                }
+                EqualizerBars { playing: !Theme.prefs.reducedMotion }
+            }
+        }
+        Q.DockPanel {
+            panelId: "queue"
+            title: "Queue"
+            area: Q.Dock.Right
+            S.ThemeScope.spec: QuiltBridge.sidebar
+
+            ListView {
+                anchors.fill: parent
+                anchors.margins: Theme.gap
+                clip: true
+                model: 40
+                C.ScrollBar.vertical: C.ScrollBar { }
+                delegate: Caption {
+                    required property int index
+                    height: 28
+                    text: "Track " + (index + 1)
+                }
+            }
+        }
+    }
+}

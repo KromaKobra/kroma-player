@@ -92,9 +92,9 @@ Row {
             x: slider.leftPadding
             y: slider.topPadding + slider.availableHeight / 2 - height / 2
             width: slider.availableWidth
-            height: 4
+            height: Theme.grooveHeight
             radius: 2
-            color: Theme.alpha(Theme.text, 0.13)
+            color: Theme.groove
             Rectangle {
                 width: slider.visualPosition * parent.width
                 height: parent.height
@@ -105,9 +105,9 @@ Row {
         handle: Rectangle {
             x: slider.leftPadding + slider.visualPosition * (slider.availableWidth - width)
             y: slider.topPadding + slider.availableHeight / 2 - height / 2
-            width: 12; height: 12; radius: 6
+            width: Theme.thumbSize; height: width; radius: width / 2
             color: slider.pressed ? Theme.accent : Theme.text
-            border.width: slider.visualFocus ? 2 : 0
+            border.width: slider.visualFocus ? Theme.focusWidth : 0
             border.color: Theme.accent
             opacity: slider.enabled ? 1 : 0.4
         }

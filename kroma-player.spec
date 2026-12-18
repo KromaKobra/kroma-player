@@ -104,6 +104,9 @@ print(
 # certifi's CA bundle is required for HTTPS requests in frozen apps.
 certifi_datas = collect_data_files("certifi")
 
+if not Path("build/quilt-runtime/probe.kpi").is_file():
+    raise SystemExit("Run python scripts/build-quilt before packaging")
+
 a = Analysis(
     ["run.py"],
     pathex=[],
@@ -340,6 +343,9 @@ coll = COLLECT(
     a.binaries,
     a.zipfiles,
     a.datas,
+    # Already deployed by CMake with sibling libraries and embedded resources.
+    # Keep Analysis from collecting the SDK Qt or duplicating backing libraries.
+    Tree("build/quilt-runtime", prefix="quilt-runtime"),
     # The plugin host, in the same folder: `default_command` in
     # app/plugins/host.py looks for it beside sys.executable. Shared binaries —
     # the Python runtime above all — are collected once.

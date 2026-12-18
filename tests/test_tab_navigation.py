@@ -378,3 +378,51 @@ def test_back_on_an_editor_with_unsaved_edits_asks_first(app):
     _settle(qt_app)
     assert window.property("viewIndex") == ARTIST_VIEW_INDEX
     assert not artist.isDirty and artist.name == original
+
+
+def test_keyboard_tab_history_survives_details_toggle(app):
+    from PySide6.QtCore import Qt
+    from PySide6.QtTest import QTest
+
+    window, _, _, warnings = app
+    window.requestActivate()
+    assert QTest.qWaitForWindowActive(window)
+    QTest.keyClick(window, Qt.Key_4, Qt.ControlModifier)
+    assert window.property("viewIndex") == PLAYLISTS_VIEW_INDEX
+    opened = window.property("infoOpen")
+    QTest.keyClick(window, Qt.Key_I, Qt.ControlModifier)
+    assert window.property("infoOpen") != opened
+    QTest.keyClick(window, Qt.Key_Left, Qt.AltModifier)
+    assert window.property("viewIndex") == QUEUE_VIEW_INDEX
+    QTest.keyClick(window, Qt.Key_Right, Qt.AltModifier)
+    assert window.property("viewIndex") == PLAYLISTS_VIEW_INDEX
+    assert window.property("infoOpen") != opened
+    assert not warnings
+
+
+def test_browsing_does_not_restart_or_interrupt_playback(app, monkeypatch):
+    """Drive backend notifications without requiring a codec or audio device."""
+    from unittest.mock import Mock
+
+    window, qt_app, registry, warnings = app
+    player = registry.get_service("player_view_model")
+    audio = registry.get_service("audio_backend")
+    commands = Mock()
+    for name in ("load", "play", "pause", "resume", "seek", "stop", "clear"):
+        monkeypatch.setattr(audio, name, getattr(commands, name))
+
+    player.replace_queue_and_play([1, 2])
+    commands.play.assert_called_once()
+    audio.playback_state_changed.emit(True)
+    audio.position_changed.emit(8.0)
+    commands.reset_mock()
+    for mode in (0, 2, 1):
+        _call(window, qt_app, "goLibrary", mode)
+        assert window.property("viewIndex") == LIBRARY_VIEW_INDEX
+        assert _item(window, "navRail").property("libraryMode") == mode
+        assert player.current_track_id == 1 and player.is_playing
+        assert player.position == 8.0
+    assert not commands.mock_calls
+    audio.position_changed.emit(9.0)
+    assert player.position == 9.0
+    assert not warnings
