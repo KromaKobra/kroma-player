@@ -372,14 +372,14 @@ local, independently clearable, versioned, and included in SQLite backup snapsho
 See [activity](../03-components/activity.md).
 
 
-Activity schema 2 appends journal events and temporary playback failure markers.
+It also holds journal events and temporary playback failure markers.
 Diagnostics has a separate switch and clear action. The backup's history option
 (default on) controls the whole activity.db snapshot, including diagnostics.
 Excluding it leaves an existing backup's older copy unchanged. See the activity
 component document for retention, clearing and privacy behavior.
 
 
-Activity schema 3 adds retained usage intervals and lifetime daily open/focus/
+It keeps retained usage intervals and lifetime daily open/focus/
 launch counters. Session format 2 adds allowlisted queue_entries/history_entries
 alongside legacy id vectors. Listening-history JSON export is a separate user
 operation with a consistent read snapshot and atomic replacement; it is not a

@@ -1,7 +1,7 @@
 {
   "name": "nocturne",
   "title": "Nocturne",
-  "version": "3.0.0",
+  "version": "1.4.0",
   "api_version": 18,
   "entry": "main.qml",
   "author": "Claude",

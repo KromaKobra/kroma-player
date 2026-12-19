@@ -103,24 +103,6 @@ def test_disabled_usage_creates_no_rows():
     assert meter.rows == []
 
 
-def test_phase3_migration_preserves_journal_and_adds_usage(tmp_path):
-    from app.activity import schema
-    path = tmp_path/'phase3.db'
-    with sqlite3.connect(path) as conn:
-        schema._initial(conn)
-        schema._journal(conn)
-        conn.execute("INSERT INTO events(at,local_day,kind,category,detail) VALUES(1,20261118,'source.failed','diagnostic','{}')")
-        conn.execute('PRAGMA user_version=2')
-    conn = schema.open_database(path)
-    try:
-        assert conn.execute('SELECT COUNT(*) FROM events').fetchone()[0] == 1
-        columns = {r[1] for r in conn.execute('PRAGMA table_info(daily_stats)')}
-        assert columns >= {'open_ms', 'foreground_ms', 'launches'}
-        assert conn.execute('SELECT COUNT(*) FROM usage_intervals').fetchone()[0] == 0
-    finally:
-        conn.close()
-
-
 def test_usage_inspection_verifies_counters_and_detects_corruption(tmp_path, monkeypatch, capsys):
     from app.activity.inspect import main
     path = tmp_path/'.data'/'activity.db'

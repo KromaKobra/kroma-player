@@ -197,9 +197,9 @@ No commit or release was made.
 
 ## Phase 4: personalized Home, usage and listening history
 
-The current activity schema is 3. Migration 3 appends usage_intervals and daily
-open_ms, foreground_ms and launches columns, plus the history pagination index.
-It preserves existing journal rows, plays, counters and diagnostics controls.
+The activity schema is 1. The numbers 2 and 3 in the review gates below and above
+were development steps that never shipped; they were folded into version 1 before
+v1.4.0, which is the first release with a history database.
 
 Personalization lives in personalization.py. The v1 shelves retain their order;
 new shelves follow Recently added and cannot repeat track ids shown above them.

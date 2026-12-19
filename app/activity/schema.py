@@ -7,6 +7,8 @@ class ActivityStoreTooNew(RuntimeError):
     pass
 
 
+# Version 1 is the whole shape v1.4.0 first shipped. Never edit it once released:
+# a later change appends a step to MIGRATIONS.
 DDL = '''
 CREATE TABLE IF NOT EXISTS meta(key TEXT PRIMARY KEY, value TEXT NOT NULL);
 CREATE TABLE IF NOT EXISTS items(
@@ -27,6 +29,7 @@ CREATE INDEX IF NOT EXISTS plays_time ON plays(started_at);
 CREATE INDEX IF NOT EXISTS plays_item_time ON plays(item_id,started_at);
 CREATE INDEX IF NOT EXISTS plays_day ON plays(local_day);
 CREATE INDEX IF NOT EXISTS plays_context_time ON plays(context_id,started_at);
+CREATE INDEX IF NOT EXISTS plays_history ON plays(started_at,play_key);
 CREATE TABLE IF NOT EXISTS item_stats(
  item_id INTEGER PRIMARY KEY REFERENCES items(item_id), play_count INTEGER NOT NULL DEFAULT 0,
  complete_count INTEGER NOT NULL DEFAULT 0, skip_count INTEGER NOT NULL DEFAULT 0,
@@ -36,7 +39,25 @@ CREATE TABLE IF NOT EXISTS pruned_dates(
 CREATE TABLE IF NOT EXISTS daily_stats(
  local_day INTEGER PRIMARY KEY, play_count INTEGER NOT NULL DEFAULT 0,
  complete_count INTEGER NOT NULL DEFAULT 0, skip_count INTEGER NOT NULL DEFAULT 0,
- listened_ms INTEGER NOT NULL DEFAULT 0);
+ listened_ms INTEGER NOT NULL DEFAULT 0, open_ms INTEGER NOT NULL DEFAULT 0,
+ foreground_ms INTEGER NOT NULL DEFAULT 0, launches INTEGER NOT NULL DEFAULT 0);
+CREATE TABLE IF NOT EXISTS usage_intervals(
+ usage_key TEXT PRIMARY KEY, started_at INTEGER NOT NULL, ended_at INTEGER NOT NULL,
+ local_day INTEGER NOT NULL, open_ms INTEGER NOT NULL,
+ foreground_ms INTEGER NOT NULL, launches INTEGER NOT NULL);
+CREATE INDEX IF NOT EXISTS usage_time ON usage_intervals(ended_at);
+CREATE TABLE IF NOT EXISTS events(
+ event_id INTEGER PRIMARY KEY AUTOINCREMENT, at INTEGER NOT NULL,
+ local_day INTEGER NOT NULL, kind TEXT NOT NULL, category TEXT NOT NULL,
+ item_id INTEGER REFERENCES items(item_id), context_id INTEGER REFERENCES items(item_id),
+ op_id TEXT, ok INTEGER, detail TEXT NOT NULL DEFAULT '{}', finalized INTEGER NOT NULL DEFAULT 1);
+CREATE INDEX IF NOT EXISTS events_time ON events(at);
+CREATE INDEX IF NOT EXISTS events_kind_time ON events(kind,at);
+CREATE INDEX IF NOT EXISTS events_problems ON events(at) WHERE ok=0;
+CREATE UNIQUE INDEX IF NOT EXISTS events_op ON events(op_id) WHERE op_id IS NOT NULL;
+-- Separate from items so disabling diagnostics can remove all diagnostic state.
+CREATE TABLE IF NOT EXISTS playback_failures(
+ library_id INTEGER PRIMARY KEY, at INTEGER NOT NULL);
 '''
 
 
@@ -47,35 +68,7 @@ def _initial(conn):
             conn.execute(statement)
 
 
-def _journal(conn):
-    conn.execute("""CREATE TABLE IF NOT EXISTS events(
-        event_id INTEGER PRIMARY KEY AUTOINCREMENT, at INTEGER NOT NULL,
-        local_day INTEGER NOT NULL, kind TEXT NOT NULL, category TEXT NOT NULL,
-        item_id INTEGER REFERENCES items(item_id), context_id INTEGER REFERENCES items(item_id),
-        op_id TEXT, ok INTEGER, detail TEXT NOT NULL DEFAULT '{}', finalized INTEGER NOT NULL DEFAULT 1)""")
-    conn.execute('CREATE INDEX IF NOT EXISTS events_time ON events(at)')
-    conn.execute('CREATE INDEX IF NOT EXISTS events_kind_time ON events(kind,at)')
-    conn.execute('CREATE INDEX IF NOT EXISTS events_problems ON events(at) WHERE ok=0')
-    conn.execute('CREATE UNIQUE INDEX IF NOT EXISTS events_op ON events(op_id) WHERE op_id IS NOT NULL')
-    # Separate from items so disabling diagnostics can remove all diagnostic state.
-    conn.execute("""CREATE TABLE IF NOT EXISTS playback_failures(
-        library_id INTEGER PRIMARY KEY, at INTEGER NOT NULL)""")
-
-
-def _usage(conn):
-    columns = {r[1] for r in conn.execute('PRAGMA table_info(daily_stats)')}
-    for name in ('open_ms', 'foreground_ms', 'launches'):
-        if name not in columns:
-            conn.execute(f'ALTER TABLE daily_stats ADD COLUMN {name} INTEGER NOT NULL DEFAULT 0')
-    conn.execute("""CREATE TABLE IF NOT EXISTS usage_intervals(
-        usage_key TEXT PRIMARY KEY, started_at INTEGER NOT NULL, ended_at INTEGER NOT NULL,
-        local_day INTEGER NOT NULL, open_ms INTEGER NOT NULL,
-        foreground_ms INTEGER NOT NULL, launches INTEGER NOT NULL)""")
-    conn.execute('CREATE INDEX IF NOT EXISTS usage_time ON usage_intervals(ended_at)')
-    conn.execute('CREATE INDEX IF NOT EXISTS plays_history ON plays(started_at,play_key)')
-
-
-MIGRATIONS = (_initial, _journal, _usage)
+MIGRATIONS = (_initial,)
 SCHEMA_VERSION = len(MIGRATIONS)
 
 

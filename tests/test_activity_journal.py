@@ -9,7 +9,7 @@ import pytest
 
 from app.activity.catalog import CATALOG
 from app.activity.recorder import ActivityRecorder, NullRecorder, create_recorder
-from app.activity.schema import DDL, SCHEMA_VERSION, open_database
+from app.activity.schema import SCHEMA_VERSION, open_database
 from app.activity.semantics import local_day
 from app.activity.store import ActivityStore
 from app.settings.activity import ActivitySettings
@@ -48,18 +48,18 @@ def rows(recorder):
         return [dict(r, detail=json.loads(r['detail'])) for r in conn.execute('SELECT * FROM events ORDER BY event_id')]
 
 
-def test_real_v1_migration_keeps_plays_and_is_idempotent(tmp_path):
+def test_a_new_history_is_version_1_and_reopening_changes_nothing(tmp_path):
     path = tmp_path/'activity.db'
-    with sqlite3.connect(path) as conn:
-        conn.executescript(DDL)
-        conn.execute("INSERT INTO meta VALUES('tracking_since','1234')")
-        conn.execute('PRAGMA user_version=1')
+    shapes = []
     for _ in range(2):
         conn = open_database(path)
-        assert conn.execute('PRAGMA user_version').fetchone()[0] == SCHEMA_VERSION
+        assert conn.execute('PRAGMA user_version').fetchone()[0] == SCHEMA_VERSION == 1
+        conn.execute("INSERT OR IGNORE INTO meta VALUES('tracking_since','1234')")
+        conn.commit()
+        shapes.append([tuple(r) for r in conn.execute('SELECT type,name,sql FROM sqlite_master ORDER BY name')])
         assert conn.execute('SELECT value FROM meta').fetchone()[0] == '1234'
-        assert conn.execute('SELECT COUNT(*) FROM events').fetchone()[0] == 0
         conn.close()
+    assert shapes[0] == shapes[1]
 
 
 def test_job_updates_one_row_and_cannot_resurrect_after_clear(journal):

@@ -199,3 +199,11 @@ def test_the_bundled_gui_targets_this_api_level():
         (Path(__file__).resolve().parents[1] / "gui" / "nocturne" / "gui.json").read_text()
     )
     assert MIN_GUI_API_VERSION <= manifest["api_version"] <= GUI_API_VERSION
+
+
+def test_the_bundled_gui_carries_the_app_version():
+    """Nocturne ships only inside the app, so it has no version of its own to keep."""
+    import json
+
+    manifest = json.loads((REPO_ROOT / "gui" / "nocturne" / "gui.json").read_text("utf-8"))
+    assert manifest["version"] == APP_VERSION
