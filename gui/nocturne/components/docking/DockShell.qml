@@ -15,7 +15,70 @@ Q.DockArea {
     id: dock
     objectName: "nocturneDock"
     S.ThemeScope.spec: freeLayout ? QuiltBridge.page : QuiltBridge.shell
-    allowPopOut: false
+    readonly property bool windowsEnabled: !!dock.Window.window && dock.Window.window.quiltWindows
+    allowPopOut: windowsEnabled && (editing || !ready)
+    windowClosePolicy: Q.Dock.ReturnPanels
+    windowComponent: Component {
+        Q.DockWindow {
+            id: detached
+            objectName: "detachedMusic"
+            // Keep Qt's native frame and logical pixels on every platform.
+            minimumWidth: Math.min(Screen.width - 16, Math.max(320, dockArea.minimumWidth))
+            minimumHeight: Math.min(Screen.height - 48, Math.max(240, dockArea.minimumHeight))
+
+            function fit() {
+                if (!visible || !Qt.application.screens.length) return
+                const place = !Qt.platform.pluginName.startsWith("wayland")
+                let target = screen
+                if (place) {
+                    target = Qt.application.screens[0]
+                    for (const s of Qt.application.screens) {
+                        if (x >= s.virtualX && x < s.virtualX + s.width
+                                && y >= s.virtualY && y < s.virtualY + s.height) {
+                            target = s
+                            break
+                        }
+                    }
+                }
+                const w = Math.min(target.width, target.desktopAvailableWidth)
+                const h = Math.min(target.height, target.desktopAvailableHeight)
+                width = Math.min(width, w - 16)
+                height = Math.min(height, h - 48)
+                if (place) {
+                    x = Math.max(target.virtualX + 8, Math.min(x, target.virtualX + w - width - 8))
+                    y = Math.max(target.virtualY + 40, Math.min(y, target.virtualY + h - height - 8))
+                }
+            }
+
+            onVisibleChanged: if (visible) fit()
+            onScreenChanged: Qt.callLater(fit)
+            Connections {
+                target: Qt.application
+                function onScreensChanged() { Qt.callLater(detached.fit) }
+            }
+            Connections {
+                target: detached.screen
+                function onDesktopGeometryChanged() { Qt.callLater(detached.fit) }
+            }
+            onXChanged: dock.schedule()
+            onYChanged: dock.schedule()
+            onWidthChanged: dock.schedule()
+            onHeightChanged: dock.schedule()
+            function recoverFocus() {
+                if (!visible) return
+                const item = activeFocusItem
+                if (item && item !== contentItem && item.visible) return
+                if (item && !item.visible) item.focus = false
+                dockArea.forceActiveFocus()
+            }
+            onActiveChanged: if (active) Qt.callLater(recoverFocus)
+            Connections {
+                target: detached.activeFocusItem
+                function onVisibleChanged() { Qt.callLater(detached.recoverFocus) }
+            }
+            dockArea.Keys.forwardTo: dock.keyTarget ? [dock.keyTarget] : []
+        }
+    }
     style.hideSingleTabs: !editing
     style.allowMaximize: false
     style.handleGrabSize: freeLayout ? 8 : 0
@@ -47,6 +110,7 @@ Q.DockArea {
     // Optional, so closed until somebody adds it. Opens beside or among the
     // details, which is where a first-time visitor will look for it.
     component MusicPanel: WorkspacePanel {
+        floatable: dock.windowsEnabled && Workspace.detachable.includes(panelId)
         area: Q.Dock.Right
         areaSize: 0.3
         openOnStart: false
@@ -297,6 +361,13 @@ Q.DockArea {
         navigation.collapsed = state.collapsed
         windowState.infoWidth = state.details
         windowState.infoOpen = !state.layout.closed.includes("details")
+        // Quilt only reopens openOnStart panels when a window is unavailable.
+        // Keep optional panels reachable even on a launch without the flag.
+        if (!windowsEnabled && state.layout.windows.length) {
+            const group = Workspace.find(state.layout.main, "main").group
+            for (const win of state.layout.windows) group.tabs.push(...Workspace.panelsIn(win.layout))
+            state.layout.windows = []
+        }
         const restored = restoreLayout(state.layout)
         before.filter(one => !wanted.some(what => what.id === one.panelId)).forEach(discard)
         return restored

@@ -144,5 +144,10 @@ Item {
         }
     }
 
-    AddToPlaylistDialog { id: addDialog }
+    AddToPlaylistDialog {
+        id: addDialog
+        // Follow the pane's current window, even after reparenting.
+        parent: root.Window.contentItem
+        width: Math.min(400, parent ? parent.width : 400)
+    }
 }

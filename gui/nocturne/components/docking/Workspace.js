@@ -3,6 +3,7 @@
 // The familiar row, and the panels that can be added to it. An optional panel
 // may be missing from a layout saved before there was one, and is then closed.
 const required = ["nav", "main", "details"]
+const detachable = ["lyrics", "artwork"]
 const optional = ["queue", "lyrics", "artwork"]
 
 // Panels made while the window is open, each showing an artist, an album or a
@@ -29,7 +30,7 @@ function valid(state) {
             || !Number.isFinite(state.details) || state.details < 240 || state.details > 520)
         return false
     const layout = state.layout
-    if (!layout || layout.version !== 1 || !Array.isArray(layout.windows) || layout.windows.length
+    if (!layout || layout.version !== 1 || !Array.isArray(layout.windows) || layout.windows.length > detachable.length
             || !Array.isArray(layout.closed) || layout.closed.includes("main"))
         return false
     const panels = state.panels === undefined ? [] : state.panels
@@ -60,6 +61,11 @@ function valid(state) {
             return children.includes(node.current) && children.every(claim)
         return children.length >= 2 && children.every(child => visit(child, depth + 1))
             && Math.abs(children.reduce((sum, child) => sum + child.size, 0) - 1) < 0.001
+    }
+    for (const win of layout.windows) {
+        if (!state.custom || !win || ![win.x, win.y, win.width, win.height].every(Number.isFinite)
+                || win.width <= 0 || win.height <= 0 || !visit(win.layout, 0)
+                || !panelsIn(win.layout).every(id => detachable.includes(id))) return false
     }
     // Two descriptors of one id leave the second of them unclaimed.
     if (!layout.closed.every(claim) || !visit(layout.main, 0)
@@ -241,6 +247,7 @@ function matches(state, workspace) {
     function facts(of) {
         const kept = define(of)
         return [kept.custom, outline(kept.layout.main),
+                kept.layout.windows.map(win => [win.x, win.y, win.width, win.height, outline(win.layout)]),
                 (kept.panels || []).map(panel => [panel.kind, panel.entity]),
                 [kept.rail, kept.collapsed, kept.details]]
     }

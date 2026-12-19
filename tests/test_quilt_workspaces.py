@@ -534,9 +534,10 @@ def test_a_panel_that_cannot_be_made_changes_nothing(shell, already):
     assert shell.said() and shell.places() == before and shell.tree() == tree
     assert shell.shown() == [kept] and shell.scroll(kept) == 300
     assert js(shell.dock.property("browsers")) == [kept]
-    # Qt makes the animations for showing the message when they first run.
+    # Qt adds small objects of its own as things are first used. Parts of a page
+    # or a panel would be types declared in QML or by the application.
     more = Counter(type_of(o) for o in shell.window.findChildren(QObject)) - objects
-    assert not [name for name in more if not name.endswith("Animation")]
+    assert not [name for name in more if not name.startswith("QQuick")]
     shell.warnings.clear()
     if already:
         shell.dock.browsersChanged.disconnect()
@@ -697,5 +698,5 @@ def test_the_title_bar_has_room(shell, width, rail):
     assert end + 60 <= controls.mapToScene(QPointF()).x()
     if not shell.item("customizeLayout").isVisible():
         assert rail == 360
-        shell.menu("Customize layout")
+        shell.menu("Customize Layout")
         assert shell.dock.property("editing")

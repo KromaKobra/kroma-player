@@ -24,6 +24,7 @@ Window {
     width: settingsVM.sessionValue("window.width", 1280)
     height: settingsVM.sessionValue("window.height", 780)
     // Temporary launch switch. A normal launch needs no native Quilt modules.
+    property bool quiltWindows: Qt.application.arguments.includes("--quilt-windows")
     property bool quiltShell: Qt.application.arguments.includes("--quilt-shell")
     // Added panels can ask for more than the screen has. They are squeezed
     // then, which beats a window whose far side cannot be reached.

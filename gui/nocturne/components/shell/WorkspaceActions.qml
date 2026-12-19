@@ -87,7 +87,7 @@ Item {
         }
         Line { }
         MenuRow {
-            text: "Customize layout"
+            text: "Customize Layout"
             onTriggered: root.workspace.customize()
         }
     }

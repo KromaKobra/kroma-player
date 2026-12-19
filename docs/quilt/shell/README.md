@@ -224,6 +224,24 @@ SQLite can give the id of a deleted playlist to a new one. A workspace saved wit
 A phase 08 build ignores the two new keys and the `preset` field, and opens the arrangement on screen as before.
 
 MEASUREMENTS
+## Detached windows (phase 10)
+
+After building the native modules and GUI, run `python run.py --quilt-shell --quilt-windows`. Both switches are needed. Use a disposable library for testing.
+
+1. Choose **Customize Layout**. Add Lyrics and Artwork from **Add Panel**.
+2. Hover over the Lyrics tab strip and choose **Pop out into a new window**. Drag Artwork by its tab onto the new window. Drop near an edge for a split or over the tab strip for tabs. Choose **Done** in Main.
+3. Move the window, close Main and launch again with both flags. Close the secondary window to return its panels to Main. To move only one back, enter Customize Layout and drag its tab back. Cancel restores the previous arrangement.
+
+Only Lyrics and Artwork can leave Main. Queue, browsing panels, navigation and Details stay with Main's menus, editors and selection. Quilt supplies the tab menu, tooltips, theme, palette, font and native window frame. The lyrics timeline uses global pointer deltas and local tooltips. Artwork opens its playlist popup in its current window and requests Details in Main. Playback keys use the existing MainPanel handler. Navigation shortcuts stay in Main. Moving a panel preserves the live lyric editor. Save edits before quitting since drafts are never serialized.
+
+The session and named arrangements use Quilt's version 1 window list. Moving or resizing a window schedules a session save. Closing Main cancels unfinished customization, flushes the settled session and disables writes before Quilt tears down secondary windows. Launch with just `--quilt-shell` to recover detached panels as Main tabs. This can replace the working copy. Named layouts stay intact. Reset Layout and Done restore the familiar row. Omit both switches for the fixed shell.
+
+Qt supplies logical screen coordinates. The window checks its bounds on show and when the screen or available desktop changes, reserving space for decorations. Missing positions fall back to the first available screen. Wayland controls placement. Frame margins are estimates, and reported available desktop dimensions can span multiple screens.
+
+### Desktop checks still required
+
+On Linux X11, Wayland and Windows, check dragging between windows, releasing outside, Escape cancellation, switching focus while typing, playlist and tooltip placement, native minimize, maximize and close, and quitting with secondary windows open. Restart after unplugging a display, unplug one while running and move between monitors with different scaling and negative origins. Check title bar reachability and that transport keys fire once. Keep the second flag until these pass. Windows uses native decorations.
+
 ## Ownership and constraints
 
 - [main.qml](../../../gui/nocturne/main.qml) keeps the title bar and native grips, backdrop, full-height sidebar surfaces and dividers, transport, dialogs, toasts, shortcuts and session writes. One loader creates either [FixedShell.qml](../../../gui/nocturne/components/shell/FixedShell.qml) or [DockShell.qml](../../../gui/nocturne/components/docking/DockShell.qml). Each exposes three visual parents. There is one copy of each view. The content focus scope takes keyboard focus after the loader creates its own scope.
