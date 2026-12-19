@@ -55,6 +55,17 @@ Item {
     }
     SizeWhileVisible { target: activityHistoryPage; width: activityHistoryPage.parent?.width ?? 0; height: activityHistoryPage.parent?.height ?? 0 }
 
+    // Built while it is on screen, which is hardly ever. Only live workspaces have it.
+    Loader {
+        parent: content.workspace ? content.host("start") : null
+        anchors.fill: parent
+        active: !!parent && parent.visible
+        sourceComponent: StartView {
+            objectName: "startView"
+            onDestinationRequested: (view, mode) => content.selectTab(view, mode)
+        }
+    }
+
     // One editor and one subscription, including when the words move
     // between Now Playing and a native window.
     LyricsPane {

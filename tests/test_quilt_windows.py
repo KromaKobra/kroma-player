@@ -76,16 +76,16 @@ def test_the_question_is_asked_in_the_main_window(floating):
                       if i.objectName().startswith("choose-") and i.isVisible())
 
     assert active(shell.window)
-    rail = next(i for i in below(shell.window.contentItem()) if i.objectName() == "nav_Queue")
-    QTest.mouseClick(shell.window, Qt.LeftButton, Qt.NoModifier,
-                     rail.mapToScene(rail.boundingRect().center()).toPoint())
+    shell.dock.add("queue")
+    settle()
+    shell.dock.request("queue", "tab", "")
     settle()
     assert choices(shell.window) == ["choose-artwork", "choose-home"] and not choices(win)
     QTest.keyClick(shell.window, Qt.Key_Escape)
     settle()
     assert not choices(shell.window) and win.isVisible() and shell.panel("lyrics").window() == win
     # Asking for it again brings its window forward and makes no second one.
-    shell.dock.request("lyrics", "replace", "")
+    shell.dock.add("lyrics")
     settle()
     assert shell.panel("lyrics").window() == win and shell.panel("lyrics").property("isOpen")
 

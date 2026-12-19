@@ -193,7 +193,7 @@ Window {
         workspace: mainWindow.workspace
         sidebarWidth: nav.width
         sidebarToggleControl: nav.headerToggle
-        historyOf: workspace?.stackCount > 1 ? workspace.panel(workspace.inUse)?.title ?? "" : ""
+        historyOf: workspace?.panel(workspace.inUse)?.title ?? ""
         canGoBack: content.history.canGoBack
         canGoForward: content.history.canGoForward
         historyEntries: content.history.entries

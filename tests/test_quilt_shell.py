@@ -79,22 +79,15 @@ def test_live_placement(compiled):
     click("nav_Albums")
     click("nav_Queue", Qt.ControlModifier)
     assert [g["current"] for g in tree()["row"]] == ["albums","queue"]
-    before = tree()
     click("nav_Artists")
-    capture(window,"choose")
-    assert dock.property("pending").toVariant()
-    QTest.keyClick(window, Qt.Key_Escape)
-    assert tree() == before
-    click("nav_Artists")
-    click("choose-albums")
+    assert not dock.property("pending")
     assert [g["current"] for g in tree()["row"]] == ["artists","queue"]
     capture(window,"beside")
     click("close-queue")
-    click("close-artists")
-    assert not tree()
-    capture(window,"empty")
+    assert tree()["tabs"] == ["artists"]
+    capture(window,"alone")
     dock.undo()
-    assert tree()["current"] == "artists"
+    assert [g["current"] for g in tree()["row"]] == ["artists","queue"]
     dock.reset()
     assert tree()["current"] == "home"
     window.close()
@@ -161,15 +154,19 @@ def load_workspace(compiled):
 
 
 @pytest.mark.skipif(not (runtime_root() / "Quilt").exists(), reason="run scripts/build-quilt")
-def test_empty_restart(compiled):
+def test_restart_of_an_empty_window(compiled):
+    """Which an earlier version could leave behind. It comes back with Home in it."""
     window,dock = load_workspace(compiled)
-    dock.closePanel("home")
     window.close()
     shiboken6.delete(window)
+    state = json.loads(compiled[2].sessionValue(WORKSPACE,""))
+    state["layout"]["closed"].append("home")
+    state["layout"]["main"] = None
+    del state["mainView"]
+    compiled[2].setSessionValue(WORKSPACE,json.dumps(state))
     window,dock = load_workspace(compiled)
-    assert not dock.saveLayout().toVariant()["main"]
-    window.go(13)
-    assert dock.saveLayout().toVariant()["main"]["current"] == "home"
+    assert dock.saveLayout().toVariant()["main"]["tabs"] == ["home"]
+    assert dock.property("mainViewId") == "home"
     window.close()
     assert not compiled[3]
 

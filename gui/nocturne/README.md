@@ -44,9 +44,10 @@ Requires GUI API version 18 (Kroma Player with `docs/GUI_API.md`).
 - **Queue** — the queue and play history behind one toggle, with the playing
   row marked by an animated level meter.
 - **Live workspaces** — every page is a view that can sit beside others, share a
-  group with them, move or close. None is the main one. The sidebar, title bar
-  and player stay put. See
-  [opening and moving views](../../docs/quilt/shell/README.md#open-and-move-views).
+  group with them, move or close. One tab is always for browsing: the sidebar
+  opens pages there, and moving a page out of it brings back the one before. The
+  sidebar, title bar and player stay put. See
+  [keeping a view in sight](../../docs/quilt/shell/README.md#keep-a-view-in-sight).
 - **Browse panels** — *Open in new panel* on an artist, album or playlist shows
   it in a view of its own, with its own selection, scroll position and history,
   up to eight at a time.
@@ -346,10 +347,12 @@ scrolls them into view wearing an accent wash that fades.
 
 **Pages and the views they open in.** A link opens in the view it was clicked
 in. An artist named in a Queue row takes Queue's place there, and Back brings the
-queue back. The rail lights the entry of every view that can be seen, and lights
-Artists for an artist. `LiveRoutes` decides which view shows what, `DockShell`
-where it goes. Finishing an editor or a record returns to what it was opened
-from, or to its collection when there is nothing to return to.
+queue back. The rail, its shortcuts and the player open pages in the browsing tab,
+`mainViewId` in `DockShell`, whichever view was used last. The rail lights the
+entry of that page, Artists for an artist, and puts a dot by the others on
+screen. `LiveRoutes` decides which view shows what, `DockShell` where it goes.
+Finishing an editor or a record returns to what it was opened from, or to its
+collection when there is nothing to return to.
 
 **The recovery shell has tabs instead.** The rest of this section is about
 `--fixed-shell`, which shows one page at a time. Every rail entry is a tab, and a

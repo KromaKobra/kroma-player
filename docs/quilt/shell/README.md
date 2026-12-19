@@ -1,22 +1,46 @@
 # Live workspaces in Nocturne
 
-Home opens on first launch. The title bar, left sidebar and player stay in place while you change the middle of the window. Closing every view leaves an empty canvas. Your layout, including an empty one, returns on the next launch.
+Click to navigate. Drag to arrange.
 
-## Open and move views
+Home opens on first launch. The title bar, left sidebar and player stay in place while you change the middle of the window. One tab there is always for browsing. The group it is in is the **main area**, and it is where the sidebar goes. Your layout returns on the next launch, with the same main area.
 
-* Click a sidebar destination. If it is already open, it comes to the front wherever it is. If not, it fills an empty canvas, or replaces the visible view when there is one group. With several groups, each one offers a **Replace** button. Click one, or press Tab to move between them and Enter to choose. Escape cancels and changes nothing.
-* Ctrl+click opens beside another view. When a split would be too narrow, the new view joins the group instead. Drag a destination, or a pinned record, to an edge to split or to the center to stack. Right click or Shift+F10 on a sidebar entry has the same choices as a menu.
-* Drag a heading to move a view. The outline shows where it will land before you let go. A group shows an icon for each of its other views beside the heading. The three-dot menu has every move as a command: move to a group, split, reorder, grow, shrink, half size and close. It also lists the views in the group by name, which is where they are when there is no room for icons.
-* With several views open, a short bar marks the heading of the one in use. Keyboard shortcuts and the title bar's arrows belong to it. It never decides what a sidebar click replaces.
+## Browse
+
+* Click a sidebar destination. If it is already open, it comes to the front wherever it is, as you left it. If not, it opens in the main area in place of the page there. It never matters which view you used last, and nothing asks you to choose.
+* The main area has Back and Forward at the left of its heading. Back returns to the page before, where you left it. The browsing tab has no ×, since something is always in it.
+* The sidebar entry that is lit is the page in the main area. A small dot marks the others that are on screen.
+* Links go where you clicked them: an artist opened from an album takes that album's place, and Back in that heading returns to it. Each view has its own history, scrolling and selection.
+* Ctrl+F focuses library search. Typing always goes to Search. Search comes to the front if it is open. Otherwise it opens in the main area, or in a new tab there when that holds unsaved edits.
+
+## Keep a view in sight
+
+Say you want Queue to stay while you look through albums. Either way works, and both give the same result:
+
+* **Drag.** Click Queue in the sidebar, then drag its heading to the right edge. Two outlines show where Queue will land and which page comes back on the left, such as Albums. Let go to accept. You can also drag Queue straight from the sidebar to the edge while Albums is open.
+* **Menu.** Open the three-dot menu in Queue's heading and choose **Move to right**. From the sidebar, Ctrl+click Queue, or right click it and choose **Open beside**.
+
+Queue now has a place of its own. Click Artists, then Albums: each opens in the main area and Queue stays. Close Queue with its × when you are done.
+
+To take a move back, open **Workspaces** in the title bar and choose **Undo layout change**. Queue fills the window again with Albums behind it. If you have browsed on since, Undo puts the views back where they were and leaves the page you have got to.
+
+Escape cancels a drag. When there is no room for a split, the outline and the menu say so, and **Move to new tab** still works.
+
+## Move and close views
+
+* Drag a heading or a sidebar entry, or a pinned record, to an edge of a view to split it, or to its center to add a tab. The outline shows where it will land before you let go.
+* Ctrl+click in the sidebar opens beside the main area, or in a new tab there when a split would be too narrow. Middle-click opens a new tab in the main area. Right click or Shift+F10 has the same choices as a menu.
+* Moving a page out of the main area leaves the page before it there. With nothing before it, that is Home, or the first of Songs, Albums, Artists and Playlists that is not open yet. When all of them are open, it is a short page of library links. A page that was never in the main area just moves.
+* Several views can share a group as tabs. Icons beside the heading switch between them. When another tab covers the browsing tab, a solid house stands for it, named **Main browsing tab**. The three-dot menu lists the tabs by name as well, which is where most of them are when there is no room for icons.
+* That menu has every move as a command: to each side of the main area, to a new tab, to another group, split, reorder, grow, shrink and half size. **Move to group** and the splits ask which group when there are several. Press Tab to go between them and Enter to choose. Escape cancels and changes nothing.
+* With several views open, a short bar marks the heading of the one in use. Keyboard shortcuts and the title bar's arrows belong to it, and the arrows name it when you point at them. It never decides where the sidebar goes.
 * The × closes just that view. The player and running jobs carry on. Closing a view with unsaved edits asks first.
+* Artist, album and playlist menus can open a record in a panel of its own, up to eight.
 * Ctrl+B collapses the sidebar. Ctrl+I shows or hides Details. When Details is alone at the right edge, pull its divider toward the edge until the release hint appears. Move back or press Escape to cancel.
-* Links go where you clicked them: an artist opened from an album takes that album's place, and Back in that heading returns to it. Each view has its own history, scrolling and selection. Artist, album and playlist menus can open a record in a panel of its own, up to eight.
-* Ctrl+F focuses library search. Typing always goes to Search. Search comes to the front if it is open. Otherwise it replaces the only view, or joins the largest group when there are several, and never replaces unsaved edits.
 * **Workspaces → Add panel** offers Details, Lyrics, Artwork and Queue. **Undo layout change** steps back through up to 20 changes for this run. **Reset layout** returns to Home. Neither rewinds playback or discards edits.
 
 ## Named workspaces
 
-Default, Listening and Library Management are built in. **Save as new workspace** creates a named copy. Rearranging it only changes the working session. Choose **Update** to replace a saved copy explicitly. Manage lets you rename, duplicate or delete copies. **Back to unsaved layout** returns to the most recent changed layout left behind when switching. Saved layouts hold the records that were open. They exclude drafts, playback and track selection. An editor with unsaved edits keeps them when you switch. Save edits before quitting.
+Default, Listening and Library Management are built in. Their main areas start on Home, Now Playing and Songs. Each workspace remembers where its main area is and what was in it. Browsing there does not count as a change to the layout. **Save as new workspace** creates a named copy. Rearranging it only changes the working session. Choose **Update** to replace a saved copy explicitly. Manage lets you rename, duplicate or delete copies. **Back to unsaved layout** returns to the most recent changed layout left behind when switching. Saved layouts hold the records that were open. They exclude drafts, playback and track selection. An editor with unsaved edits keeps them when you switch. Save edits before quitting.
 
 A source page from a plugin comes back with its text but does not send the search again until you ask.
 
@@ -29,6 +53,8 @@ Use `python run.py --fixed-shell` for the deprecated recovery row. A failed Quil
 ## Storage and rollback
 
 Close Kroma before editing its files. Back up session.json and settings.json together. In Nocturne's GUI section, `window.workspace` and `window.workspace.unsaved` are separate session strings. The preference `workspaces` holds named items in settings.json. Nocturne now writes envelope version 2 and retains Quilt layout version 1. The old navigation panel becomes sidebar state. The old Main becomes the saved root destination when available, otherwise Home. A v1 layout never contained complete navigation history.
+
+Beside the layout, `mainView` names the view in the main area. A layout saved before there was one gets it when it opens: Home if it is there, or else the first page for browsing, or else another page. Queue and the editors are not picked. If nothing fits, Home is added beside the rest, or as a tab when there is no room. An empty layout opens with Home. Older live builds ignore `mainView`, but cannot read a layout with the page of library links in it.
 
 Migration keeps the original strings under the same keys with a `.v1` suffix. An unreadable working session starts on Home and stays untouched until you change the layout, when it moves to `window.workspace.unread`. An unreadable list of named workspaces moves to `workspaces.unread` the first time you save one. One unreadable workspace in a good list stays in the list and can be deleted.
 
@@ -54,21 +80,21 @@ python -m pytest -q tests/test_quilt_*.py tests/test_tab_navigation.py tests/tes
 python -m pytest -q
 ```
 
-`tests/test_quilt_navigation.py` drives the shipped shell with real mouse and keyboard input. Start there when changing placement, history or the chooser.
+`tests/test_quilt_navigation.py` drives the shipped shell with real mouse and keyboard input. Start there when changing placement, history or the main area.
 
 The [implementation notes](../implementation-notes.md) list every route, what was removed and what was kept.
 
 | File | Owns |
 |---|---|
 | `shell/RouteScope.qml` | Commands, unsaved-edit questions, transport keys, loading a record into its model |
-| `shell/LiveRoutes.qml` | Which panel shows a route, and each panel's history |
+| `shell/LiveRoutes.qml` | Which panel shows a route, each panel's history, and which page comes back when one leaves the main area |
 | `shell/FixedRoutes.qml` | The same for the recovery row, one page at a time |
 | `shell/PageCatalog.qml` | The pages themselves, one of each, drawn in whichever panel holds them |
-| `docking/DockShell.qml` | Placement, the chooser, undo and session writes |
-| `docking/PanelChrome.qml` | A heading, its menu and its side of the chooser |
+| `docking/DockShell.qml` | The main area, placement and its preview, undo and session writes |
+| `docking/PanelChrome.qml` | A heading, its arrows and menu, and its side of the question which group |
 | `shell/PlaceDrag.qml` | Dragging a heading, sidebar entry or pin |
 | `docking/BrowsePanel.qml` | An extra artist, album or playlist with a model of its own |
-| `docking/Workspace.js` | Reading, checking and converting saved layouts |
+| `docking/Workspace.js` | Reading, checking and converting saved layouts, and finding a main area for one without |
 | `docking/WorkspaceStore.qml` | The named workspaces preference |
 
 Paths are under `gui/nocturne/components`. Quilt owns the trees, panel geometry and windows.

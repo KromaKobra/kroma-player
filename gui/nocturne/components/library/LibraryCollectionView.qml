@@ -43,6 +43,33 @@ Item {
         layout.sourceComponent = listMode ? listLayout : gridLayout
     }
 
+    // Keeps the first row in sight where it is through a change of the model or of
+    // the width. With fewer in a row the same item is further down, so it is the
+    // item that is kept and not the distance. What was held when the page was
+    // left waits until it is gone back to, which may be beside another view.
+    property bool inUse: true
+    property var _held: null
+    onInUseChanged: hold()
+    function hold() {
+        var view = layout.item
+        if (view && !_held)
+            _held = { view: view, columns: view.columns, y: view.contentY,
+                      rows: (view.contentY - view.originY) / view.cellHeight }
+        Qt.callLater(release)
+    }
+    function release() {
+        var held = _held
+        if (!held || !inUse) return
+        _held = null
+        var view = layout.item
+        if (held.view !== view) return
+        view.forceLayout()
+        var rows = view.columns === held.columns ? held.rows
+            : Math.floor(Math.floor(held.rows) * held.columns / view.columns)
+        view.contentY = view.originY + Math.max(0, Math.min(rows * view.cellHeight, view.contentHeight - view.height))
+        if (view.shifted) view.shifted(view.contentY - held.y)
+    }
+
     onListModeChanged: if (_ready) changeLayout()
     Component.onCompleted: { _ready = true; changeLayout() }
 

@@ -83,6 +83,14 @@ Item {
         function onHeightChanged() { root.retarget() }
     }
 
+    Connections {
+        target: root.view
+        ignoreUnknownSignals: true
+        function onShifted(by) {
+            if (spring.running) root._offset.y += by
+        }
+    }
+
     FrameAnimation {
         id: spring
         running: false

@@ -94,9 +94,9 @@ Item {
         id: add
         objectName: "addPanelMenu"
         MenuRow { text: "Details"; onTriggered: root.workspace.openDetails() }
-        MenuRow { text: "Lyrics"; onTriggered: root.workspace.request("lyrics","right") }
-        MenuRow { text: "Artwork"; onTriggered: root.workspace.request("artwork","right") }
-        MenuRow { text: "Queue"; onTriggered: root.workspace.request("queue","right") }
+        MenuRow { text: "Lyrics"; onTriggered: root.workspace.add("lyrics") }
+        MenuRow { text: "Artwork"; onTriggered: root.workspace.add("artwork") }
+        MenuRow { text: "Queue"; onTriggered: root.workspace.add("queue") }
     }
 
     WorkspacesDialog {

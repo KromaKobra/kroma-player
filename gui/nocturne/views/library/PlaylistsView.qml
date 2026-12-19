@@ -26,6 +26,7 @@ Item {
     property int openId: -1
     // Which way the window's current navigation goes — see StackSlide.
     property int stackDirection: 0
+    readonly property alias table: page.table
 
     function open(playlistId) {
         // The window has usually just loaded it, to check it still exists.
@@ -126,6 +127,7 @@ Item {
         transform: StackSlide { current: root.openId >= 0; direction: root.stackDirection }
 
         PlaylistPage {
+            id: page
             anchors.fill: parent
             playlistId: root.openId
             active: root.active && root.openId >= 0

@@ -12,7 +12,8 @@ Item {
     property real sidebarWidth: 240
     property Item sidebarToggleControl: null
     readonly property bool sidebarHovered: sidebarHover.hovered
-    // The view whose history this is, where there can be more than one.
+    // The view whose history this is, in a live workspace. It is the one used last,
+    // which need not be the one in the main area, so the arrows say which.
     property string historyOf: ""
     property bool canGoBack: false
     property bool canGoForward: false
@@ -163,13 +164,13 @@ Item {
         }
         ChromeButton {
             objectName: "navigationBackButton"
-            text: "Back"; hint: (root.historyOf ? "Back in " + root.historyOf : "Back") + " (Alt+Left)"; glyph: "chevronLeft"
+            text: root.historyOf ? "Back in " + root.historyOf : "Back"; hint: text + " (Alt+Left)"; glyph: "chevronLeft"
             enabled: root.canGoBack
             onClicked: root.backRequested()
         }
         ChromeButton {
             objectName: "navigationForwardButton"
-            text: "Forward"; hint: (root.historyOf ? "Forward in " + root.historyOf : "Forward") + " (Alt+Right)"; glyph: "chevronRight"
+            text: root.historyOf ? "Forward in " + root.historyOf : "Forward"; hint: text + " (Alt+Right)"; glyph: "chevronRight"
             enabled: root.canGoForward
             onClicked: root.forwardRequested()
         }

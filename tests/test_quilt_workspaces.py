@@ -22,6 +22,7 @@ from nocturne_shell import wait
 from test_gui_bundle import rcc  # noqa: F401
 from test_quilt_browse_panels import Browse, js, library  # noqa: F401
 from test_quilt_music_panels import LYRICS, below, row, settle
+from test_quilt_navigation import flat
 from test_quilt_shell import MUSIC_PANELS, WORKSPACE, compiled  # noqa: F401
 from test_tile_size import backend  # noqa: F401
 
@@ -39,6 +40,11 @@ class Spaces(Browse):
         opened = self.dock.openWorkspace(name)
         settle()
         return opened
+
+    @property
+    def main(self):
+        """What the browsing tab shows."""
+        return self.dock.property("mainViewId")
 
     @property
     def now(self):
@@ -151,17 +157,18 @@ def test_default_is_home(shell):
         shell.key(Qt.Key_B, Qt.ControlModifier)
 
 
-@pytest.mark.parametrize("name, shown, behind", [
-    ("listening", {"artwork", "queue", "lyrics"}, {"playing"}),
-    ("library", {"songs", "details"}, {"queue"}),
+@pytest.mark.parametrize("name, shown, behind, main", [
+    ("listening", {"artwork", "queue", "lyrics"}, {"playing"}, "playing"),
+    ("library", {"songs", "details"}, {"queue"}, "songs"),
 ])
-def test_what_the_others_are_made_of(shell, name, shown, behind):
+def test_what_the_others_are_made_of(shell, name, shown, behind, main):
     shell.go(name)
+    assert shell.main == main
     assert set(shell.places()) == shown
     assert {p for p in PANELS if shell.panel(p).property("isOpen")} == shown | behind
     assert (shell.window.width(), shell.window.height()) == (1280, 780)
     for panel in map(shell.panel, shown | behind):
-        assert panel.property("movable") and panel.property("closable")
+        assert panel.property("movable") and panel.property("closable") == (panel.property("panelId") != main)
     shell.dock.openPanel(next(iter(behind)))
     # Choosing a tab is using the workspace, not changing it.
     assert not shell.dock.unsaved()
@@ -201,7 +208,9 @@ def test_saving_renaming_duplicating_and_deleting(shell):
     assert shell.now == "own-1" and not shell.dock.unsaved()
     mixing, = shell.stored()
     # Quilt's layout is as Quilt wrote it, and what it is called is beside it.
-    assert mixing["layout"] == js(shell.dock.saveLayout())
+    layout = js(shell.dock.saveLayout())
+    layout["closed"].remove("start")
+    assert mixing["layout"] == layout and mixing["mainView"] == "home"
     assert set(mixing["layout"]) == {"version", "main", "windows", "closed"}
     assert mixing["panels"] == [dict(id="browse-1", kind="artist", entity=1)]
     assert {k: mixing[k] for k in ("id", "name", "version")} == dict(id="own-1", name="Mixing", version=2)
@@ -335,6 +344,150 @@ def test_the_familiar_row_can_be_saved_with_its_sidebars(shell):
     shell.item("navRail").setProperty("expandedWidth", 250)
     settle()
     assert shell.dock.unsaved()
+
+
+# --------------------------------------------------------------- the browsing tab
+
+
+def split(*groups, kind="row"):
+    """A layout of these tab groups, the first of each in front, all as wide."""
+    if len(groups) == 1:
+        return dict(tabs=groups[0], current=groups[0][0])
+    return {kind: [dict(tabs=tabs, current=tabs[0], size=1 / len(groups)) for tabs in groups]}
+
+
+def before_it(main, **more):
+    """A session or workspace from when no view was the main one."""
+    return dict(version=2, preset="", rail=240, collapsed=False, details=320, routes={},
+                layout=dict(version=1, windows=[], closed=[], main=main), **more)
+
+
+ARTIST = dict(kind="artist", scroll=0, selected=[])
+OLD = {
+    # Nothing at all, which a window could be closed with.
+    "empty": (before_it(None), "home", "home"),
+    # Nothing to browse in. Home gets a group of its own, or a tab where it is narrow.
+    "aside": (before_it(split(["queue"], ["lyrics", "artwork"])), "home", ["home", "queue", ("lyrics", "artwork")]),
+    "below": (before_it(split(["queue"], ["lyrics"], kind="column")), "home", ["home", ["queue", "lyrics"]]),
+    "narrow": (before_it(split(["queue"], ["lyrics"], ["artwork"])), "home",
+               [("home", "queue"), "lyrics", "artwork"]),
+    "editor": (before_it(split(["trackEditor"], ["queue"])) | dict(routes={"trackEditor": dict(view=7, entityId=5)}),
+               "home", ["home", "trackEditor", "queue"]),
+    # Home wherever it is, or the first that is for browsing, or any other page.
+    "home": (before_it(split(["songs"], ["queue", "home"])), "home", ["songs", ("queue", "home")]),
+    "first": (before_it(split(["playing"], ["queue"], ["albums", "songs"])), "albums",
+              ["playing", "queue", ("albums", "songs")]),
+    "page": (before_it(split(["queue"], ["settings"])), "settings", ["queue", "settings"]),
+    "browse": (before_it(split(["queue"], ["browse-3"]), panels=[dict(ARTIST, id="browse-3", entity=1)]),
+               "browse-3", ["queue", "browse-3"]),
+    # One that says, but not something that can be.
+    "missing": (before_it(split(["queue"], ["songs"]), mainView="albums"), "songs", ["queue", "songs"]),
+    "lyrics": (before_it(split(["lyrics"], ["songs"]), mainView="lyrics"), "songs", ["lyrics", "songs"]),
+    "odd": (before_it(split(["queue"], ["songs"]), mainView=dict(a=1)), "songs", ["queue", "songs"]),
+    # And records that went since. The tab stays, where it was, at what there is.
+    "deleted": (before_it(split(["artists", "queue"], ["artist"]), mainView="artist")
+                | dict(routes={"artist": dict(view=9, entityId=999)}), "artists", ["queue", "artists"]),
+    "deleted-browse": (before_it(split(["queue"], ["browse-1"]), mainView="browse-1",
+                                 panels=[dict(ARTIST, id="browse-1", entity=999)]), "artists", ["queue", "artists"]),
+}
+
+
+@pytest.mark.parametrize("name", OLD)
+def test_every_layout_has_a_browsing_tab(library, compiled, name):  # noqa: F811
+    state, main, tree = OLD[name]
+    settings = compiled[2]
+    settings.setSessionValue(WORKSPACE, json.dumps(state))
+    shell = Spaces(library, compiled)
+    for _ in range(3):
+        assert shell.main == main and flat(shell.tree()) == tree
+        assert shell.panel(main).property("isOpen") and not shell.panel(main).property("closable")
+        assert not js(shell.dock.property("undoStack"))
+        shell = restart(shell, library, compiled)
+    # The same from a workspace somebody had saved.
+    shell.settings.setValue(KEY, json.dumps(dict(version=2, items=[dict(state, id="own-1", name="Old")])))
+    shell.spaces.load(shell.settings)
+    assert shell.go("own-1") and shell.now == "own-1"
+    assert shell.panel(shell.main).property("isOpen")
+    # Opening it is no change, unless something in it had to go.
+    assert shell.dock.unsaved() == (name == "deleted")
+    shell.window.close()
+    assert not compiled[3]
+
+
+@pytest.mark.parametrize("name", ["default", "listening", "library"])
+def test_the_browsing_tab_is_saved_with_the_rest(shell, library, compiled, name):  # noqa: F811
+    shell.go(name)
+    main, tree = shell.main, shell.tree()
+    assert shell.spaces.duplicate(name, "Copy") and shell.dock.saveWorkspace("Mine")
+    assert [one["mainView"] for one in shell.stored()] == [main, main]
+    for _ in range(2):
+        shell = restart(shell, library, compiled)
+        assert shell.main == main and shell.tree() == tree and not shell.dock.unsaved()
+    for other in ("own-1", "default", "own-2"):
+        assert shell.go(other) and shell.main == ("home" if other == "default" else main)
+    assert shell.tree() == tree
+    shell.dock.undo()
+    assert shell.main == "home"
+    shell.window.close()
+
+
+def test_browsing_is_not_rearranging(shell):
+    shell.open("artist", 1)
+    shell.dock.saveWorkspace("Mine")
+    undos = len(js(shell.dock.property("undoStack")))
+    shell.window.goLibrary(2)
+    settle()
+    assert flat(shell.tree()) == ["albums", "browse-1"] and not shell.dock.unsaved()
+    # A record in the browsing tab does not take the number of the one beside it.
+    shell.window.openArtist(1)
+    shell.window.openArtist(2)
+    settle()
+    assert shell.main == "artist" and not shell.dock.unsaved()
+    shell.item("artistView").editArtistRequested.emit(2)
+    settle()
+    assert shell.main == "artistEditor" and not shell.dock.unsaved()
+    assert len(js(shell.dock.property("undoStack"))) == undos
+    assert shell.go("default") and not shell.settings.sessionValue(UNSAVED, "")
+    # What is beside it does count, and so does which of them it is.
+    assert shell.go("own-1")
+    shell.dock.moveTo("home", "right")
+    settle()
+    assert shell.main == "songs" and shell.dock.unsaved()
+
+
+def test_a_browsing_tab_with_a_number_of_its_own_already(shell, library, compiled):  # noqa: F811
+    """Saved as the second browse panel, and opened where that one is taken."""
+    state = before_it(split(["browse-1"], ["browse-2"]), mainView="browse-2",
+                      panels=[dict(ARTIST, id="browse-1", entity=1), dict(ARTIST, id="browse-2", entity=2)])
+    shell.settings.setValue(KEY, json.dumps(dict(version=2, items=[dict(state, id="own-1", name="Two")])))
+    shell.spaces.load(shell.settings)
+    two, one = shell.open("album", 1), shell.open("artist", 2)
+    assert [p.property("panelId") for p in (two, one)] == ["browse-1", "browse-2"]
+    assert shell.go("own-1")
+    assert shell.main == "browse-2" and shell.panel("browse-2") == one
+    assert one.property("entity") == 2 and not shell.dock.unsaved()
+    other, = [p for p in shell.shown() if p != one]
+    assert other.property("entity") == 1 and other.property("panelId") == "browse-3"
+    for _ in range(2):
+        shell = restart(shell, library, compiled)
+        assert shell.panel(shell.main).property("entity") == 2 and not shell.dock.unsaved()
+    shell.window.close()
+
+
+def test_a_record_that_goes_while_it_is_being_browsed(shell, library):
+    """The panel cannot be closed, so it says how to go on instead."""
+    playlists = library.get_service("playlist_service")
+    other = playlists.create_playlist("Other")
+    shell.window.openPlaylist(1)
+    shell.dock.moveTo("playlists", "right")
+    shell.window.openPlaylist(other)
+    settle()
+    assert shell.main == "browse-1" and shell.panel("browse-1").property("entity") == other
+    playlists.delete_playlist(other)
+    settle()
+    button, = shell.seen(lambda i: i.property("text") == "Back to browsing" and i.property("variant"))
+    shell.press(button)
+    assert shell.main == "home" and flat(shell.tree()) == ["home", "playlists"]
 
 
 # ------------------------------------------------------------- what is not saved

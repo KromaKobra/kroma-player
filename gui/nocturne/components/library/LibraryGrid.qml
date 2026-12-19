@@ -19,6 +19,9 @@ GridView {
     readonly property int artSize: Math.max(1, cellWidth - 2 * artworkPadding)
     property alias artMask: sharedMask
     signal viewportChanged()
+    // Scrolled by this much along with a new layout, so tiles on their way to it
+    // start from where they were on screen.
+    signal shifted(real by)
 
     // Resolve selected positions once per change, never through live delegates:
     // neighbors can be offscreen or pooled. Resizing only changes the stride.

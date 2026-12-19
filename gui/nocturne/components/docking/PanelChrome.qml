@@ -8,6 +8,11 @@ import "Workspace.js" as Workspace
 // A view's heading: its name, its history, the others in its group, and what can
 // be done with it. It is also the handle the view is moved by, and over it comes
 // the question of where another view should go.
+//
+// In the main area the history comes first and keeps its place, so browsing has
+// the same two buttons in the same spot whatever is there. The browsing tab has no
+// Close, and behind another tab it is the house. Nothing else tells that group from
+// the others.
 Item {
     id: bar
     required property var shell
@@ -16,11 +21,20 @@ Item {
     readonly property bool shortPane: height < 340
     readonly property bool compact: shortPane || width < 420
     readonly property int headingHeight: shortPane ? 40 : compact ? 56 : 72
-    readonly property int inset: compact || key === "queue" ? Theme.gap : Theme.gapXl
+    readonly property int margin: compact ? Theme.gap : Theme.gapXl
+    // The queue's rows start further out than other pages do.
+    readonly property int inset: key === "queue" ? Theme.gap : margin
     readonly property string key: pane.panelId
-    readonly property var siblings: shell.group(key).filter(id => id !== key)
-    // Icons for the others in the group, or the menu when there is no room.
+    readonly property var siblings: {
+        const others = shell.group(key).filter(id => id !== key)
+        return others.filter(id => id === shell.mainViewId).concat(others.filter(id => id !== shell.mainViewId))
+    }
+    readonly property bool isMain: key === shell.mainViewId
+    readonly property bool inMainArea: isMain || siblings[0] === shell.mainViewId
+    // Icons for the others in the group, or the menu when there is no room. The
+    // browsing tab always has one.
     readonly property bool overflow: width < 270 + siblings.length * 30
+    readonly property string mainName: "Main browsing tab"
     readonly property bool alone: shell.stackCount < 2
     readonly property bool inUse: shell.inUse === key
     readonly property string choice: shell.pending ? shell.prompt(key) : ""
@@ -80,9 +94,28 @@ Item {
         x: 4; y: (bar.headingHeight - height) / 2; width: 2; height: 16; radius: 1
         color: Theme.accent
     }
+    component Step: Action {
+        property int by
+        enabledAction: !!bar.pane.history && (by < 0 ? bar.pane.history.canGoBack : bar.pane.history.canGoForward)
+        enabled: enabledAction
+        icon: by < 0 ? "chevronLeft" : "chevronRight"
+        tooltip: (by < 0 ? "Back in " : "Forward in ") + bar.pane.title
+        onClicked: if (enabledAction) bar.shell.pages.stepIn(bar.key, by)
+    }
+    Row {
+        id: steps
+        visible: bar.inMainArea
+        enabled: !bar.shell.pending
+        // Not the page's own inset: these stay put from one page to the next.
+        x: bar.margin - Theme.gapSm
+        y: (bar.headingHeight - height) / 2
+        Step { objectName: "back-" + bar.key; by: -1 }
+        Step { objectName: "forward-" + bar.key; by: 1 }
+    }
     Text {
         objectName: "title-" + bar.key
-        x: bar.inset; y: Math.round((bar.headingHeight - height) / 2)
+        x: steps.visible ? steps.x + steps.width + Theme.gapXs : bar.inset
+        y: Math.round((bar.headingHeight - height) / 2)
         width: Math.max(0, Math.min(implicitWidth, controls.x - x - Theme.gapSm))
         elide: Text.ElideRight
         text: bar.pane.title
@@ -102,26 +135,18 @@ Item {
         readonly property bool revealed: overHeading.hovered || bar.menu?.visible
                                          || bar.siblings.length > 0 || children.some(child => child.activeFocus)
         opacity: !enabled ? .3 : revealed ? 1 : 0
-        Action {
-            objectName: "back-" + bar.key
-            visible: !!bar.pane.history?.canGoBack
-            icon: "chevronLeft"; tooltip: "Back in " + bar.pane.title
-            onClicked: bar.shell.pages.visitIn(bar.key, bar.pane.history.cursor - 1)
-        }
-        Action {
-            objectName: "forward-" + bar.key
-            visible: !!bar.pane.history?.canGoForward
-            icon: "chevronRight"; tooltip: "Forward in " + bar.pane.title
-            onClicked: bar.shell.pages.visitIn(bar.key, bar.pane.history.cursor + 1)
-        }
+        Step { objectName: "back-" + bar.key; by: -1; visible: !bar.inMainArea && enabledAction }
+        Step { objectName: "forward-" + bar.key; by: 1; visible: !bar.inMainArea && enabledAction }
         Repeater {
-            model: bar.overflow ? [] : bar.siblings
+            model: bar.overflow ? bar.siblings.filter(id => id === bar.shell.mainViewId) : bar.siblings
             Action {
                 id: sibling
                 required property string modelData
+                readonly property bool toMain: modelData === bar.shell.mainViewId
                 objectName: "switch-" + bar.key + "-" + modelData
-                icon: Workspace.iconOf(modelData, bar.shell.panel(modelData)?.kind)
-                tooltip: "Switch to " + bar.nameOf(modelData)
+                icon: toMain ? "mainTab" : Workspace.iconOf(modelData, bar.shell.panel(modelData)?.kind)
+                tooltip: toMain ? bar.mainName + " · " + bar.nameOf(modelData) : "Switch to " + bar.nameOf(modelData)
+                Accessible.name: toMain ? bar.mainName : tooltip
                 onClicked: bar.shell.reveal(modelData, sibling.byKey)
             }
         }
@@ -142,6 +167,7 @@ Item {
         Action {
             id: closer
             objectName: "close-" + bar.key
+            visible: bar.pane.closable
             icon: "x"; tooltip: "Close " + bar.pane.title
             onClicked: bar.shell.dismiss(bar.key, closer.byKey)
         }
@@ -152,6 +178,24 @@ Item {
         property string side
         enabled: bar.siblings.length > 0 || !bar.alone
         onTriggered: bar.shell.request(bar.key, side, bar.siblings.length > 0 ? bar.key : "")
+    }
+    // Where the main area is settles these, so they never ask.
+    component Move: MenuRow {
+        property string side
+        property string why
+        property bool possible
+        enabled: possible && !why
+        shortcutHint: why
+        Accessible.description: why
+        onTriggered: bar.shell.moveTo(bar.key, side)
+        Connections {
+            target: bar.menu
+            function onAboutToShow() {
+                const to = bar.shell.toward(bar.key, side)
+                why = to.why
+                possible = !!to.spot
+            }
+        }
     }
     // Built when it is first asked for. Most headings never are.
     property NocturneMenu menu: null
@@ -164,10 +208,22 @@ Item {
                 delegate: MenuRow {
                     required property string modelData
                     text: "Switch to " + bar.nameOf(modelData)
+                    shortcutHint: modelData === bar.shell.mainViewId ? bar.mainName : ""
+                    Accessible.description: shortcutHint
                     onTriggered: bar.shell.reveal(modelData, true)
                 }
                 onObjectAdded: (index, item) => menu.insertItem(index,item)
                 onObjectRemoved: (index, item) => menu.removeItem(item)
+            }
+            Move { text: "Move to right"; side: "right" }
+            Move { text: "Move to left"; side: "left" }
+            Move { text: "Move above"; side: "top" }
+            Move { text: "Move below"; side: "bottom" }
+            MenuRow {
+                text: "Move to new tab"
+                visible: bar.isMain && bar.key !== "start"
+                height: visible ? implicitHeight : 0
+                onTriggered: bar.shell.placeByMain(bar.shell.moving(bar.key), "tab")
             }
             MenuRow { text: "Move to group"; enabled: !bar.alone; onTriggered: bar.shell.request(bar.key, "tab") }
             Split { text: "Split left"; side: "left" }
@@ -185,7 +241,12 @@ Item {
                 height: visible ? implicitHeight : 0
                 onTriggered: bar.Window.window.close()
             }
-            MenuRow { text: "Close"; onTriggered: bar.shell.dismiss(bar.key, true) }
+            MenuRow {
+                text: "Close"
+                visible: bar.pane.closable
+                height: visible ? implicitHeight : 0
+                onTriggered: bar.shell.dismiss(bar.key, true)
+            }
         }
     }
 

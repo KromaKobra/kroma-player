@@ -4,13 +4,13 @@
 // browse-N and a separate descriptor. Quilt's tree format stays at v1.
 const routes = ["playing","queue","search","playlists","songs","settings","backing",
                 "trackEditor","import","artist","artistEditor","album","albumEditor",
-                "home","source","history","artists","albums","details","lyrics","artwork"]
+                "home","source","history","artists","albums","details","lyrics","artwork","start"]
 const titles = ["Now Playing","Queue","Search","Playlists","Songs","Settings","Backing tracks",
                 "Edit track","Import","Artist","Edit artist","Album","Edit album",
-                "Home","Source","Listening history","Artists","Albums","Details","Lyrics","Artwork"]
+                "Home","Source","Listening history","Artists","Albums","Details","Lyrics","Artwork","Library"]
 const icons = ["navPlaying","navQueue","navSearch","navPlaylist","navSong","navSettings","stage-mic",
                "navSong","navImport","navArtist","navArtist","navAlbum","navAlbum",
-               "navHome","navSearch","navHome","navArtist","navAlbum","info","stage-mic","disc"]
+               "navHome","navSearch","navHome","navArtist","navAlbum","info","stage-mic","disc","panel"]
 function iconOf(id, kind) { return icons[routes.indexOf(kind || id)] || (kind === "playlist" ? "navPlaylist" : "panel") }
 const detachable = ["lyrics","artwork"]
 const modes = ["songs","artists","albums"]
@@ -23,8 +23,20 @@ function viewOf(id) {
     const mode = modes.indexOf(id)
     if (mode >= 0) return { view: 4, libraryMode: mode }
     const view = routes.indexOf(id)
-    return view >= 0 && view < 16 ? { view } : null
+    return view >= 0 && view < 16 || id === "start" ? { view } : null
 }
+// One tab of the main window is the browsing tab. The sidebar goes to it, and it
+// is never closed. `state.mainView` is what it shows, or what showed in it when
+// that state was saved. Quilt knows nothing of this: its `layout.main` is all of
+// the main window.
+//
+// Anything with a page can be in it. Left to choose one, these come first.
+const browsing = ["home","songs","artists","albums","playlists","artist","album","search","source","history","start"]
+// Nor are these chosen: what is under way in an editor, and the queue, which is
+// for having beside another view.
+const editing = ["trackEditor","artistEditor","albumEditor"]
+const aside = ["queue"].concat(editing)
+function isPage(id) { return !!viewOf(id) || /^browse-/.test(id) }
 // Where a page came out of, for one that was opened with nothing behind it and
 // for the sidebar entry it lights.
 const parents = { artist: "artists", artistEditor: "artists", album: "albums", albumEditor: "albums",
@@ -137,11 +149,14 @@ function migrate(state, legacy) {
     }
     if (!weights(layout.main)) return null
     if (!state.custom && state.preset === undefined) state.preset = "default"
-    const route = legacy || "home"
+    // The main panel of then was the browsing tab. It shows Home if what it was
+    // at has a panel of its own already.
+    const route = legacy && !ids.includes(legacy) ? legacy : "home"
     if (layout.closed.includes("nav")) state.collapsed = true
     layout.closed = layout.closed.filter(id => id !== "nav" && id !== route)
-    layout.main = pruned(layout.main, id => id !== "nav" && !(id === "main" && ids.includes(route)))
+    layout.main = pruned(layout.main, id => id !== "nav")
     rename(layout.main, {main: route})
+    state.mainView = route
     delete state.custom
     state.routes = {}
     state.version = 2
@@ -170,17 +185,17 @@ function find(node, id, parent) {
     return null
 }
 
-function preset(id, name, main, collapsed) {
-    return {id, name, version: 2, collapsed,
+function preset(id, name, mainView, main, collapsed) {
+    return {id, name, version: 2, collapsed, mainView,
             layout: {version: 1, main, windows: [], closed: routes.filter(id => !panelsIn(main).includes(id))}}
 }
 function group(size, ...tabs) { return { tabs, current: tabs[0], size } }
 const builtIn = [
-    preset("default", "Default", {tabs:["home"], current:"home"}, false),
-    preset("listening", "Listening", {row:[
+    preset("default", "Default", "home", {tabs:["home"], current:"home"}, false),
+    preset("listening", "Listening", "playing", {row:[
         {column:[group(.6,"artwork"), group(.4,"queue")], size:.4},
         group(.6,"lyrics","playing")]}, true),
-    preset("library", "Library Management", {row:[
+    preset("library", "Library Management", "songs", {row:[
         group(.68,"songs"), group(.32,"details","queue")]}, false)
 ]
 
@@ -205,6 +220,31 @@ function pruned(node, known) {
     return { [kind]: children, size: node.size }
 }
 
+// Sees to it that a state has a browsing tab. One that is there stays. One that is
+// not, or that a layout from before it never named, is the view most like it. With
+// none, Home is added: beside the others if `fits` says there is room for that, or
+// with the first of them and behind it.
+function anchor(state, fits) {
+    const layout = state.layout
+    const ids = panelsIn(layout.main)
+    if (ids.includes(state.mainView) && isPage(state.mainView)) return state
+    const page = ids.find(id => id === "home") || ids.find(id => browsing.includes(id) || /^browse-/.test(id))
+        || ids.find(id => isPage(id) && !aside.includes(id))
+    state.mainView = page || "home"
+    if (page) return state
+    layout.closed = layout.closed.filter(id => id !== "home")
+    const tab = { tabs: ["home"], current: "home" }
+    if (!layout.main) {
+        layout.main = tab
+        return state
+    }
+    const half = node => Object.assign({}, node, { size: (node.size || 1) / 2 })
+    const beside = { row: [half(tab)].concat(layout.main.row ? layout.main.row.map(half) : half(layout.main)) }
+    if (fits(beside, state)) layout.main = beside
+    else find(layout.main, ids[0]).group.tabs.unshift("home")
+    return state
+}
+
 // The session state that opens a workspace. Nothing on screen is touched, and
 // valid() still has to agree. `now` has the sidebar sizes for one that keeps
 // none. Throws on something that is not a workspace at all.
@@ -220,6 +260,7 @@ function stage(workspace, now) {
         layout.closed = layout.closed.filter(known)
     }
     return migrate({ version: kept.version ?? 1, preset: kept.id, custom: kept.custom, layout, panels, routes: kept.routes || {},
+             mainView: kept.mainView,
              rail: within(kept.rail ?? now.rail, 200, 360, 240),
              collapsed: kept.collapsed ?? now.collapsed === true,
              details: within(kept.details ?? now.details, 240, 520, 320) })
@@ -246,15 +287,18 @@ function rename(node, names) {
     } else (node.row || node.column).forEach(child => rename(child, names))
 }
 
-// Puts some panels of a state in the places of others. One that is there already
-// keeps its first place.
+// Puts some panels of a state in the places of others. Of two alike the browsing
+// tab is kept, or else the first.
 function substitute(state, names) {
     if (!Object.keys(names).length) return
     const layout = state.layout
-    rename(layout.main, names)
-    const seen = new Set()
+    const main = names[state.mainView] || state.mainView
+    rename(layout.main, Object.assign({}, names, { [state.mainView]: "*" }))
+    const seen = new Set([main])
     layout.main = pruned(layout.main, id => !seen.has(id) && !!seen.add(id))
-    layout.closed = layout.closed.filter(id => !seen.has(id)).concat(Object.keys(names).filter(id => !seen.has(id)))
+    rename(layout.main, { "*": main })
+    state.mainView = main
+    layout.closed = layout.closed.concat(Object.keys(names)).filter(id => !seen.has(id) && routes.includes(id))
 }
 
 // Gives the panels of a state that is about to open ids of their own. One that is
@@ -278,18 +322,22 @@ function seat(state, live) {
         panel.id = id
     })
     rename(state.layout.main, names)
+    state.mainView = names[state.mainView] || state.mainView
     return state
 }
 
 // What a workspace keeps of a session state. Browse panels are numbered by
-// their place, so one arrangement is always written the same way.
+// their place, so one arrangement is always written the same way. One in the
+// browsing tab comes last, so what is there does not number the others.
 function define(state) {
     const layout = JSON.parse(JSON.stringify(state.layout))
     const names = {}
     const order = panelsIn(layout.main).filter(id => id.startsWith("browse-"))
+        .sort((a, b) => (a === state.mainView) - (b === state.mainView))
     order.forEach((id, i) => names[id] = "browse-" + (i + 1))
     rename(layout.main, names)
-    const kept = { version: 2, layout: layout, routes: cleanRoutes(state.routes, layout.main) }
+    const kept = { version: 2, layout: layout, mainView: names[state.mainView] || state.mainView,
+                   routes: cleanRoutes(state.routes, layout.main) }
     if (order.length) kept.panels = order.map(id => {
         const panel = state.panels.find(one => one.id === id)
         return { id: names[id], kind: panel.kind, entity: panel.entity }
@@ -299,11 +347,12 @@ function define(state) {
 }
 
 // The arrangement alone: which panels are where, how big, and the sidebars.
-// Which tab of a group is in front is not part of it: that is using it.
+// Which tab of a group is in front is not part of it, nor is what the browsing
+// tab shows: that is using it.
 function outline(state) {
     function shape(node) {
         if (!node) return null
-        return node.tabs ? [node.size || 1, node.tabs]
+        return node.tabs ? [node.size || 1, node.tabs.map(id => id === state.mainView ? "*" : id)]
             : [node.size || 1, node.row ? "row" : "column", (node.row || node.column).map(shape)]
     }
     const layout = state.layout
@@ -320,16 +369,29 @@ function same(a, b, slack) {
 // Going somewhere else inside a view is that view's own history.
 function unmoved(a, b) { return same(outline(a), outline(b), 0.001) }
 
-// Whether a session state is still the workspace it came from, records included.
-function matches(state, workspace) {
+// Puts the page the browsing tab has got to where another one is in it now, for
+// undoing a change that was made before going there. It stays with the one it had
+// if what it has got to is somewhere else in the layout that comes back.
+function carryOn(next, now) {
+    const was = next.mainView, id = now.mainView
+    if (was === id || panelsIn(next.layout.main).includes(id)) return
+    substitute(next, { [was]: id })
+    next.panels = (next.panels || []).filter(one => one.id !== was)
+        .concat((now.panels || []).filter(one => one.id === id))
+}
+
+// Whether a session state is still the workspace it came from, with the records
+// beside the browsing tab.
+function matches(state, workspace, fits) {
     function facts(of) {
         const kept = define(of)
-        return [outline(kept), (kept.panels || []).map(panel => [panel.kind, panel.entity]),
+        return [outline(kept), (kept.panels || []).filter(panel => panel.id !== kept.mainView)
+                    .map(panel => [panel.kind, panel.entity]),
                 Object.keys(records).concat("source").map(id => {
-                    const route = kept.routes[id]
+                    const route = id !== kept.mainView && kept.routes[id]
                     return route ? [route.entityId || 0, route.source || "", route.query || ""] : 0
                 })]
     }
     // Quilt rounds the shares it saves.
-    return same(facts(state), facts(stage(workspace, state)), 0.005)
+    return same(facts(state), facts(anchor(stage(workspace, state), fits)), 0.005)
 }

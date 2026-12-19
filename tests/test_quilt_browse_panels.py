@@ -155,7 +155,6 @@ def test_two_artists_side_by_side_keep_to_themselves(shell):
     assert shell.selected(one) == [first] and shell.selected(two) == second
     # Main goes about its own business.
     shell.window.openArtist(3)
-    shell.dock.choose("home")
     settle()
     assert shell.window.property("viewIndex") == 9
     assert [p.property("entity") for p in (one, two)] == [1, 2]
@@ -176,7 +175,6 @@ def test_the_menus_open_them(shell):
     assert panel.property("entity") == 1 and panel.property("kind") == "artist"
     # From the panel itself, in its place.
     shell.window.goLibrary(0)
-    assert shell.dock.choose("artist")
     settle()
     shell.press(next(i for i in below(panel) if i.property("diameter") == 32 and i.property("icon") == "more"))
     shell.choose(panel, "openFullPage")
@@ -265,9 +263,7 @@ def test_a_row_is_removed_from_the_list_it_is_in(shell, library):
 def test_keys_go_to_the_panel_that_was_pressed(shell):
     one, two = shell.open("artist", 1), shell.open("artist", 2)
     shell.window.openArtist(3)
-    assert shell.dock.choose("home")
     shell.window.openArtist(4)
-    assert shell.dock.choose("artist")
     settle()
     for panel in (one, two):
         shell.select(panel, *shell.tracks(panel)[:2])

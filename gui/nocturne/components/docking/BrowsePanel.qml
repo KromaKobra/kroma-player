@@ -52,6 +52,7 @@ Q.DockPanel {
     openOnStart: false
     readonly property alias chrome: chrome
     PanelChrome { id: chrome; shell: panel.shell; pane: panel }
+    closable: shell.mainViewId !== panelId
     floatable: false
     background: "transparent"
     minimumWidth: 320
@@ -77,7 +78,7 @@ Q.DockPanel {
         invoke(commands => kind_ === "artist" ? commands.openArtist(entity_)
             : kind_ === "album" ? commands.openAlbum(entity_) : commands.openPlaylist(entity_))
     }
-    function step(by) { pages.routes.visitIn(panelId, history.cursor + by) }
+    function step(by) { pages.routes.stepIn(panelId, by) }
     function _show(to) {
         _seen = false
         _build()
@@ -249,16 +250,19 @@ Q.DockPanel {
             }
             AppButton {
                 anchors.horizontalCenter: parent.horizontalCenter
-                visible: panel.canGoBack
+                visible: panel.canGoBack && panel.closable
                 text: "Back"
                 iconName: "chevronLeft"
                 onClicked: panel.step(-1)
             }
             AppButton {
                 anchors.horizontalCenter: parent.horizontalCenter
-                text: "Close panel"
-                iconName: "x"
-                onClicked: panel.shell.dismiss(panel.panelId)
+                text: panel.closable ? "Close panel" : "Back to browsing"
+                iconName: panel.closable ? "x" : "chevronLeft"
+                onClicked: {
+                    if (panel.closable) panel.shell.dismiss(panel.panelId)
+                    else panel.pages.routes.giveWay(panel.panelId)
+                }
             }
         }
     }

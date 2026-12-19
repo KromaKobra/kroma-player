@@ -108,7 +108,7 @@ FocusScope {
     // A page as history keeps it. Captured before another record is loaded,
     // because history owns ids and labels, never those mutable models.
     function describe(view, mode) {
-        const route = { view: view, entityId: entityOf(view), label: viewLabels[view] }
+        const route = { view: view, entityId: entityOf(view), label: viewLabels[view] ?? "Library" }
         if (view === 4) {
             route.libraryMode = mode
             route.label = ["Songs", "Artists", "Albums"][mode]

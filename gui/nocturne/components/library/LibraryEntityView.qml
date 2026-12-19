@@ -56,6 +56,10 @@ Item {
         if (active) TrackSelection.show(root)
         else TrackSelection.hide(root)
     }
+    Connections {
+        target: BrowsePanels.dock
+        function onArranging() { if (root.active) collection.hold() }
+    }
     Component.onDestruction: TrackSelection.hide(root)
     LibraryCollectionMenu {
         id: ownMenu
@@ -86,14 +90,8 @@ Item {
     // Navigation refreshes the model to pick up library changes. A reset should
     // not move the user away from the rows they were browsing on this page.
     function refresh() {
-        var view = collection.activeView
-        var offset = view ? view.contentY - view.originY : 0
+        collection.hold()
         root.model.refresh()
-        Qt.callLater(function() {
-            if (!view || collection.activeView !== view) return
-            view.forceLayout()
-            view.contentY = view.originY + Math.max(0, Math.min(offset, view.contentHeight - view.height))
-        })
     }
 
     Binding { target: root.model; property: "sortField"; value: Theme.prefs[root.viewKey + "Sort"] }
@@ -137,6 +135,7 @@ Item {
     }
     LibraryCollectionView {
         id: collection
+        inUse: root.active
         anchors.top: parent.top
         anchors.left: parent.left
         anchors.right: parent.right
