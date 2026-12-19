@@ -74,6 +74,21 @@ Window {
 
     onInfoWidthChanged: if (workspace) workspace.schedule()
 
+    // The familiar row's sidebars, as either shell last left them. Another
+    // workspace has sizes of its own and leaves these alone.
+    function sidebars() {
+        return { rail: settingsVM.sessionValue("window.sidebarWidth", 240),
+                 collapsed: settingsVM.sessionValue("window.sidebarCollapsed", false),
+                 details: settingsVM.sessionValue("window.infoWidth", 320),
+                 open: settingsVM.sessionValue("window.infoOpen", false) }
+    }
+    function saveSidebars() {
+        settingsVM.setSessionValue("window.infoOpen", infoOpen)
+        settingsVM.setSessionValue("window.infoWidth", Math.round(infoWidth))
+        settingsVM.setSessionValue("window.sidebarWidth", Math.round(nav.expandedWidth))
+        settingsVM.setSessionValue("window.sidebarCollapsed", nav.collapsed)
+    }
+
     // Window entry points shared by chrome and automation. The panel owns
     // each route and keeps editor state across all navigation paths.
     property alias viewIndex: content.viewIndex
@@ -578,16 +593,13 @@ Window {
     // collide with the ones kroma writes under the same names.
     onClosing: function (close) {
         if (workspace) workspace.shutdown()
+        else saveSidebars()
         var maximized = visibility === Window.Maximized
         settingsVM.setSessionValue("window.maximized", maximized)
         if (!maximized) {
             settingsVM.setSessionValue("window.width", Math.round(width))
             settingsVM.setSessionValue("window.height", Math.round(height))
         }
-        settingsVM.setSessionValue("window.infoOpen", infoOpen)
-        settingsVM.setSessionValue("window.infoWidth", Math.round(infoWidth))
-        settingsVM.setSessionValue("window.sidebarWidth", Math.round(nav.expandedWidth))
-        settingsVM.setSessionValue("window.sidebarCollapsed", nav.collapsed)
         settingsVM.sync()
     }
 }

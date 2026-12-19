@@ -28,7 +28,9 @@ In the original row the sidebars retain the phase 05 gestures. While editing and
 
 ### Session and recovery
 
-Nocturne stores one JSON string under the GUI-scoped session key `window.workspace`. Version 1 contains Quilt's public layout, the custom flag and remembered sidebar sizes and collapse state. The window still writes the four legacy sidebar keys for the fixed fallback. A valid workspace takes precedence on the next Quilt launch. No named preferences or Quilt autosave key are used.
+Nocturne stores one JSON string under the GUI-scoped session key `window.workspace`. Version 1 contains Quilt's public layout, the custom flag and remembered sidebar sizes and collapse state. A valid workspace takes precedence on the next Quilt launch. Quilt's autosave key is not used. [Named workspaces](#named-workspaces-phase-09) are stored separately, as preferences.
+
+The four older sidebar keys hold the familiar row's sidebars. The fixed fallback starts from them. Since phase 09 the dock writes them only while Default is open and uncustomized, so another arrangement no longer changes what the fallback looks like.
 
 [Workspace.js](../../../gui/nocturne/components/docking/Workspace.js) checks the versions, panel inventory, current tabs, split fractions and sidebar widths before restore. Navigation, Main and Details must occur once, either in the tree or explicitly closed. The music panels may occur once or be missing, which means closed, so a session from phase 06 still loads. Main must be in the tree. A missing or invalid workspace starts from the legacy sidebar keys and Quilt's reset layout. An ordinary launch without the switch ignores the workspace.
 
@@ -168,6 +170,60 @@ Median and range of five warm processes each, Kroma 4412276 against this phase, 
 - About 20 MiB stays in use after the first panels close. It does not keep growing. After 30 cycles to settle, 160 more cycles of opening and closing two panels left the live heap at 280.9 MiB, from 282.0. Objects and handlers were the same after every cycle.
 - GPU rendering, long sessions and libraries far above 1200 tracks are unmeasured.
 
+## Named workspaces (phase 09)
+
+A workspace is a named way to arrange the window. The panel button in the title bar, beside Customize Layout, opens the menu. Three are built in.
+
+| Workspace | Arrangement |
+|---|---|
+| Default | The familiar row from phase 05 |
+| Listening | Artwork above Queue, and Lyrics beside them. Main is a tab behind Lyrics |
+| Library Management | Navigation, Main, and Details with Queue as a second tab |
+
+Arrange the window, then choose **Save as new workspace…** to keep it under a name of your own. **Update…** puts the current arrangement into the saved workspace that is open, after asking. **Manage workspaces…** lists them all, to open, duplicate, rename or delete. In that list, Up, Down and Return choose one, F2 renames and Delete deletes.
+
+- Opening a workspace changes the arrangement only. Playback, the queue, the page in Main, unsaved lyrics and unsaved metadata stay as they are.
+- What is on screen is a working copy. Moving panels never changes a saved workspace. The menu marks the open one as *changed*, and choosing it again puts it back. Which tab is in front does not count as a change.
+- An arrangement that you leave without saving can be had back with **Back to unsaved layout**, also after a restart. There is room for one, the last.
+- Default keeps the sidebar widths, collapse state and details you last had there. Reset Layout returns those to their first values and goes to Default.
+- Built-in workspaces cannot be renamed, updated or deleted. Duplicate one to change it. A name can be used once, whatever its case, and includes the built-in names. Saving under a name that is taken is refused, never treated as a replacement.
+- Switching is not offered while the layout is being edited. Choose Done or Cancel first.
+- Deleting the open workspace leaves the window as it is, without a name.
+
+Listening needs a window about 670 px high. A lower one grows, as it does for any added panel, and stays that size afterwards.
+
+### Where it is kept
+
+| | Key | File |
+|---|---|---|
+| Named workspaces | `workspaces` | settings.json, with the other preferences. Backups carry it |
+| The arrangement on screen | `window.workspace` | session.json. Gains an optional `preset`, the workspace it came from |
+| The one left unsaved | `window.workspace.unsaved` | session.json, in the same form |
+
+`workspaces` is one JSON string, `{version, items}`. An item has an id (`own-N`), a name and what [Workspace.js](../../../gui/nocturne/components/docking/Workspace.js) calls its definition: Quilt's layout under `layout`, exactly as Quilt wrote it, the custom flag, and `panels` with the id, kind and entity of each browse panel. A saved familiar row also has its sidebar sizes, which its layout does not contain. Scroll positions, selections, history steps and drafts are left out. Built-in workspaces are code and are never written. [WorkspaceStore.qml](../../../gui/nocturne/components/docking/WorkspaceStore.qml) owns the list.
+
+Deleting session.json returns the window to Default and keeps every named workspace.
+
+### When one cannot be opened
+
+[DockShell.qml](../../../gui/nocturne/components/docking/DockShell.qml) stages a workspace first. It drops what no longer exists, gives the browse panels free ids, checks the result with the same rules as a session, and makes the new browse panels. Only then does Quilt restore the layout, and the old browse panels go last. If any step fails, the window stays or goes back as it was, with a message.
+
+| Found | What happens |
+|---|---|
+| A panel this version does not know | Left out, and its neighbours take the space. The saved workspace is not rewritten |
+| A panel newer than the workspace | Closed |
+| A deleted artist, album or playlist | Its panel says so, as in phase 08. The rest opens |
+| Something that is not a layout, or has no Main | Refused. It stays in the list, to be renamed or deleted |
+| An entry without a name or id | Not shown, and kept as it is |
+| A list from a later version, or damaged | Not shown. The first change moves it to `workspaces.unread` instead of writing over it |
+
+A browse panel that both arrangements have is the same panel before and after, with its scroll position, selection and history.
+
+SQLite can give the id of a deleted playlist to a new one. A workspace saved with the old one then opens the new one. A panel that is open when its playlist is deleted does not have this problem.
+
+A phase 08 build ignores the two new keys and the `preset` field, and opens the arrangement on screen as before.
+
+MEASUREMENTS
 ## Ownership and constraints
 
 - [main.qml](../../../gui/nocturne/main.qml) keeps the title bar and native grips, backdrop, full-height sidebar surfaces and dividers, transport, dialogs, toasts, shortcuts and session writes. One loader creates either [FixedShell.qml](../../../gui/nocturne/components/shell/FixedShell.qml) or [DockShell.qml](../../../gui/nocturne/components/docking/DockShell.qml). Each exposes three visual parents. There is one copy of each view. The content focus scope takes keyboard focus after the loader creates its own scope.
@@ -184,9 +240,10 @@ Use the offscreen test defaults. Run the same tests with and without the environ
 
 ```bash
 KROMA_TEST_QUILT_SHELL=1 python -m pytest -q tests/test_{sidebar,sidebar_elastic,right_sidebar,live_resize,tab_navigation,grid_reflow,track_selection_qml,grid_selection_qml,title_bar,sidebar_header,sidebar_pins,scroll_tabs,library_collection_behavior,queue_dismiss}.py
-python -m pytest -q tests/test_quilt_theme.py tests/test_quilt_docking.py tests/test_quilt_shell.py tests/test_quilt_music_panels.py tests/test_quilt_browse_panels.py tests/test_library_types.py tests/test_late_results.py tests/test_gui_packages.py tests/test_smoke_mode.py
+python -m pytest -q tests/test_quilt_theme.py tests/test_quilt_docking.py tests/test_quilt_shell.py tests/test_quilt_music_panels.py tests/test_quilt_browse_panels.py tests/test_quilt_workspaces.py tests/test_library_types.py tests/test_late_results.py tests/test_gui_packages.py tests/test_smoke_mode.py
 CAPTURE=panels.json KROMA_TEST_QUILT_SHELL=1 QT_QUICK_BACKEND=software python -m pytest -q tests/nocturne_panels.py
 CAPTURE=browse.json KROMA_TEST_QUILT_SHELL=1 QT_QUICK_BACKEND=software python -m pytest -q tests/nocturne_browse.py
+CAPTURE=workspaces.json KROMA_TEST_QUILT_SHELL=1 QT_QUICK_BACKEND=software python -m pytest -q tests/nocturne_workspaces.py
 sh tests/capture-nocturne.sh
 KROMA_TEST_QUILT_SHELL=1 sh tests/capture-nocturne.sh
 ```

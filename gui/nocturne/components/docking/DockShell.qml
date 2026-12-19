@@ -175,9 +175,10 @@ Q.DockArea {
 
     function create(id, what) {
         const made = browser.createObject(dock, { panelId: id })
+        if (!made) throw new Error("A browse panel could not be made")
         addPanel(made, false)
-        made.restore(what)
         browsers = browsers.concat([made])
+        made.restore(what)
         return made
     }
     function discard(one) {
@@ -267,7 +268,7 @@ Q.DockArea {
     // ------------------------------------------------------------ the session
 
     function snapshot() {
-        const state = { version: 1, custom: custom, layout: saveLayout(),
+        const state = { version: 1, preset: workspaceId, custom: custom, layout: saveLayout(),
                         rail: navigation.expandedWidth, collapsed: navigation.collapsed,
                         details: windowState.infoWidth }
         // A closed one is not worth saving, nor is a selection of thousands.
@@ -284,16 +285,126 @@ Q.DockArea {
 
     function apply(state) {
         const wanted = state.panels || []
-        browsers.filter(one => !wanted.some(what => what.id === one.panelId)).forEach(discard)
-        // One that is still here keeps its page and its place.
-        wanted.filter(what => !browsers.some(one => one.panelId === what.id))
+        const before = browsers
+        // One that is still here keeps its page and its place. New ones are made
+        // first: if one cannot be, nothing on screen has moved yet.
+        wanted.filter(what => !before.some(one => one.panelId === what.id))
             .forEach(what => create(what.id, what))
+        const from = state.preset === undefined && !state.custom ? "default" : state.preset
+        workspaceId = workspaces.find(from) ? from : ""
         custom = state.custom
         navigation.expandedWidth = state.rail
         navigation.collapsed = state.collapsed
         windowState.infoWidth = state.details
         windowState.infoOpen = !state.layout.closed.includes("details")
-        return restoreLayout(state.layout)
+        const restored = restoreLayout(state.layout)
+        before.filter(one => !wanted.some(what => what.id === one.panelId)).forEach(discard)
+        return restored
+    }
+
+    // ------------------------------------------------------------- workspaces
+    //
+    // Opening a workspace replaces the arrangement and nothing else. Pages,
+    // editors, the queue and playback belong to the window and stay as they are.
+    // What is on screen is a working copy in the session, so moving things
+    // about never changes a workspace that has been saved.
+
+    readonly property WorkspaceStore workspaces: WorkspaceStore { }
+    // The one the arrangement came from, or "" when it was never saved as one.
+    property string workspaceId: "default"
+    readonly property string workspaceName: {
+        const from = workspaces.find(workspaceId)
+        return from ? from.name : ""
+    }
+    // The last arrangement that was left without being saved.
+    readonly property string unsavedKey: "window.workspace.unsaved"
+
+    // The plain row with its sidebars at any width is always Default.
+    function unsaved() {
+        const from = workspaces.find(workspaceId)
+        if (!from) return true
+        if (workspaceId === "default") return custom || browsers.some(one => one.isOpen)
+        try { return !Workspace.matches(snapshot(), from) } catch (_) { return true }
+    }
+
+    function settled() {
+        if (!ready || editing || resizing) return false
+        settleRow()
+        flush()
+        return true
+    }
+
+    function openWorkspace(id) {
+        const chosen = workspaces.find(id)
+        if (!chosen || !settled()) return false
+        let next = null
+        // Default keeps the sidebars it was last left with, as the fixed shell does.
+        try { next = Workspace.stage(chosen, id === "default" ? windowState.sidebars() : snapshot()) } catch (_) {}
+        return replace(next, "“" + chosen.name + "”")
+    }
+
+    function leftUnsaved() {
+        let state = null
+        try { state = JSON.parse(store.sessionValue(unsavedKey, "")) } catch (_) {}
+        return Workspace.valid(state) ? state : null
+    }
+    function reopenUnsaved() {
+        const state = leftUnsaved()
+        if (!state || !settled()) return false
+        const keep = unsaved()
+        if (!replace(state, "The unsaved layout")) return false
+        // It is on screen now, and nothing unsaved was left to take its place.
+        if (!keep) store.removeSession(unsavedKey)
+        return true
+    }
+
+    // Checks and makes everything the next arrangement needs before the one on
+    // screen goes. If any of it fails, that one is put back.
+    function replace(next, name) {
+        const before = snapshot()
+        const keep = unsaved()
+        let opened = false
+        try {
+            if (next) Workspace.seat(next, browsers.map(one => one.describe()))
+            if (Workspace.valid(next)) {
+                ready = false
+                opened = apply(next)
+                if (!opened) apply(before)
+            }
+        } catch (error) {
+            console.warn("Cannot open the workspace:", error)
+            if (!ready) apply(before)
+        }
+        ready = true
+        if (opened && keep) store.setSessionValue(unsavedKey, JSON.stringify(before))
+        if (!opened) keyTarget.navigationFailed(name + " could not be opened. Nothing was changed.")
+        schedule()
+        Qt.callLater(takeKeys)
+        return opened
+    }
+
+    // What is on screen, as something to keep.
+    function definition() {
+        const state = settled() ? snapshot() : null
+        return Workspace.valid(state) ? Workspace.define(state) : null
+    }
+    function saveWorkspace(name) {
+        const what = definition()
+        const id = what ? workspaces.add(name, what) : ""
+        if (id) workspaceId = id
+        schedule()
+        return id
+    }
+    function updateWorkspace(id) {
+        const what = definition()
+        return !!what && workspaces.update(id, what)
+    }
+    // Deleting the one that is open leaves the window as it is.
+    function removeWorkspace(id) {
+        if (!workspaces.remove(id)) return false
+        if (workspaceId === id) workspaceId = ""
+        schedule()
+        return true
     }
 
     // Qt leaves the keyboard with an item that is hidden, so whoever was typing
@@ -304,7 +415,21 @@ Q.DockArea {
         const item = dock.Window.activeFocusItem
         if (item && item.visible && item !== dock.parent) return
         if (item && item !== keyTarget) item.focus = false
+        takeKeys()
+    }
+    // Main remembers which of its rows or fields had the keyboard. Behind another
+    // tab that is no use: the space bar would press a row nobody can see.
+    function takeKeys() {
+        if (!dock || !keyTarget) return
         keyTarget.forceActiveFocus()
+        // A row first, then the list around it, and so on out to the page.
+        let last = null
+        for (let item = dock.Window.activeFocusItem;
+                item && item !== last && item !== keyTarget && !item.visible;
+                last = item, item = dock.Window.activeFocusItem) {
+            item.focus = false
+            keyTarget.forceActiveFocus()
+        }
     }
 
     // Called by the window after DockArea has registered every panel.
@@ -312,6 +437,7 @@ Q.DockArea {
         store = settings
         windowState = host
         navigation = nav
+        workspaces.load(settings)
         const raw = store.sessionValue(sessionKey, "")
         let state = null
         if (typeof raw === "string" && raw) {
@@ -322,11 +448,7 @@ Q.DockArea {
             ready = true
             return
         }
-        // Sanitize legacy preferences too, before promoting them.
-        if (!(nav.expandedWidth >= 200 && nav.expandedWidth <= 360)) nav.expandedWidth = 240
-        if (!(host.infoWidth >= 240 && host.infoWidth <= 520)) host.infoWidth = 320
-        resetLayout()
-        if (host.infoOpen) details.open()
+        apply(Workspace.stage(workspaces.find("default"), host.sidebars()))
         ready = true
         schedule()
     }
@@ -339,6 +461,8 @@ Q.DockArea {
         debounce.stop()
         if (!ready || editing || resizing) return
         if (!custom && details.isOpen !== windowState.infoOpen) return
+        // The fixed shell starts from these, and so does Default.
+        if (workspaceId === "default" && !freeLayout) windowState.saveSidebars()
         const state = snapshot()
         if (!Workspace.valid(state)) return
         const encoded = JSON.stringify(state)
@@ -394,6 +518,7 @@ Q.DockArea {
         navigation.expandedWidth = 240
         navigation.collapsed = false
         windowState.infoWidth = 320
+        workspaceId = "default"
         defaultRow = JSON.stringify(saveLayout())
     }
 

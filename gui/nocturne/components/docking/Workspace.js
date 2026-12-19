@@ -114,3 +114,141 @@ function place(layout, id, open) {
     siblings[siblings.indexOf(old)] = split
     return next
 }
+
+// ---------------------------------------------------------- named workspaces
+//
+// What one keeps: Quilt's layout as Quilt wrote it, what each browse panel
+// shows and, for the familiar row, the sidebar sizes its layout has no say in.
+// Where a list was scrolled to, what was selected in it and what somebody was
+// typing belong to the session and are left out.
+
+function group(size, ...tabs) { return { tabs: tabs, current: tabs[0], size: size } }
+function arranged(main, closed) { return { version: 1, windows: [], closed: closed, main: main } }
+
+// The familiar row first. These are never written anywhere, so a later version
+// can change them and nothing a user does can.
+const builtIn = [
+    { id: "default", name: "Default", custom: false,
+      layout: arranged({ row: [group(0.2, "nav"), group(0.8, "main")] }, ["details"].concat(optional)) },
+    { id: "listening", name: "Listening", custom: true,
+      layout: arranged({ row: [
+          { column: [group(0.6, "artwork"), group(0.4, "queue")], size: 0.4 },
+          group(0.6, "lyrics", "main")] }, ["nav", "details"]) },
+    { id: "library", name: "Library Management", custom: true,
+      layout: arranged({ row: [
+          group(0.18, "nav"), group(0.56, "main"), group(0.26, "details", "queue")] }, ["lyrics", "artwork"]) }
+]
+
+function within(value, low, high, otherwise) { return value >= low && value <= high ? value : otherwise }
+
+// Without the panels nobody knows any more, and without the gaps they leave.
+function pruned(node, known) {
+    if (node.tabs) {
+        const tabs = node.tabs.filter(known)
+        return !tabs.length ? null
+            : { tabs: tabs, current: tabs.includes(node.current) ? node.current : tabs[0], size: node.size }
+    }
+    const kind = node.row ? "row" : "column"
+    const children = node[kind].map(child => pruned(child, known)).filter(child => child)
+    if (children.length < 2) {
+        if (children.length) children[0].size = node.size
+        return children[0] || null
+    }
+    const sum = children.reduce((total, child) => total + child.size, 0)
+    children.forEach(child => child.size /= sum)
+    return { [kind]: children, size: node.size }
+}
+
+// The session state that opens a workspace. Nothing on screen is touched, and
+// valid() still has to agree. `now` has the sidebar sizes for one that keeps
+// none. Throws on something that is not a workspace at all.
+function stage(workspace, now) {
+    const kept = JSON.parse(JSON.stringify(workspace))
+    const panels = (kept.panels || []).map(panel => ({
+        id: panel.id, kind: panel.kind, entity: panel.entity, scroll: 0, selected: [] }))
+    const layout = kept.layout
+    if (kept.id === "default" && now.open)
+        layout.main = { row: [group(0.2, "nav"), group(0.6, "main"), group(0.2, "details")] }
+    const known = id => required.includes(id) || optional.includes(id) || panels.some(panel => panel.id === id)
+    layout.main = pruned(layout.main, known)
+    const open = panelsIn(layout.main)
+    layout.closed = layout.closed.filter(id => known(id) && !(kept.id === "default" && open.includes(id)))
+    return { version: 1, preset: kept.id, custom: kept.custom, layout: layout, panels: panels,
+             rail: within(kept.rail ?? now.rail, 200, 360, 240),
+             collapsed: kept.collapsed ?? now.collapsed === true,
+             details: within(kept.details ?? now.details, 240, 520, 320) }
+}
+
+function panelsIn(node) {
+    return node.tabs ? node.tabs : [].concat(...(node.row || node.column).map(panelsIn))
+}
+
+function rename(node, names) {
+    if (node.tabs) {
+        node.tabs = node.tabs.map(id => names[id] || id)
+        node.current = names[node.current] || node.current
+    } else (node.row || node.column).forEach(child => rename(child, names))
+}
+
+// Gives the panels of a state that is about to open ids of their own. One that is
+// on screen already, showing the same thing, is used again and stays as it is.
+// `live` describes every browse panel there is.
+function seat(state, live) {
+    const taken = live.map(panel => panel.id)
+    const spare = live.slice()
+    const names = {}
+    ;(state.panels || []).forEach(panel => {
+        const at = spare.findIndex(one => one.kind === panel.kind && one.entity === panel.entity)
+        let id
+        if (at >= 0) id = spare.splice(at, 1)[0].id
+        else {
+            let number = 1
+            while (taken.includes("browse-" + number)) ++number
+            id = "browse-" + number
+            taken.push(id)
+        }
+        names[panel.id] = id
+        panel.id = id
+    })
+    rename(state.layout.main, names)
+    return state
+}
+
+// What a workspace keeps of a session state. Browse panels are numbered by
+// their place, so one arrangement is always written the same way.
+function define(state) {
+    const layout = JSON.parse(JSON.stringify(state.layout))
+    const names = {}
+    const order = panelsIn(layout.main).filter(id => id.startsWith("browse-"))
+    order.forEach((id, i) => names[id] = "browse-" + (i + 1))
+    rename(layout.main, names)
+    const kept = { custom: state.custom, layout: layout }
+    if (order.length) kept.panels = order.map(id => {
+        const panel = state.panels.find(one => one.id === id)
+        return { id: names[id], kind: panel.kind, entity: panel.entity }
+    })
+    return state.custom ? kept : Object.assign(kept, {
+        rail: state.rail, collapsed: state.collapsed, details: state.details })
+}
+
+// Whether a session state is still the workspace it came from. Which tab of a
+// group is in front is not a change: that is using it.
+function matches(state, workspace) {
+    function outline(node) {
+        return node.tabs ? [node.size || 1, node.tabs]
+            : [node.size || 1, node.row ? "row" : "column", (node.row || node.column).map(outline)]
+    }
+    function facts(of) {
+        const kept = define(of)
+        return [kept.custom, outline(kept.layout.main),
+                (kept.panels || []).map(panel => [panel.kind, panel.entity]),
+                [kept.rail, kept.collapsed, kept.details]]
+    }
+    function same(a, b) {
+        if (Array.isArray(a) && Array.isArray(b))
+            return a.length === b.length && a.every((one, i) => same(one, b[i]))
+        // Quilt rounds the shares it saves.
+        return a === b || Math.abs(a - b) < 0.005
+    }
+    return same(facts(state), facts(stage(workspace, state)))
+}

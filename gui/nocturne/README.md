@@ -50,6 +50,10 @@ Requires GUI API version 18 (Kroma Player with `docs/GUI_API.md`).
   or playlist shows it beside the main page, with its own selection, scroll
   position and back and forward steps. Edits still open in the main page. See
   [the dock shell guide](../../docs/quilt/shell/README.md#browse-panels-phase-08).
+- **Workspaces** — with the same shell, the panel button in the title bar switches
+  between Default, Listening, Library Management and arrangements saved under a
+  name. See
+  [the dock shell guide](../../docs/quilt/shell/README.md#named-workspaces-phase-09).
 - **Search** — the search box always searches your library, as you type:
   songs in a list, with the artists, albums and playlists whose name matched in
   a strip above it and as tabs. `Filter` builds structured conditions (BPM,

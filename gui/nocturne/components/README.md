@@ -10,15 +10,15 @@ selection, clipboard, input helpers, and its existing public primitives.
 | `artwork/` | `CoverArt`, `CornerMask`, `AmbientBackdrop` |
 | `chips/` | `EntityChips`, artist/album pickers, `ChipStack`, `ContributorChips` |
 | `controls/` | General buttons, fields, menus, labels, `ViewHeader`, `Toast` |
-| `docking/` | The optional Quilt shell: `DockShell`, `BrowsePanel`, and `Workspace.js` (what a saved layout may hold) |
-| `dialogs/` | Shared prompts and playlist, backup, export, consent, update dialogs |
+| `docking/` | The optional Quilt shell: `DockShell`, `BrowsePanel`, `WorkspaceStore` (named workspaces), and `Workspace.js` (what a saved layout may hold, and the built-in ones) |
+| `dialogs/` | Shared prompts and playlist, backup, export, consent, update dialogs, `WorkspacesDialog` |
 | `editing/` | Metadata field/slider rows, external IDs, album split/unify dialogs |
 | `importing/` | Import sources, split button, status legend, scan options dialog |
 | `library/` | Collection grids/lists, cards/delegates, detail hero, badges, display options, `PlaylistActions` (one playlist's menu and dialogs) |
 | `playback/` | Player bar, seek/volume, `LyricsPane` (reading, editing, retiming), its timeline, `ArtworkPane`, equalizer, focus handle |
 | `search/` | `SearchChip`, `FilterPopup`, `TopMatches`, `SearchMessage`, and `Filters.js` (all filter wording) |
 | `settings/` | Searchable setting controls, page/tab layout, vault move guide |
-| `shell/` | Title bar, navigation/history, sidebars/details, resize handles/grips |
+| `shell/` | Title bar, navigation/history, sidebars/details, resize handles/grips, `WorkspaceActions` (the workspace menu and its dialogs) |
 | `tracks/` | Track table/delegates, column layouts/header/catalog, status cell, skeletons |
 
 Keep a component with the feature that owns its behavior. A dialog used only by

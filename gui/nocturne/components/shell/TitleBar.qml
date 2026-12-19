@@ -234,6 +234,9 @@ Item {
         }
     }
 
+    // Built the first time it is asked for, and never without a dock.
+    Loader { id: workspaceActions }
+
     Row {
         id: controls
         anchors.right: parent.right
@@ -242,8 +245,26 @@ Item {
         LayoutButton {
             objectName: "customizeLayout"
             text: "Customize Layout"
+            height: 40
+            // The workspace menu has it too. With a wide sidebar in a narrow
+            // window it would cover the search field.
             visible: !!root.workspace && !root.editing
+                && root.width - search.x - 120 - 64 - 182 >= implicitWidth
             onClicked: root.workspace.customize()
+        }
+        ChromeButton {
+            id: workspaceButton
+            objectName: "workspacesButton"
+            text: "Workspaces"; glyph: "panel"
+            height: 40
+            hint: root.workspace && root.workspace.workspaceName
+                ? "Workspace: " + root.workspace.workspaceName : "Workspaces"
+            visible: !!root.workspace && !root.editing
+            onClicked: {
+                if (!workspaceActions.item)
+                    workspaceActions.setSource("WorkspaceActions.qml", { workspace: root.workspace })
+                workspaceActions.item.open(workspaceButton)
+            }
         }
         ChromeButton {
             objectName: "windowMinimizeButton"

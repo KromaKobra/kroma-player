@@ -18,6 +18,10 @@ Popup {
     property string iconName: "playlist"
     property string placeholder: "Playlist name"
     property int editId: -1
+    // Says why a name will not do, or "". Asked again as it is typed, and the
+    // dialog stays open until there is nothing left to say.
+    property var problem: null
+    readonly property string complaint: problem && field.text.trim() !== "" ? problem(field.text) : ""
 
     // `editId` is -1 for anything that is not a rename, which is every caller
     // but one. The field is the payload; the id only says what to do with it.
@@ -56,7 +60,7 @@ Popup {
 
     function _submit() {
         var name = field.text.trim()
-        if (name === "")
+        if (name === "" || complaint !== "")
             return
         root.submitted(name, root.editId)
         root.close()
@@ -106,6 +110,17 @@ Popup {
             onAccepted: root._submit()
         }
 
+        Text {
+            objectName: "nameComplaint"
+            width: field.width
+            visible: text !== ""
+            text: root.complaint
+            wrapMode: Text.WordWrap
+            color: Theme.danger
+            font.family: Theme.fontFamily
+            font.pixelSize: Theme.fzSmall
+        }
+
         Row {
             anchors.right: parent.right
             anchors.rightMargin: Theme.gapLg
@@ -119,7 +134,7 @@ Popup {
             AppButton {
                 text: root.actionText
                 variant: "filled"
-                enabledAction: field.text.trim() !== ""
+                enabledAction: field.text.trim() !== "" && root.complaint === ""
                 onClicked: root._submit()
             }
         }
