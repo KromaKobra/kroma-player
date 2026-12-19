@@ -81,3 +81,11 @@ Recruit six people for a formative round, split between everyday listeners and p
 5. Save a layout, change it, restart and recover the named version.
 
 Use these provisional release gates for the prototype. All six should complete ordinary playback without layout help or accidental rearrangement. At least five should independently open Queue alongside browsing and predict the next rail click. Investigate every lost draft, unreachable panel or unintended close before proceeding. If people miss placement commands, revise their visibility before adding onboarding. Repeat with new participants after changes. These are decision thresholds for iteration, not population estimates.
+
+## Try the phase 1 prototype
+
+With Quilt staged, run `.venv/bin/python scripts/preview-quilt --live` from the project root. Add `--capture /tmp/kroma-live` to exercise the sample journey offscreen and save six screenshots.
+
+Click Albums, Ctrl+click Queue, select a queued track and click Artists. Repeat after Reset with the navigation toggle set to Focused panel. Double-click a tile to simulate playback. Drag Details from the rail to the right edge of a single Home view, then pull the divider toward the right edge to dismiss it. Try Undo layout. Drag a rail item to the middle of a panel to stack tabs.
+
+The fixture uses eight fictional tracks and temporary layouts. It exposes Quilt's tab strips when companions are open so you can try dragging panels. Named saves, actual audio, independent browsing histories and full window recovery belong to subsequent phases.
