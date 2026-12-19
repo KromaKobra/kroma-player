@@ -1,0 +1,4 @@
+# git apply rejects a patch whose lines end in CRLF ("corrupt patch"), which
+# core.autocrlf=true on Windows produces at checkout. Keep patches LF everywhere.
+*.patch text eol=lf
+*.diff  text eol=lf

@@ -230,5 +230,5 @@ def test_the_theme_holds_no_colours_of_its_own():
     assert {"NocturneSpec.qml", "NocturneLook.qml", "QuiltBridge.qml",
             "QuiltPreview.qml", "DockShell.qml"} <= {path.name for path in files}
     for path in files:
-        source = re.sub(r"//.*", "", path.read_text())
+        source = re.sub(r"//.*", "", path.read_text(encoding="utf-8"))
         assert not re.search(r'"#[0-9a-fA-F]{3,8}"|Qt\.rgba|autoSaveKey', source), path.name

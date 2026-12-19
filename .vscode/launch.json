@@ -9,6 +9,9 @@
       "cwd": "${workspaceFolder}",
       "console": "integratedTerminal",
       "python": "${workspaceFolder}/.venv/bin/python",
+      "windows": {
+        "python": "${workspaceFolder}/.venv/Scripts/python.exe"
+      },
       // Step into PySide6 / SQLAlchemy frames too, not just app code.
       "justMyCode": false
     },
@@ -20,6 +23,9 @@
       "cwd": "${workspaceFolder}",
       "console": "integratedTerminal",
       "python": "${workspaceFolder}/.venv/bin/python",
+      "windows": {
+        "python": "${workspaceFolder}/.venv/Scripts/python.exe"
+      },
       "justMyCode": false,
       "env": {
         "QT_QPA_PLATFORM": "offscreen"

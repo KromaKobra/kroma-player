@@ -48,6 +48,18 @@ class CoverStore:
             self._local.conn = conn
         return conn
 
+    def close(self) -> None:
+        """Close the calling thread's connection; another use opens a new one.
+
+        Other threads' connections close when those threads end. Not tracked
+        here on purpose: holding them would keep one open per finished worker
+        thread. On Windows an open connection keeps covers.db from being removed.
+        """
+        conn = getattr(self._local, "conn", None)
+        if conn is not None:
+            self._local.conn = None
+            conn.close()
+
     @staticmethod
     def _ensure_schema(conn: sqlite3.Connection) -> None:
         conn.execute(

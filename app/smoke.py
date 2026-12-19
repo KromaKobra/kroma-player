@@ -237,6 +237,8 @@ def run_smoke_test(app, report: Path, linger: float = 0.0) -> int:
     engine_box.clear()
     engine = None
     app.processEvents()
+    if registry is not None:
+        _release_vault(registry)
 
     document = {
         "ok": run.ok,
@@ -264,6 +266,24 @@ def run_smoke_test(app, report: Path, linger: float = 0.0) -> int:
 
     shutil.rmtree(vault.parent, ignore_errors=True)
     return 0 if run.ok else 1
+
+
+def _release_vault(registry) -> None:
+    """Close the throwaway vault's databases so it can be deleted.
+
+    A launch never needs this: the process exits. The smoke run deletes the
+    vault from inside the process, and on Windows an open file can't be removed,
+    so tracks.db and covers.db were left behind in the temp folder.
+    """
+    session = registry.get_service("db_session")
+    if session is not None:
+        session.close()
+    db_manager = registry.get_service("db_manager")
+    if db_manager is not None:
+        db_manager.engine.dispose()
+    cover_store = registry.get_service("cover_store")
+    if cover_store is not None:
+        cover_store.close()
 
 
 def _build_registry(registry_box: list) -> str:

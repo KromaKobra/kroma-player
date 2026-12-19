@@ -543,10 +543,11 @@ def test_a_panel_both_have_stays_as_it_is(shell):
     assert {p.property("kind") for p in (first, second)} == {"artist", "playlist"}
     assert two in (first, second) and shell.scroll(two) == 400
     assert not shell.dock.unsaved()
-    # An id that is in use for something else is not mistaken for the same panel.
+    # A panel the workspace does not have is a change to it, and does not follow
+    # into the next one. (A panel's own link opens in Main, so it cannot be
+    # turned into a different record in place.)
     shell.go("own-2")
-    two.browse("artist", 2)
-    settle()
+    shell.open("artist", 2)
     assert shell.dock.unsaved()
     shell.go("own-1")
     assert sorted((p.property("kind"), p.property("entity")) for p in shell.shown()) == [
