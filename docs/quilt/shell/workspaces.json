@@ -1,0 +1,760 @@
+{
+ "before-fixed": [
+  {
+   "launch": {
+    "ms": 627.2,
+    "rssKiB": 373360
+   },
+   "default": {
+    "cpuPct": 1.15,
+    "frames": 21,
+    "rssKiB": 401116,
+    "objects": 14534,
+    "handlers": 124
+   }
+  },
+  {
+   "launch": {
+    "ms": 626.1,
+    "rssKiB": 373204
+   },
+   "default": {
+    "cpuPct": 1.23,
+    "frames": 21,
+    "rssKiB": 401504,
+    "objects": 14534,
+    "handlers": 124
+   }
+  },
+  {
+   "launch": {
+    "ms": 625.6,
+    "rssKiB": 373012
+   },
+   "default": {
+    "cpuPct": 1.08,
+    "frames": 19,
+    "rssKiB": 400936,
+    "objects": 14534,
+    "handlers": 124
+   }
+  },
+  {
+   "launch": {
+    "ms": 644.9,
+    "rssKiB": 373288
+   },
+   "default": {
+    "cpuPct": 1.29,
+    "frames": 21,
+    "rssKiB": 401064,
+    "objects": 14534,
+    "handlers": 124
+   }
+  },
+  {
+   "launch": {
+    "ms": 632.0,
+    "rssKiB": 373288
+   },
+   "default": {
+    "cpuPct": 1.19,
+    "frames": 21,
+    "rssKiB": 401064,
+    "objects": 14534,
+    "handlers": 124
+   }
+  }
+ ],
+ "after-fixed": [
+  {
+   "launch": {
+    "ms": 618.5,
+    "rssKiB": 372908
+   },
+   "default": {
+    "cpuPct": 1.27,
+    "frames": 19,
+    "rssKiB": 400512,
+    "objects": 14551,
+    "handlers": 124
+   }
+  },
+  {
+   "launch": {
+    "ms": 619.0,
+    "rssKiB": 373032
+   },
+   "default": {
+    "cpuPct": 1.14,
+    "frames": 19,
+    "rssKiB": 400812,
+    "objects": 14551,
+    "handlers": 124
+   }
+  },
+  {
+   "launch": {
+    "ms": 633.8,
+    "rssKiB": 373376
+   },
+   "default": {
+    "cpuPct": 1.11,
+    "frames": 21,
+    "rssKiB": 401888,
+    "objects": 14551,
+    "handlers": 124
+   }
+  },
+  {
+   "launch": {
+    "ms": 623.8,
+    "rssKiB": 372928
+   },
+   "default": {
+    "cpuPct": 1.2,
+    "frames": 21,
+    "rssKiB": 400944,
+    "objects": 14551,
+    "handlers": 124
+   }
+  },
+  {
+   "launch": {
+    "ms": 635.6,
+    "rssKiB": 373228
+   },
+   "default": {
+    "cpuPct": 1.02,
+    "frames": 19,
+    "rssKiB": 401220,
+    "objects": 14551,
+    "handlers": 124
+   }
+  }
+ ],
+ "before-quilt": [
+  {
+   "launch": {
+    "ms": 651.4,
+    "rssKiB": 378528
+   },
+   "default": {
+    "cpuPct": 1.2,
+    "frames": 21,
+    "rssKiB": 406076,
+    "objects": 14594,
+    "handlers": 124
+   }
+  },
+  {
+   "launch": {
+    "ms": 654.6,
+    "rssKiB": 378232
+   },
+   "default": {
+    "cpuPct": 1.09,
+    "frames": 21,
+    "rssKiB": 405872,
+    "objects": 14594,
+    "handlers": 124
+   }
+  },
+  {
+   "launch": {
+    "ms": 662.3,
+    "rssKiB": 378336
+   },
+   "default": {
+    "cpuPct": 1.18,
+    "frames": 21,
+    "rssKiB": 405588,
+    "objects": 14594,
+    "handlers": 124
+   }
+  },
+  {
+   "launch": {
+    "ms": 670.9,
+    "rssKiB": 378400
+   },
+   "default": {
+    "cpuPct": 1.43,
+    "frames": 19,
+    "rssKiB": 406068,
+    "objects": 14594,
+    "handlers": 124
+   }
+  },
+  {
+   "launch": {
+    "ms": 661.7,
+    "rssKiB": 378576
+   },
+   "default": {
+    "cpuPct": 1.18,
+    "frames": 21,
+    "rssKiB": 406224,
+    "objects": 14594,
+    "handlers": 124
+   }
+  }
+ ],
+ "after-quilt": [
+  {
+   "launch": {
+    "ms": 662.7,
+    "rssKiB": 378160
+   },
+   "default": {
+    "cpuPct": 1.37,
+    "frames": 19,
+    "rssKiB": 405428,
+    "objects": 14612,
+    "handlers": 124
+   },
+   "switch": {
+    "listening": {
+     "callMs": 17.3,
+     "firstMs": 21.2,
+     "frameMs": 23.1,
+     "worstFrameMs": 27.6
+    },
+    "library": {
+     "callMs": 9.0,
+     "firstMs": 11.6,
+     "frameMs": 20.9,
+     "worstFrameMs": 23.5
+    },
+    "own-1": {
+     "callMs": 45.1,
+     "firstMs": 50.2,
+     "frameMs": 76.2,
+     "worstFrameMs": 83.8
+    },
+    "default": {
+     "callMs": 10.3,
+     "firstMs": 10.1,
+     "frameMs": 32.3,
+     "worstFrameMs": 33.2
+    }
+   },
+   "cycles": [
+    [
+     443524,
+     14622
+    ],
+    [
+     445160,
+     14622
+    ],
+    [
+     445220,
+     14622
+    ],
+    [
+     445256,
+     14622
+    ],
+    [
+     445428,
+     14622
+    ],
+    [
+     445576,
+     14622
+    ],
+    [
+     445712,
+     14622
+    ],
+    [
+     445752,
+     14622
+    ],
+    [
+     445784,
+     14622
+    ],
+    [
+     445888,
+     14622
+    ]
+   ],
+   "playback": {
+    "lostMs": -2.2,
+    "longestBreakMs": 37.2,
+    "signals": 0,
+    "sameTrack": true,
+    "playing": true
+   },
+   "extraWindows": 0,
+   "listening": {
+    "cpuPct": 1.14,
+    "frames": 19,
+    "rssKiB": 445924,
+    "objects": 14769,
+    "handlers": 124
+   },
+   "library": {
+    "cpuPct": 1.1,
+    "frames": 21,
+    "rssKiB": 445912,
+    "objects": 14622,
+    "handlers": 124
+   },
+   "defaultAgain": {
+    "cpuPct": 1.14,
+    "frames": 21,
+    "rssKiB": 445888,
+    "objects": 14622,
+    "handlers": 124
+   },
+   "storedBytes": 590
+  },
+  {
+   "launch": {
+    "ms": 662.6,
+    "rssKiB": 378356
+   },
+   "default": {
+    "cpuPct": 1.17,
+    "frames": 21,
+    "rssKiB": 405880,
+    "objects": 14612,
+    "handlers": 124
+   },
+   "switch": {
+    "listening": {
+     "callMs": 17.4,
+     "firstMs": 20.5,
+     "frameMs": 23.2,
+     "worstFrameMs": 27.4
+    },
+    "library": {
+     "callMs": 8.7,
+     "firstMs": 11.7,
+     "frameMs": 20.9,
+     "worstFrameMs": 24.6
+    },
+    "own-1": {
+     "callMs": 47.6,
+     "firstMs": 47.8,
+     "frameMs": 80.5,
+     "worstFrameMs": 92.3
+    },
+    "default": {
+     "callMs": 10.5,
+     "firstMs": 11.2,
+     "frameMs": 32.9,
+     "worstFrameMs": 36.0
+    }
+   },
+   "cycles": [
+    [
+     443784,
+     14622
+    ],
+    [
+     445320,
+     14622
+    ],
+    [
+     445288,
+     14622
+    ],
+    [
+     445468,
+     14622
+    ],
+    [
+     445604,
+     14622
+    ],
+    [
+     445860,
+     14622
+    ],
+    [
+     445908,
+     14622
+    ],
+    [
+     446020,
+     14622
+    ],
+    [
+     446136,
+     14622
+    ],
+    [
+     446368,
+     14622
+    ]
+   ],
+   "playback": {
+    "lostMs": -29.0,
+    "longestBreakMs": 53.4,
+    "signals": 0,
+    "sameTrack": true,
+    "playing": true
+   },
+   "extraWindows": 0,
+   "listening": {
+    "cpuPct": 1.01,
+    "frames": 20,
+    "rssKiB": 446244,
+    "objects": 14769,
+    "handlers": 124
+   },
+   "library": {
+    "cpuPct": 1.28,
+    "frames": 21,
+    "rssKiB": 446232,
+    "objects": 14622,
+    "handlers": 124
+   },
+   "defaultAgain": {
+    "cpuPct": 1.06,
+    "frames": 19,
+    "rssKiB": 446256,
+    "objects": 14622,
+    "handlers": 124
+   },
+   "storedBytes": 590
+  },
+  {
+   "launch": {
+    "ms": 658.5,
+    "rssKiB": 378592
+   },
+   "default": {
+    "cpuPct": 1.11,
+    "frames": 19,
+    "rssKiB": 406200,
+    "objects": 14612,
+    "handlers": 124
+   },
+   "switch": {
+    "listening": {
+     "callMs": 17.4,
+     "firstMs": 21.1,
+     "frameMs": 23.4,
+     "worstFrameMs": 27.3
+    },
+    "library": {
+     "callMs": 9.0,
+     "firstMs": 12.8,
+     "frameMs": 21.4,
+     "worstFrameMs": 24.7
+    },
+    "own-1": {
+     "callMs": 46.4,
+     "firstMs": 47.1,
+     "frameMs": 78.9,
+     "worstFrameMs": 81.8
+    },
+    "default": {
+     "callMs": 10.5,
+     "firstMs": 11.4,
+     "frameMs": 33.0,
+     "worstFrameMs": 35.4
+    }
+   },
+   "cycles": [
+    [
+     445088,
+     14622
+    ],
+    [
+     446100,
+     14622
+    ],
+    [
+     446020,
+     14622
+    ],
+    [
+     446160,
+     14622
+    ],
+    [
+     446252,
+     14622
+    ],
+    [
+     446280,
+     14622
+    ],
+    [
+     446320,
+     14622
+    ],
+    [
+     446428,
+     14622
+    ],
+    [
+     446368,
+     14622
+    ],
+    [
+     446440,
+     14622
+    ]
+   ],
+   "playback": {
+    "lostMs": 70.2,
+    "longestBreakMs": 17.1,
+    "signals": 0,
+    "sameTrack": true,
+    "playing": true
+   },
+   "extraWindows": 0,
+   "listening": {
+    "cpuPct": 1.17,
+    "frames": 19,
+    "rssKiB": 446312,
+    "objects": 14769,
+    "handlers": 124
+   },
+   "library": {
+    "cpuPct": 1.1,
+    "frames": 21,
+    "rssKiB": 446296,
+    "objects": 14622,
+    "handlers": 124
+   },
+   "defaultAgain": {
+    "cpuPct": 1.07,
+    "frames": 21,
+    "rssKiB": 446452,
+    "objects": 14622,
+    "handlers": 124
+   },
+   "storedBytes": 590
+  },
+  {
+   "launch": {
+    "ms": 667.4,
+    "rssKiB": 378564
+   },
+   "default": {
+    "cpuPct": 1.5,
+    "frames": 21,
+    "rssKiB": 405908,
+    "objects": 14612,
+    "handlers": 124
+   },
+   "switch": {
+    "listening": {
+     "callMs": 18.1,
+     "firstMs": 23.6,
+     "frameMs": 24.1,
+     "worstFrameMs": 30.1
+    },
+    "library": {
+     "callMs": 9.3,
+     "firstMs": 13.6,
+     "frameMs": 21.9,
+     "worstFrameMs": 26.7
+    },
+    "own-1": {
+     "callMs": 47.5,
+     "firstMs": 48.4,
+     "frameMs": 80.5,
+     "worstFrameMs": 85.6
+    },
+    "default": {
+     "callMs": 10.4,
+     "firstMs": 10.9,
+     "frameMs": 32.7,
+     "worstFrameMs": 36.2
+    }
+   },
+   "cycles": [
+    [
+     443916,
+     14622
+    ],
+    [
+     445368,
+     14622
+    ],
+    [
+     445392,
+     14622
+    ],
+    [
+     445548,
+     14622
+    ],
+    [
+     445636,
+     14622
+    ],
+    [
+     445800,
+     14622
+    ],
+    [
+     446060,
+     14622
+    ],
+    [
+     446172,
+     14622
+    ],
+    [
+     446200,
+     14622
+    ],
+    [
+     446296,
+     14622
+    ]
+   ],
+   "playback": {
+    "lostMs": -20.8,
+    "longestBreakMs": 29.9,
+    "signals": 0,
+    "sameTrack": true,
+    "playing": true
+   },
+   "extraWindows": 0,
+   "listening": {
+    "cpuPct": 1.58,
+    "frames": 20,
+    "rssKiB": 446236,
+    "objects": 14769,
+    "handlers": 124
+   },
+   "library": {
+    "cpuPct": 1.24,
+    "frames": 21,
+    "rssKiB": 446220,
+    "objects": 14622,
+    "handlers": 124
+   },
+   "defaultAgain": {
+    "cpuPct": 1.26,
+    "frames": 19,
+    "rssKiB": 446376,
+    "objects": 14622,
+    "handlers": 124
+   },
+   "storedBytes": 590
+  },
+  {
+   "launch": {
+    "ms": 658.0,
+    "rssKiB": 378524
+   },
+   "default": {
+    "cpuPct": 1.27,
+    "frames": 19,
+    "rssKiB": 406072,
+    "objects": 14612,
+    "handlers": 124
+   },
+   "switch": {
+    "listening": {
+     "callMs": 17.7,
+     "firstMs": 21.7,
+     "frameMs": 23.4,
+     "worstFrameMs": 28.5
+    },
+    "library": {
+     "callMs": 8.7,
+     "firstMs": 12.2,
+     "frameMs": 20.7,
+     "worstFrameMs": 22.5
+    },
+    "own-1": {
+     "callMs": 45.0,
+     "firstMs": 46.2,
+     "frameMs": 75.8,
+     "worstFrameMs": 81.1
+    },
+    "default": {
+     "callMs": 10.2,
+     "firstMs": 10.6,
+     "frameMs": 31.8,
+     "worstFrameMs": 33.4
+    }
+   },
+   "cycles": [
+    [
+     443928,
+     14622
+    ],
+    [
+     445420,
+     14622
+    ],
+    [
+     445392,
+     14622
+    ],
+    [
+     445616,
+     14622
+    ],
+    [
+     445752,
+     14622
+    ],
+    [
+     445924,
+     14622
+    ],
+    [
+     445976,
+     14622
+    ],
+    [
+     446004,
+     14622
+    ],
+    [
+     446040,
+     14622
+    ],
+    [
+     446076,
+     14622
+    ]
+   ],
+   "playback": {
+    "lostMs": 1.8,
+    "longestBreakMs": 56.4,
+    "signals": 0,
+    "sameTrack": true,
+    "playing": true
+   },
+   "extraWindows": 0,
+   "listening": {
+    "cpuPct": 1.22,
+    "frames": 19,
+    "rssKiB": 446080,
+    "objects": 14769,
+    "handlers": 124
+   },
+   "library": {
+    "cpuPct": 1.41,
+    "frames": 20,
+    "rssKiB": 446068,
+    "objects": 14622,
+    "handlers": 124
+   },
+   "defaultAgain": {
+    "cpuPct": 1.26,
+    "frames": 21,
+    "rssKiB": 446012,
+    "objects": 14622,
+    "handlers": 124
+   },
+   "storedBytes": 590
+  }
+ ]
+}

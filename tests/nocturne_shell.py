@@ -12,7 +12,7 @@ def load_window(engine, directory):
     engine.addImportPath(str(directory))
     if candidate:
         quilt.add_import_path(engine)
-        engine.setInitialProperties({"quiltShell": True})
+    engine.setInitialProperties({"quiltShell": candidate})
     engine.load(QUrl.fromLocalFile(str(directory / "main.qml")))
     if engine.rootObjects():
         dock = engine.rootObjects()[0].findChild(QQuickItem, "nocturneDock")

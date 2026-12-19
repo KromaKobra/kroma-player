@@ -64,3 +64,16 @@ Uninstall Kroma Player from **Settings → Apps**, like any other app. This remo
 ### Linux
 
 Download `kroma-player-<version>-x86_64.AppImage` from the releases page, make it executable, and run it. It updates itself the same way. Install ffmpeg with your package manager.
+
+
+## Build and run from source
+
+Nocturne now uses Quilt by default. Install the Python dependencies and matching Qt SDK from the [native build guide](docs/quilt/native.md), then run from the repository root
+
+```sh
+python scripts/build-quilt
+python scripts/build-gui
+python run.py
+```
+
+Rebuild the GUI after QML changes. Rebuild Quilt when its pin, patch or Qt version changes. See [workspaces and layout recovery](docs/quilt/shell/README.md). Detached windows remain experimental behind `--quilt-windows`. Use `--fixed-shell` for the deprecated layout if needed.

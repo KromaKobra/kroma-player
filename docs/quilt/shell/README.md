@@ -1,6 +1,6 @@
 # The Nocturne dock shell
 
-Phase 05 puts the real navigation rail, page stack and details panel in one Quilt dock. It is a development option. Ordinary launches still use the fixed layout, including on installations without the native modules.
+Quilt is the default Nocturne shell. The fixed shell is deprecated. Earlier comparisons and measurements below describe the migration builds.
 
 ## Try it on Linux
 
@@ -9,14 +9,14 @@ Use the [native toolchain](../native.md) and an activated Kroma environment. Fro
 ```sh
 python scripts/build-quilt
 python scripts/build-gui
-python run.py --quilt-shell
+python run.py
 ```
 
-Use the bundled Nocturne GUI. Close the player and run `python run.py` for the fixed version. The switch lasts one launch. Both versions read and write the same sidebar and window session keys. A missing dock import produces a diagnostic and loads the fixed row.
+Use the bundled Nocturne GUI. Close the player and run `python run.py --fixed-shell` for recovery. The switch lasts one launch. Both versions read and write the same sidebar and window session keys. A missing dock import produces a diagnostic and loads the fixed row.
 
-Try Ctrl+B, Ctrl+I, dragging either divider, and pulling in from the far right edge. Shrink the window to 940 × 600 and enlarge it again. Open an editor, move to another tab and return. Ctrl+F and Alt+Left/Right still use the window search and history controls. The row starts locked. Separate windows remain disabled.
+Try Ctrl+B, Ctrl+I, dragging either divider, and pulling in from the far right edge. Shrink the window to 940 × 600 and enlarge it again. Open an editor, move to another tab and return. Ctrl+F and Alt+Left/Right still use the window search and history controls. The row starts locked. Separate windows require `--quilt-windows`.
 
-For a disposable offscreen run, use `python scripts/smoke-quilt --shell`. It checks that the requested dock is visible in the compiled GUI. The ordinary smoke command without the flag still tests the fixed shell. Both also run the independent Quilt and theme probes. Add a PyInstaller directory as the last argument to check a portable build.
+For a disposable offscreen run, use `python scripts/smoke-quilt --shell`. It checks that the requested dock is visible in the compiled GUI. Without the flag the probe does not require the dock to be visible. Both also run the independent Quilt and theme probes. Add a PyInstaller directory as the last argument to check a portable build.
 
 ## Customize one layout (phase 06)
 
@@ -223,10 +223,33 @@ SQLite can give the id of a deleted playlist to a new one. A workspace saved wit
 
 A phase 08 build ignores the two new keys and the `preset` field, and opens the arrangement on screen as before.
 
-MEASUREMENTS
+### What workspaces cost
+
+Median and range of five warm processes each, Kroma aacd757 against 0038d77 plus the final wording of one menu entry, alternating revisions and shells. Software renderer, 1440 × 900, 1200 tracks, local Opus playing. [Raw data](workspaces.json), [script](../../../tests/nocturne_workspaces.py).
+
+| No workspace opened | Fixed before | Fixed after | Dock before | Dock after |
+|---|---:|---:|---:|---:|
+| Launch ms | 627 (626–645) | 624 (618–636) | 662 (651–671) | 663 (658–667) |
+| Launch RSS MiB | 364.5 | 364.3 | 369.5 | 369.7 |
+| Playing CPU % | 1.2 (1.1–1.3) | 1.1 (1.0–1.3) | 1.2 (1.1–1.4) | 1.3 (1.1–1.5) |
+| Objects in the window | 14534 | 14551 | 14594 | 14612 |
+
+| Switching to | The call, ms | Until the next frame, ms | Slowest frame of ten, ms |
+|---|---:|---:|---:|
+| Listening | 17.4 (17.3–18.1) | 23.4 (23.1–24.1) | 27.6 (27.3–30.1) |
+| Library Management | 9.0 (8.7–9.3) | 20.9 (20.7–21.9) | 24.6 (22.5–26.7) |
+| A saved one with two artist panels | 46.4 (45.0–47.6) | 78.9 (75.8–80.5) | 83.8 (81.1–92.3) |
+| Default | 10.4 (10.2–10.5) | 32.7 (31.8–33.0) | 35.4 (33.2–36.2) |
+
+- Without opening a workspace nothing stands out. The menu and its dialogs are built the first time they are used.
+- The same track played on through all 40 switches of every run, with no track change, pause or seek. Over a run the playhead and the clock agreed to within 70 ms. This says nothing about audible gaps.
+- No switch opened a window. The number of objects was the same after every round in every run.
+- Visiting every panel raised memory from 396 to 436 MiB, and it stayed there. In one longer run, 240 switches took it from 434 to 443 MiB. About half of that was one step, and the last 120 switches added 1.3 MiB. The cause of that remainder was not looked for.
+- GPU rendering, larger libraries and long sessions are unmeasured.
+
 ## Detached windows (phase 10)
 
-After building the native modules and GUI, run `python run.py --quilt-shell --quilt-windows`. Both switches are needed. Use a disposable library for testing.
+After building the native modules and GUI, run `python run.py --quilt-windows`. Use a disposable library for testing.
 
 1. Choose **Customize Layout**. Add Lyrics and Artwork from **Add Panel**.
 2. Hover over the Lyrics tab strip and choose **Pop out into a new window**. Drag Artwork by its tab onto the new window. Drop near an edge for a split or over the tab strip for tabs. Choose **Done** in Main.
@@ -234,13 +257,13 @@ After building the native modules and GUI, run `python run.py --quilt-shell --qu
 
 Only Lyrics and Artwork can leave Main. Queue, browsing panels, navigation and Details stay with Main's menus, editors and selection. Quilt supplies the tab menu, tooltips, theme, palette, font and native window frame. The lyrics timeline uses global pointer deltas and local tooltips. Artwork opens its playlist popup in its current window and requests Details in Main. Playback keys use the existing MainPanel handler. Navigation shortcuts stay in Main. Moving a panel preserves the live lyric editor. Save edits before quitting since drafts are never serialized.
 
-The session and named arrangements use Quilt's version 1 window list. Moving or resizing a window schedules a session save. Closing Main cancels unfinished customization, flushes the settled session and disables writes before Quilt tears down secondary windows. Launch with just `--quilt-shell` to recover detached panels as Main tabs. This can replace the working copy. Named layouts stay intact. Reset Layout and Done restore the familiar row. Omit both switches for the fixed shell.
+The session and named arrangements use Quilt's version 1 window list. Moving or resizing a window schedules a session save. Closing Main cancels unfinished customization, flushes the settled session and disables writes before Quilt tears down secondary windows. Launch without `--quilt-windows` to recover detached panels as Main tabs. This can replace the working copy. Named layouts stay intact. Reset Layout and Done restore the familiar row. Use `--fixed-shell` for the deprecated shell.
 
 Qt supplies logical screen coordinates. The window checks its bounds on show and when the screen or available desktop changes, reserving space for decorations. Missing positions fall back to the first available screen. Wayland controls placement. Frame margins are estimates, and reported available desktop dimensions can span multiple screens.
 
 ### Desktop checks still required
 
-On Linux X11, Wayland and Windows, check dragging between windows, releasing outside, Escape cancellation, switching focus while typing, playlist and tooltip placement, native minimize, maximize and close, and quitting with secondary windows open. Restart after unplugging a display, unplug one while running and move between monitors with different scaling and negative origins. Check title bar reachability and that transport keys fire once. Keep the second flag until these pass. Windows uses native decorations.
+On Linux X11, Wayland and Windows, check dragging between windows, releasing outside, Escape cancellation, switching focus while typing, playlist and tooltip placement, native minimize, maximize and close, and quitting with secondary windows open. Restart after unplugging a display, unplug one while running and move between monitors with different scaling and negative origins. Check title bar reachability and that transport keys fire once. Keep detached windows opt-in until these pass. Windows uses native decorations.
 
 ## Ownership and constraints
 

@@ -22,9 +22,9 @@ Check a box only once the phase's exit checks pass. Record partial work under [H
 - [x] 06 — Add layout editing and session recovery ([Linux opt-in candidate](shell/README.md#customize-one-layout-phase-06))
 - [x] 07 — Extract music panels and manage their activity ([Linux opt-in candidate](shell/README.md#music-panels-phase-07))
 - [x] 08 — Support independent browsing panels ([Linux opt-in candidate](shell/README.md#browse-panels-phase-08))
-- [ ] 09 — Add named workspaces and presets
+- [x] 09 — Add named workspaces and presets ([Linux opt-in candidate](shell/README.md#named-workspaces-phase-09))
 - [x] 10 — Enable detached windows ([Linux offscreen, desktop use gated](shell/README.md#detached-windows-phase-10))
-- [ ] 11 — Verify performance, packaging, and upgrade behavior
+- [x] 11 — Switch to Quilt by default (revised scope, release validation deferred)
 
 ## Decisions that apply throughout
 
@@ -305,3 +305,30 @@ Started clean at Kroma 0038d77 and Quilt a775407. Phase 09 has code, tests and a
 - `python -m pytest -qs tests/test_quilt_windows.py` passed all seven on the compiled bundle. Tests cover moving Artwork to detached Lyrics, saving, recreating the window and reading settings from disk in the same engine, returning both on close, redocking, invalid trees, cancellation, fallback, draft continuity, hidden editor focus, playlist popup and a single volume step. Five detach/close cycles each returned to the original window count. Main close destroyed the secondary. Offscreen Qt reports unsupported raise and size hint operations. The test tracks have no playable files.
 - In test_same_content_restore, five alternating warm switches with Lyrics and Artwork visible, 1440 × 900 Main and eight fixture tracks, took 8.64 ms median (7.87–10.18) together and 9.33 ms (8.71–14.34) with Lyrics detached. These are synchronous calls only. RSS sampled after settling drifted from 398324 to 400464 KiB over ten switches. The paired differences ranged from −52 to +400 KiB, with zero or one extra window as expected. This short run cannot establish long term retention, input latency or frame pacing.
 - Unverified are a separate process restart, audible continuity, prolonged use, real pointer drags and cancellation, native focus and frames, display removal, mixed DPI, GPU behavior, Windows and hosted packaging. Keep native behavior behind both flags. Phase 02 hosted checks remain open. Next is phase 11, validation and the default decision. No default change or phase 11 work here.
+
+### Phase 09 — 2026-12-18 — complete on Linux, offscreen
+
+Started clean at Kroma aacd757 and Quilt a775407. The sibling's runtime diff matches packaging/quilt/docking.patch, the staged native runtime loads, and the 97 phase 03 to 08 dock cases passed before any edit. Phase 02 hosted packaging checks remain open and did not block this work. The code was committed externally as 0038d77 while the checks were running, and phase 10 landed on it as 21da26f before this entry was written. The agent staged, committed and published nothing, and left phase 10's files alone.
+
+- [Try the workspaces, and read where they are kept and what happens when one cannot be opened](shell/README.md#named-workspaces-phase-09). Launch with `python run.py --quilt-shell` and press the panel button beside Customize Layout. Default, Listening and Library Management are built in. Others can be saved, updated, duplicated, renamed and deleted.
+- Named workspaces are the durable preference `workspaces`. Quilt's layout sits unchanged beside the name and the panel descriptors, without scroll positions, selections or drafts. `window.workspace` stays at version 1 with an optional `preset`. Phase 08 at aacd757 opened two sessions written by this version.
+- A target is checked, and its browse panels are made, before the arrangement on screen is replaced. If that fails, the old one stays or is put back. An arrangement left unsaved is kept in the session, one at a time.
+- The four older sidebar keys are now written only from the familiar row in Default. Another arrangement no longer changes what the fixed shell starts with.
+- Found on the way: with Main behind a tab, the keyboard could stay with a list hidden in it, so the space bar did not pause. Focus now moves out to the page. A browse panel that failed while being set up would also have stayed registered.
+- Quilt decision: no change. `saveLayout`, `restoreLayout`, `addPanel` and `removePanel` were enough. No host API or GUI contract change either.
+- Fedora 45, Python 3.15.3, PySide6 6.12.1, offscreen. tests/test_quilt_workspaces.py has 49 cases on a compiled bundle: every preset operation, taken names, 12 broken definitions, a panel that cannot be made, retired and new panel ids, a deleted playlist, restart from the files on disk, a deleted session.json, drafts, the queue and repeated switching. Undoing each of 16 changes in a scratch copy made at least one fail.
+- The full suite ran in both shells on an isolated copy of 0038d77 plus the final menu wording and one test fix, 3061 tests each: 3050 passed, 8 skipped and 3 failed. The three are the ones phase 08 lists, and they also fail at aacd757. `python scripts/build-gui` there produced build ad21de927640aaa2, and `python scripts/smoke-quilt` passed with and without --shell, no QML warnings. With phase 10 on top, at 21da26f, all 128 cases of the shell, music, browse, workspace and window tests pass.
+- Run the dock tests apart from the rest when running test files in parallel. Some older tests write temporary QML files into gui/nocturne, and a dock test that compiles the folder at that moment fails with an rcc error. One process for the whole suite is not affected.
+- [Measurements](shell/README.md#what-workspaces-cost) use five alternating warm runs per revision and shell. Launch, memory and idle cost are unchanged within the ranges. A switch takes 9 to 46 ms, up to 79 until the next frame.
+- Known limits: SQLite can give a deleted playlist's id to a new one, which a saved workspace then opens. Only the last unsaved arrangement is kept. Listening grows a window lower than about 670 px.
+- The quilt-package CI job now also runs the workspace tests. It still leaves out the music, browse and window tests of phases 07, 08 and 10.
+- Unverified: a separate process restart (the tests reread both files in one process), a real pointer and keyboard, native window behavior, GPU pacing, audible gaps, long sessions, screen readers, frozen packaging, hosted CI and Windows.
+- Recovery: choose Default, or Reset Layout and Done, or launch without --quilt-shell. Deleting session.json returns to Default and keeps the named workspaces. Next is phase 11, after the desktop checks that phase 10 lists. No phase 11 work has begun.
+
+### Phase 11 — 2026-12-18 — default switched, validation deferred by request
+
+Started at Kroma 21da26f with phase 09 documentation and measurement edits present. Preserved those changes. Quilt a775407 is unchanged. The user narrowed this phase ahead of the GUI refactor. Earlier opt-in launch instructions are obsolete.
+
+- Follow the [native build guide](native.md) and launch with `python run.py`. Nocturne defaults to Quilt. The fixed shell is deprecated and remains available through `--fixed-shell` or automatic fallback on dock load failure. Detached windows still require `--quilt-windows`. The comparison fixture explicitly selects its shell.
+- Updated the build, workspace and API documentation. Older fixed-layout guidance needs revision during the refactor. No GUI API change or release.
+- Verification limited to `python scripts/build-gui` and `git diff --check`. No test suite, runtime smoke, benchmark repeat, desktop, packaging, upgrade or recovery validation this phase. The original release checks above remain outstanding before release. Next is the planned GUI refactor.

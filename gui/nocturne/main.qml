@@ -23,9 +23,9 @@ Window {
 
     width: settingsVM.sessionValue("window.width", 1280)
     height: settingsVM.sessionValue("window.height", 780)
-    // Temporary launch switch. A normal launch needs no native Quilt modules.
+    // Quilt is the default. Keep the deprecated row for recovery.
     property bool quiltWindows: Qt.application.arguments.includes("--quilt-windows")
-    property bool quiltShell: Qt.application.arguments.includes("--quilt-shell")
+    property bool quiltShell: !Qt.application.arguments.includes("--fixed-shell")
     // Added panels can ask for more than the screen has. They are squeezed
     // then, which beats a window whose far side cannot be reached.
     minimumWidth: Math.max(940, Math.min(Screen.width, shell.item ? shell.item.minimumRowWidth : 0))

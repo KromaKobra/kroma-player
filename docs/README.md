@@ -1,5 +1,7 @@
 # Kroma Player documentation
 
+**GUI migration.** Start with the [Quilt build guide](quilt/native.md) and [Nocturne workspace guide](quilt/shell/README.md). Older descriptions of the fixed shell and its geometry are obsolete and need revision during the GUI refactor.
+
 Read this if you are about to work on the codebase and want to know where
 anything is.
 

@@ -1,6 +1,6 @@
 # Native Quilt modules for Kroma
 
-Nocturne defaults to the fixed layout. The [development shell](shell/README.md) uses Quilt when launched with `--quilt-shell`. A regular source launch requires no Quilt build. Build Quilt to run the integration probe, develop a GUI that imports Quilt or freeze Kroma. Nothing is installed into a user's vault by these build commands.
+Nocturne uses the [Quilt dock shell](shell/README.md) by default. Build the native runtime and GUI before launching or packaging. A failed dock import falls back to the deprecated fixed shell. Use `python run.py --fixed-shell` for explicit recovery.
 
 ## Toolchain
 
@@ -19,7 +19,7 @@ Use an activated development environment at Kroma's root. On Windows run these c
 python -m pip install -r requirements.txt pytest pyinstaller==6.22.3
 python scripts/build-gui
 python scripts/build-quilt
-python scripts/smoke-quilt
+python scripts/smoke-quilt --shell
 python -m pytest -q tests/test_quilt_runtime.py tests/test_gui_bundle.py tests/test_gui_packages.py tests/test_smoke_mode.py
 python -m PyInstaller --noconfirm kroma-player.spec
 python scripts/smoke-quilt dist/kroma-player

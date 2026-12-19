@@ -1,6 +1,8 @@
 # Kroma Player GUI API
 
-**GUI API version: 13** (the oldest this build accepts: 13)
+**GUI API version: 18** (the oldest this build accepts: 15)
+
+Nocturne now uses the [host-provided Quilt runtime](quilt/native.md) by default. Other GUI packages can continue without Quilt. Fixed-shell examples are obsolete and need review during the GUI refactor.
 
 Kroma Player's interface is not compiled into the application. It is a
 **`.kpi` bundle** — a *Kroma Player Interface* — loaded from your vault at

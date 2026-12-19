@@ -1,6 +1,6 @@
 import QtQuick
 
-// Original row for comparison and for installations without Quilt.
+// Deprecated recovery layout. Develop new features in DockShell.qml.
 Item {
     id: row
     property real railWidth: 240
