@@ -190,8 +190,8 @@ Item {
         Accessible.checkable: true
         Accessible.checked: selected
         down: pressed || grip.containsPress
-        function place(mode) {
-            if (root.pages) root.pages.rail(root.routeOf(entry), { mode: mode })
+        function place(mode, locate = false) {
+            if (root.pages) root.pages.rail(root.routeOf(entry), { mode: mode, locate: locate })
             else root.activate(entry)
         }
         onClicked: place("")
@@ -212,7 +212,7 @@ Item {
             action: () => root.pages.railAction(root.routeOf(destination.entry))
             onTapped: e => {
                 if (e.button === Qt.RightButton) options.popup(destination, e.x, e.y)
-                else destination.place(root.placeOf(e))
+                else destination.place(root.placeOf(e), e.button === Qt.LeftButton && e.modifiers === Qt.NoModifier)
             }
         }
         IconButton {
@@ -286,9 +286,9 @@ Item {
             : root.activePinType === entry.contentType && root.activePinId === entry.contentId
         readonly property bool present: !selected && !!root.pages?.onScreen(entry.contentType, entry.contentId)
         down: pressed || pinGrip.containsPress
-        function place(mode) {
+        function place(mode, locate = false) {
             const to = root.pages ? root.pinRoute(entry) : null
-            if (to) root.pages.navigate(to, { mode: mode })
+            if (to) root.pages.navigate(to, { mode: mode, locate: locate })
             else root.pinActivated(entry.contentType, entry.contentId)
         }
         Accessible.name: entry.title + ", " + entry.subtitle
@@ -325,7 +325,7 @@ Item {
             }
             onTapped: e => {
                 if (e.button === Qt.RightButton) pin.openMenu(Qt.point(e.x, e.y))
-                else pin.place(root.placeOf(e))
+                else pin.place(root.placeOf(e), e.button === Qt.LeftButton && e.modifiers === Qt.NoModifier)
             }
         }
         background: Rectangle {

@@ -6,7 +6,7 @@ Home opens on first launch. The title bar, left sidebar and player stay in place
 
 ## Browse
 
-* Click a sidebar destination. If it is already open, it comes to the front wherever it is, as you left it. If not, it opens in the main area in place of the page there. It never matters which view you used last, and nothing asks you to choose.
+* Click a sidebar destination to open it in the main browsing tab. If it is already open elsewhere, it comes to the front where you left it. Its outline flashes briefly and the pointer moves to its center if your desktop allows it. Clicking the page already visible in the browsing tab does nothing.
 * The main area has Back and Forward at the left of its heading. Back returns to the page before, where you left it. The browsing tab has no ×, since something is always in it.
 * The sidebar entry that is lit is the page in the main area. A small dot marks the others that are on screen.
 * Links go where you clicked them: an artist opened from an album takes that album's place, and Back in that heading returns to it. Each view has its own history, scrolling and selection.

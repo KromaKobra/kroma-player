@@ -28,6 +28,7 @@ QtObject {
     // shortcut, the player. See RouteScope.from().
     property string origin: ""
 
+    readonly property Pointer pointer: Pointer { }
     readonly property NavigationHistory nowhere: NavigationHistory { }
     readonly property NavigationHistory history: dock?.panel(dock.inUse)?.history ?? nowhere
 
@@ -216,7 +217,10 @@ QtObject {
                 : dock.place(action(route, how), { kind: "replace", slot: from })
         }
         const there = exact(route)
-        if (there) return reveal(there, how)
+        if (there) {
+            if (how?.locate && there === main && dock.panel(main).visible) return true
+            return reveal(there, how)
+        }
         // There is one editor, one search and one source, and it has another thing in it.
         const held = pageOf(route)
         if (!record(route) && held !== "playlists" && held !== main && dock.isOpen(held)) return raise(held, route, how)
@@ -225,6 +229,11 @@ QtObject {
     // Shows a view that is open, as it is.
     function reveal(id, how) {
         dock.reveal(id)
+        if (how?.locate && id !== dock.mainViewId) {
+            const pane = dock.panel(id)
+            pointer.centerOn(pane)
+            pane.chrome.highlight()
+        }
         report()
         if (how?.then) how.then()
         return true

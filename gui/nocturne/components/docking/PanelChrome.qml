@@ -41,6 +41,23 @@ Item {
     anchors.fill: parent
     z: 20
 
+    function highlight() { pulse.restart() }
+    Rectangle {
+        id: outline
+        objectName: "outline-" + bar.key
+        anchors.fill: parent
+        z: 100
+        color: "transparent"
+        border.color: Theme.accent
+        border.width: 2
+        opacity: 0
+        SequentialAnimation {
+            id: pulse
+            NumberAnimation { target: outline; property: "opacity"; from: 0; to: 1; duration: 110; easing.type: Easing.OutQuad }
+            NumberAnimation { target: outline; property: "opacity"; to: 0; duration: 550; easing.type: Easing.InQuad }
+        }
+    }
+
     // Puts the keyboard where it can be seen, after a command given with it.
     function takeKeys() { more.forceActiveFocus(Qt.TabFocusReason) }
     function ask(last) { (last ? cancel : choose).forceActiveFocus(Qt.TabFocusReason) }

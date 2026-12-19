@@ -7,6 +7,7 @@ what matters is where a view lands and what is left where it was.
 import json
 
 from PySide6.QtCore import QObject, QPoint, QPointF, Qt, QUrl
+from PySide6.QtGui import QCursor
 from PySide6.QtQml import QQmlComponent, QQmlExpression
 from PySide6.QtQuick import QQuickItem, QQuickWindow
 from PySide6.QtTest import QTest
@@ -362,6 +363,26 @@ def test_a_click_always_goes_to_the_browsing_tab(live):
     assert live.history("albums") == ([13, 4, 4, 4, 4], 4)
 
 
+def test_plain_rail_click_locates_only_an_open_side_panel(live):
+    side_by_side(live)
+    queue = live.panel("queue")
+    outline = live.item("outline-queue")
+    assert outline.opacity() == 0
+    live.click("nav_Queue", Qt.NoModifier, Qt.MiddleButton)
+    assert outline.opacity() == 0
+    live.click("nav_Queue")
+    assert QCursor.pos() == queue.mapToGlobal(queue.boundingRect().center()).toPoint()
+    assert 0 < outline.opacity() <= 1
+    wait(750)
+    assert outline.opacity() == 0
+
+    before = QCursor.pos()
+    live.click("nav_Albums")
+    assert live.used == "queue"
+    assert QCursor.pos() == before
+    assert live.item("outline-albums").opacity() == 0
+
+
 def test_a_view_behind_another_is_brought_forward_where_it_is(live):
     side_by_side(live)
     live.dock.request("queue", "tab", "")
@@ -377,6 +398,8 @@ def test_a_view_behind_another_is_brought_forward_where_it_is(live):
     live.click("nav_Queue")
     assert live.tree == ["home", ("queue", "lyrics")] and live.panel("queue").isVisible()
     assert live.main == "home" and live.focused() == "queue" and live.history("queue") == before
+    queue = live.panel("queue")
+    assert QCursor.pos() == queue.mapToGlobal(queue.boundingRect().center()).toPoint()
 
 
 def test_an_album_is_not_the_wall_of_albums(live):

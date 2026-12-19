@@ -21,6 +21,7 @@ from app.gui.gui_paths import bundled_gui_bundle, gui_cache_dir, gui_root
 from app.library.track_query import TrackQuery
 from app.gui import quilt
 from app.gui.native_window import enable_for_root_objects
+from app.gui.pointer import Pointer
 from app.gui.wheel_forwarder import WheelForwarder
 from app.gui.scroll_gesture import ScrollGestureController, configure_wheel_scrolling
 from app.gui.resolver import ResolvedGui, inspect_bundle
@@ -217,6 +218,7 @@ def _register_qml_types(registry=None) -> None:
             ScrollGestureController, QML_MODULE, QML_MODULE_MAJOR, QML_MODULE_MINOR,
             "ScrollGestureController",
         )
+        qmlRegisterType(Pointer, QML_MODULE, QML_MODULE_MAJOR, QML_MODULE_MINOR, "Pointer")
         _register_settings_singleton_type()
         _qml_types_registered = True
     if registry is not None:
