@@ -63,7 +63,7 @@ FocusScope {
         const body = host(key)
         return !!body && body.visible
     }
-    // Runs a command as asked for by one view, which is then where it happens.
+    // Remember the source for local actions such as finishing an edit.
     function from(id, action) {
         const before = live.origin
         live.origin = id

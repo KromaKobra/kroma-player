@@ -771,18 +771,18 @@ def test_the_main_controls_stay_where_they_are(live):
     for name in ("queue", "albums", "queue"):
         live.click("heading-" + name)
         assert live.used == name and places() == before
-        assert live.seen("navigationBackButton").property("text") == "Back in " + name.capitalize()
+        assert live.seen("navigationBackButton").property("text") == "Back in Albums"
     where = before["back-albums"]
+    assert where.x() > before["title-albums"].x() + live.seen("title-albums").width()
     # Wherever it goes, and whatever else is on top of it.
     for name in ("artists", "home", "songs"):
         live.click("nav_" + name.capitalize())
         assert live.seen("back-" + name).mapToScene(QPointF()) == where
     live.click("close-queue")
     live.click("nav_Queue")
-    assert live.main == "queue" and live.seen("back-queue").mapToScene(QPointF()) == where
+    assert live.main == "queue" and live.seen("back-queue").mapToScene(QPointF()).x() > where.x()
     live.click("nav_Settings", Qt.NoModifier, Qt.MiddleButton)
-    assert live.seen("back-settings").mapToScene(QPointF()) == where
-    assert not live.seen("back-settings").isEnabled()
+    assert not live.there("back-settings")
 
 
 @pytest.mark.parametrize("width", [1440, 940])
@@ -1091,7 +1091,7 @@ def test_the_heading_menu_does_what_a_drag_does(live):
 # -------------------------------------------------------------------- history
 
 
-def test_every_view_has_a_history_of_its_own(live):
+def test_history_always_navigates_main(live):
     live.click("nav_Artists")
     live.click("nav_Queue", BESIDE)
     live.item("artistCollection").openRequested.emit(1, "")
@@ -1099,9 +1099,6 @@ def test_every_view_has_a_history_of_its_own(live):
     assert live.tree == ["artist", "queue"]
     assert not live.there("back-queue")
     live.click("heading-queue")
-    live.key(Qt.Key_Left, Qt.AltModifier)
-    assert live.tree == ["artist", "queue"], "that view has been nowhere"
-    live.click("heading-artist")
     live.key(Qt.Key_Left, Qt.AltModifier)
     assert live.tree == ["artists", "queue"]
     live.key(Qt.Key_Right, Qt.AltModifier)
@@ -1111,7 +1108,19 @@ def test_every_view_has_a_history_of_its_own(live):
     assert live.tree == ["home", "queue"]
 
 
-def test_a_link_stays_in_the_view_it_is_in(live):
+def test_edit_from_queue_keeps_queue_open_and_mouse_history_targets_main(live):
+    live.click("nav_Queue", BESIDE)
+    live.item("queueView").editTrackRequested.emit(1)
+    settle()
+    assert live.tree == ["trackEditor", "queue"] and live.main == "trackEditor"
+    assert live.vm("editVM").trackId == 1
+    live.click("heading-queue", Qt.NoModifier, Qt.BackButton)
+    assert live.tree == ["home", "queue"]
+    live.click("heading-queue", Qt.NoModifier, Qt.ForwardButton)
+    assert live.tree == ["trackEditor", "queue"]
+
+
+def test_main_links_follow_main_history(live):
     live.click("nav_Queue", BESIDE)
     live.click("heading-queue")
     live.item("homeView").openAlbumRequested.emit(1)
@@ -1125,18 +1134,32 @@ def test_a_link_stays_in_the_view_it_is_in(live):
     assert live.tree == ["home", "queue"]
 
 
-def test_a_second_record_gets_a_view_of_its_own(live):
+def test_a_secondary_link_reuses_the_main_record_view(live):
     live.window.openArtist(1)
     settle()
     live.click("nav_Home", BESIDE)
     live.item("homeView").openArtistRequested.emit(2)
     settle()
-    assert live.tree == ["artist", "browse-1"]
+    assert live.tree == ["artist", "home"] and live.main == "artist"
+    assert live.vm("artistVM").artistId == 2
+    live.click("back-artist")
+    assert live.vm("artistVM").artistId == 1
+    live.click("forward-artist")
+    assert live.vm("artistVM").artistId == 2
+
+
+def test_main_history_keeps_an_artist_open_beside_it(live):
+    live.window.openArtist(1)
+    settle()
+    assert live.choose("artist", "Move to right")
+    live.item("homeView").openArtistRequested.emit(2)
+    settle()
+    assert live.tree == ["browse-1", "artist"] and live.main == "browse-1"
     assert live.vm("artistVM").artistId == 1 and live.panel("browse-1").property("entity") == 2
     live.click("back-browse-1")
-    assert live.tree == ["artist", "home"]
+    assert live.tree == ["home", "artist"]
     live.click("forward-home")
-    assert live.panel("browse-1").property("entity") == 2
+    assert live.panel("browse-1").property("entity") == 2 and live.vm("artistVM").artistId == 1
 
 
 def test_an_editor_goes_back_to_what_it_was_opened_from(live):
@@ -1160,11 +1183,9 @@ def test_the_page_of_one_record_survives_editing_another(live):
     live.item("artistCollection").editRequested.emit(2)
     settle()
     assert live.vm("artistVM").artistId == 2
-    # It is another panel in the same place, so it is the browsing tab still.
-    assert live.tree == ["browse-1", "artistEditor"] and live.main == "browse-1"
-    assert live.panel("browse-1").property("entity") == 1
-    live.click("back-browse-1")
-    assert live.tree == ["home", "artistEditor"] and live.main == "home"
+    assert live.tree == ["artistEditor", "artists"] and live.main == "artistEditor"
+    live.click("back-artistEditor")
+    assert live.tree == ["artist", "artists"] and live.vm("artistVM").artistId == 1
 
 
 # --------------------------------------------------------------- unsaved edits
@@ -1473,8 +1494,8 @@ def test_undo_moves_views_and_not_what_is_in_them(live):
     live.dock.undo()
     settle()
     assert live.panel("queue").isVisible()
-    assert (browse.property("kind"), browse.property("entity")) == ("album", 1)
-    assert live.vm("artistVM").artistId == 1
+    assert (browse.property("kind"), browse.property("entity")) == ("artist", 2)
+    assert live.main == "album" and live.vm("albumVM").albumId == 1
     assert live.player.property("current_track_id") == track
 
 
@@ -1578,9 +1599,9 @@ def test_the_recovery_shell_gets_the_sidebars_default_was_left_with(live):
 def test_records_come_back_and_bad_ones_do_not(live, backend, compiled):  # noqa: F811
     live.window.openArtist(2)
     settle()
-    live.click("nav_Albums", BESIDE)
-    live.item("albumCollection").openRequested.emit(1, "")
+    live.window.openAlbum(1)
     settle()
+    assert live.choose("album", "Move to right")
     assert live.tree == ["artist", "album"]
     again = live.restart(backend, compiled)
     assert again.tree == ["artist", "album"]

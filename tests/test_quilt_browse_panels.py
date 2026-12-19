@@ -173,14 +173,14 @@ def test_the_menus_open_them(shell):
     shell.choose(page, "openInNewPanel")
     panel, = shell.shown()
     assert panel.property("entity") == 1 and panel.property("kind") == "artist"
-    # From the panel itself, in its place.
+    # Opening the full page leaves the preview in place.
     shell.window.goLibrary(0)
     settle()
     shell.press(next(i for i in below(panel) if i.property("diameter") == 32 and i.property("icon") == "more"))
     shell.choose(panel, "openFullPage")
     assert shell.window.property("viewIndex") == 9
     assert shell.panel("artist").hasActiveFocus()
-    assert not shell.shown() and shell.item("libraryTable").isVisible()
+    assert shell.shown() == [panel] and not shell.item("libraryTable").isVisible()
 
 
 def test_the_fixed_shell_has_nowhere_to_open_one(shell):
@@ -204,20 +204,17 @@ def test_an_album_leads_to_its_artists_and_back(shell):
     assert chips.isVisible() and chips.property("shown") == 1
     chips.artistOpened.emit(1)
     settle()
-    assert (panel.property("kind"), panel.property("entity")) == ("artist", 1)
-    assert panel.property("title") == "Artist 0"
-    assert not shiboken6.isValid(table)
-    shell.scroll(panel, 120)
+    assert shell.dock.property("mainViewId") == "artist"
+    assert shell.panel("artist").property("title") == "Artist 0"
     shell.key(Qt.Key_Left, Qt.AltModifier)
-    assert (panel.property("kind"), panel.property("entity")) == ("album", 1)
-    assert shell.scroll(panel) == 400 and shell.selected(panel) == chosen
+    assert shell.dock.property("mainViewId") == "home"
     shell.key(Qt.Key_Right, Qt.AltModifier)
-    assert panel.property("kind") == "artist" and shell.scroll(panel) == 120
-    shell.press(shell.button(panel, "back-browse-1"))
-    assert panel.property("kind") == "album"
-    # One back control, in the heading, and only while there is somewhere to go.
+    assert shell.dock.property("mainViewId") == "artist"
+    assert (panel.property("kind"), panel.property("entity")) == ("album", 1)
+    assert shell.table(panel) is table
+    assert shell.scroll(panel) == 400 and shell.selected(panel) == chosen
     names = {i.objectName() for i in below(panel) if i.isVisible()}
-    assert "forward-browse-1" in names and not names & {"back-browse-1", "heroBack"}
+    assert not names & {"forward-browse-1", "back-browse-1", "heroBack"}
 
 
 def test_a_playlist_panel_reorders_the_playlist_everywhere(shell):
@@ -272,14 +269,12 @@ def test_keys_go_to_the_panel_that_was_pressed(shell):
     assert len(shell.selected(one)) == 1
     shell.key(Qt.Key_Escape)
     assert not shell.selected(one) and len(shell.selected(two)) == 2
-    # Alt+Left is this panel's, and it has been nowhere else.
-    shell.key(Qt.Key_Left, Qt.AltModifier)
-    assert shell.engine.rootContext().contextProperty("artistVM").artistId == 4
-    # Pressing another view is how to leave it.
-    shell.press(shell.panel("artist"), QPointF(100, 60))
-    assert shell.content.hasActiveFocus() and not one.property("hasKeys")
+    # History follows Main even when local selection keys go to a panel.
     shell.key(Qt.Key_Left, Qt.AltModifier)
     assert shell.engine.rootContext().contextProperty("artistVM").artistId == 3
+    assert shell.content.hasActiveFocus() and not one.property("hasKeys")
+    shell.key(Qt.Key_Right, Qt.AltModifier)
+    assert shell.engine.rootContext().contextProperty("artistVM").artistId == 4
     shell.key(Qt.Key_Escape)
     assert not shell.selected(two)
 
@@ -381,11 +376,11 @@ def test_rapid_steps_end_where_they_were_sent(shell):
         panel.browse("artist", number)
         panel.browse("album", number)
     for by in (-1, -1, -1, 1, -1):
-        panel.step(by)
+        shell.content.step(by)
     settle()
-    assert (panel.property("kind"), panel.property("entity")) == ("artist", 7)
-    assert shell.tracks(panel) == [7] and panel.property("title") == "Artist 6"
-    # Only the page it ended on is left.
+    assert shell.dock.property("mainViewId") == "artist"
+    assert shell.engine.rootContext().contextProperty("artistVM").artistId == 7
+    assert (panel.property("kind"), panel.property("entity")) == ("album", 1)
     assert len([i for i in below(panel) if i.property("keepPlace")]) == 1
 
 
@@ -412,17 +407,17 @@ def test_a_deleted_playlist_says_so_and_stays_gone(shell, library):
     assert shell.ids() == ["browse-2"]
 
 
-def test_a_step_back_to_something_deleted(shell, library):
+def test_main_history_leaves_a_deleted_preview_alone(shell, library):
     panel = shell.open("playlist", 1)
     panel.browse("artist", 1)
     settle()
     library.get_service("playlist_service").delete_playlist(1)
-    panel.step(-1)
+    shell.content.step(-1)
     settle()
     assert not panel.property("exists")
-    panel.step(1)
+    shell.content.step(1)
     settle()
-    assert panel.property("exists") and shell.tracks(panel)
+    assert not panel.property("exists") and shell.dock.property("mainViewId") == "artist"
 
 
 # -------------------------------------------------------------------- the layout
@@ -454,8 +449,8 @@ def test_there_is_a_limit(shell):
 
 
 def test_two_artists_come_back_after_a_restart(shell, library, compiled):  # noqa: F811
-    one, two = shell.open("album", 1), shell.open("artist", 2)
-    one.browse("artist", 1)
+    one, two = shell.open("artist", 1), shell.open("artist", 2)
+    one.browse("album", 1)
     settle()
     shell.scroll(one, 10 * ROW)
     shell.scroll(two, 450)
@@ -474,7 +469,7 @@ def test_two_artists_come_back_after_a_restart(shell, library, compiled):  # noq
     assert [p.property("title") for p in (first, second)] == ["Artist 0", "Artist 1"]
     assert (again.scroll(first), again.scroll(second)) == (10 * ROW, 450)
     assert (again.selected(first), again.selected(second)) == chosen
-    assert not first.property("canGoBack")
+    assert again.dock.property("mainViewId") == "album"
     first.close()
     settle()
     assert again.scroll(second) == 450 and again.ids() == ["browse-2"]

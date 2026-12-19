@@ -148,7 +148,7 @@ Window {
         workspace: mainWindow.workspace
         sidebarWidth: nav.width
         sidebarToggleControl: nav.headerToggle
-        historyOf: workspace?.panel(workspace.inUse)?.title ?? ""
+        historyOf: workspace?.panel(workspace.mainViewId)?.title ?? ""
         canGoBack: content.history.canGoBack
         canGoForward: content.history.canGoForward
         historyEntries: content.history.entries
@@ -293,6 +293,10 @@ Window {
     Shortcut {
         sequence: "Ctrl+F"
         onActivated: titleBar.focusSearch()
+    }
+    TapHandler {
+        acceptedButtons: Qt.BackButton | Qt.ForwardButton
+        onTapped: (point, button) => content.step(button === Qt.BackButton ? -1 : 1)
     }
     Shortcut { sequence: "Alt+Left"; onActivated: content.step(-1) }
     Shortcut { sequence: "Alt+Right"; onActivated: content.step(1) }

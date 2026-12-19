@@ -12,7 +12,7 @@ The [original brief](implementation-handoff.md) defines the scope. The [workspac
 | Playlists 3 and playlist ID | playlists page, playlistTracksVM | Ctrl+4, rail, pins, search, Back | tab navigation |
 | Songs, Artists, Albums 4 + mode | libraryTracks, artistsVM, albumsVM | Ctrl+5, rail and profile Back | library, sidebar |
 | Artist 9, Album 11 and entity ID | artistVM, albumVM, albumTracksVM | tiles, links, pins, history. Guard dirty entity changes | tab navigation |
-| Independent artist, album, playlist by browse ID | per-panel models and history | context menu, links. Release on close | quilt browse |
+| Independent artist, album, playlist by browse ID | per-panel models and selection | context menu, links. Release on close | quilt browse |
 | Track 7, artist 10, album 12 editors | editVM, artistVM, albumVM | Edit links. Guard discard, replacement and quit | tab navigation, workspaces |
 | Settings 5 | settings page | Ctrl+6, rail, plugin notices, backup | settings |
 | Import 8 and Backing tracks 6 | import and backing services | rail, source pairing, player and selection commands. Done returns, jobs survive | import, backing |
@@ -22,7 +22,7 @@ The [original brief](implementation-handoff.md) defines the scope. The [workspac
 
 ## What changed
 
-The shipped window opens on live workspaces. The title bar, sidebar and player are outside Quilt. Every page is a panel of its own. Two routers share one set of pages, commands and unsaved-edit questions: `LiveRoutes` gives each panel a history, and `FixedRoutes` is the old one-page router for recovery.
+The shipped window opens on live workspaces. The title bar, sidebar and player are outside Quilt. Every page is a panel of its own. Two routers share one set of pages, commands and unsaved-edit questions: `LiveRoutes` routes navigation and history through the main browsing tab, and `FixedRoutes` is the old one-page router for recovery.
 
 ### Removed
 

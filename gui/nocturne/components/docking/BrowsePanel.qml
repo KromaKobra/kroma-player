@@ -43,7 +43,6 @@ Q.DockPanel {
         : kind === "album" ? record.hasAlbum : record.hasPlaylist)
     readonly property var page: pageLoader.item
     readonly property NavigationHistory history: NavigationHistory { limit: 20 }
-    readonly property bool canGoBack: history.canGoBack
 
     title: name || _lastName || (kind === "artist" ? "Artist" : kind === "album" ? "Album" : "Playlist")
     onNameChanged: if (name) _lastName = name
@@ -78,7 +77,6 @@ Q.DockPanel {
         invoke(commands => kind_ === "artist" ? commands.openArtist(entity_)
             : kind_ === "album" ? commands.openAlbum(entity_) : commands.openPlaylist(entity_))
     }
-    function step(by) { pages.routes.stepIn(panelId, by) }
     function _show(to) {
         _seen = false
         _build()
@@ -247,13 +245,6 @@ Q.DockPanel {
                 color: Theme.faint
                 font.family: Theme.fontFamily
                 font.pixelSize: Theme.fzBody
-            }
-            AppButton {
-                anchors.horizontalCenter: parent.horizontalCenter
-                visible: panel.canGoBack && panel.closable
-                text: "Back"
-                iconName: "chevronLeft"
-                onClicked: panel.step(-1)
             }
             AppButton {
                 anchors.horizontalCenter: parent.horizontalCenter

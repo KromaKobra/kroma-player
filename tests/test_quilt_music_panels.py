@@ -482,10 +482,11 @@ def test_wheel_visits_visible_peers(shell):
     shell.lay(["lyrics"], ["queue"])
     rail = shell.item("navRail")
     stepper, = [i for i in rail.findChildren(QQuickItem) if "WheelSteps" in i.metaObject().className()]
-    stepper.stepped.emit(1)
+    # Queue comes before Lyrics in the rail.
+    stepper.stepped.emit(-1)
     settle()
     assert shell.window.property("viewIndex") == 1
-    stepper.stepped.emit(-1)
+    stepper.stepped.emit(1)
     settle()
     assert shell.window.property("viewIndex") == 0
 

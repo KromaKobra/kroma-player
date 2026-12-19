@@ -7,13 +7,9 @@ import "../docking/Workspace.js" as Workspace
 // here is moved about: it says which panel shows a route and what that panel's
 // history becomes, and DockShell places it.
 //
-// Where a page goes depends on what asked for it. A link goes somewhere in the
-// view it is in. Everything else, which is the sidebar, a shortcut or the player,
-// goes to the browsing tab (see DockShell.mainViewId), whatever was used last.
-//
-// A panel has a history, and going somewhere in it stays in it. A page that
-// takes another's place carries on its history, so Back undoes the step and not
-// the layout. A page opened beside the others starts one.
+// Links and history always target the browsing tab, even from another panel.
+// A replacement inherits that tab's history. Focus still determines the source
+// of local commands such as closing a finished editor.
 //
 // Most pages exist once, so asking for one that is open shows it where it is.
 // Artists, albums and playlists do not: the full page has one, with a model it
@@ -30,12 +26,11 @@ QtObject {
 
     readonly property Pointer pointer: Pointer { }
     readonly property NavigationHistory nowhere: NavigationHistory { }
-    readonly property NavigationHistory history: dock?.panel(dock.inUse)?.history ?? nowhere
+    readonly property NavigationHistory history: dock?.panel(dock.mainViewId)?.history ?? nowhere
 
     function trail(id) { return dock.panel(id)?.history ?? nowhere }
-    function step(by) { stepIn(dock.inUse, by) }
-    function visit(index) { visitIn(dock.inUse, index) }
-    function remember() { keep(dock.inUse) }
+    function visit(index) { visitIn(dock.mainViewId, index) }
+    function remember() { keep(dock.mainViewId) }
     // A history entry is brought up to date as its page is left.
     function keep(id) {
         const now = describe(id)
@@ -203,7 +198,6 @@ QtObject {
     // new tab with it, and `then`.
     function navigate(route, how) {
         dock.cancelPlacement()
-        const from = dock.isOpen(origin) ? origin : ""
         const main = dock.mainViewId
         if (how?.mode) {
             const there = exact(route)
@@ -211,19 +205,13 @@ QtObject {
             return there && apart ? reveal(there, how)
                 : dock.placeByMain(action(route, Object.assign({ move: true }, how)), how.mode)
         }
-        if (from) {
-            const there = record(route) && !route.full ? "" : showing(route)
-            return there && there !== from ? raise(there, route, how)
-                : dock.place(action(route, how), { kind: "replace", slot: from })
-        }
-        const there = exact(route)
+        // A panel link can open a second copy of a record in Main. In
+        // particular, Open full page must not just refocus its own preview.
+        const there = origin && record(route) ? "" : exact(route)
         if (there) {
             if (how?.locate && there === main && dock.panel(main).visible) return true
             return reveal(there, how)
         }
-        // There is one editor, one search and one source, and it has another thing in it.
-        const held = pageOf(route)
-        if (!record(route) && held !== "playlists" && held !== main && dock.isOpen(held)) return raise(held, route, how)
         return dock.place(action(route, how), { kind: "replace", slot: main })
     }
     // Shows a view that is open, as it is.
@@ -238,15 +226,6 @@ QtObject {
         if (how?.then) how.then()
         return true
     }
-    // Shows a view that is open, at what was asked for.
-    function raise(id, route, how) {
-        if (!dock.browserAt(id)) {
-            keep(id)
-            if (!claim(id, id, route, () => raise(id, route, how)) || !settle(route)) return false
-            trail(id).push(describe(id))
-        }
-        return reveal(id, how)
-    }
     // The view other than `id` that has this page, when there is only one of it.
     function elsewhere(route, id) {
         const there = record(route) ? "" : showing(route)
@@ -254,7 +233,8 @@ QtObject {
     }
     // Back and Forward. A page that is open somewhere else is passed over, so the
     // arrows do not stop at it. If there is nothing past it, it is shown.
-    function stepIn(id, by) {
+    function step(by) {
+        const id = dock.mainViewId
         const own = trail(id)
         for (let at = own.cursor + by; own.entries[at]; at += by)
             if (!elsewhere(own.entries[at], id)) return visitIn(id, at)
@@ -267,7 +247,7 @@ QtObject {
         if (!there)
             return dock.place(action(to, { index: index, quiet: leaving }), { kind: "replace", slot: id })
         if (leaving) dock.dismiss(id)
-        return raise(there, to)
+        return reveal(there)
     }
 
     // Done with a page. Back to what it was opened from, past anything deleted
@@ -276,13 +256,13 @@ QtObject {
     // what is open elsewhere, and on to the page it has when there is no other.
     function leave(view) {
         const id = dock.isOpen(origin) ? origin : pageOf({ view: view })
+        if (id !== dock.mainViewId) return dock.dismiss(id)
         const own = trail(id)
-        const stays = id === dock.mainViewId
         // Only a playlist that is being deleted is left this way.
         if (id === "playlists") pages.playlistsPage.back()
         keep(id)
         for (let at = own.cursor - 1; at >= 0; --at) {
-            if (stays && elsewhere(own.entries[at], id)) continue
+            if (elsewhere(own.entries[at], id)) continue
             const before = own.entries.length
             if (visitIn(id, at, true) || own.entries.length === before) return
         }
@@ -290,11 +270,7 @@ QtObject {
         const up = home !== id || id === "playlists" ? Object.assign(Workspace.viewOf(home), { entityId: 0 }) : null
         const there = up ? elsewhere(up, id) : ""
         if (up && !there) dock.place(action(up, { index: own.cursor }), { kind: "replace", slot: id })
-        else if (stays) giveWay(id)
-        else {
-            dock.dismiss(id)
-            if (there) dock.reveal(there)
-        }
+        else giveWay(id)
     }
 
     // ------------------------------------------------- leaving the browsing tab

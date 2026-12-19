@@ -9,10 +9,6 @@ import "Workspace.js" as Workspace
 // be done with it. It is also the handle the view is moved by, and over it comes
 // the question of where another view should go.
 //
-// In the main area the history comes first and keeps its place, so browsing has
-// the same two buttons in the same spot whatever is there. The browsing tab has no
-// Close, and behind another tab it is the house. Nothing else tells that group from
-// the others.
 Item {
     id: bar
     required property var shell
@@ -30,7 +26,6 @@ Item {
         return others.filter(id => id === shell.mainViewId).concat(others.filter(id => id !== shell.mainViewId))
     }
     readonly property bool isMain: key === shell.mainViewId
-    readonly property bool inMainArea: isMain || siblings[0] === shell.mainViewId
     // Icons for the others in the group, or the menu when there is no room. The
     // browsing tab always has one.
     readonly property bool overflow: width < 270 + siblings.length * 30
@@ -138,7 +133,7 @@ Item {
         HoverHandler { id: overHeading }
     }
     Rectangle {
-        // Which of several views the shortcuts and the title bar's arrows are for.
+        // Which of several views local shortcuts are for.
         visible: bar.inUse && !bar.alone
         x: 4; y: (bar.headingHeight - height) / 2; width: 2; height: 16; radius: 1
         color: Theme.accent
@@ -149,21 +144,22 @@ Item {
         enabled: enabledAction
         icon: by < 0 ? "chevronLeft" : "chevronRight"
         tooltip: (by < 0 ? "Back in " : "Forward in ") + bar.pane.title
-        onClicked: if (enabledAction) bar.shell.pages.stepIn(bar.key, by)
+        onClicked: if (enabledAction) bar.shell.pages.step(by)
     }
     Row {
         id: steps
-        visible: bar.inMainArea
+        visible: bar.isMain
         enabled: !bar.shell.pending
         // Not the page's own inset: these stay put from one page to the next.
-        x: bar.margin - Theme.gapSm
+        anchors.right: parent.right
+        anchors.rightMargin: bar.margin - Theme.gapSm
         y: (bar.headingHeight - height) / 2
         Step { objectName: "back-" + bar.key; by: -1 }
         Step { objectName: "forward-" + bar.key; by: 1 }
     }
     Text {
         objectName: "title-" + bar.key
-        x: steps.visible ? steps.x + steps.width + Theme.gapXs : bar.inset
+        x: bar.inset
         y: Math.round((bar.headingHeight - height) / 2)
         width: Math.max(0, Math.min(implicitWidth, controls.x - x - Theme.gapSm))
         elide: Text.ElideRight
@@ -178,14 +174,13 @@ Item {
     }
     Row {
         id: controls
-        anchors.right: parent.right; anchors.rightMargin: bar.inset - Theme.gapSm
+        anchors.right: steps.visible ? steps.left : parent.right
+        anchors.rightMargin: steps.visible ? Theme.gapXs : bar.inset - Theme.gapSm
         y: (bar.headingHeight - height) / 2
         enabled: !bar.shell.pending
         readonly property bool revealed: overHeading.hovered || bar.menu?.visible
                                          || bar.siblings.length > 0 || children.some(child => child.activeFocus)
         opacity: !enabled ? .3 : revealed ? 1 : 0
-        Step { objectName: "back-" + bar.key; by: -1; visible: !bar.inMainArea && enabledAction }
-        Step { objectName: "forward-" + bar.key; by: 1; visible: !bar.inMainArea && enabledAction }
         Repeater {
             model: bar.overflow ? bar.siblings.filter(id => id === bar.shell.mainViewId) : bar.siblings
             Action {

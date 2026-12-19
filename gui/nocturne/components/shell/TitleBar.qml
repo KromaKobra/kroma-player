@@ -12,8 +12,7 @@ Item {
     property real sidebarWidth: 240
     property Item sidebarToggleControl: null
     readonly property bool sidebarHovered: sidebarHover.hovered
-    // The view whose history this is, in a live workspace. It is the one used last,
-    // which need not be the one in the main area, so the arrows say which.
+    // The main browsing tab owns navigation even when focus is elsewhere.
     property string historyOf: ""
     property bool canGoBack: false
     property bool canGoForward: false

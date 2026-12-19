@@ -247,7 +247,7 @@ Q.DockArea {
         return found
     }
 
-    // The view that was used last. Shortcuts, the title bar's history and Open in
+    // The view that was used last. Local shortcuts and Open in
     // new panel are about this one. It never says where the sidebar goes.
     property string inUse: ""
     function use(id) {

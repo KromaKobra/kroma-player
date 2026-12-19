@@ -46,7 +46,7 @@ Requires GUI API version 18 (Kroma Player with `docs/GUI_API.md`).
   sidebar, title bar and player stay put. See
   [keeping a view in sight](../../docs/quilt/shell/README.md#keep-a-view-in-sight).
 - **Browse panels** — *Open in new panel* on an artist, album or playlist shows
-  it in a view of its own, with its own selection, scroll position and history,
+  it in a view of its own, with its own selection and scroll position,
   up to eight at a time.
 - **Workspaces** — the panel button in the title bar switches between Default,
   Listening, Library Management and arrangements saved under a name. See
@@ -64,7 +64,7 @@ Requires GUI API version 18 (Kroma Player with `docs/GUI_API.md`).
   there is no such button, and nothing else changes.
 - **Playlists** — a cover grid that opens into a detail page with its own hero.
 - **Songs, Albums, Artists** — the library's three faces. An album or artist
-  opens in the view you chose it from — see *Pages and the views they open in*
+  opens in the main browsing tab — see *Pages and the views they open in*
   below.
 - **Library** — what is stored and how much space it takes. The import buttons
   live in its header, but the run itself happens on a page of its own.
@@ -99,11 +99,11 @@ The app logo follows that same live width, growing from 20px to 26px around the
 icon column's center as the wordmark fades out. Its texture stays at a fixed
 resolution while the scene graph scales it.
 
-Each view remembers up to 60 destinations for the current session, including
-artist, album and playlist IDs, track editors, library sections, and search
-context. Its heading has Back and Forward once there is somewhere to go. The
-title bar's arrows, its history list and Alt + arrows are for the view in use,
-which the heading marks and the arrows' tooltips name. Choosing a new destination
+The main browsing tab keeps session history for artist, album and playlist IDs,
+track editors, library sections and search context. Back and Forward sit at the
+top right of its heading. The title bar arrows and history list, Alt+Left and
+Alt+Right, and mouse Back and Forward navigate the same history regardless of
+focus. Choosing a new destination
 after going back replaces the forward branch. Revisiting an already loaded editor
 preserves staged changes; replacing it with another item asks before discarding.
 
@@ -341,10 +341,11 @@ Rows arriving at the end of the import list get one thing further, since an
 append lands below the fold where a fade cannot be seen at all: `revealAdded`
 scrolls them into view wearing an accent wash that fades.
 
-**Pages and the views they open in.** A link opens in the view it was clicked
-in. An artist named in a Queue row takes Queue's place there, and Back brings the
-queue back. The rail, its shortcuts and the player open pages in the browsing tab,
-`mainViewId` in `DockShell`, whichever view was used last. The rail lights the
+**Pages and the views they open in.** Links, editor requests, the rail and
+the player navigate the main browsing tab, `mainViewId` in `DockShell`. Editing
+a track from a separate Queue panel leaves Queue open beside the editor.
+Secondary panels can be moved or closed and keep their own selection and scroll
+position. The rail lights the
 entry of that page, Artists for an artist, and puts a dot by the others on
 screen. `LiveRoutes` decides which view shows what, `DockShell` where it goes.
 Finishing an editor or a record returns to what it was opened from, or to its

@@ -7,9 +7,9 @@ Home opens on first launch. The title bar, left sidebar and player stay in place
 ## Browse
 
 * Click a sidebar destination to open it in the main browsing tab. If it is already open elsewhere, it comes to the front where you left it. Its outline flashes briefly and the pointer moves to its center if your desktop allows it. Clicking the page already visible in the browsing tab does nothing.
-* The main area has Back and Forward at the left of its heading. Back returns to the page before, where you left it. The browsing tab has no ×, since something is always in it.
+* Back and Forward sit at the top right of the main browsing tab. The title bar arrows, Alt+Left and Alt+Right, and the mouse Back and Forward buttons all navigate that tab, even when another panel has focus. The browsing tab has no ×, since something is always in it.
 * The sidebar entry that is lit is the page in the main area. A small dot marks the others that are on screen.
-* Links go where you clicked them: an artist opened from an album takes that album's place, and Back in that heading returns to it. Each view has its own history, scrolling and selection.
+* Links and editor requests open in the main browsing tab. For example, editing a track from a separate Queue panel leaves Queue in place with its selection and scroll position. Secondary panels have a close button and no history arrows.
 * Ctrl+F focuses library search. Typing always goes to Search. Search comes to the front if it is open. Otherwise it opens in the main area, or in a new tab there when that holds unsaved edits.
 
 ## Keep a view in sight
@@ -32,7 +32,7 @@ Escape cancels a drag. When there is no room for a split, the outline and the me
 * Moving a page out of the main area leaves the page before it there. With nothing before it, that is Home, or the first of Songs, Albums, Artists and Playlists that is not open yet. When all of them are open, it is a short page of library links. A page that was never in the main area just moves.
 * Several views can share a group as tabs. Icons beside the heading switch between them. When another tab covers the browsing tab, a solid house stands for it, named **Main browsing tab**. The heading's context menu lists the tabs by name as well, which is where most of them are when there is no room for icons.
 * That menu has every move as a command: to each side of the main area, to a new tab, to another group, split, reorder, grow, shrink and half size. **Move to group** and the splits ask which group when there are several. Press Tab to go between them and Enter to choose. Escape cancels and changes nothing.
-* With several views open, a short bar marks the heading of the one in use. Keyboard shortcuts and the title bar's arrows belong to it, and the arrows name it when you point at them. It never decides where the sidebar goes.
+* With several views open, a short bar marks the heading of the one in use. Local actions such as clearing a selection apply there.
 * The × closes just that view. The player and running jobs carry on. Closing a view with unsaved edits asks first.
 * Artist, album and playlist menus can open a record in a panel of its own, up to eight.
 * Ctrl+B collapses the sidebar. Ctrl+I opens Details. Ctrl+1 opens Lyrics. Ctrl-click either entry in navigation to open it beside the browsing tab.
@@ -87,7 +87,7 @@ The [implementation notes](../implementation-notes.md) list every route, what wa
 | File | Owns |
 |---|---|
 | `shell/RouteScope.qml` | Commands, unsaved-edit questions, transport keys, loading a record into its model |
-| `shell/LiveRoutes.qml` | Which panel shows a route, each panel's history, and which page comes back when one leaves the main area |
+| `shell/LiveRoutes.qml` | Which panel shows a route, the browsing tab's history, and which page comes back when one leaves the main area |
 | `shell/FixedRoutes.qml` | The same for the recovery row, one page at a time |
 | `shell/PageCatalog.qml` | The pages themselves, one of each, drawn in whichever panel holds them |
 | `docking/DockShell.qml` | The main area, placement and its preview, undo and session writes |
