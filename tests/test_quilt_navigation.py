@@ -78,7 +78,7 @@ class Live(Shell):
 
     def choose(self, view, text):
         """A command of a view's heading menu. False if it cannot be given."""
-        self.click("options-" + view)
+        self.click("heading-" + view, Qt.NoModifier, Qt.RightButton)
         row = self.row(text)
         if not row.isEnabled():
             self.key(Qt.Key_Escape)
@@ -175,18 +175,25 @@ def live(backend, compiled):  # noqa: F811
     assert not opened.warnings
 
 
+def test_sidebar_primary_order(live):
+    names = ("Home", "Queue", "Search", "Lyrics", "Details")
+    positions = [live.at(live.seen("nav_" + name)).y() for name in names]
+    assert positions == sorted(set(positions))
+
+
 def test_panel_actions_follow_heading_hover_and_keyboard_focus(live):
     live.click("nav_Songs")
     live.click("nav_Queue", BESIDE)
-    options = live.seen("options-queue")
-    controls = options.parentItem()
-    QTest.mouseMove(live.window, live.at(options))
+    assert not live.there("options-queue")
+    close = live.seen("close-queue")
+    controls = close.parentItem()
+    QTest.mouseMove(live.window, live.at(close))
     settle()
     assert controls.opacity() == 1
     QTest.mouseMove(live.window, live.at(live.panel("songs")))
     settle()
     assert controls.opacity() == 0
-    options.forceActiveFocus(Qt.TabFocusReason)
+    close.forceActiveFocus(Qt.TabFocusReason)
     assert controls.opacity() == 1
 
 
@@ -652,8 +659,8 @@ def test_there_is_no_side_without_room(live):
     live.window.resize(940, 640)
     wait(60)
     side_by_side(live)
-    live.click("heading-albums")
-    live.click("options-albums")
+    live.seen("heading-albums").forceActiveFocus(Qt.TabFocusReason)
+    live.key(Qt.Key_F10, Qt.ShiftModifier)
     row = live.row("Move to right")
     assert not row.isEnabled() and row.property("shortcutHint") == "No room"
     assert live.row("Move to new tab").isEnabled()
@@ -705,7 +712,7 @@ def test_every_way_of_moving_it_does_the_same(live):
 
 def test_a_view_is_moved_about_from_its_menu(live):
     side_by_side(live)
-    live.click("options-queue")
+    live.click("heading-queue", Qt.NoModifier, Qt.RightButton)
     assert live.row("Move to right").property("shortcutHint") == "Already there"
     live.key(Qt.Key_Escape)
     for text, tree in (("Move below", ["albums", "queue"]), ("Move above", ["queue", "albums"]),
@@ -755,7 +762,7 @@ def test_the_main_controls_stay_where_they_are(live):
     side_by_side(live)
 
     def places():
-        names = ("back-albums", "forward-albums", "title-albums", "options-albums", "title-queue", "close-queue")
+        names = ("back-albums", "forward-albums", "title-albums", "title-queue", "close-queue")
         return {name: live.seen(name).mapToScene(QPointF()) for name in names}
 
     before = places()
@@ -795,13 +802,13 @@ def test_the_browsing_tab_can_be_found_behind_another(live, width):
     settle()
     assert house.parentItem().opacity() == 1
     assert house.property("icon") == "mainTab" and house.property("tooltip").startswith("Main browsing tab")
-    live.click("options-search")
+    live.click("heading-search", Qt.NoModifier, Qt.RightButton)
     assert live.row("Switch to Albums").property("shortcutHint") == "Main browsing tab"
     live.key(Qt.Key_Escape)
     house.forceActiveFocus(Qt.TabFocusReason)
     live.key(Qt.Key_Return)
     assert live.panel("albums").isVisible() and live.focused() == "albums"
-    assert live.window.activeFocusItem().objectName() == "options-albums"
+    assert live.window.activeFocusItem().objectName() == "heading-albums"
 
 
 def test_the_main_heading_can_be_gone_through_with_the_keyboard(live):
@@ -819,13 +826,13 @@ def test_the_main_heading_can_be_gone_through_with_the_keyboard(live):
             names.append(live.window.activeFocusItem().objectName())
         return names
 
-    assert reached("back-albums", 3) == ["back-albums", "forward-albums", "switch-albums-songs", "options-albums"]
+    assert reached("heading-albums", 3) == ["heading-albums", "back-albums", "forward-albums", "switch-albums-songs"]
     live.seen("forward-albums").forceActiveFocus(Qt.TabFocusReason)
     live.key(Qt.Key_Space)
     assert live.main == "artists" and live.tree == [("artists", "songs"), "queue"]
     live.click("switch-artists-songs")
     # With nowhere to go back to, the arrows are passed over and the house is not.
-    assert reached("switch-songs-artists", 2) == ["switch-songs-artists", "options-songs", "close-songs"]
+    assert reached("heading-songs", 2) == ["heading-songs", "switch-songs-artists", "close-songs"]
 
 
 def test_with_less_motion_it_is_there_at_once(live):
@@ -906,8 +913,8 @@ def test_the_question_can_be_answered_from_the_keyboard(live):
 @pytest.mark.parametrize("how", ["cancel", "escape", "elsewhere"])
 def test_giving_up_the_question_gives_the_keyboard_back(live, how):
     three(live)
-    options = live.seen("options-queue")
-    options.forceActiveFocus(Qt.TabFocusReason)
+    heading = live.seen("heading-queue")
+    heading.forceActiveFocus(Qt.TabFocusReason)
     live.dock.request("queue", "tab", "")
     settle()
     assert live.pending
@@ -920,7 +927,7 @@ def test_giving_up_the_question_gives_the_keyboard_back(live, how):
         live.click("nav_Songs")
         assert live.tree == ["songs", "artists", "queue"] and not live.pending
         return
-    assert not live.pending and live.window.activeFocusItem() is options
+    assert not live.pending and live.window.activeFocusItem() is heading
     assert live.tree == ["albums", "artists", "queue"]
 
 
@@ -979,7 +986,7 @@ def test_no_room_for_a_split_stacks_instead(live):
 def test_the_main_area_is_never_empty(live):
     """There is nothing to close it with, and asking for it does nothing."""
     assert not live.there("close-home") and not live.panel("home").property("closable")
-    live.click("options-home")
+    live.click("heading-home", Qt.NoModifier, Qt.RightButton)
     assert not [i for i in below(live.window.contentItem())
                 if i.isVisible() and i.property("text") == "Close" and i.property("iconName") is not None]
     live.key(Qt.Key_Escape)
@@ -1076,9 +1083,9 @@ def test_the_heading_menu_does_what_a_drag_does(live):
     assert choose("queue", "Shrink") and live.panel("queue").height() == pytest.approx(tall, abs=1)
     assert choose("queue", "Move to group") and live.tree == ("home", "queue")
     assert choose("queue", "Switch to Home") and live.panel("home").isVisible()
-    assert live.window.activeFocusItem().objectName() == "options-home"
+    assert live.window.activeFocusItem().objectName() == "heading-home"
     assert choose("home", "Switch to Queue") and choose("queue", "Close") and live.tree == "home"
-    assert live.window.activeFocusItem().objectName() == "options-home"
+    assert live.window.activeFocusItem().objectName() == "heading-home"
 
 
 # -------------------------------------------------------------------- history
@@ -1397,7 +1404,7 @@ def test_a_view_that_never_opens_has_no_heading(live):
     settle()
     assert built() == ["heading-home", "heading-songs"] and not menus()
     for _ in range(2):
-        live.click("options-songs")
+        live.click("heading-songs", Qt.NoModifier, Qt.RightButton)
         assert [menu.property("visible") for menu in menus()] == [True]
         live.key(Qt.Key_Escape)
 

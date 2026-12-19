@@ -17,7 +17,7 @@ Home opens on first launch. The title bar, left sidebar and player stay in place
 Say you want Queue to stay while you look through albums. Either way works, and both give the same result:
 
 * **Drag.** Click Queue in the sidebar, then drag its heading to the right edge. Two outlines show where Queue will land and which page comes back on the left, such as Albums. Let go to accept. You can also drag Queue straight from the sidebar to the edge while Albums is open.
-* **Menu.** Open the three-dot menu in Queue's heading and choose **Move to right**. From the sidebar, Ctrl+click Queue, or right click it and choose **Open beside**.
+* **Menu.** Right-click Queue's heading or focus it and press Shift+F10. Choose **Move to right**. From the sidebar, Ctrl+click Queue, or right click it and choose **Open beside**.
 
 Queue now has a place of its own. Click Artists, then Albums: each opens in the main area and Queue stays. Close Queue with its × when you are done.
 
@@ -30,7 +30,7 @@ Escape cancels a drag. When there is no room for a split, the outline and the me
 * Drag a heading or a sidebar entry, or a pinned record, to an edge of a view to split it, or to its center to add a tab. The outline shows where it will land before you let go.
 * Ctrl+click in the sidebar opens beside the main area, or in a new tab there when a split would be too narrow. Middle-click opens a new tab in the main area. Right click or Shift+F10 has the same choices as a menu.
 * Moving a page out of the main area leaves the page before it there. With nothing before it, that is Home, or the first of Songs, Albums, Artists and Playlists that is not open yet. When all of them are open, it is a short page of library links. A page that was never in the main area just moves.
-* Several views can share a group as tabs. Icons beside the heading switch between them. When another tab covers the browsing tab, a solid house stands for it, named **Main browsing tab**. The three-dot menu lists the tabs by name as well, which is where most of them are when there is no room for icons.
+* Several views can share a group as tabs. Icons beside the heading switch between them. When another tab covers the browsing tab, a solid house stands for it, named **Main browsing tab**. The heading's context menu lists the tabs by name as well, which is where most of them are when there is no room for icons.
 * That menu has every move as a command: to each side of the main area, to a new tab, to another group, split, reorder, grow, shrink and half size. **Move to group** and the splits ask which group when there are several. Press Tab to go between them and Enter to choose. Escape cancels and changes nothing.
 * With several views open, a short bar marks the heading of the one in use. Keyboard shortcuts and the title bar's arrows belong to it, and the arrows name it when you point at them. It never decides where the sidebar goes.
 * The × closes just that view. The player and running jobs carry on. Closing a view with unsaved edits asks first.

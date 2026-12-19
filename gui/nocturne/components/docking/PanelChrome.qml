@@ -59,7 +59,7 @@ Item {
     }
 
     // Puts the keyboard where it can be seen, after a command given with it.
-    function takeKeys() { more.forceActiveFocus(Qt.TabFocusReason) }
+    function takeKeys() { heading.forceActiveFocus(Qt.TabFocusReason) }
     function ask(last) { (last ? cancel : choose).forceActiveFocus(Qt.TabFocusReason) }
     function nameOf(id) { return shell.panel(id)?.title || id }
 
@@ -85,7 +85,36 @@ Item {
         Rectangle { anchors.fill: parent; radius: 15; color: "transparent"; visible: button.activeFocus; border.color: Theme.accent }
     }
 
+    function openMenu(x, y) {
+        if (shell.pending || shell.carried) return
+        menu = menu || commands.createObject(bar)
+        menu.popup(heading, x, y)
+    }
+
+    Keys.onPressed: event => {
+        if (event.key === Qt.Key_Menu || (event.key === Qt.Key_F10 && (event.modifiers & Qt.ShiftModifier))) {
+            bar.openMenu(bar.inset, bar.headingHeight)
+            event.accepted = true
+        }
+    }
+
     PlaceDrag {
+        id: heading
+        acceptedButtons: Qt.LeftButton | Qt.RightButton
+        activeFocusOnTab: !bar.shell.pending
+        Accessible.role: Accessible.Button
+        Accessible.name: "Switch or move " + bar.pane.title
+        Accessible.focusable: true
+        Accessible.onPressAction: bar.openMenu(bar.inset, height)
+        Keys.onReturnPressed: bar.openMenu(bar.inset, height)
+        Keys.onEnterPressed: bar.openMenu(bar.inset, height)
+        Keys.onSpacePressed: bar.openMenu(bar.inset, height)
+        Rectangle {
+            anchors.fill: parent
+            visible: heading.activeFocus
+            color: "transparent"
+            border.color: Theme.accent
+        }
         objectName: "heading-" + bar.key
         height: bar.headingHeight
         width: parent.width
@@ -97,7 +126,10 @@ Item {
             bar.pane.dockArea.startDrag(bar.pane)
             return null
         }
-        onTapped: event => { if (event.button === Qt.LeftButton) bar.pane.takeKeys() }
+        onTapped: event => {
+            if (event.button === Qt.RightButton) bar.openMenu(event.x, event.y)
+            else bar.pane.takeKeys()
+        }
     }
     Item {
         width: parent.width
@@ -171,15 +203,6 @@ Item {
             visible: bar.pane.floatable && !bar.pane.isPoppedOut
             icon: "external"; tooltip: "Open in new window"
             onClicked: bar.pane.popOut()
-        }
-        Action {
-            id: more
-            objectName: "options-" + bar.key
-            icon: "more"; tooltip: "Switch or move view"
-            onClicked: {
-                bar.menu = bar.menu || commands.createObject(bar)
-                bar.menu.popup(more, more.width - bar.menu.width, more.height)
-            }
         }
         Action {
             id: closer
