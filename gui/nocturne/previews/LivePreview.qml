@@ -33,16 +33,15 @@ Window {
     }
 
     property bool compact: false
-    property bool focusedMode: false
-    property string lastUsed: "main"
+    property string pending: ""
+    property string action: ""
+    property var layout: null
     property var drop: null
     property var history: []
     property string settled: ""
     property bool ready: false
-    readonly property var panels: [main, home, albumsPanel, artistsPanel, queue, details]
-    function snapshot() {
-        return JSON.stringify({ layout: dock.saveLayout(), pages: panels.map(p => p.title) })
-    }
+    readonly property var panels: [home, albumsPanel, artistsPanel, queue, details]
+    function snapshot() { return JSON.stringify(dock.saveLayout()) }
     function remember() {
         if (!ready || dock.resizing || edge.dragging) return
         const now = snapshot()
@@ -55,39 +54,55 @@ Window {
         if (!history.length) return
         settled = history[history.length - 1]
         history = history.slice(0, -1)
-        const previous = JSON.parse(settled)
-        panels.forEach((p, i) => p.title = previous.pages[i])
-        dock.restoreLayout(previous.layout)
+        pending = ""
+        dock.restoreLayout(JSON.parse(settled))
     }
-    Component.onCompleted: Qt.callLater(() => { ready = true; remember() })
-    function navigate(page) {
-        const existing = panels.find(p => p.isOpen && p.title === page)
-        if (existing && (page === "Queue" || page === "Details")) {
-            existing.raise()
+    Component.onCompleted: Qt.callLater(() => { ready = true; layout = dock.saveLayout(); remember() })
+
+    function request(page, mode) {
+        pending = ""
+        const item = panels[pages.indexOf(page)]
+        if (item.isOpen && mode === "replace") {
+            item.raise()
             return
         }
-        const last = dock.panel(lastUsed)
-        const dest = focusedMode && last?.visible ? last : main
-        dest.title = page
-        dest.raise()
-        settled = snapshot()
+        const tree = dock.saveLayout().main
+        if (!tree) {
+            item.open()
+        } else if (tree.tabs) {
+            place(page, tree.current, mode)
+        } else {
+            action = mode
+            pending = page
+        }
     }
-    // Reuse the real workspace tree format. One spare host per destination.
+    function groupFor(id) {
+        if (!layout) return []
+        for (const tree of [layout.main, ...layout.windows.map(w => w.layout)]) {
+            const match = Workspace.find(tree, id)
+            if (match) return match.group.tabs
+        }
+        return []
+    }
     function place(page, target, side) {
-        const layout = dock.saveLayout()
-        const existing = panels.find(p => p !== main && p.isOpen && p.title === page)
-        const preferred = panels[pages.indexOf(page) + 1]
-        const item = existing || (!preferred.isOpen ? preferred : panels.find(p => !p.isOpen))
-        if (!item || item.panelId === target) return
-        remember()
+        pending = ""
+        const item = panels[pages.indexOf(page)]
         const id = item.panelId
-        layout.main = Workspace.pruned(layout.main, key => key !== id)
-        layout.closed = layout.closed.filter(key => key !== id)
-        const group = Workspace.find(layout.main, target).group
+        if (id === target) return
+        const state = dock.saveLayout()
+        if (!state.main) { item.open(); return }
+        remember()
+        state.main = Workspace.pruned(state.main, key => key !== id)
+        state.closed = state.closed.filter(key => key !== id)
+        const group = Workspace.find(state.main, target).group
         const host = dock.panel(target)
         if ((side === "right" || side === "left") && (host.width < 530 || dock.width < dock.minimumWidth + 265)
                 || (side === "top" || side === "bottom") && host.height < 380) side = "tab"
-        if (side === "tab") {
+        if (side === "replace") {
+            group.tabs[group.tabs.indexOf(target)] = id
+            group.current = id
+            state.closed.push(target)
+        } else if (side === "tab") {
             group.tabs.push(id)
             group.current = id
         } else {
@@ -98,9 +113,7 @@ Window {
             group[side === "left" || side === "right" ? "row" : "column"] =
                 side === "left" || side === "top" ? [fresh, old] : [old, fresh]
         }
-        if (main.title === page && (page === "Queue" || page === "Details")) main.title = "Home"
-        item.title = page
-        dock.restoreLayout(layout)
+        dock.restoreLayout(state)
     }
     function preview(point) {
         drop = null
@@ -146,15 +159,79 @@ Window {
     component Panel: Q.DockPanel {
         id: pane
         minimumWidth: 255; minimumHeight: 150
-        openOnStart: panelId === "main"
-        closable: panelId !== "main"
-        floatable: panelId !== "main"
+        openOnStart: panelId === "home"
         background: Theme.surface
         clip: true
-        onIsCurrentChanged: if (isCurrent) win.lastUsed = panelId
+        readonly property var others: win.groupFor(panelId).filter(key => key !== panelId)
+        readonly property bool overflow: width < 205 + others.length * 32
         Label {
-            x: 22; y: 18; font.pixelSize: 26; font.bold: true
+            id: heading
+            x: 20; y: 18; font.pixelSize: 26; font.bold: true
             text: pane.title
+            width: Math.min(implicitWidth, pane.width - switches.width - 100)
+        }
+        MouseArea {
+            x: 0; y: 0; width: parent.width - 72; height: 55
+            cursorShape: Qt.OpenHandCursor
+            property point start
+            onPressed: e => start = Qt.point(e.x, e.y)
+            onPositionChanged: e => {
+                if (pressed && Math.hypot(e.x - start.x, e.y - start.y) > Qt.styleHints.startDragDistance)
+                    pane.dockArea.startDrag(pane)
+            }
+        }
+        Rectangle {
+            anchors.fill: switches
+            visible: pane.others.length > 0
+            color: Theme.raised
+            radius: height / 2
+        }
+        Row {
+            id: switches
+            x: heading.x + heading.width + 8; y: 18
+            Repeater {
+                model: pane.overflow ? [] : pane.others
+                IconButton {
+                    required property string modelData
+                    readonly property var view: dock.panel(modelData)
+                    objectName: "switch-" + pane.panelId + "-" + modelData
+                    diameter: 32; iconSize: 17
+                    icon: win.icons[win.panels.indexOf(view)] || ""
+                    tooltip: view ? "Switch to " + view.title : ""
+                    onClicked: view.raise()
+                }
+            }
+            IconButton {
+                visible: pane.overflow && pane.others.length > 0
+                diameter: 32; icon: "chevronDown"; tooltip: "Switch view"
+                onClicked: switchMenu.popup()
+            }
+            Controls.Menu {
+                id: switchMenu
+                Instantiator {
+                    model: pane.others
+                    delegate: Controls.MenuItem {
+                        required property string modelData
+                        text: dock.panel(modelData)?.title ?? ""
+                        onTriggered: dock.panel(modelData).raise()
+                    }
+                    onObjectAdded: (index, object) => switchMenu.insertItem(index, object)
+                    onObjectRemoved: (index, object) => switchMenu.removeItem(object)
+                }
+            }
+        }
+        Row {
+            anchors.right: parent.right; anchors.rightMargin: 6; y: 18
+            IconButton {
+                diameter: 32; iconSize: 15; icon: "external"
+                visible: !pane.isPoppedOut
+                tooltip: "Open in new window"; onClicked: pane.popOut()
+            }
+            IconButton {
+                objectName: "close-" + pane.panelId
+                diameter: 32; iconSize: 17; icon: "x"
+                tooltip: "Close " + pane.title; onClicked: pane.close()
+            }
         }
         Label {
             x: 23; y: 56; color: Theme.dim
@@ -196,22 +273,40 @@ Window {
                 MouseArea {
                     id: tap
                     anchors.fill: parent; hoverEnabled: true
-                    onClicked: { win.selected = tile.n; win.lastUsed = pane.panelId }
+                    onClicked: win.selected = tile.n
                     onDoubleClicked: win.play(tile.n)
                 }
             }
         }
+        Rectangle {
+            anchors.fill: parent
+            visible: win.pending !== "" && !pane.isPoppedOut
+            color: Theme.alpha(Theme.bg, .78)
+            border.color: placement.containsMouse ? Theme.accent : Theme.lineHard
+            C.Button {
+                id: choose
+                objectName: "choose-" + pane.panelId
+                anchors.centerIn: parent
+                text: win.action === "replace" ? "Replace " + pane.title + " with " + win.pending
+                    : win.action === "tab" || pane.width < 530 || dock.width < dock.minimumWidth + 265
+                      ? "Stack " + win.pending + " here" : "Open " + win.pending + " beside"
+                onClicked: win.place(win.pending, pane.panelId, win.action)
+            }
+            MouseArea {
+                id: placement
+                anchors.fill: parent; z: -1; hoverEnabled: true
+                onClicked: win.place(win.pending, pane.panelId, win.action)
+            }
+        }
     }
 
+    Shortcut { sequence: "Escape"; enabled: !!win.pending; onActivated: win.pending = "" }
     Row {
         x: 14; y: 9; spacing: 10
         C.Button { text: win.compact ? "Expand" : "Collapse"; onClicked: win.compact = !win.compact }
-        C.Button {
-            text: win.focusedMode ? "Navigation • Focused panel" : "Navigation • Main tab"
-            onClicked: win.focusedMode = !win.focusedMode
-        }
+        C.Button { visible: !!win.pending; text: "Cancel"; onClicked: win.pending = "" }
         C.Button { objectName: "undo"; text: "Undo layout"; enabled: win.history.length > 0; onClicked: win.undo() }
-        C.Button { objectName: "reset"; text: "Reset"; onClicked: { dock.resetLayout(); main.title = "Home" } }
+        C.Button { objectName: "reset"; text: "Reset"; onClicked: { win.pending = ""; dock.resetLayout() } }
     }
     Label { anchors.right: parent.right; anchors.rightMargin: 20; y: 18; text: "Kroma   /   Workspace preview"; color: Theme.dim }
 
@@ -228,14 +323,13 @@ Window {
                 width: rail.width; height: 46; radius: 9
                 activeFocusOnTab: true
                 border.color: activeFocus ? Theme.accent : "transparent"
-                color: main.title === modelData ? Theme.alpha(Theme.accent, .16) : mouse.containsMouse ? Theme.card : "transparent"
+                color: win.panels[index].isCurrent ? Theme.alpha(Theme.accent, .16) : mouse.containsMouse ? Theme.card : "transparent"
                 Keys.onReturnPressed: event => activate(event.modifiers)
                 Keys.onMenuPressed: choices.popup()
                 function activate(mods) {
-                    if (mods & Qt.ControlModifier) win.place(modelData, "main", "right")
-                    else win.navigate(modelData)
+                    win.request(modelData, mods & Qt.ControlModifier ? "right" : "replace")
                 }
-                Icon { x: 14; y: 13; name: win.icons[entry.index]; color: main.title === entry.modelData ? Theme.accent : Theme.dim }
+                Icon { x: 14; y: 13; name: win.icons[entry.index]; color: win.panels[entry.index].isCurrent ? Theme.accent : Theme.dim }
                 Label { x: 46; y: 13; visible: !win.compact; text: entry.modelData }
                 MouseArea {
                     id: mouse
@@ -264,8 +358,8 @@ Window {
                 }
                 Controls.Menu {
                     id: choices
-                    Controls.MenuItem { text: "Open beside     Ctrl+click"; onTriggered: win.place(entry.modelData, "main", "right") }
-                    Controls.MenuItem { text: "Open as tab"; onTriggered: win.place(entry.modelData, "main", "tab") }
+                    Controls.MenuItem { text: "Open beside     Ctrl+click"; onTriggered: win.request(entry.modelData, "right") }
+                    Controls.MenuItem { text: "Open as tab"; onTriggered: win.request(entry.modelData, "tab") }
                 }
             }
         }
@@ -283,12 +377,15 @@ Window {
         S.ThemeScope.spec: QuiltBridge.page
         style.animationDuration: 0
         style.allowMaximize: false
-        style.hideSingleTabs: win.panels.every(p => p === main || !p.isOpen)
+        style.hideSingleTabs: true
+        style.tabHeight: 0
         allowPopOut: true
         windowClosePolicy: Q.Dock.ReturnPanels
-        onLayoutChanged: Qt.callLater(win.remember)
+        onLayoutChanged: {
+            win.layout = saveLayout()
+            Qt.callLater(win.remember)
+        }
         onResizingChanged: if (!resizing) Qt.callLater(win.remember)
-        Panel { id: main; panelId: "main"; title: "Home" }
         Panel { id: home; panelId: "home"; title: "Home" }
         Panel { id: albumsPanel; panelId: "albums"; title: "Albums" }
         Panel { id: artistsPanel; panelId: "artists"; title: "Artists" }
@@ -298,6 +395,12 @@ Window {
             minimumWidth: edge.visible ? edge.displayedWidth : 255
             maximumWidth: edge.visible ? minimumWidth : Infinity
         }
+    }
+    Label {
+        anchors.centerIn: dock
+        visible: win.ready && !win.layout?.main
+        text: "Choose a view from the sidebar"
+        color: Theme.dim
     }
     SidebarResizeHandle {
         id: edge
