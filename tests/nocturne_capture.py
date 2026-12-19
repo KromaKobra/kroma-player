@@ -87,7 +87,6 @@ def test_capture(qt_app, db, isolated_library_root, monkeypatch):
     load_window(engine, directory)
     window = engine.rootObjects()[0]
     window.goLibrary(0)  # the live shell starts on Home
-    window.setProperty("infoOpen", True)
 
     def item(name, parent=window):
         found = parent.findChild(QQuickItem, name)
@@ -169,21 +168,20 @@ QtObject {
     motion("albums", grid, lambda i: grid.setProperty("contentY", 20*i))
     grid.setProperty("contentY", 0)
     QTest.qWait(300)
-    handle = item("infoResizeHandle")
+    handle = item("sidebarResizeHandle")
     point = _point(handle)
     QTest.mousePress(window, Qt.LeftButton, Qt.NoModifier, point)
     assert handle.property("pressed"), window.mouseGrabberItem().metaObject().className()
     columns = []
     grid.columnsChanged.connect(lambda: columns.append(grid.property("columns")))
-    motion("drag", grid, lambda i: QTest.mouseMove(window, point + QPoint(-i*6, 0), 0))
-    assert state.property("moving") and panel.width() > 350
+    motion("drag", grid, lambda i: QTest.mouseMove(window, point + QPoint(i*2, 0), 0))
+    assert state.property("moving") and nav.width() > 300
     results["drag"]["during"] = len(columns)
-    QTest.mouseRelease(window, Qt.LeftButton, Qt.NoModifier, point + QPoint(-360, 0))
+    QTest.mouseRelease(window, Qt.LeftButton, Qt.NoModifier, point + QPoint(120, 0))
     QTest.qWait(700)
     assert not state.property("moving")
     results["drag"]["after"] = len(columns)-results["drag"]["during"]
-    window.setProperty("infoWidth", 320)
-    window.setProperty("infoOpen", True)
+    nav.setProperty("expandedWidth", 240)
     window.resize(1440, 900)
     capture("artwork")
     assert results["artwork"]["accent"] != results["dark"]["accent"]
@@ -208,9 +206,9 @@ QtObject {
     results["before"] = panel_counts()
     for i in range(10):
         for visible in (False, True):
-            QTest.keyClick(window, Qt.Key_I, Qt.ControlModifier)
+            QTest.keyClick(window, Qt.Key_I if visible else Qt.Key_1, Qt.ControlModifier)
             QTest.qWait(100)
-            assert window.property("infoOpen") == visible
+            assert panel.isVisible() == visible
             assert item("infoPanel") is panel
         memory.append(rss())
     results["cycles"] = memory

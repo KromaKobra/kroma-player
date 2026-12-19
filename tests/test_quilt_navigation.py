@@ -459,12 +459,12 @@ def test_the_page_before_it_is_left_with_its_own_history(live):
 def test_the_first_page_leaves_home(live):
     live.dock.openWorkspace("listening")
     settle()
-    assert live.main == "playing" and live.tree == [["artwork", "queue"], ("lyrics", "playing")]
+    assert live.main == "lyrics" and live.tree == [["artwork", "queue"], "lyrics"]
     live.dock.add("queue")
-    live.click("nav_Now Playing")
-    assert live.choose("playing", "Move below")
+    live.click("nav_Lyrics")
+    assert live.choose("lyrics", "Move below")
     assert live.main == "home" and live.history("home") == ([13], 0)
-    assert live.tree == [["artwork", "queue"], [("lyrics", "home"), "playing"]]
+    assert live.tree == [["artwork", "queue"], ["home", "lyrics"]]
 
 
 def test_what_is_gone_or_open_elsewhere_is_not_left(live, backend):  # noqa: F811
@@ -844,11 +844,11 @@ def test_the_sidebar_says_where_browsing_is_and_what_else_is_there(live):
 # ------------------------------------------------------- where a view is opened
 
 
-@pytest.mark.parametrize("last", ["playing", "queue"])
+@pytest.mark.parametrize("last", ["lyrics", "queue"])
 def test_the_view_used_last_does_not_decide_what_is_replaced(live, last):
-    """Playing and queue beside each other, then Albums: whichever had the
+    """Lyrics and queue beside each other, then Albums: whichever had the
     keyboard, it is the browsing tab that goes there."""
-    live.click("nav_Now Playing")
+    live.click("nav_Lyrics")
     live.click("nav_Queue", BESIDE)
     live.click("heading-" + last)
     assert live.used == last and live.focused() == last
@@ -857,7 +857,7 @@ def test_the_view_used_last_does_not_decide_what_is_replaced(live, last):
     assert live.main == live.focused() == "albums" and live.undos == 1
     # Back puts the page back where it was, in that view alone.
     live.click("back-albums")
-    assert live.tree == ["playing", "queue"] and live.main == "playing"
+    assert live.tree == ["lyrics", "queue"] and live.main == "lyrics"
 
 
 def three(live):
@@ -1382,91 +1382,36 @@ def test_a_view_that_never_opens_has_no_heading(live):
 # -------------------------------------------------------------------- details
 
 
-def edge(live):
-    return live.seen("infoResizeHandle")
+def test_details_replaces_the_browsing_tab_and_preserves_selection(live):
+    live.click("nav_Songs")
+    songs = live.window.findChild(QObject, "libraryTracks")
+    live.item("libraryTable").handleClick(songs.uidAt(0), False, False)
+    picked = list(live.sidebar._selected_ids)
+    assert len(picked) == 1
+    live.click("nav_Details")
+    assert live.tree == live.main == "details"
+    assert live.sidebar.active and live.sidebar.trackId == picked[0]
+    assert not live.window.findChild(QObject, "infoResizeHandle")
+    live.click("back-details")
+    assert live.tree == "songs" and not live.sidebar.active
 
 
-def test_details_open_at_the_edge_without_asking(live):
-    side_by_side(live)
-    live.click("heading-queue")
-    live.key(Qt.Key_I, Qt.ControlModifier)
-    assert live.tree == ["albums", "queue", "details"] and not live.pending
-    assert live.focused() == "queue"
-    assert live.rect("details")[2] == live.window.property("infoWidth")
-    before = live.rect("albums")[2]
-    live.key(Qt.Key_I, Qt.ControlModifier)
-    assert live.tree == ["albums", "queue"] and live.focused() == "queue"
-    assert live.undos == 3
-    # The views keep their shares of the width, however often that is done.
-    assert live.rect("albums")[2] == pytest.approx(live.rect("queue")[2], abs=2)
-    live.key(Qt.Key_I, Qt.ControlModifier)
-    assert live.rect("albums")[2] == before
-
-
-def test_details_are_pulled_out_of_the_edge(live):
-    side_by_side(live)
-    width, undos = live.window.width(), live.undos
-    grip = edge(live)
-    start = live.at(grip)
-
-    def pull(to):
-        QTest.mouseMove(live.window, QPoint(to, start.y()))
-        wait(40)
-
-    QTest.mousePress(live.window, Qt.LeftButton, Qt.NoModifier, start)
-    pull(width - 30)
-    assert live.tree == ["albums", "queue"]
-    pull(width - 300)
-    assert live.tree == ["albums", "queue", "details"]
-    wait(250)
-    assert live.rect("details")[2] == pytest.approx(300, abs=8)
-    pull(width - 3)
-    assert live.tree == ["albums", "queue"], "pushed back in"
-    pull(width - 320)
-    QTest.keyClick(live.window, Qt.Key_Escape)
+def test_details_follows_playback_after_leaving_the_track_editor(live):
+    live.window.editTrack(2)
     settle()
-    assert live.tree == ["albums", "queue"], "given up"
-    QTest.mouseRelease(live.window, Qt.LeftButton, Qt.NoModifier, start)
-    settle()
-    assert live.tree == ["albums", "queue"] and live.undos == undos
-
-    wait(250)
-    QTest.mousePress(live.window, Qt.LeftButton, Qt.NoModifier, start)
-    pull(width - 100)
-    pull(width - 330)
-    live.let_go(QPoint(width - 330, start.y()))
-    assert live.tree == ["albums", "queue", "details"] and live.undos == undos + 1
-    wait(300)
-    wide = live.window.property("infoWidth")
-    assert wide == pytest.approx(330, abs=8)
-
-    # And pushed shut, which is only said until it is let go of.
-    grip = live.at(edge(live))
-    QTest.mousePress(live.window, Qt.LeftButton, Qt.NoModifier, grip)
-    pull(width - 40)
-    assert edge(live).property("previewCollapsed") and live.tree == ["albums", "queue", "details"]
-    QTest.keyClick(live.window, Qt.Key_Escape)
-    settle()
-    QTest.mouseRelease(live.window, Qt.LeftButton, Qt.NoModifier, grip)
-    wait(300)
-    assert live.tree == ["albums", "queue", "details"] and live.window.property("infoWidth") == wide
-    grip = live.at(edge(live))
-    QTest.mousePress(live.window, Qt.LeftButton, Qt.NoModifier, grip)
-    pull(width - 40)
-    live.let_go(QPoint(width - 40, grip.y()))
-    assert live.tree == ["albums", "queue"] and live.window.property("infoWidth") == wide
-    assert live.undos == undos + 2
+    live.click("nav_Home")
+    live.click("nav_Details")
+    assert live.sidebar.trackId == live.player.current_track_id == 1
 
 
-def test_details_stack_where_there_is_no_room(live):
-    live.window.resize(940, 640)
-    wait(60)
-    side_by_side(live)
+def test_details_and_lyrics_share_the_standard_panel_controls(live):
+    live.click("nav_Lyrics")
+    live.click("nav_Details", BESIDE)
+    assert live.tree == ["lyrics", "details"]
     live.key(Qt.Key_I, Qt.ControlModifier)
-    assert live.tree == ["albums", ("queue", "details")] and live.panel("details").isVisible()
-
-
-# ----------------------------------------------------------------------- undo
+    assert live.tree == ["lyrics", "details"] and live.used == "details"
+    live.click("close-details")
+    assert live.tree == "lyrics"
 
 
 def test_each_change_is_undone_by_itself(live):
@@ -1561,28 +1506,13 @@ def test_going_back_to_something_deleted(live, backend):  # noqa: F811
 
 def test_default_keeps_the_sidebars_it_was_left_with(live, backend, compiled):  # noqa: F811
     live.item("navRail").setProperty("expandedWidth", 300)
-    live.window.setProperty("infoWidth", 400)
-    live.key(Qt.Key_I, Qt.ControlModifier)
-    home = live.rect("home")
-    assert live.rect("details")[2] == 400
     live.dock.openWorkspace("library")
     settle()
-    live.window.showDetails(False)
-    settle()
     again = live.restart(backend, compiled)
-    assert "songs" in json.dumps(again.tree) and not again.window.property("infoOpen")
+    assert "songs" in json.dumps(again.tree)
     again.dock.openWorkspace("default")
     settle()
     assert again.tree == "home" and again.item("navRail").width() == 300
-    again.key(Qt.Key_I, Qt.ControlModifier)
-    assert again.rect("home") == home and again.rect("details")[2] == 400
-    # A window with less room takes it from Details, and gives it back.
-    again.window.resize(940, 640)
-    wait(60)
-    assert again.rect("home")[2] >= 320 and 240 <= again.rect("details")[2] < 400
-    again.window.resize(1440, 900)
-    wait(60)
-    assert again.rect("details")[2] == 400
     # Reset is how it first was.
     again.dock.reset()
     settle()
@@ -1591,14 +1521,13 @@ def test_default_keeps_the_sidebars_it_was_left_with(live, backend, compiled):  
 
 
 @pytest.mark.parametrize("opened", [True, False])
-def test_the_first_launch_opens_details_as_the_old_window_left_them(backend, compiled, opened):  # noqa: F811
+def test_first_launch_ignores_retired_sidebar_settings(backend, compiled, opened):  # noqa: F811
     for key, value in dict(sidebarWidth=300, infoOpen=opened, infoWidth=420).items():
         compiled[2].setSessionValue("window." + key, value)
     live = Live(backend, compiled)
     settle()
-    assert live.tree == (["home", "details"] if opened else "home")
-    assert live.item("navRail").width() == 300 and live.window.property("infoWidth") == 420
-    assert not opened or live.rect("details")[2] == 420
+    assert live.tree == "home"
+    assert live.item("navRail").width() == 300
     live.window.close()
     assert not compiled[3]
 
@@ -1608,7 +1537,7 @@ def test_the_recovery_shell_gets_the_sidebars_default_was_left_with(live):
     live.key(Qt.Key_I, Qt.ControlModifier)
     wait(400)
     assert live.settings.sessionValue("window.sidebarWidth", 0) == 300
-    assert live.settings.sessionValue("window.infoOpen", False) in (True, "true")
+    assert not live.settings.sessionValue("window.infoOpen", False)
     live.dock.openWorkspace("listening")
     settle()
     live.item("navRail").setProperty("expandedWidth", 220)

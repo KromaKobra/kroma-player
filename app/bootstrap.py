@@ -197,7 +197,7 @@ def create_service_registry() -> ServiceRegistry:
     registry.register('pins_view_model', PinsViewModel(pin_repo, event_bus, playlist_service))
 
     # The only writer of the `lyrics` table. Every path that obtains lyrics —
-    # a download, a metadata refresh, the Now Playing mic button, the one-off
+    # a download, a metadata refresh, the Lyrics search button, the one-off
     # port of the old embedded tags — goes through this one object, which is
     # also what makes `lyrics.updated` a single emitter.
     lyrics_service = LyricsService(lyrics_repo, event_bus)

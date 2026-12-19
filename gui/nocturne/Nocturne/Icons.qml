@@ -23,7 +23,6 @@ QtObject {
         // The browsing tab behind another one: the same house, solid, since Home
         // itself can be next to it.
         "mainTab": '<path d="M4 10.4 12 4l8 6.4V19a1.5 1.5 0 0 1-1.5 1.5H15v-5.25a1 1 0 0 0-1-1h-4a1 1 0 0 0-1 1V20.5H5.5A1.5 1.5 0 0 1 4 19Z" fill="currentColor"/>',
-        "navPlaying": '<circle cx="12" cy="12" r="8.5"/><circle cx="12" cy="12" r="2.6"/>',
         "navSong": '<path d="M9 18.2V6.4l10-2.2v11.6"/><circle cx="6.6" cy="18.2" r="2.4"/><circle cx="16.6" cy="15.8" r="2.4"/>',
         "navAlbum": '<rect x="3.5" y="3.5" width="17" height="17" rx="3"/><circle cx="12" cy="12" r="4.2"/><circle cx="12" cy="12" r="0.6" fill="currentColor" stroke="none"/>',
         "navArtist": '<circle cx="12" cy="8.2" r="3.9"/><path d="M4.6 20c.9-3.7 3.8-6 7.4-6s6.5 2.3 7.4 6"/>',

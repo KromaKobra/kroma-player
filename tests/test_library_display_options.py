@@ -124,9 +124,8 @@ def test_collection_headers_match_songs_and_fit_narrow_pages(qt_app, backend):
     engine, window, warnings = _load(qt_app, backend)
     song_title = item(window, "songsTitle")
     song_summary = item(window, "songsSummary")
-    window.setWidth(940)
-    window.setProperty("infoWidth", 380)
-    window.setProperty("infoOpen", True)
+    window.setMinimumWidth(560)
+    window.setWidth(560)
     QTest.qWait(300)
     for key, title in (("artist", "Artists"), ("album", "Albums"), ("playlist", "Playlists")):
         navigate(window, key)
@@ -245,7 +244,7 @@ def test_song_selection_and_context_actions_survive_a_layout_switch(qt_app, back
     assert grid.isVisible()
     assert table.property("count") == 8
     assert item(table, "trackEmptyState").property("opacity") == 0
-    _call(table, "openTrackMenu", second, query.trackIdAt(1), 1, "Track")
+    _call(table, "openTrackMenu", second, query.trackIdAt(1), 1, "Track", "track", query.trackIdAt(1))
     assert table.property("_menuTrackIds").toVariant() == selected
     assert table.property("_menuRows") == [0, 1]
     QTest.keyClick(window, Qt.Key_Escape)

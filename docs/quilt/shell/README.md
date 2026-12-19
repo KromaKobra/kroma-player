@@ -35,12 +35,12 @@ Escape cancels a drag. When there is no room for a split, the outline and the me
 * With several views open, a short bar marks the heading of the one in use. Keyboard shortcuts and the title bar's arrows belong to it, and the arrows name it when you point at them. It never decides where the sidebar goes.
 * The × closes just that view. The player and running jobs carry on. Closing a view with unsaved edits asks first.
 * Artist, album and playlist menus can open a record in a panel of its own, up to eight.
-* Ctrl+B collapses the sidebar. Ctrl+I shows or hides Details. When Details is alone at the right edge, pull its divider toward the edge until the release hint appears. Move back or press Escape to cancel.
+* Ctrl+B collapses the sidebar. Ctrl+I opens Details. Ctrl+1 opens Lyrics. Ctrl-click either entry in navigation to open it beside the browsing tab.
 * **Workspaces → Add panel** offers Details, Lyrics, Artwork and Queue. **Undo layout change** steps back through up to 20 changes for this run. **Reset layout** returns to Home. Neither rewinds playback or discards edits.
 
 ## Named workspaces
 
-Default, Listening and Library Management are built in. Their main areas start on Home, Now Playing and Songs. Each workspace remembers where its main area is and what was in it. Browsing there does not count as a change to the layout. **Save as new workspace** creates a named copy. Rearranging it only changes the working session. Choose **Update** to replace a saved copy explicitly. Manage lets you rename, duplicate or delete copies. **Back to unsaved layout** returns to the most recent changed layout left behind when switching. Saved layouts hold the records that were open. They exclude drafts, playback and track selection. An editor with unsaved edits keeps them when you switch. Save edits before quitting.
+Default, Listening and Library Management are built in. Their main areas start on Home, Lyrics and Songs. Each workspace remembers where its main area is and what was in it. Browsing there does not count as a change to the layout. **Save as new workspace** creates a named copy. Rearranging it only changes the working session. Choose **Update** to replace a saved copy explicitly. Manage lets you rename, duplicate or delete copies. **Back to unsaved layout** returns to the most recent changed layout left behind when switching. Saved layouts hold the records that were open. They exclude drafts, playback and track selection. An editor with unsaved edits keeps them when you switch. Save edits before quitting.
 
 A source page from a plugin comes back with its text but does not send the search again until you ask.
 

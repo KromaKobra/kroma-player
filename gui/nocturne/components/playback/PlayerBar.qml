@@ -3,7 +3,7 @@ import Nocturne
 import "../artwork"
 
 // Persistent transport. Three zones: what is playing, how to control it, and
-// the panel toggles.
+// backing track and volume controls.
 //
 // There are deliberately no shuffle or repeat buttons — the Kroma backend
 // exposes no such modes, and a control that silently does nothing is worse than
@@ -12,10 +12,6 @@ import "../artwork"
 Rectangle {
     id: root
 
-    property bool infoOpen: false
-    property bool lyricsAvailable: false
-
-    signal infoToggled()
     signal artworkClicked()
 
     // The backing-track toggle reports upward like everything else here — this
@@ -299,16 +295,6 @@ Rectangle {
                 text: backingButton.tooltip
                 visible: backingDisabledHover.enabled && backingDisabledHover.hovered
             }
-        }
-
-        IconButton {
-            anchors.verticalCenter: parent.verticalCenter
-            icon: "info"
-            iconSize: 18
-            diameter: 32
-            active: root.infoOpen
-            tooltip: "Track details"
-            onClicked: root.infoToggled()
         }
 
         VolumeControl {

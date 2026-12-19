@@ -11,9 +11,8 @@ import "components/shell"
 // Nocturne — the official interface for Kroma Player.
 //
 // Layout: a frameless window with its own title bar, a navigation rail down the
-// left, the active view in the middle, an optional details panel on the right,
-// and the transport pinned to the bottom. Behind all of it sits the playing
-// track's artwork, blurred.
+// left, a workspace in the middle, and the transport pinned to the bottom.
+// The playing track’s blurred artwork fills the background.
 Window {
     id: mainWindow
 
@@ -49,41 +48,13 @@ Window {
 
     // ------------------------------------------------------------------ state
 
-    // Restored from session.json alongside the geometry it belongs with. It
-    // used to be stored twice — here and as a Theme pref — and only the Theme
-    // copy was ever read back, so the two could disagree without anything
-    // noticing.
-    property bool infoOpen: settingsVM.sessionValue("window.infoOpen", false)
-    property real infoWidth: settingsVM.sessionValue("window.infoWidth", 320)
-
-    readonly property real infoEffectiveWidth:
-        infoResize.targetWidth
-
     readonly property var workspace: quiltShell && shell.status === Loader.Ready ? shell.item : null
-    readonly property bool edgeDragging: infoResize.dragging || infoResize.pulled
-
-    // Open is not the same as on screen once the details can share a tab group.
-    readonly property bool detailsShown: infoOpen
-        && (!workspace || workspace.detailsHost.visible)
-
-    function showDetails(show) {
-        if (!workspace) infoOpen = show
-        else if (show) workspace.openDetails()
-        else workspace.dismiss("details")
-    }
-    onInfoWidthChanged: if (workspace) workspace.changed()
-
-    // The familiar row's sidebars, as either shell last left them. Another
-    // workspace has sizes of its own and leaves these alone.
-    function sidebars() {
+    // The default workspace shares its navigation width with the recovery shell.
+    function railState() {
         return { rail: settingsVM.sessionValue("window.sidebarWidth", 240),
-                 collapsed: settingsVM.sessionValue("window.sidebarCollapsed", false),
-                 details: settingsVM.sessionValue("window.infoWidth", 320),
-                 open: settingsVM.sessionValue("window.infoOpen", false) }
+                 collapsed: settingsVM.sessionValue("window.sidebarCollapsed", false) }
     }
-    function saveSidebars() {
-        settingsVM.setSessionValue("window.infoOpen", infoOpen)
-        settingsVM.setSessionValue("window.infoWidth", Math.round(infoWidth))
+    function saveRail() {
         settingsVM.setSessionValue("window.sidebarWidth", Math.round(nav.expandedWidth))
         settingsVM.setSessionValue("window.sidebarCollapsed", nav.collapsed)
     }
@@ -142,11 +113,8 @@ Window {
     // claimed — buttons, scroll bars and track rows all take their own clicks
     // and never reach here.
     //
-    // The three regions that are chrome rather than background — the title bar,
-    // the transport and the details panel — consume background presses and
-    // swallow their own strays, each with a sink of its own at the bottom of
-    // its stack. The navigation rail deliberately has none: it is background
-    // like the rest.
+    // The title bar, transport and Details consume their own background
+    // presses so interacting with them preserves the current selection.
     MouseArea {
         anchors.fill: parent
         acceptedButtons: Qt.LeftButton
@@ -163,19 +131,6 @@ Window {
         width: nav.width
         Rectangle {
             anchors.right: parent.right
-            width: 1; height: parent.height
-            color: Theme.panelLine
-        }
-    }
-    SidebarSurface {
-        objectName: "detailsSurface"
-        anchors.right: parent.right
-        anchors.top: parent.top
-        anchors.bottom: player.top
-        width: infoPanel.width
-        visible: !mainWindow.workspace && width > 0
-        Rectangle {
-            anchors.left: parent.left
             width: 1; height: parent.height
             color: Theme.panelLine
         }
@@ -231,11 +186,8 @@ Window {
         focus: true
         source: mainWindow.quiltShell ? "components/docking/DockShell.qml" : "components/shell/FixedShell.qml"
         onLoaded: {
-            item.detailsWidth = Qt.binding(() => infoResize.displayedWidth)
             if (mainWindow.quiltShell) return
             item.railWidth = Qt.binding(() => nav.displayedWidth)
-            item.detailsNeeded = Qt.binding(() => mainWindow.infoOpen
-                || infoResize.displayedWidth > 0 || infoResize.dragging)
         }
         onStatusChanged: {
             if (status === Loader.Error && mainWindow.quiltShell) {
@@ -261,7 +213,7 @@ Window {
         expandedWidth: settingsVM.sessionValue("window.sidebarWidth", 240)
         collapsed: settingsVM.sessionValue("window.sidebarCollapsed", false)
         maximumWidth: Math.min(360, mainWindow.width - (mainWindow.workspace
-            ? mainWindow.workspace.leastWidth : mainWindow.infoOpen ? 620 : 380))
+            ? mainWindow.workspace.leastWidth : 380))
         onNavigated: function (index) { content.selectTab(index) }
         onLibraryNavigated: function (mode) { content.selectTab(4, mode) }
         pinModel: pinsVM
@@ -299,76 +251,17 @@ Window {
         anchors.fill: parent
         anchors.leftMargin: mainWindow.quiltShell ? nav.displayedWidth : 0
         workspace: mainWindow.workspace
-        lyricsHost: workspace && workspace.panel("lyrics")?.isOpen ? workspace.lyricsHost : null
         onConfirmDiscard: action => { closeGuard.proceed = action; closeGuard.open() }
-        onDetailsRequested: mainWindow.showDetails(true)
         onBackupRequested: thenUpdate => mainWindow.openBackup(thenUpdate)
         onNavigationFailed: message => navigationToast.show(message, true)
         onDiscardRequested: action => { discardEdits.proceed = action; discardEdits.open() }
         onReplaceRequested: action => { replaceEditor.proceed = action; replaceEditor.open() }
     }
 
-    // ------------------------------------------------------------ info panel
-
-    InfoPanel {
-        id: infoPanel
-        objectName: "infoPanel"
-        parent: shell.item ? shell.item.detailsHost : null
-        anchors.fill: parent
-        open: mainWindow.detailsShown
-        drawSurface: false
-        clip: true
-        visible: width > 0
-        onEditRequested: function (id) { mainWindow.editTrack(id) }
-    }
-
-    // Same direct manipulation and spring as the left sidebar, mirrored.
-    SidebarResizeHandle {
-        id: infoResize
-        objectName: "infoResizeHandle"
-        visible: !mainWindow.workspace || mainWindow.workspace.edgeDetails || !mainWindow.infoOpen || dragging
-        x: Math.min(mainWindow.width - (mainWindow.workspace && !mainWindow.infoOpen ? 0 : infoPanel.width) - width / 2, mainWindow.width - width)
-        anchors.top: canvas.top
-        anchors.bottom: canvas.bottom
-        expandedWidth: mainWindow.infoWidth
-        collapsed: !mainWindow.infoOpen
-        collapsedWidth: 0
-        minimumExpandedWidth: 240
-        // Use the requested rail extent. Reading Quilt's output width here
-        // would feed the result of a layout back into its own constraints.
-        maximumWidth: Math.min(520, mainWindow.workspace ? mainWindow.workspace.detailsRoom
-            : mainWindow.width - nav.displayedWidth - 380)
-        collapseThreshold: 156
-        rightSidebar: true
-        reducedMotion: Theme.prefs.reducedMotion
-        onResizeCommitted: function (preferredWidth, collapse) {
-            pulled = false
-            mainWindow.infoWidth = preferredWidth
-            mainWindow.showDetails(!collapse)
-        }
-        // Pulling Details out of the edge opens it there and then, and pushing
-        // it back or giving up the drag closes it again. Keeping it is above.
-        property bool pulled: false
-        onDraggingChanged: Qt.callLater(follow)
-        onPreviewCollapsedChanged: Qt.callLater(follow)
-        function follow() {
-            if (!mainWindow.workspace) return
-            const open = dragging && !previewCollapsed
-            if (open && !mainWindow.infoOpen) pulled = mainWindow.workspace.openDetails(true)
-            else if (!open && pulled) {
-                mainWindow.workspace.withdrawDetails()
-                pulled = false
-            }
-        }
-    }
-
-    // Either edge moving, for anything that should hold its size until it
-    // stops rather than rebuild on every frame of the drag.
     Binding {
         target: LiveResize
         property: "active"
-        value: nav.moving || infoResize.dragging || infoResize.animating
-               || (shell.item && shell.item.resizing)
+        value: nav.moving || (shell.item && shell.item.resizing)
     }
 
     // ---------------------------------------------------------------- player
@@ -378,8 +271,6 @@ Window {
         anchors.left: parent.left
         anchors.right: parent.right
         anchors.bottom: parent.bottom
-        infoOpen: mainWindow.detailsShown
-        onInfoToggled: mainWindow.showDetails(!mainWindow.detailsShown)
         onArtworkClicked: mainWindow.go(0)
         onBackingToggled: playerVM.toggleBackingTrack()
         onBackingGenerateRequested:
@@ -394,16 +285,10 @@ Window {
     }
     Shortcut {
         sequence: "Escape"
-        enabled: infoResize.dragging || !!mainWindow.workspace?.pending || !!mainWindow.workspace?.carried
+        enabled: !!mainWindow.workspace?.pending || !!mainWindow.workspace?.carried
         onActivated: {
-            if (infoResize.dragging) infoResize.finish(true)
             if (mainWindow.workspace) mainWindow.workspace.cancelPlacement()
         }
-    }
-    Text {
-        visible: infoResize.dragging && infoResize.previewCollapsed
-        anchors.right: parent.right; anchors.rightMargin: 20; y: 96
-        text: "Release to hide Details"; color: Theme.accent
     }
     Shortcut {
         sequence: "Ctrl+F"
@@ -417,7 +302,7 @@ Window {
     Shortcut { sequence: "Ctrl+4"; onActivated: content.selectTab(3) }
     Shortcut { sequence: "Ctrl+5"; onActivated: content.selectTab(4) }
     Shortcut { sequence: "Ctrl+6"; onActivated: content.selectTab(5) }
-    Shortcut { sequence: "Ctrl+I"; onActivated: mainWindow.showDetails(!mainWindow.detailsShown) }
+    Shortcut { sequence: "Ctrl+I"; onActivated: content.openDetails() }
 
     // -------------------------------------------------------- blocked download
 
@@ -618,7 +503,7 @@ Window {
             return
         }
         if (workspace) workspace.shutdown()
-        else saveSidebars()
+        else saveRail()
         var maximized = visibility === Window.Maximized
         settingsVM.setSessionValue("window.maximized", maximized)
         if (!maximized) {

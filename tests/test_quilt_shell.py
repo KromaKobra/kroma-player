@@ -250,15 +250,6 @@ def test_stack_drag_keyboard_and_details(compiled):
     dock.reset()
     QTest.keyClick(window,Qt.Key_I,Qt.ControlModifier)
     wait(100)
-    edge = item("infoResizeHandle")
-    start = edge.mapToScene(edge.boundingRect().center()).toPoint()
-    QTest.mousePress(window,Qt.LeftButton,Qt.NoModifier,start)
-    QTest.mouseMove(window,QPoint(912,300))
-    wait(90)
-    assert edge.property("previewCollapsed")
-    QTest.mouseMove(window,start)
-    assert not edge.property("previewCollapsed")
-    QTest.mouseRelease(window,Qt.LeftButton,Qt.NoModifier,start)
-    assert window.property("infoOpen")
+    assert item("infoPanel").isVisible() and window.property("viewIndex") == 18
     window.close()
     assert not compiled[3]

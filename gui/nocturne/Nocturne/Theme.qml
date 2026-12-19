@@ -167,13 +167,6 @@ QtObject {
         // thing. Same reasoning as `navIndex` and `settingsTab`.
         property int libraryMode: SettingsStore.sessionValue("libraryMode", 0)
         onLibraryModeChanged: if (root._ready) SettingsStore.setSessionValue("libraryMode", libraryMode)
-
-        // Which half of Now Playing has the page: "" for the ordinary split,
-        // "art" or "words". Session rather than durable for the reason
-        // navIndex is — it is where you were looking, not a standing
-        // preference about the page.
-        property string nowPlayingFocus: SettingsStore.sessionValue("nowPlayingFocus", "")
-        onNowPlayingFocusChanged: if (root._ready) SettingsStore.setSessionValue("nowPlayingFocus", nowPlayingFocus)
     }
 
     // ------------------------------------------------------------------ mode

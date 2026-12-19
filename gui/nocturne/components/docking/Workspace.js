@@ -2,28 +2,27 @@
 
 // Static singleton IDs double as stable route kinds. Record instances use
 // browse-N and a separate descriptor. Quilt's tree format stays at v1.
-const routes = ["playing","queue","search","playlists","songs","settings","backing",
+const routes = ["lyrics","queue","search","playlists","songs","settings","backing",
                 "trackEditor","import","artist","artistEditor","album","albumEditor",
-                "home","source","history","artists","albums","details","lyrics","artwork","start"]
-const titles = ["Now Playing","Queue","Search","Playlists","Songs","Settings","Backing tracks",
+                "home","source","history","artists","albums","details","artwork","start"]
+const titles = ["Lyrics","Queue","Search","Playlists","Songs","Settings","Backing tracks",
                 "Edit track","Import","Artist","Edit artist","Album","Edit album",
-                "Home","Source","Listening history","Artists","Albums","Details","Lyrics","Artwork","Library"]
-const icons = ["navPlaying","navQueue","navSearch","navPlaylist","navSong","navSettings","stage-mic",
+                "Home","Source","Listening history","Artists","Albums","Details","Artwork","Library"]
+const icons = ["stage-mic","navQueue","navSearch","navPlaylist","navSong","navSettings","stage-mic",
                "navSong","navImport","navArtist","navArtist","navAlbum","navAlbum",
-               "navHome","navSearch","navHome","navArtist","navAlbum","info","stage-mic","disc","panel"]
+               "navHome","navSearch","navHome","navArtist","navAlbum","info","disc","panel"]
 function iconOf(id, kind) { return icons[routes.indexOf(kind || id)] || (kind === "playlist" ? "navPlaylist" : "panel") }
+const detailsView = routes.indexOf("details")
 const detachable = ["lyrics","artwork"]
 const modes = ["songs","artists","albums"]
 function destination(view, mode) {
     return view === 4 ? modes[mode] || "songs" : routes[view]
 }
-// The route a panel stands for, or null for one that is no page: Details,
-// Lyrics and Artwork.
 function viewOf(id) {
     const mode = modes.indexOf(id)
     if (mode >= 0) return { view: 4, libraryMode: mode }
     const view = routes.indexOf(id)
-    return view >= 0 && view < 16 || id === "start" ? { view } : null
+    return view >= 0 && id !== "artwork" ? { view } : null
 }
 // One tab of the main window is the browsing tab. The sidebar goes to it, and it
 // is never closed. `state.mainView` is what it shows, or what showed in it when
@@ -32,10 +31,10 @@ function viewOf(id) {
 //
 // Anything with a page can be in it. Left to choose one, these come first.
 const browsing = ["home","songs","artists","albums","playlists","artist","album","search","source","history","start"]
-// Nor are these chosen: what is under way in an editor, and the queue, which is
-// for having beside another view.
+// Older layouts used these as companion panels. Preserve their positions
+// when recovering a layout that did not identify a browsing tab.
 const editing = ["trackEditor","artistEditor","albumEditor"]
-const aside = ["queue"].concat(editing)
+const aside = ["queue", "lyrics", "details"].concat(editing)
 function isPage(id) { return !!viewOf(id) || /^browse-/.test(id) }
 // Where a page came out of, for one that was opened with nothing behind it and
 // for the sidebar entry it lights.
@@ -85,8 +84,7 @@ function cleanRoutes(kept, main) {
 function valid(state) {
     if (!state || state.version !== 2
             || typeof state.collapsed !== "boolean"
-            || !Number.isFinite(state.rail) || state.rail < 200 || state.rail > 360
-            || !Number.isFinite(state.details) || state.details < 240 || state.details > 520)
+            || !Number.isFinite(state.rail) || state.rail < 200 || state.rail > 360)
         return false
     const layout = state.layout
     if (!layout || layout.version !== 1 || !Array.isArray(layout.windows) || layout.windows.length > detachable.length
@@ -133,6 +131,21 @@ function valid(state) {
 
 function migrate(state, legacy) {
     if (!state || typeof state !== "object") return state
+    // Now Playing and the standalone lyrics editor share a single route.
+    // Prefer the existing editor location, including a detached window.
+    if (state.version === 2 && state.layout) {
+        const layout = state.layout
+        delete state.details
+        layout.closed = layout.closed.filter(id => id !== "playing")
+        if (find(layout.main, "playing")) {
+            const detached = layout.windows.some(win => find(win.layout, "lyrics"))
+            if (detached || find(layout.main, "lyrics"))
+                layout.main = pruned(layout.main, id => id !== "playing")
+            else rename(layout.main, { playing: "lyrics" })
+            layout.closed = layout.closed.filter(id => id !== "lyrics")
+            if (state.mainView === "playing") state.mainView = detached ? "" : "lyrics"
+        }
+    }
     if (state.version === 2 && valid(state)) state.routes = cleanRoutes(state.routes, state.layout.main)
     if (state.version !== 1) return state
     const layout = state.layout
@@ -168,8 +181,7 @@ function upgraded(item) {
     const state = stage(item, {})
     if (!valid(state)) return null
     const kept = define(state)
-    for (const size of ["rail", "details"])
-        if (!(size in item)) delete kept[size]
+    if (!("rail" in item)) delete kept.rail
     if (!("collapsed" in item) && !kept.collapsed) delete kept.collapsed
     return Object.assign(kept, { id: item.id, name: item.name })
 }
@@ -192,9 +204,9 @@ function preset(id, name, mainView, main, collapsed) {
 function group(size, ...tabs) { return { tabs, current: tabs[0], size } }
 const builtIn = [
     preset("default", "Default", "home", {tabs:["home"], current:"home"}, false),
-    preset("listening", "Listening", "playing", {row:[
+    preset("listening", "Listening", "lyrics", {row:[
         {column:[group(.6,"artwork"), group(.4,"queue")], size:.4},
-        group(.6,"lyrics","playing")]}, true),
+        group(.6,"lyrics")]}, true),
     preset("library", "Library Management", "songs", {row:[
         group(.68,"songs"), group(.32,"details","queue")]}, false)
 ]
@@ -262,16 +274,7 @@ function stage(workspace, now) {
     return migrate({ version: kept.version ?? 1, preset: kept.id, custom: kept.custom, layout, panels, routes: kept.routes || {},
              mainView: kept.mainView,
              rail: within(kept.rail ?? now.rail, 200, 360, 240),
-             collapsed: kept.collapsed ?? now.collapsed === true,
-             details: within(kept.details ?? now.details, 240, 520, 320) })
-}
-
-// With Details open at the right-hand edge.
-function withDetails(state) {
-    const layout = state.layout
-    layout.main = { row: [Object.assign(layout.main, { size: .7 }), { tabs: ["details"], current: "details", size: .3 }] }
-    layout.closed = layout.closed.filter(id => id !== "details")
-    return state
+             collapsed: kept.collapsed ?? now.collapsed === true })
 }
 
 function panelsIn(node) {
@@ -343,7 +346,7 @@ function define(state) {
         return { id: names[id], kind: panel.kind, entity: panel.entity }
     })
     return Object.assign(kept, {
-        rail: state.rail, collapsed: state.collapsed, details: state.details })
+        rail: state.rail, collapsed: state.collapsed })
 }
 
 // The arrangement alone: which panels are where, how big, and the sidebars.
@@ -358,7 +361,7 @@ function outline(state) {
     const layout = state.layout
     return [shape(layout.main),
             layout.windows.map(win => [win.x, win.y, win.width, win.height, shape(win.layout)]),
-            [state.rail, state.collapsed, state.details]]
+            [state.rail, state.collapsed]]
 }
 function same(a, b, slack) {
     if (Array.isArray(a) && Array.isArray(b))

@@ -66,14 +66,11 @@ Item {
         }
     }
 
-    // One editor and one subscription, including when the words move
-    // between Now Playing and a native window.
     LyricsPane {
         id: lyrics
         objectName: "lyricsEditor"
-        parent: content.lyricsHost || nowPlayingPage.lyricsSlot
-        docked: !!content.lyricsHost
-        messageHost: docked ? lyrics : nowPlayingPage
+        parent: content.host("lyrics")
+        visible: content.shows("lyrics", 0)
     }
     SizeWhileVisible {
         target: lyrics
@@ -83,18 +80,17 @@ Item {
     Binding {
         target: typeof lyricVM !== "undefined" ? lyricVM : null
         property: "active"
-        value: content.lyricsHost ? content.lyricsHost.visible : nowPlayingPage.shown
+        value: lyrics.visible
     }
-    NowPlayingView {
-        id: nowPlayingPage
-        parent: content.host("playing")
-        active: content.shows("playing", 0)
-        shown: active && content.visible
-        lyricsPane: lyrics
-        visible: active
-        onDetailsRequested: content.detailsRequested()
+
+    DetailsView {
+        objectName: "infoPanel"
+        parent: content.host("details")
+        anchors.fill: parent
+        visible: content.detailsVisible
+        onEditRequested: id => content.from("details", () => content.editTrack(id))
     }
-    SizeWhileVisible { target: nowPlayingPage; width: nowPlayingPage.parent?.width ?? 0; height: nowPlayingPage.parent?.height ?? 0 }
+
     QueueView {
         id: queueView
         objectName: "queueView"

@@ -26,7 +26,7 @@ LYRICS = "[00:01.00]One\n[00:06.00]Two\n[00:12.00]Three"
 
 def row(*groups, closed=()):
     """A layout: one row of tab groups, the first of each in front, Main widest."""
-    shares = [6 if "home" in tabs or "playing" in tabs else 1 for tabs in groups]
+    shares = [6 if "home" in tabs or "lyrics" in tabs else 1 for tabs in groups]
     return dict(version=1, windows=[], closed=list(closed), main={"row": [
         dict(tabs=list(tabs), current=tabs[0], size=share / sum(shares))
         for tabs, share in zip(groups, shares)]})
@@ -101,7 +101,7 @@ def test_the_familiar_row_has_none_of_them(shell):
     assert not shell.window.findChildren(QQuickItem, "artworkPanel")
 
 
-@pytest.mark.parametrize("name", MUSIC_PANELS)
+@pytest.mark.parametrize("name", [*MUSIC_PANELS, "details"])
 def test_a_panel_is_added_from_the_title_bar(shell, name):
     def click(item):
         QTest.mouseClick(shell.window, Qt.LeftButton, Qt.NoModifier,
@@ -249,15 +249,14 @@ def test_lyrics_stop_while_hidden_and_catch_up(shell):
     assert shell.lyrics.active and pane.parentItem() is not shell.panel("lyrics")
 
 
-def test_now_playing_shows_the_queue_while_the_words_are_elsewhere(shell):
+def test_lyrics_uses_the_whole_page_even_without_words(shell):
     shell.window.go(0)
-    settle()
-    assert shell.item("rightSide").isAncestorOf(shell.item("lyricsEditor"))
-    shell.lay(['playing'], ["lyrics"])
-    assert not shell.item("rightSide").isAncestorOf(shell.item("lyricsEditor"))
-    up_next, = [t for t in shell.item("rightSide").findChildren(QQuickItem)
-                if t.property("text") == "UP NEXT"]
-    assert up_next.isVisible()
+    shell.play(3)
+    pane = shell.item("lyricsEditor")
+    assert pane.isVisible() and shell.item("lyricsEmptyState").isVisible()
+    assert pane.width() == shell.panel("lyrics").width()
+    assert not shell.item("queueView").isVisible()
+    assert not shell.window.findChildren(QQuickItem, "artworkPanel")
 
 
 def test_artwork_holds_its_cover_while_hidden_and_goes_when_closed(shell, backend):  # noqa: F811
@@ -414,7 +413,7 @@ def test_details_stop_behind_a_tab_and_the_shortcut_raises_them(shell):
     assert shell.sidebar.active and shell.item("infoPanel").isVisible()
     QTest.keyClick(shell.window, Qt.Key_I, Qt.ControlModifier)
     settle()
-    assert not shell.sidebar.active and shell.item("queueView").isVisible()
+    assert shell.sidebar.active and not shell.item("queueView").isVisible()
 
 
 # ------------------------------------------------------------- keys and focus
@@ -480,7 +479,7 @@ def test_home_rests_while_main_is_behind_a_tab(shell):
 
 def test_wheel_visits_visible_peers(shell):
     shell.window.go(0)
-    shell.lay(["playing"], ["queue"])
+    shell.lay(["lyrics"], ["queue"])
     rail = shell.item("navRail")
     stepper, = [i for i in rail.findChildren(QQuickItem) if "WheelSteps" in i.metaObject().className()]
     stepper.stepped.emit(1)

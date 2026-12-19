@@ -93,7 +93,7 @@ Item {
     NocturneMenu {
         id: add
         objectName: "addPanelMenu"
-        MenuRow { text: "Details"; onTriggered: root.workspace.openDetails() }
+        MenuRow { text: "Details"; onTriggered: root.workspace.add("details") }
         MenuRow { text: "Lyrics"; onTriggered: root.workspace.add("lyrics") }
         MenuRow { text: "Artwork"; onTriggered: root.workspace.add("artwork") }
         MenuRow { text: "Queue"; onTriggered: root.workspace.add("queue") }

@@ -198,7 +198,7 @@ class LyricsViewModel(QObject):
             # not send the tick that would move it.
             self._on_position_changed()
             # The table exists for this tab, so this is the right moment to pay
-            # for filling it — and a user who never opens Now Playing never does.
+            # for filling it — and a user who never opens Lyrics never does.
             self._maybe_start_sweep()
 
     # ------------------------------------------------------------------

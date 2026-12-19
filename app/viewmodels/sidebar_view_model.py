@@ -1,4 +1,4 @@
-"""Sidebar ViewModel — track-detail panel for the right sidebar.
+"""Metadata for the Details view, exposed through the sidebarVM GUI API.
 
 Surfaces full metadata for either the currently-playing track or the active
 view's selection. Data is pulled straight from the database via TrackService so

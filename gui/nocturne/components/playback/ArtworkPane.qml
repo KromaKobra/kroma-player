@@ -5,8 +5,7 @@ import "../artwork"
 import "../controls"
 import "../dialogs"
 
-// The playing track's sleeve, its name, and what can be done with it. Holds no
-// state, so Now Playing and the Artwork panel each have their own.
+// The playing track's sleeve, its name, and what can be done with it.
 Item {
     id: root
 

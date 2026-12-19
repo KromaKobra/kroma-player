@@ -13,15 +13,8 @@ on a typed timecode — are QML functions, and this is where they are pinned.
 `tests/test_gui_packages.py` proves the file loads; it cannot prove that
 pasting three lines produces three rows.
 
-Two things about the harness are load-bearing:
-
-**The pane must be genuinely visible.** It lives inside
-`visible: playerVM.has_current_track`, and an invisible `ListView` builds no
-delegates — so the whole editor would test as an empty list. The player is given
-a real track for that reason, not for the metadata.
-
-**The window must be wide.** The lyrics column only exists above 900px
-(`root.wide`), which is a real product decision and not a detail to work around.
+The harness displays the same LyricsPane used by the page catalog. A visible
+window lets the list instantiate delegates for the current track.
 """
 from __future__ import annotations
 
@@ -37,25 +30,16 @@ if str(REPO_ROOT) not in sys.path:
 HARNESS = """
 import QtQuick
 import Nocturne
-import "views/playback"
 import "components/playback"
 
 Window {
     width: 1600
     height: 900
     visible: true
-    NowPlayingView {
-        id: playing
-        lyricsPane: LyricsPane {
-            objectName: "lyricsEditor"
-            parent: playing.lyricsSlot
-            anchors.fill: parent
-            messageHost: playing
-        }
-        Binding { target: lyricVM; property: "active"; value: playing.active }
-        objectName: "npv"
+    LyricsPane {
+        objectName: "lyricsEditor"
         anchors.fill: parent
-        active: true
+        Binding { target: lyricVM; property: "active"; value: true }
     }
 }
 """
@@ -73,7 +57,7 @@ def _call(obj, name, *args):
 
 @pytest.fixture
 def editor(qt_app, tmp_path_factory):
-    """The real Now Playing view, over a throwaway vault, with a track playing."""
+    """The real Lyrics view, over a throwaway vault, with a track playing."""
     from PySide6.QtCore import QObject, QUrl
     from PySide6.QtQml import QQmlApplicationEngine
     from PySide6.QtQuickControls2 import QQuickStyle
@@ -110,12 +94,10 @@ def editor(qt_app, tmp_path_factory):
         context.setContextProperty(qml_name, registry.get_service(service))
     engine.addImportPath(str(directory))
 
-    # The harness has to sit inside the package so `import "views/playback"
-    # and import "components/playback"` resolve.
-    harness = directory / "__LyricsEditorHarness.qml"
-    harness.write_text(HARNESS)
+    # Resolve relative imports without writing a test file into the bundle.
+    base = QUrl.fromLocalFile(str(directory / "__LyricsEditorHarness.qml"))
     try:
-        engine.load(QUrl.fromLocalFile(str(harness)))
+        engine.loadData(HARNESS.encode(), base)
         roots = engine.rootObjects()
         assert roots, f"the harness failed to load: {warnings}"
         window = roots[0]
@@ -137,7 +119,6 @@ def editor(qt_app, tmp_path_factory):
             registry.get_service("lyrics_service"), track_id, qt_app, warnings,
         )
     finally:
-        harness.unlink(missing_ok=True)
         del engine
 
 

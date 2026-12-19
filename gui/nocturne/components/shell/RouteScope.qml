@@ -1,5 +1,6 @@
 import QtQuick
 import Nocturne
+import "../docking/Workspace.js" as Workspace
 import "../controls"
 import "../tracks"
 
@@ -13,14 +14,12 @@ FocusScope {
     focus: true
 
     property var workspace
-    property Item lyricsHost: null
     readonly property QtObject routes: workspace ? live : fixed
     readonly property var history: routes.history
     readonly property alias search: pages.searchPage
     readonly property int playlistId: pages.playlistsPage?.openId ?? -1
     readonly property bool dirty: editVM.isDirty || artistVM.isDirty || albumVM.isDirty || !!pages.lyrics?.editing
 
-    signal detailsRequested()
     signal backupRequested(bool thenUpdate)
     signal navigationFailed(string message)
     // Each of these asks about unsaved edits, and runs what it was given if they
@@ -37,7 +36,7 @@ FocusScope {
     // destinations or Home (13). Pages opened inside a tab need a loaded entity,
     // so what is saved is the tab's root, and the work pages need an import
     // session, so they are not reopened from only a saved index.
-    property int viewIndex: Theme.prefs.navIndex === 13 ? 13
+    property int viewIndex: [13, Workspace.detailsView].includes(Theme.prefs.navIndex) ? Theme.prefs.navIndex
         : Math.max(0, Math.min(Theme.prefs.navIndex, 5))
     onViewIndexChanged: if (workspace?.ready && !_reporting) {
         go(viewIndex)
@@ -71,20 +70,28 @@ FocusScope {
         try { action() } finally { live.origin = before }
     }
 
-    // With no list on this page in use, the details describe what the page is
-    // about, which for everything but the track editor is the playing track.
+    // Let both visibility changes settle before deciding whether Details
+    // replaced the source list or a list beside an existing panel closed.
     Connections {
         target: TrackSelection
-        function onTableChanged() {
-            if (TrackSelection.table) return
-            if (scope.shows("trackEditor", 7)) pages.trackEditPage.reportSelection()
-            else sidebarVM.setSelection([])
+        function onTableChanged() { Qt.callLater(scope.syncSelection) }
+    }
+    Connections {
+        target: pages.trackEditPage
+        function onActiveChanged() {
+            if (!pages.trackEditPage.active) Qt.callLater(scope.syncSelection)
         }
     }
-
-    readonly property var viewLabels: ["Now Playing", "Queue", "Search", "Playlists",
-        "Library", "Settings", "Backing tracks", "Edit track", "Import", "Artist",
-        "Edit artist", "Album", "Edit album", "Home", "Source", "Listening history"]
+    readonly property bool detailsVisible: shows("details", Workspace.detailsView)
+    property bool detailsWasVisible: false
+    onDetailsVisibleChanged: Qt.callLater(syncSelection)
+    function syncSelection() {
+        const opening = detailsVisible && !detailsWasVisible
+        detailsWasVisible = detailsVisible
+        if (TrackSelection.table || opening) return
+        if (shows("trackEditor", 7)) pages.trackEditPage.reportSelection()
+        else sidebarVM.setSelection([])
+    }
 
     // A live panel's heading names what is in it.
     function titleOf(id) {
@@ -108,7 +115,7 @@ FocusScope {
     // A page as history keeps it. Captured before another record is loaded,
     // because history owns ids and labels, never those mutable models.
     function describe(view, mode) {
-        const route = { view: view, entityId: entityOf(view), label: viewLabels[view] ?? "Library" }
+        const route = { view: view, entityId: entityOf(view), label: Workspace.titles[view] ?? "Library" }
         if (view === 4) {
             route.libraryMode = mode
             route.label = ["Songs", "Artists", "Albums"][mode]
@@ -172,6 +179,7 @@ FocusScope {
     }
     function navigate(route) { routes.navigate(route) }
     function goLibrary(mode) { navigate({ view: 4, libraryMode: mode }) }
+    function openDetails() { selectTab(Workspace.detailsView) }
     function selectTab(view, mode) { routes.selectTab(view, mode) }
     function step(by) { routes.step(by) }
     function visitHistory(index) { routes.visit(index) }
@@ -243,7 +251,7 @@ FocusScope {
     //
     // A retime session borrows four of these keys for as long as it runs.
     // It is the one moment in the application where a transport key is not
-    // a transport key, and it belongs here rather than in NowPlayingView
+    // a transport key, and it belongs here rather than in LyricsPane
     // because a field the user is typing in still has to win first — which
     // is exactly what putting it on the focus scope buys.
     //

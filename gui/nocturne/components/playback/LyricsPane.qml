@@ -4,22 +4,8 @@ import Nocturne
 import "../controls"
 
 // The playing track's words: reading them, editing them, retiming them.
-//
-// There is one of these in the window, and whoever shows it changes its visual
-// parent — half of Now Playing, or a dock panel. That is what keeps a draft
-// whole while the pane moves, is hidden behind another tab or has its panel
-// closed, and it is why two editors can never hold the same document.
-//
-// The view model's `active` belongs to the host, which knows whether it is on
-// screen. See NowPlayingView.
 Item {
     id: root
-
-    // In a panel of its own, where it is all there is to see and so has to say
-    // when there is nothing. In Now Playing the queue takes its place instead.
-    property bool docked: false
-    // What its messages are centred on.
-    property Item messageHost: root
 
     readonly property bool hasLyrics: lyricVM.has_lyrics
     readonly property bool occupied: hasLyrics || editing
@@ -330,7 +316,7 @@ Item {
         anchors.centerIn: parent
         width: parent.width - Theme.gapLg * 2
         spacing: Theme.gap
-        visible: root.docked && !root.occupied
+        visible: !root.occupied
 
         Text {
             width: parent.width
@@ -366,7 +352,7 @@ Item {
     Item {
         objectName: "lyricsPane"
         anchors.fill: parent
-        anchors.margins: root.docked ? Theme.gap : 0
+        anchors.margins: Theme.gap
         visible: root.occupied
 
         // The column is honestly half the window; the *text* is not.
@@ -1054,5 +1040,5 @@ Item {
         function onSeeked(seconds) { editTimeline.snap() }
     }
 
-    Toast { id: toast; parent: root.messageHost }
+    Toast { id: toast }
 }

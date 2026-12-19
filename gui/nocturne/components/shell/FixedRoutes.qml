@@ -149,7 +149,6 @@ QtObject {
         }
         if (route.view !== content.viewIndex) {
             if (workbenchViews.indexOf(content.viewIndex) < 0) previousViewIndex = content.viewIndex
-            sidebarVM.setSelection([])
             content.viewIndex = route.view
             // A page inside a tab is saved as the tab: it needs an entity to
             // show, and only the root can be restored from a number.

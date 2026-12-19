@@ -300,7 +300,7 @@ def test_playback_keys_still_work_from_a_panel(shell):
 
 
 def test_the_details_follow_the_list_in_use(shell):
-    shell.window.showDetails(True)
+    shell.window.go(18)
     one, two = shell.open("artist", 1), shell.open("artist", 2)
     assert shell.panel("details").isVisible()
     shell.press(shell.rows(one), QPointF(200, 20))

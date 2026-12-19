@@ -6,7 +6,6 @@ from PySide6.QtCore import QPoint, QPointF, QUrl, Qt
 from PySide6.QtQml import QQmlApplicationEngine, QQmlEngine
 from PySide6.QtQuick import QQuickItem
 from PySide6.QtTest import QTest
-from test_tab_navigation import gui as application_gui
 
 GUI = Path(__file__).resolve().parents[1] / "gui" / "nocturne"
 
@@ -193,39 +192,3 @@ def test_reduced_motion_still_resizes_directly_and_snaps(sidebar):
     _release(window, end)
     assert panel.width() == 0
     assert not handle.property("animating")
-
-
-def test_actual_window_reclaims_space_and_saves_closed_state(application_gui):
-    window, qt_app = application_gui
-    panel = window.findChild(QQuickItem, "infoPanel")
-    handle = window.findChild(QQuickItem, "infoResizeHandle")
-    content = window.findChild(QQuickItem, "contentArea")
-    nav = window.findChild(QQuickItem, "navRail")
-    settings = QQmlEngine.contextForObject(window).contextProperty("settingsVM")
-    assert panel.width() == 0
-    assert handle.isVisible()
-    end = _drag(window, handle, -320)
-    assert not window.property("infoOpen")
-    assert handle.property("pressed")
-    _release(window, end)
-    assert window.property("infoOpen")
-    assert panel.width() == 320
-    end = _drag(window, handle, -80)
-    assert panel.width() == pytest.approx(400, abs=1)
-    _release(window, end)
-    assert window.property("infoWidth") == pytest.approx(400, abs=1)
-    end = _drag(window, handle, 270)
-    _release(window, end)
-    assert not window.property("infoOpen")
-    assert panel.width() == 0
-    assert handle.isVisible()
-    assert content.width() == pytest.approx(window.width() - nav.width(), abs=1)
-    QTest.keyClick(window, Qt.Key_I, Qt.ControlModifier)
-    QTest.qWait(650)
-    assert window.property("infoOpen")
-    assert panel.width() == 400
-    QTest.keyClick(window, Qt.Key_I, Qt.ControlModifier)
-    QTest.qWait(650)
-    window.close()
-    assert settings.sessionValue("window.infoWidth", 0) == 400
-    assert not settings.sessionValue("window.infoOpen", True)

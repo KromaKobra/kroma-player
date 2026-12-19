@@ -39,6 +39,21 @@ def detach(shell):
     return win
 
 
+def test_detaching_the_lyrics_page_leaves_a_browsing_tab(floating):
+    shell = floating
+    shell.dock.reset()
+    shell.window.go(0)
+    settle()
+    assert shell.dock.property("mainViewId") == "lyrics"
+    win = detach(shell)
+    assert shell.dock.property("mainViewId") == "home"
+    assert shell.panel("home").isVisible()
+    shell.window.go(0)
+    settle()
+    assert shell.item("lyricsEditor").window() == win
+    assert shell.panel("home").isVisible()
+
+
 def test_draft_and_keys(floating):
     shell = floating
     pane = shell.item("lyricsEditor")

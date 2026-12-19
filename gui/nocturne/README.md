@@ -32,15 +32,12 @@ Requires GUI API version 18 (Kroma Player with `docs/GUI_API.md`).
 
 ## What it does
 
-- **Now Playing** — large artwork with an accent-tinted glow, and beside it
-  either time-synced lyrics that scroll with the playhead, or what is up next.
-  Either half can take the whole page: move the pointer into one and a quiet
-  handle fades in at the bottom of it, and pressing that gives that half the
-  width and hides the other. Pressing it again brings the split back. The
-  choice is remembered between launches, and a window too narrow to have two
-  halves (under 900px) shows the artwork alone as it always has. Lyrics being
-  edited stay open when you go elsewhere or the track changes, and are saved to
-  the track they were opened on.
+- **Lyrics** shows the playing track’s words and follows the playhead for
+  synced lyrics. Search or write when a track has no lyrics. Drafts stay with
+  the original track when you navigate away or playback changes.
+- **Details** shows artwork and metadata for the selected track, totals for
+  a multi-selection, or the playing track when nothing is selected. Open it
+  from navigation or press **Ctrl+I**. Ctrl-click Details to keep it beside a list.
 - **Queue** — the queue and play history behind one toggle, with the playing
   row marked by an animated level meter.
 - **Live workspaces** — every page is a view that can sit beside others, share a
@@ -87,7 +84,7 @@ right-click menu acts on the whole selection.
 
 The 64-pixel window toolbar contains navigation history, Back, Forward, a
 shared search field, and window controls. Blank space across the whole toolbar,
-including above either sidebar, moves the window through Qt's native system
+including above the navigation rail, moves the window through Qt's native system
 move API; double-clicking it toggles maximize. Controls consume their own input.
 Sidebar materials extend to the top edge and reuse the shared artwork blur.
 The expanded sidebar's collapse control sits at its header's right edge and
@@ -131,7 +128,7 @@ including tiling window managers; no manual window geometry is used.
 | `Ctrl + Shift + F` | On Search: add a filter |
 | `Alt + ←` / `Alt + →` | Previous / next view |
 | `Ctrl + 1`…`6` | Jump to a section; again to go to its root |
-| `Ctrl + I` | Toggle the details panel |
+| `Ctrl + I` | Go to Details |
 | `Esc` | Close a dialog, clear the search box |
 
 Transport keys are bound on a focus scope rather than as global shortcuts, so
@@ -171,8 +168,7 @@ accent, ambient toggle, sort orders, how big the tiles on the artist and album
 walls are (`artistTileSize`, `albumTileSize`), whether the album page shows
 artwork on its rows (`albumArtwork`) and column widths go to `settings.json`;
 the last section,
-which settings tab was open, which half of Now Playing has the page
-(`nowPlayingFocus`), the window's size and the details panel go to
+the current settings tab, window size and workspace layout go to
 `session.json`. Both under `gui.nocturne`, scoped by the backend so nothing
 collides with another interface.
 
@@ -308,8 +304,8 @@ was given rather than naming a view model, so the two pages share every line of
 the gesture and a list that offers neither simply has no grip.
 
 One rule is not shared, and it is worth saying which. Queue row 0 is what is
-playing, and "queue[0] is what is playing" is an invariant the backend, the player
-bar and the Now Playing page all read off the same index — so it is not a drop
+playing, and "queue[0] is what is playing" is an invariant the backend and the player
+bar both read off the same index — so it is not a drop
 target and it offers nothing to pull on. A playlist has no such row: playing a
 playlist copies its ids into the queue and the two go their own way afterwards, so
 every row of one has a handle, including whichever is currently playing. That row
@@ -434,7 +430,7 @@ components/           Reusable pieces, grouped by responsibility
                         focus handle
   search/               chips, filter popup, top-matches strip, messages, Filters.js
   settings/             searchable controls, pane, tab bar, vault move guide
-  shell/                commands and routers, the pages, title bar, sidebars, details,
+  shell/                commands and routers, the pages, title bar, navigation,
                         window resizing, the recovery row
   tracks/               TrackTable, rows, columns, skeletons, TrackColumns.js
 previews/             development windows; scripts/preview-quilt opens QuiltPreview
@@ -443,7 +439,7 @@ views/                Complete destinations, grouped by feature
   importing/            ImportView
   library/              LibraryView, PlaylistsView, PlaylistPage, AlbumView,
                         ArtistView
-  playback/             NowPlayingView, QueueView, BackingTrackView
+  playback/             DetailsView, QueueView, BackingTrackView
   search/               SearchView
   sources/              SourceView — any plugin track source's page
   settings/             SettingsView owns category selection and search
@@ -471,26 +467,19 @@ right edge to resize; releasing below 156px snaps to the icon rail. Expanding
 restores the previous expanded width. Width and collapsed state are saved with
 window session state.
 
-With ambient background enabled, both sidebars use `SidebarSurface` to reveal
+With ambient background enabled, the navigation rail uses `SidebarSurface` to reveal
 the window's shared blurred artwork through a translucent tint and subtle
 reflection. The tint follows light and dark mode and deepens toward the player
 bar to keep labels readable. Turning ambient off restores the solid panel fill.
 
-Both sidebars use `SidebarResizeHandle` for the same frame-synchronized,
+The navigation rail uses `SidebarResizeHandle` for the same frame-synchronized,
 critically damped spring and pointer handling. Retargeting preserves velocity;
 grabbing interrupts at the displayed width and tracks the pointer directly.
 Release hands velocity back to the spring, with a short momentum projection
 for collapsing flicks. The frame callback stops when settled.
 
-The right details panel expands to 240–520px within the available space. Drag
-its left edge right and release below 156px to close it completely. Its previous
-expanded width is retained; the transport's details toggle or **Ctrl+I** reopens
-it. Width and open state persist in window session state. Details keep a minimum
-content width while the outer panel clips them during collapse, avoiding cramped
-text and artwork. A closed panel has no active resize edge or metadata reads.
-
-Settings → Appearance → Reduce sidebar motion makes size changes immediate for
-both panels. Navigation buttons support keyboard focus, accessible names and
+Settings → Appearance → Reduce sidebar motion makes size changes immediate.
+Navigation buttons support keyboard focus, accessible names and
 collapsed tooltips.
 
 Scrolling the rail moves one slot at a time, and so does scrolling the settings

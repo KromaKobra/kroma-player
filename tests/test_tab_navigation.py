@@ -379,7 +379,7 @@ def test_back_on_an_editor_with_unsaved_edits_asks_first(app):
     assert not artist.isDirty and artist.name == original
 
 
-def test_keyboard_tab_history_survives_details_toggle(app):
+def test_keyboard_tab_history_includes_details(app):
     from PySide6.QtCore import Qt
     from PySide6.QtTest import QTest
 
@@ -388,14 +388,12 @@ def test_keyboard_tab_history_survives_details_toggle(app):
     assert QTest.qWaitForWindowActive(window)
     QTest.keyClick(window, Qt.Key_4, Qt.ControlModifier)
     assert window.property("viewIndex") == PLAYLISTS_VIEW_INDEX
-    opened = window.property("infoOpen")
     QTest.keyClick(window, Qt.Key_I, Qt.ControlModifier)
-    assert window.property("infoOpen") != opened
+    assert window.property("viewIndex") == 18
     QTest.keyClick(window, Qt.Key_Left, Qt.AltModifier)
-    assert window.property("viewIndex") == QUEUE_VIEW_INDEX
-    QTest.keyClick(window, Qt.Key_Right, Qt.AltModifier)
     assert window.property("viewIndex") == PLAYLISTS_VIEW_INDEX
-    assert window.property("infoOpen") != opened
+    QTest.keyClick(window, Qt.Key_Right, Qt.AltModifier)
+    assert window.property("viewIndex") == 18
     assert not warnings
 
 

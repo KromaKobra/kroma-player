@@ -52,7 +52,8 @@ Item {
 
     readonly property var mainItems: [
         { view: 13, icon: "navHome", label: "Home" },
-        { view: 0, icon: "navPlaying", label: "Now Playing" },
+        { view: 0, icon: "stage-mic", label: "Lyrics" },
+        { view: Workspace.detailsView, icon: "info", label: "Details" },
         { view: 1, icon: "navQueue", label: "Queue" },
         { view: 2, icon: "navSearch", label: "Search" },
         { view: 4, mode: 0, icon: "navSong", label: "Songs", group: "Library" },

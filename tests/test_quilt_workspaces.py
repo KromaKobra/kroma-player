@@ -31,7 +31,7 @@ pytestmark = pytest.mark.skipif(
 
 KEY = "workspaces"
 UNSAVED = "window.workspace.unsaved"
-PANELS = ("home", "playing", "songs", "details", *MUSIC_PANELS)
+PANELS = ("home", "songs", "details", *MUSIC_PANELS)
 BUILT_IN = ["Default", "Listening", "Library Management"]
 
 
@@ -158,7 +158,7 @@ def test_default_is_home(shell):
 
 
 @pytest.mark.parametrize("name, shown, behind, main", [
-    ("listening", {"artwork", "queue", "lyrics"}, {"playing"}, "playing"),
+    ("listening", {"artwork", "queue", "lyrics"}, set(), "lyrics"),
     ("library", {"songs", "details"}, {"queue"}, "songs"),
 ])
 def test_what_the_others_are_made_of(shell, name, shown, behind, main):
@@ -169,7 +169,8 @@ def test_what_the_others_are_made_of(shell, name, shown, behind, main):
     assert (shell.window.width(), shell.window.height()) == (1280, 780)
     for panel in map(shell.panel, shown | behind):
         assert panel.property("movable") and panel.property("closable") == (panel.property("panelId") != main)
-    shell.dock.openPanel(next(iter(behind)))
+    if behind:
+        shell.dock.openPanel(next(iter(behind)))
     # Choosing a tab is using the workspace, not changing it.
     assert not shell.dock.unsaved()
 
@@ -376,13 +377,15 @@ OLD = {
     # Home wherever it is, or the first that is for browsing, or any other page.
     "home": (before_it(split(["songs"], ["queue", "home"])), "home", ["songs", ("queue", "home")]),
     "first": (before_it(split(["playing"], ["queue"], ["albums", "songs"])), "albums",
-              ["playing", "queue", ("albums", "songs")]),
+              ["lyrics", "queue", ("albums", "songs")]),
     "page": (before_it(split(["queue"], ["settings"])), "settings", ["queue", "settings"]),
     "browse": (before_it(split(["queue"], ["browse-3"]), panels=[dict(ARTIST, id="browse-3", entity=1)]),
                "browse-3", ["queue", "browse-3"]),
     # One that says, but not something that can be.
     "missing": (before_it(split(["queue"], ["songs"]), mainView="albums"), "songs", ["queue", "songs"]),
-    "lyrics": (before_it(split(["lyrics"], ["songs"]), mainView="lyrics"), "songs", ["lyrics", "songs"]),
+    "lyrics": (before_it(split(["lyrics"], ["songs"]), mainView="lyrics"), "lyrics", ["lyrics", "songs"]),
+    "combined": (before_it(split(["queue"], ["lyrics", "playing"]), mainView="playing"),
+                 "lyrics", ["queue", "lyrics"]),
     "odd": (before_it(split(["queue"], ["songs"]), mainView=dict(a=1)), "songs", ["queue", "songs"]),
     # And records that went since. The tab stays, where it was, at what there is.
     "deleted": (before_it(split(["artists", "queue"], ["artist"]), mainView="artist")
@@ -786,6 +789,9 @@ def test_switching_over_and_over_leaves_nothing_behind(shell, library):
         for name in ("listening", "own-1", "library", "default"):
             assert shell.go(name)
 
+    # A restored scrollbar may create its Window attached object only after
+    # the first layout pass. Exercise the restored views before measuring.
+    cycle()
     cycle()
     before = count()
     for _ in range(6):

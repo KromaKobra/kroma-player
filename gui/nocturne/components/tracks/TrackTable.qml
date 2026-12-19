@@ -289,7 +289,7 @@ Item {
     /* The first row this list will let anything be moved to, or picked up from.
      *
      * The playing track is queue row 0, and "queue[0] is what is playing" is an
-     * invariant the backend, the player bar and the Now Playing page all read
+     * invariant the backend and the player bar both read
      * off the same index. So it is not a drop target and nothing may land on it.
      *
      * That is a rule about the queue and no other list. A playlist row has no

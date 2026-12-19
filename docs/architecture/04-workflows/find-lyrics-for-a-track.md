@@ -1,7 +1,7 @@
 # Find lyrics for a track
 
 Read this if you are changing where lyrics come from, how they are stored, how
-the user corrects them, or what the Now Playing tab shows while it waits for
+the user corrects them, or what the Lyrics panel shows while it waits for
 them.
 
 **Prerequisites:** [viewmodels](../03-components/viewmodels.md) ·
@@ -14,8 +14,7 @@ them.
 
 Four of them, and they end in the same write.
 
-`gui/nocturne/views/playback/NowPlayingView.qml`, in the Up Next header — the pane a
-track with no lyrics is already showing:
+`gui/nocturne/components/playback/LyricsPane.qml` offers Search when a track has no lyrics.
 
 ```qml
 onClicked: lyricVM.fetchLyrics()
@@ -29,7 +28,7 @@ copies the library's embedded `LYRICS` tags into the table:
 Binding {
     target: lyricVM
     property: "active"
-    value: root.active
+    value: lyrics.visible
 }
 ```
 
@@ -53,7 +52,7 @@ The mic button, which is the path with the most in it:
 
 ```mermaid
 sequenceDiagram
-    participant QML as NowPlayingView (main)
+    participant QML as LyricsPane (main)
     participant VM as LyricsViewModel (main)
     participant W as LyricsFetchWorker (QThread)
     participant L as lookup_lyrics

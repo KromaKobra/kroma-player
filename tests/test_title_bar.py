@@ -219,16 +219,12 @@ def test_global_search_restores_text_and_search_keyboard_focus(application):
     assert not warnings, [w.toString() for w in warnings]
 
 
-def test_sidebar_materials_reach_header_and_follow_panel_width(application):
+def test_navigation_material_reaches_header_and_follows_panel_width(application):
     window, app, registry, warnings = application
-    window.setProperty("infoOpen", True)
-    QTest.qWait(650)
-    for surface_name, panel_name in [("navigationSurface", "navRail"),
-                                     ("detailsSurface", "infoPanel")]:
-        surface, panel = item(window, surface_name), item(window, panel_name)
-        assert surface.y() == 0
-        assert panel.mapToScene(QPointF()).y() == 64
-        assert surface.width() == panel.width()
+    surface, panel = item(window, "navigationSurface"), item(window, "navRail")
+    assert surface.y() == 0
+    assert panel.mapToScene(QPointF()).y() == 64
+    assert surface.width() == panel.width()
 
 
 def test_history_restores_track_editors_and_albums(application):
