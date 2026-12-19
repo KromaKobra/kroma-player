@@ -125,14 +125,14 @@ Q.DockArea {
         floatable: dock.windowsEnabled && Workspace.detachable.includes(panelId)
         minimumWidth: 320
         minimumHeight: 220
-        background: Theme.alpha(Theme.surface,.55)
+        background: isPoppedOut ? Theme.bg : "transparent"
         clip: true
         readonly property NavigationHistory history: NavigationHistory {}
         readonly property alias body: body
         Item {
             id: body
             anchors.fill: parent
-            anchors.topMargin: 40
+            anchors.topMargin: view.chrome?.headingHeight ?? 0
             clip: true
         }
         // Built the first time the view opens. Most stay closed all session.
@@ -192,7 +192,7 @@ Q.DockArea {
         Loader {
             anchors.fill: parent
             anchors.margins: Theme.gap
-            anchors.topMargin: 40
+            anchors.topMargin: artwork.chrome?.headingHeight ?? 0
             active: artwork.wanted
             sourceComponent: Item {
                 ArtworkPane {

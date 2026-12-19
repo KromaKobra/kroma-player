@@ -143,6 +143,21 @@ def live(backend, compiled):  # noqa: F811
     assert not opened.warnings
 
 
+def test_panel_actions_follow_heading_hover_and_keyboard_focus(live):
+    live.click("nav_Songs")
+    live.click("nav_Queue", BESIDE)
+    options = live.seen("options-queue")
+    controls = options.parentItem()
+    QTest.mouseMove(live.window, live.at(options))
+    settle()
+    assert controls.opacity() == 1
+    QTest.mouseMove(live.window, live.at(live.panel("songs")))
+    settle()
+    assert controls.opacity() == 0
+    options.forceActiveFocus(Qt.TabFocusReason)
+    assert controls.opacity() == 1
+
+
 def side_by_side(live):
     live.click("nav_Albums")
     live.click("nav_Queue", BESIDE)

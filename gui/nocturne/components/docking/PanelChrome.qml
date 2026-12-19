@@ -12,10 +12,15 @@ Item {
     id: bar
     required property var shell
     required property var pane
+    // Short splits keep their space for content. The heading is also the drag handle.
+    readonly property bool shortPane: height < 340
+    readonly property bool compact: shortPane || width < 420
+    readonly property int headingHeight: shortPane ? 40 : compact ? 56 : 72
+    readonly property int inset: compact || key === "queue" ? Theme.gap : Theme.gapXl
     readonly property string key: pane.panelId
     readonly property var siblings: shell.group(key).filter(id => id !== key)
     // Icons for the others in the group, or the menu when there is no room.
-    readonly property bool overflow: width < 230 + siblings.length * 30
+    readonly property bool overflow: width < 270 + siblings.length * 30
     readonly property bool alone: shell.stackCount < 2
     readonly property bool inUse: shell.inUse === key
     readonly property string choice: shell.pending ? shell.prompt(key) : ""
@@ -51,7 +56,7 @@ Item {
 
     PlaceDrag {
         objectName: "heading-" + bar.key
-        height: 40
+        height: bar.headingHeight
         width: parent.width
         cursorShape: containsPress ? Qt.ClosedHandCursor : Qt.OpenHandCursor
         dock: bar.shell
@@ -63,30 +68,40 @@ Item {
         }
         onTapped: event => { if (event.button === Qt.LeftButton) bar.pane.takeKeys() }
     }
+    Item {
+        width: parent.width
+        height: bar.headingHeight
+        z: 1
+        HoverHandler { id: overHeading }
+    }
     Rectangle {
         // Which of several views the shortcuts and the title bar's arrows are for.
         visible: bar.inUse && !bar.alone
-        x: 4; y: 12; width: 3; height: 16; radius: 1.5
+        x: 4; y: (bar.headingHeight - height) / 2; width: 2; height: 16; radius: 1
         color: Theme.accent
     }
     Text {
         objectName: "title-" + bar.key
-        x: 14; y: 9
-        width: Math.max(0, Math.min(implicitWidth, controls.x - 24))
+        x: bar.inset; y: Math.round((bar.headingHeight - height) / 2)
+        width: Math.max(0, Math.min(implicitWidth, controls.x - x - Theme.gapSm))
         elide: Text.ElideRight
         text: bar.pane.title
-        color: bar.inUse || bar.alone ? Theme.text : Theme.dim
+        color: Theme.text
         Accessible.role: Accessible.Heading
         Accessible.name: text + (bar.inUse && !bar.alone ? ", in use" : "")
         font.family: Theme.displayFamily
-        font.pixelSize: Theme.fzMed
+        font.pixelSize: bar.shortPane ? Theme.fzLarge : bar.compact ? Theme.fzTitle : Theme.fzHero
+        font.letterSpacing: bar.compact ? 0 : -0.8
         font.bold: true
     }
     Row {
         id: controls
-        anchors.right: parent.right; anchors.rightMargin: 6; y: 4
+        anchors.right: parent.right; anchors.rightMargin: bar.inset - Theme.gapSm
+        y: (bar.headingHeight - height) / 2
         enabled: !bar.shell.pending
-        opacity: enabled ? 1 : .3
+        readonly property bool revealed: overHeading.hovered || bar.menu?.visible
+                                         || bar.siblings.length > 0 || children.some(child => child.activeFocus)
+        opacity: !enabled ? .3 : revealed ? 1 : 0
         Action {
             objectName: "back-" + bar.key
             visible: !!bar.pane.history?.canGoBack
@@ -184,7 +199,7 @@ Item {
         onWheel: event => event.accepted = true
         Rectangle {
             anchors.fill: parent
-            anchors.topMargin: 40
+            anchors.topMargin: bar.headingHeight
             color: Theme.alpha(Theme.bg,.84)
         }
         Rectangle {

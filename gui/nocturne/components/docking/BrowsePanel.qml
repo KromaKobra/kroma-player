@@ -207,7 +207,7 @@ Q.DockPanel {
     FocusScope {
         id: scope
         objectName: "browsePage"
-        anchors.topMargin: 40
+        anchors.topMargin: chrome.headingHeight
         anchors.fill: parent
         focus: true
 
