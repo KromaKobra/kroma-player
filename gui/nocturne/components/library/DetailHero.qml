@@ -63,6 +63,15 @@ Item {
     property string menuAlertTooltip: ""
 
     property string backTooltip: "Back"
+    property bool showBack: true
+
+    // In a dock panel: a shorter band whose buttons are words without icons, and a
+    // way to close the panel, which has no tab of its own to do it from.
+    property bool compact: false
+    signal closeRequested()
+    // Where the count goes when the buttons need the row to themselves. A panel
+    // beside Main can leave it this narrow.
+    readonly property bool crowded: compact || width < (showExport ? 730 : 620)
 
     signal backRequested()
     signal playRequested()
@@ -81,7 +90,7 @@ Item {
         return ids
     }
 
-    height: 232
+    height: compact ? 150 : 232
     clip: true
 
     AmbientBackdrop {
@@ -101,31 +110,46 @@ Item {
     }
 
     IconButton {
+        objectName: "heroBack"
+        visible: root.showBack
         anchors.left: parent.left
-        anchors.leftMargin: Theme.gapLg
+        anchors.leftMargin: root.compact ? Theme.gapXs : Theme.gapLg
         anchors.top: parent.top
-        anchors.topMargin: Theme.gap
+        anchors.topMargin: root.compact ? Theme.gapXs : Theme.gap
         icon: "chevronLeft"
         iconSize: 19
         diameter: 34
         tooltip: root.backTooltip
         onClicked: root.backRequested()
     }
+    IconButton {
+        objectName: "heroClose"
+        visible: root.compact
+        anchors.right: parent.right
+        anchors.rightMargin: Theme.gapXs
+        anchors.top: parent.top
+        anchors.topMargin: Theme.gapXs
+        icon: "x"
+        iconSize: 17
+        diameter: 34
+        tooltip: "Close panel"
+        onClicked: root.closeRequested()
+    }
 
     Row {
         anchors.left: parent.left
-        anchors.leftMargin: Theme.gapXl
+        anchors.leftMargin: root.compact ? Theme.gap : Theme.gapXl
         anchors.right: parent.right
-        anchors.rightMargin: Theme.gapXl
+        anchors.rightMargin: root.compact ? Theme.gap : Theme.gapXl
         anchors.bottom: parent.bottom
-        anchors.bottomMargin: Theme.gapLg
-        spacing: Theme.gapLg
+        anchors.bottomMargin: root.compact ? Theme.gap : Theme.gapLg
+        spacing: root.compact ? Theme.gap : Theme.gapLg
 
         CoverArt {
             id: heroArt
-            width: 152
-            height: 152
-            radius: root.artRadius
+            width: root.compact ? 84 : 152
+            height: width
+            radius: root.artRadius * width / 152
             tier: 512
             hash: root.coverHash
             placeholderText: root.title
@@ -134,11 +158,14 @@ Item {
 
         Column {
             anchors.bottom: parent.bottom
-            width: parent.width - heroArt.width - Theme.gapLg
-            spacing: 8
+            width: parent.width - heroArt.width - parent.spacing
+            spacing: root.compact ? 4 : 8
 
             Text {
-                text: root.kicker
+                width: parent.width
+                elide: Text.ElideRight
+                text: root.kicker + (root.crowded && root.trackCount > 0
+                    ? " · " + Fmt.count(root.trackCount, "track").toUpperCase() : "")
                 color: Theme.accentAlt
                 font.family: Theme.fontFamily
                 font.pixelSize: Theme.fzMicro
@@ -152,9 +179,9 @@ Item {
                 elide: Text.ElideRight
                 color: Theme.text
                 font.family: Theme.displayFamily
-                font.pixelSize: Theme.fzHero
+                font.pixelSize: root.compact ? 22 : Theme.fzHero
                 font.weight: Font.DemiBold
-                font.letterSpacing: -1
+                font.letterSpacing: root.compact ? -0.3 : -1
             }
 
             // Transport on the left, export and the overflow menu on the right.
@@ -169,15 +196,18 @@ Item {
                     spacing: Theme.gapSm
 
                     AppButton {
+                        objectName: "heroPlay"
                         text: "Play"
-                        iconName: "play"
+                        iconName: root.compact ? "" : "play"
+                        hPadding: root.compact ? 12 : 16
                         variant: "filled"
                         enabledAction: root.canPlay
                         onClicked: root.playRequested()
                     }
                     AppButton {
                         text: "Shuffle"
-                        iconName: "shuffle"
+                        iconName: root.compact ? "" : "shuffle"
+                        hPadding: root.compact ? 12 : 16
                         variant: "soft"
                         enabledAction: root.canShuffle
                         onClicked: root.shuffleRequested()
@@ -190,6 +220,7 @@ Item {
                         spacing: 6
 
                         AppButton {
+                            visible: !root.crowded
                             text: Fmt.count(root.trackCount, "track")
                                   + (root.trackCount > 0
                                      ? " · " + Fmt.longDuration(root.totalDuration) : "")
@@ -222,9 +253,9 @@ Item {
                 // never moves.
                 ContributorChips {
                     anchors.left: transportRow.right
-                    anchors.leftMargin: Theme.gapLg
+                    anchors.leftMargin: root.compact ? Theme.gapXs : Theme.gapLg
                     anchors.right: rightRow.left
-                    anchors.rightMargin: Theme.gapLg
+                    anchors.rightMargin: root.compact ? Theme.gapXs : Theme.gapLg
                     anchors.verticalCenter: transportRow.verticalCenter
 
                     // A narrow window leaves a gap that is nearly nothing, and a
@@ -246,7 +277,7 @@ Item {
                         text: "Export"
                         iconName: "download"
                         variant: "soft"
-                        visible: root.showExport
+                        visible: root.showExport && !root.compact
                         enabledAction: root.canExport
                         onClicked: root.exportRequested()
                     }

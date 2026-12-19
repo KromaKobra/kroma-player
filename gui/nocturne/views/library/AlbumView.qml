@@ -22,20 +22,34 @@ import "../../components/tracks"
 // `albumTracksVM`, which is also what makes the rows draggable: TrackTable looks
 // up `moveRows` and `removeAtRows` on its list model by name before it will arm
 // the gesture.
+//
+// In a dock panel the page reads an album of its own, and leaves out what only
+// the one album editor can do: the two repairs, and completing the record from
+// its release. Those stay on the Albums tab.
 Item {
     id: root
 
     property bool active: false
     property var columnLayouts: null
 
+    // Which album: the one the Albums tab has open, or a LibraryAlbum and
+    // AlbumTracks of somebody's own. See BrowsePanel.
+    property var source: albumVM
+    property var tracks: albumTracksVM
+    property bool docked: false
+    property bool canGoBack: true
+    readonly property alias table: table
+
     signal done()
+    signal closeRequested()
+    signal openInMainRequested()
     signal openArtistRequested(int artistId)
     signal editAlbumRequested(int albumId)
     signal editTrackRequested(int trackId)
     signal generateBackingRequested(var trackIds)
     signal importPageRequested()
 
-    readonly property int albumId: albumVM.albumId
+    readonly property int albumId: source.albumId
 
     /* Whether the running order is currently editable.
      *
@@ -62,7 +76,7 @@ Item {
     property var contributors: []
 
     function refreshContributors() {
-        contributors = albumVM.hasAlbum ? albumVM.contributingArtists() : []
+        contributors = source.hasAlbum ? source.contributingArtists() : []
     }
 
     onActiveChanged: {
@@ -73,7 +87,7 @@ Item {
     }
 
     Connections {
-        target: albumTracksVM
+        target: root.tracks
         /* Both things that can change the answer, on one signal.
          *
          * Tracks arriving or leaving changes a count, and the model emits this
@@ -88,8 +102,16 @@ Item {
         function onAlbum_changed() { root.refreshContributors() }
     }
 
+    // Two objects of a panel's own are given their album in no set order, so
+    // either one arriving is worth asking again.
     Connections {
-        target: albumVM
+        target: root.docked ? root.source : null
+        function onAlbum_changed() { root.refreshContributors() }
+    }
+
+    // What the editor reports, shown on the tab its edits are made in.
+    Connections {
+        target: root.docked ? null : albumVM
         function onError_occurred(message) { toast.show(message, true) }
         function onRefreshed(id) { toast.show("Updated from " + albumVM.refreshLabel, false) }
         function onUnify_completed(count) {
@@ -130,31 +152,34 @@ Item {
         // a row shows a grip and says the same thing, but only once you are
         // already reaching for it.
         kicker: root.reorderMode ? "ALBUM · REORDERING" : "ALBUM"
-        title: albumVM.hasAlbum ? albumVM.name : "Album"
-        coverHash: albumVM.coverHash
+        title: root.source.hasAlbum ? root.source.name : "Album"
+        coverHash: root.source.coverHash
         artRadius: Theme.radiusLg
-        trackCount: albumTracksVM.trackCount
-        totalDuration: albumTracksVM.totalDuration
-        complete: albumVM.isComplete
-        identifiedLabel: albumVM.identifiedLabel
-        identifiedIcon: albumVM.identifiedIcon
-        canPlay: albumTracksVM.trackCount > 0
-        canShuffle: albumTracksVM.trackCount > 1
+        trackCount: root.tracks.trackCount
+        totalDuration: root.tracks.totalDuration
+        complete: root.source.isComplete
+        identifiedLabel: root.source.identifiedLabel
+        identifiedIcon: root.source.identifiedIcon
+        canPlay: root.tracks.trackCount > 0
+        canShuffle: root.tracks.trackCount > 1
         showExport: true
-        canExport: albumTracksVM.trackCount > 0
+        canExport: root.tracks.trackCount > 0
         // Both repairs live in the menu now, which is a place you have to think
         // to open — so the pip is what tells you there is something in there.
-        menuAlert: albumVM.needsAttention
+        menuAlert: root.source.needsAttention
         menuAlertTooltip: "This album's tracks and cover do not all agree"
         contributors: root.contributors
 
-        backTooltip: "Back to Albums"
+        compact: root.docked
+        showBack: root.canGoBack
+        backTooltip: root.docked ? "Back" : "Back to Albums"
         onBackRequested: root.done()
+        onCloseRequested: root.closeRequested()
         onContributorClicked: function (id) { root.openArtistRequested(id) }
-        onPlayRequested: playerVM.replaceQueueAndPlayEntries(table.entriesFor(albumTracksVM.trackIds()))
+        onPlayRequested: playerVM.replaceQueueAndPlayEntries(table.entriesFor(root.tracks.trackIds()))
         onShuffleRequested: playerVM.replaceQueueAndPlayEntries(
-                                table.entriesFor(hero.shuffled(albumTracksVM.trackIds())))
-        onExportRequested: exportDialog.openForTracks(albumTracksVM.trackIds(), albumVM.name)
+                                table.entriesFor(hero.shuffled(root.tracks.trackIds())))
+        onExportRequested: exportDialog.openForTracks(root.tracks.trackIds(), root.source.name)
         onMenuRequested: albumMenu.popup()
     }
 
@@ -170,18 +195,27 @@ Item {
         objectName: "albumMenu"
 
         PinMenuRow { contentType: "album"; contentId: root.albumId }
+        PanelMenuRow { contentType: "album"; contentId: root.albumId }
+        MenuRow {
+            objectName: "openInMain"
+            text: "Open in Main"
+            iconName: "navAlbum"
+            visible: root.docked
+            height: visible ? implicitHeight : 0
+            onTriggered: root.openInMainRequested()
+        }
 
         MenuRow {
             objectName: "albumEdit"
             text: "Edit album…"
             iconName: "edit"
-            visible: albumVM.hasAlbum
+            visible: root.source.hasAlbum
             height: visible ? implicitHeight : 0
             onTriggered: root.editAlbumRequested(root.albumId)
         }
 
         MenuSeparator {
-            visible: albumVM.needsAttention
+            visible: !root.docked && albumVM.needsAttention
             height: visible ? implicitHeight : 0
             padding: 0; topPadding: 4; bottomPadding: 4
             contentItem: Rectangle { implicitHeight: 1; color: Theme.line }
@@ -196,24 +230,24 @@ Item {
             objectName: "albumUnify"
             text: "Unify artwork…"
             iconName: "disc"
-            visible: albumVM.needsAttention
+            visible: !root.docked && albumVM.needsAttention
             height: visible ? implicitHeight : 0
             enabled: !albumVM.isBusy && albumVM.trackCount > 0
-            onTriggered: unifyDialog.openForAlbum()
+            onTriggered: repairs.item.unify.openForAlbum()
         }
         MenuRow {
             objectName: "albumSplit"
             text: "Split album…"
             iconName: "target"
             danger: true
-            visible: albumVM.needsAttention
+            visible: !root.docked && albumVM.needsAttention
             height: visible ? implicitHeight : 0
             enabled: !albumVM.isBusy && albumVM.trackCount > 1
-            onTriggered: splitDialog.openForAlbum()
+            onTriggered: repairs.item.split.openForAlbum()
         }
 
         MenuSeparator {
-            visible: albumVM.canFindTracks || albumVM.canReorder
+            visible: !root.docked && (albumVM.canFindTracks || albumVM.canReorder)
             height: visible ? implicitHeight : 0
             padding: 0; topPadding: 4; bottomPadding: 4
             contentItem: Rectangle { implicitHeight: 1; color: Theme.line }
@@ -229,7 +263,7 @@ Item {
             // is in this same menu and two download glyphs in one list is a
             // question about which one you meant.
             iconName: "search"
-            visible: albumVM.canFindTracks
+            visible: !root.docked && albumVM.canFindTracks
             height: visible ? implicitHeight : 0
             enabled: !albumVM.isBusy
             // The page goes up first, the way the pairing flow does it: the
@@ -247,7 +281,7 @@ Item {
             objectName: "albumReorder"
             text: "Reorder from " + albumVM.refreshLabel
             iconName: "sort"
-            visible: albumVM.canReorder
+            visible: !root.docked && albumVM.canReorder
             height: visible ? implicitHeight : 0
             enabled: !albumVM.isBusy && albumTracksVM.trackCount > 1
             onTriggered: albumVM.reorderFromSource()
@@ -279,7 +313,7 @@ Item {
             iconName: root.reorderMode ? "check" : "grip"
             // Nothing to arrange on a single track, and nothing to arrange on an
             // empty album either — the same floor the other reorder uses.
-            enabled: albumTracksVM.trackCount > 1
+            enabled: root.tracks.trackCount > 1
             onTriggered: root.reorderMode = !root.reorderMode
         }
 
@@ -292,8 +326,8 @@ Item {
             objectName: "albumExport"
             text: "Export…"
             iconName: "download"
-            enabled: albumTracksVM.trackCount > 0
-            onTriggered: exportDialog.openForTracks(albumTracksVM.trackIds(), albumVM.name)
+            enabled: root.tracks.trackCount > 0
+            onTriggered: exportDialog.openForTracks(root.tracks.trackIds(), root.source.name)
         }
     }
 
@@ -312,11 +346,13 @@ Item {
         anchors.left: parent.left
         anchors.right: parent.right
         anchors.bottom: parent.bottom
-        sideMargin: Theme.gapXl
+        sideMargin: root.docked ? Theme.gap : Theme.gapXl
 
         mode: "album"
-        listVM: albumTracksVM
+        listVM: root.tracks
         active: root.active
+        docked: root.docked
+        keepPlace: root.docked
         // Not `columnLayouts.library`, though these are the library's columns:
         // hiding the artwork widens this page's column budget, and a budget is
         // held by the layout object rather than by the table. See ColumnLayouts.
@@ -333,7 +369,7 @@ Item {
         showArt: Theme.prefs.albumArtwork
         reorderable: root.reorderMode
 
-        emptyText: albumVM.hasAlbum
+        emptyText: root.source.hasAlbum
                    ? "Nothing on this album is in the library"
                    : "No album is open"
         onGenerateBackingRequested: function (ids) { root.generateBackingRequested(ids) }
@@ -341,8 +377,17 @@ Item {
         onCopied: toast.show("Copied to clipboard", false)
     }
 
-    AlbumUnifyDialog { id: unifyDialog }
-    AlbumSplitDialog { id: splitDialog }
+    Loader {
+        id: repairs
+        anchors.fill: parent
+        active: !root.docked
+        sourceComponent: Item {
+            property alias unify: unifyDialog
+            property alias split: splitDialog
+            AlbumUnifyDialog { id: unifyDialog }
+            AlbumSplitDialog { id: splitDialog }
+        }
+    }
 
     ExportDialog {
         id: exportDialog

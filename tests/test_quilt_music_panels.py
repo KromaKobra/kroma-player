@@ -13,6 +13,7 @@ import pytest
 import shiboken6
 
 from app.gui.quilt import runtime_root
+from nocturne_shell import wait
 from test_gui_bundle import rcc  # noqa: F401
 from test_quilt_shell import MUSIC_PANELS, WORKSPACE, click_action, compiled, load_workspace  # noqa: F401
 from test_tile_size import backend  # noqa: F401
@@ -79,7 +80,7 @@ def below(item):
 
 
 def settle():
-    QTest.qWait(40)
+    wait(40)
     QCoreApplication.sendPostedEvents(None, QEvent.Type.DeferredDelete)
 
 
@@ -119,7 +120,7 @@ def test_a_panel_is_added_from_the_title_bar(shell, name):
     assert shell.panel(name).isVisible()
     click_action(shell.window, "Done")
     assert shell.panel(name).isVisible()
-    QTest.qWait(400)
+    wait(400)
     assert json.loads(shell.settings.sessionValue(WORKSPACE, ""))["custom"]
     # Reset is the way back to the familiar row.
     click_action(shell.window, "Customize Layout")

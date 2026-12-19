@@ -18,6 +18,8 @@ from PySide6.QtGui import QGuiApplication, QInputDevice
 from PySide6.QtQuick import QQuickItem, QQuickWindow
 from shiboken6 import isValid
 
+from app.utils.qml_lifetime import empty_when_destroyed
+
 
 def configure_wheel_scrolling(app: QGuiApplication) -> None:
     """Apply the app's 2x wheel distance once, before constructing viewports.
@@ -39,6 +41,12 @@ class _ScrollInterrupts(QObject):
         super().__init__(app)
         self.controllers = WeakSet()
         app.installEventFilter(self)
+
+    def watch(self, controller):
+        # A weak reference is not enough, because PySide keeps the Python half of
+        # a controller that QML has destroyed.
+        self.controllers = WeakSet(c for c in self.controllers if isValid(c))
+        self.controllers.add(controller)
 
     def eventFilter(self, obj, event):
         kind = event.type()
@@ -81,7 +89,8 @@ class ScrollGestureController(QObject):
         app = QGuiApplication.instance()
         if not hasattr(app, "_kroma_scroll_interrupts"):
             app._kroma_scroll_interrupts = _ScrollInterrupts(app)
-        app._kroma_scroll_interrupts.controllers.add(self)
+        app._kroma_scroll_interrupts.watch(self)
+        empty_when_destroyed(self)
 
     @Property(QQuickItem, notify=targetChanged)
     def target(self):

@@ -351,7 +351,7 @@ with edited QML it is those plus one `rcc` run, around 50 ms.
 | Change what invalidates an install | `source_fingerprint()`. Anything that changes the bytes rcc writes has to be in the digest, or an upgrade silently does not happen |
 | Change the compression | `RCC_COMPRESS_ALGO` / `RCC_COMPRESS_LEVEL`. They are folded into the build id, so every bundle rebuilds — which is correct |
 | Ship a second official GUI | `OFFICIAL_GUI_NAME` is a single name today. `ensure_official_gui_installed()` already takes a `name`; the resolver's default step would need to become a list |
-| Let a GUI be switched without a restart | `GuiViewModel.select()`. It would mean tearing down the engine, dropping every `TrackQuery` (calling `detach()` on each), unmounting the old bundle and rebuilding — the current answer is that the restart is cheaper |
+| Let a GUI be switched without a restart | `GuiViewModel.select()`. It would mean tearing down the engine, dropping every `TrackQuery`, unmounting the old bundle and rebuilding — the current answer is that the restart is cheaper |
 
 ---
 

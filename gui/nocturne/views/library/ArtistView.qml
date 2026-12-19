@@ -21,13 +21,22 @@ Item {
     property bool active: false
     property var columnLayouts: null
 
+    // Whose page this is: `artistVM`, the one the Artists tab has open, or a
+    // LibraryArtist of somebody's own. See BrowsePanel.
+    property var source: artistVM
+    property bool docked: false
+    property bool canGoBack: true
+    readonly property alias table: table
+
     // Forwarded up to the window, which owns navigation.
     signal done()
+    signal closeRequested()
+    signal openInMainRequested()
     signal editArtistRequested(int artistId)
     signal editTrackRequested(int trackId)
     signal generateBackingRequested(var trackIds)
 
-    readonly property int artistId: artistVM.artistId
+    readonly property int artistId: source.artistId
 
     // ---------------------------------------------------------------- tracks
 
@@ -44,8 +53,9 @@ Item {
         sortAscending: false
     }
 
+    // What the editor reports, shown on the tab its edits are made in.
     Connections {
-        target: artistVM
+        target: root.docked ? null : artistVM
         function onError_occurred(message) { toast.show(message, true) }
         function onRefreshed(id) { toast.show("Updated from " + artistVM.refreshLabel, false) }
     }
@@ -62,16 +72,16 @@ Item {
         anchors.right: parent.right
 
         kicker: "ARTIST"
-        title: artistVM.hasArtist ? artistVM.name : "Artist"
-        coverHash: artistVM.imageHash
+        title: root.source.hasArtist ? root.source.name : "Artist"
+        coverHash: root.source.imageHash
         artRadius: 76
         // A face is not artwork: the disc glyph the placeholder falls back to
         // belongs on a sleeve, so an unpictured artist keeps only the initial.
         artGlyph: false
         trackCount: artistTracks.count
         totalDuration: artistTracks.totalDuration
-        identifiedLabel: artistVM.identifiedLabel
-        identifiedIcon: artistVM.identifiedIcon
+        identifiedLabel: root.source.identifiedLabel
+        identifiedIcon: root.source.identifiedIcon
         canPlay: artistTracks.count > 0
         canShuffle: artistTracks.count > 1
         // No export: a playlist and an album are each a set of files somebody
@@ -81,11 +91,14 @@ Item {
         // have, and this page is where they are most likely to notice it. The
         // fix is in the editor, which is one row down in the menu — so the pip
         // is what points at the menu, and the menu holds the way through.
-        menuAlert: artistVM.needsAttention
+        menuAlert: root.source.needsAttention
         menuAlertTooltip: "This name looks like more than one artist"
 
-        backTooltip: "Back to Artists"
+        compact: root.docked
+        showBack: root.canGoBack
+        backTooltip: root.docked ? "Back" : "Back to Artists"
         onBackRequested: root.done()
+        onCloseRequested: root.closeRequested()
         onPlayRequested: playerVM.replaceQueueAndPlayEntries(table.entriesFor(artistTracks.trackIds()))
         onShuffleRequested: playerVM.replaceQueueAndPlayEntries(
                                 table.entriesFor(hero.shuffled(artistTracks.trackIds())))
@@ -100,12 +113,21 @@ Item {
         id: artistMenu
 
         PinMenuRow { contentType: "artist"; contentId: root.artistId }
+        PanelMenuRow { contentType: "artist"; contentId: root.artistId }
+        MenuRow {
+            objectName: "openInMain"
+            text: "Open in Main"
+            iconName: "navArtist"
+            visible: root.docked
+            height: visible ? implicitHeight : 0
+            onTriggered: root.openInMainRequested()
+        }
 
         MenuRow {
             objectName: "artistEdit"
             text: "Edit artist…"
             iconName: "edit"
-            visible: artistVM.hasArtist
+            visible: root.source.hasArtist
             height: visible ? implicitHeight : 0
             onTriggered: root.editArtistRequested(root.artistId)
         }
@@ -122,13 +144,15 @@ Item {
         anchors.left: parent.left
         anchors.right: parent.right
         anchors.bottom: parent.bottom
-        sideMargin: Theme.gapXl
+        sideMargin: root.docked ? Theme.gap : Theme.gapXl
 
         mode: "library"
         listVM: artistTracks
         active: root.active
+        docked: root.docked
+        keepPlace: root.docked
         columnLayout: root.columnLayouts ? root.columnLayouts.library : null
-        emptyText: artistVM.hasArtist
+        emptyText: root.source.hasArtist
                    ? "Nothing by this artist is in the library"
                    : "No artist is open"
         onGenerateBackingRequested: function (ids) { root.generateBackingRequested(ids) }

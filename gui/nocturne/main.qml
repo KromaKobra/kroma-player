@@ -380,8 +380,15 @@ Window {
         sequence: "Ctrl+F"
         onActivated: titleBar.focusSearch()
     }
-    Shortcut { sequence: "Alt+Left"; onActivated: mainWindow.visitHistory(content.history.cursor - 1) }
-    Shortcut { sequence: "Alt+Right"; onActivated: mainWindow.visitHistory(content.history.cursor + 1) }
+    // A browse panel with the keyboard has been somewhere of its own. The title
+    // bar's arrows are always Main's.
+    function stepHistory(by) {
+        const browser = workspace ? workspace.focusedBrowser : null
+        if (browser) browser.step(by)
+        else visitHistory(content.history.cursor + by)
+    }
+    Shortcut { sequence: "Alt+Left"; onActivated: mainWindow.stepHistory(-1) }
+    Shortcut { sequence: "Alt+Right"; onActivated: mainWindow.stepHistory(1) }
     Shortcut { sequence: "Ctrl+1"; onActivated: content.selectTab(0) }
     Shortcut { sequence: "Ctrl+2"; onActivated: content.selectTab(1) }
     Shortcut { sequence: "Ctrl+3"; onActivated: content.selectTab(2) }

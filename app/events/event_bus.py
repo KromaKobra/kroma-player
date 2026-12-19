@@ -21,6 +21,7 @@ class EventBus:
     
     def emit(self, event_type: str, *args, **kwargs) -> None:
         """Emit an event to all subscribers."""
-        if event_type in self._subscribers:
-            for handler in self._subscribers[event_type]:
-                handler(*args, **kwargs)
+        # A copy, because a handler may unsubscribe somebody. Taking an entry out
+        # of the list being walked would skip whoever came after it.
+        for handler in tuple(self._subscribers.get(event_type, ())):
+            handler(*args, **kwargs)

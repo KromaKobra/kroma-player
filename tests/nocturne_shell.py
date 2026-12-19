@@ -1,7 +1,7 @@
 """Run the same real-window fixtures against either Nocturne layout."""
 import os
 
-from PySide6.QtCore import QUrl
+from PySide6.QtCore import QEventLoop, QTimer, QUrl
 from PySide6.QtQuick import QQuickItem
 
 from app.gui import quilt
@@ -17,3 +17,16 @@ def load_window(engine, directory):
     if engine.rootObjects():
         dock = engine.rootObjects()[0].findChild(QQuickItem, "nocturneDock")
         assert (dock is not None) == candidate, "wrong shell loaded, check scripts/build-quilt"
+
+
+def wait(milliseconds):
+    """Run the event loop for a while, as `QTest.qWait` does, and let other threads in.
+
+    `qWait` keeps Python's lock until it returns. A cover is read on Qt's own thread
+    by a Python provider, which holds Qt's pixmap lock while it waits for Python's.
+    If the window then lays out a picture, each thread waits for the other for good.
+    The app is not exposed to this, because `app.exec()` gives the lock up.
+    """
+    loop = QEventLoop()
+    QTimer.singleShot(milliseconds, loop.quit)
+    loop.exec()

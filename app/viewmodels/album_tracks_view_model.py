@@ -30,6 +30,7 @@ from typing import Optional
 from PySide6.QtCore import Property, QModelIndex, Signal, Slot
 
 from app.events.event_bus import EventBus
+from app.events.subscriptions import Subscriptions
 from app.library.list_model import TrackListModel
 from app.library.row_cache import TrackRowCache
 from app.services.album_service import AlbumService
@@ -57,10 +58,11 @@ class AlbumTracksViewModel(TrackListModel):
 
         self._own_write: bool = False
 
-        event_bus.subscribe("track.deleted", self._on_track_deleted)
-        event_bus.subscribe("album.updated", self._on_album_updated)
-        event_bus.subscribe("album.reordered", self._on_reordered)
-        event_bus.subscribe("album.deleted", self._on_album_deleted)
+        listening = Subscriptions(event_bus, self)
+        listening.add("track.deleted", self._on_track_deleted)
+        listening.add("album.updated", self._on_album_updated)
+        listening.add("album.reordered", self._on_reordered)
+        listening.add("album.deleted", self._on_album_deleted)
 
     # ------------------------------------------------------------------
     # Writing
@@ -90,6 +92,11 @@ class AlbumTracksViewModel(TrackListModel):
     @Property(int, notify=album_changed)
     def albumId(self) -> int:  # noqa: N802
         return self._album_id
+
+    @albumId.setter
+    def albumId(self, album_id: int) -> None:  # noqa: N802
+        if int(album_id) != self._album_id:
+            self.load(album_id)
 
     @Property(str, notify=album_changed)
     def albumName(self) -> str:  # noqa: N802

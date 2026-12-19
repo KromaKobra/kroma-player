@@ -45,6 +45,22 @@ from app.viewmodels.worker_threads import own_worker
 logger = logging.getLogger(__name__)
 
 
+def contributor_rows(service: AlbumService, album_id: int) -> list:
+    """An album's credited artists, in the shape QML reads."""
+    if album_id <= 0:
+        return []
+    return [
+        {
+            "artistId": row["artist_id"],
+            "name": row["name"],
+            "imageHash": row["image_hash"],
+            "trackCount": row["track_count"],
+            "isMain": row["is_main"],
+        }
+        for row in service.contributing_artists(album_id)
+    ]
+
+
 class AlbumEditViewModel(QObject):
     """The album currently open in the editor, staged and saveable."""
 
@@ -101,6 +117,12 @@ class AlbumEditViewModel(QObject):
         self._unify_done = 0
         self._unify_total = 0
         self._pending_unify: Dict[str, Any] = {}
+        # Which album the running worker is for. The page can have moved on to
+        # another one by the time it answers.
+        self._working_on: int = 0
+
+        album_service.event_bus.subscribe("album.updated", self._on_album_updated)
+        album_service.event_bus.subscribe("album.deleted", self._on_album_deleted)
 
     # ==================================================================
     # Loading
@@ -113,16 +135,19 @@ class AlbumEditViewModel(QObject):
             self.clear()
             return
         self._album_id = int(album_id)
+        self._take(details)
+        self._ids.load(details.get("external_ids") or {})
+        self.album_changed.emit()
+        self.dirty_changed.emit()
+        self.ids_changed.emit()
+
+    def _take(self, details: Dict[str, Any]) -> None:
         self._details = details
         self._baseline = {
             "name": details.get("name", ""),
             "is_complete": bool(details.get("is_complete", False)),
         }
         self._staged = dict(self._baseline)
-        self._ids.load(details.get("external_ids") or {})
-        self.album_changed.emit()
-        self.dirty_changed.emit()
-        self.ids_changed.emit()
 
     @Slot()
     def reload(self) -> None:
@@ -149,6 +174,30 @@ class AlbumEditViewModel(QObject):
         self.album_changed.emit()
         self.dirty_changed.emit()
         self.ids_changed.emit()
+
+    def _on_album_updated(self, album) -> None:
+        """The open album changed somewhere else. Keep what is staged here.
+
+        Tracks can leave it from a page or a panel of its own, which moves its
+        counts and can un-tick ``is_complete``. A save has to compare against
+        that rather than against what was true when the editor opened.
+        """
+        if self._saving or album is None or int(album.id) != self._album_id:
+            return
+        details = self._service.details(self._album_id)
+        if details is None:
+            return
+        edited = {k: v for k, v in self._staged.items() if v != self._baseline.get(k)}
+        self._take(details)
+        self._staged.update(edited)
+        self._ids.rebase(details.get("external_ids") or {})
+        self.album_changed.emit()
+        self.dirty_changed.emit()
+        self.ids_changed.emit()
+
+    def _on_album_deleted(self, album_id: int) -> None:
+        if self._album_id > 0 and int(album_id) == self._album_id:
+            self.clear()
 
     # ==================================================================
     # Saving
@@ -222,12 +271,34 @@ class AlbumEditViewModel(QObject):
         worker.moveToThread(thread)
         thread.started.connect(worker.run)
         connect(worker)
+        self._run(thread, worker)
+
+    def _run(self, thread: QThread, worker: QObject) -> None:
         worker.failed.connect(self._on_worker_failed)
         own_worker(thread, worker, self._on_worker_stopped)
         self._worker_thread = thread
         self._worker = worker
+        self._working_on = self._album_id
         thread.start()
         self.fetching_changed.emit()
+
+    def _apply_fetched(self, album_id: int, **changes) -> None:
+        """Write a fetch's answer to the album it was asked about.
+
+        The page only hears of it while it still shows that album.
+        """
+        result = self._service.update(album_id, **changes)
+        if result.error:
+            self._report(album_id, result.error)
+        elif album_id == self._album_id:
+            self.load(album_id)
+            self.refreshed.emit(album_id)
+
+    def _report(self, album_id: int, message: str) -> None:
+        if album_id == self._album_id:
+            self.error_occurred.emit(message)
+        else:
+            logger.warning("Album %s: %s", album_id, message)
 
     @Property(bool, notify=ids_changed)
     def canRefresh(self) -> bool:  # noqa: N802
@@ -322,26 +393,17 @@ class AlbumEditViewModel(QObject):
         )
 
     def _on_refresh_fetched(self, info, cover_hash: str, _master) -> None:
-        if self._album_id <= 0:
+        album_id = self._working_on or self._album_id
+        if album_id <= 0:
             return
         name = str((info or {}).get("name") or "")
         if not name and not cover_hash:
-            self.error_occurred.emit("The source had nothing to refresh this album with")
+            self._report(album_id, "The source had nothing to refresh this album with")
             return
         # Only what was actually supplied. An empty hash means the cover could
         # not be reached, never that the album has none, so the stored artwork
         # stays rather than being cleared.
-        result = self._service.update(
-            self._album_id,
-            name=name or None,
-            cover_hash=cover_hash or None,
-        )
-        if result.error:
-            self.error_occurred.emit(result.error)
-            return
-        album_id = self._album_id
-        self.load(album_id)
-        self.refreshed.emit(album_id)
+        self._apply_fetched(album_id, name=name or None, cover_hash=cover_hash or None)
 
     @Slot()
     def identifyFromTracks(self) -> None:  # noqa: N802
@@ -381,19 +443,10 @@ class AlbumEditViewModel(QObject):
         )
 
     def _on_identified(self, ids, _name: str, cover_hash: str) -> None:
-        if self._album_id <= 0 or not ids:
+        album_id = self._working_on or self._album_id
+        if album_id <= 0 or not ids:
             return
-        result = self._service.update(
-            self._album_id,
-            ids=dict(ids),
-            cover_hash=cover_hash or None,
-        )
-        if result.error:
-            self.error_occurred.emit(result.error)
-            return
-        album_id = self._album_id
-        self.load(album_id)
-        self.refreshed.emit(album_id)
+        self._apply_fetched(album_id, ids=dict(ids), cover_hash=cover_hash or None)
 
     @Slot()
     def reorderFromSource(self) -> None:  # noqa: N802
@@ -425,16 +478,17 @@ class AlbumEditViewModel(QObject):
 
     def _on_tracklist_fetched(self, results: list) -> None:
         """Apply the fetched running order. Main thread — this writes."""
-        if self._album_id <= 0:
+        album_id = self._working_on or self._album_id
+        if album_id <= 0:
             return
         # The rows straight through, not the ids off them. A position carries
         # several candidate ids and a title, and the service needs all of it:
         # an album of local rips has no external id to be matched by at all.
-        outcome = self._service.reorder_from_release(
-            self._album_id, list(results or [])
-        )
+        outcome = self._service.reorder_from_release(album_id, list(results or []))
         if outcome.error:
-            self.error_occurred.emit(outcome.error)
+            self._report(album_id, outcome.error)
+            return
+        if album_id != self._album_id:
             return
 
         # Named, not just counted. "Two tracks moved to the end" leaves the user
@@ -452,12 +506,13 @@ class AlbumEditViewModel(QObject):
         self.reorder_completed.emit(len(outcome.matched), outcome.moved, titles)
 
     def _on_worker_failed(self, message: str) -> None:
-        self.error_occurred.emit(message or "Could not reach the source")
+        self._report(self._working_on or self._album_id, message or "Could not reach the source")
 
     def _on_worker_stopped(self) -> None:
         self._worker_thread = None
         self._worker = None
         self._unify_worker = None
+        self._working_on = 0
         self.fetching_changed.emit()
 
     # ==================================================================
@@ -503,18 +558,7 @@ class AlbumEditViewModel(QObject):
         one ``CoverArt`` reads either — but a GUI that already knows what an
         artist looks like should not have to learn a second name for it here.
         """
-        if self._album_id <= 0:
-            return []
-        return [
-            {
-                "artistId": row["artist_id"],
-                "name": row["name"],
-                "imageHash": row["image_hash"],
-                "trackCount": row["track_count"],
-                "isMain": row["is_main"],
-            }
-            for row in self._service.contributing_artists(self._album_id)
-        ]
+        return contributor_rows(self._service, self._album_id)
 
     # ==================================================================
     # Artwork repair
@@ -633,13 +677,8 @@ class AlbumEditViewModel(QObject):
         worker.progress.connect(self._on_unify_progress)
         worker.finished.connect(self._on_unify_finished)
         worker.cancelled.connect(self._on_unify_finished)
-        worker.failed.connect(self._on_worker_failed)
-        own_worker(thread, worker, self._on_worker_stopped)
-        self._worker_thread = thread
-        self._worker = worker
         self._unify_worker = worker
-        thread.start()
-        self.fetching_changed.emit()
+        self._run(thread, worker)
 
     def _on_unify_progress(self, done: int, total: int) -> None:
         self._unify_done = int(done)
@@ -658,11 +697,13 @@ class AlbumEditViewModel(QObject):
         self._pending_unify = {}
         if not cover_hash or not written:
             return
+        album_id = self._working_on or self._album_id
         changed = self._service.apply_unified_cover(
-            self._album_id, cover_hash, [int(t) for t in written]
+            album_id, cover_hash, [int(t) for t in written]
         )
-        self.reload()
-        self.unify_completed.emit(changed)
+        if album_id == self._album_id:
+            self.reload()
+            self.unify_completed.emit(changed)
 
     @Slot()
     def cancelUnify(self) -> None:  # noqa: N802

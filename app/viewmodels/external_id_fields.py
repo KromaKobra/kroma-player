@@ -23,7 +23,7 @@ Nothing here is Qt. An editor holds one of these and exposes ``fields()`` as a
 """
 from __future__ import annotations
 
-from typing import Any, Dict, List, Mapping, Optional, Tuple
+from typing import Any, Dict, Iterable, List, Mapping, Optional, Tuple
 
 from app.plugins.icons import icon_url
 
@@ -33,6 +33,14 @@ def kind_icon(kind: Any) -> str:
     icon = getattr(kind, "icon", "")
     plugin_id = getattr(kind, "plugin_id", "")
     return icon_url(plugin_id, icon) if icon and plugin_id else ""
+
+
+def identified_as(ids: Mapping[str, Any], kinds: Iterable[Any]) -> Dict[str, str]:
+    """The first of *kinds* that *ids* holds, as ``{label, iconUrl}``, or empty."""
+    for kind in kinds:
+        if ids.get(kind.key):
+            return {"label": kind.source_label or kind.label, "iconUrl": kind_icon(kind)}
+    return {}
 
 
 class IdStaging:
@@ -59,6 +67,15 @@ class IdStaging:
 
     def revert(self) -> None:
         self._staged = dict(self._baseline)
+
+    def rebase(self, ids: Mapping[str, Any]) -> None:
+        """Take a fresh baseline and keep what the user has changed."""
+        edited = {
+            key: value for key, value in self._staged.items()
+            if value != self._baseline.get(key, "")
+        }
+        self.load(ids)
+        self._staged.update(edited)
 
     def settle(self, key: str, value: str) -> None:
         """Record *value* as both saved and staged — a write that happened elsewhere."""
@@ -130,10 +147,7 @@ class IdStaging:
         Empty when there is none — which is what "unidentified" means on screen,
         whatever the row holds under a plugin that is off.
         """
-        for kind in self.declarations():
-            if self._baseline.get(kind.key):
-                return {"label": kind.source_label or kind.label, "iconUrl": kind_icon(kind)}
-        return {}
+        return identified_as(self._baseline, self.declarations())
 
     # -- writing -----------------------------------------------------------
 

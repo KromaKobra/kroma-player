@@ -21,7 +21,7 @@ Check a box only once the phase's exit checks pass. Record partial work under [H
 - [x] 05 — Replace the fixed shell with three panels ([Linux opt-in candidate](shell/README.md))
 - [x] 06 — Add layout editing and session recovery ([Linux opt-in candidate](shell/README.md#customize-one-layout-phase-06))
 - [x] 07 — Extract music panels and manage their activity ([Linux opt-in candidate](shell/README.md#music-panels-phase-07))
-- [ ] 08 — Support independent browsing panels
+- [x] 08 — Support independent browsing panels ([Linux opt-in candidate](shell/README.md#browse-panels-phase-08))
 - [ ] 09 — Add named workspaces and presets
 - [ ] 10 — Enable detached windows
 - [ ] 11 — Verify performance, packaging, and upgrade behavior
@@ -274,3 +274,24 @@ Started clean at Kroma 8aa6a05 and Quilt a775407. Verified that the sibling's ru
 - Found and left alone: Customize Layout widens Navigation from 240 to 360 px in a 1440 px window. 8aa6a05 does the same.
 - Unverified: dragging a panel's tab with a real pointer (tests use Quilt's public layout calls and the title bar menu), native window behavior, GPU pacing and effects, audible underruns, long sessions, large queues in a panel, cold starts, frozen packaging, hosted CI and Windows. The minimum-size cap at the screen's size was only exercised on the 800 × 800 offscreen screen.
 - Recovery: omit the switch, or use Reset Layout and Done. Next is phase 08, independent browsing panels. Main still owns one router and one set of pages, which is where it starts. No phase 08 work has begun.
+
+### Phase 08 — 2026-12-18 — complete on Linux, offscreen
+
+Started clean at Kroma 4412276 and Quilt a775407. Verified that the sibling still matches packaging/quilt/docking.patch, that the staged native runtime loads, and the phase 05 to 07 shell and tests (80 related cases passed before any edit). Phase 02 hosted packaging checks remain open and did not block this work. Nothing was staged, committed, pushed or released.
+
+- [Try the panels and read what is separate and what is shared](shell/README.md#browse-panels-phase-08). Launch with `python run.py --quilt-shell` and choose Open in new panel from the menu of an artist, album or playlist. The fixed shell and the familiar row are unchanged.
+- Each panel owns its record, list, history, selection, scroll position and column fit. Database, row cache, covers, queue, playback and the editors stay single. Search, library lists, imports and plugin source pages stay in Main, as application state or as the place panels are opened from.
+- Four read-only QML types (LibraryArtist, LibraryAlbum, AlbumTracks, PlaylistTracks) and writable ids on two view models were added to API 18, which has not shipped. Third-party GUIs can use them without Quilt. The artist, album and playlist pages take their record as a property, so Main and the panels use the same files.
+- One editor per kind of record, in Main, is what rules out conflicting saves. A save reaches every list through the event bus. An editor whose record changed elsewhere takes the new values and keeps what was typed.
+- Late results, existing bug: a plugin refresh or identification that finished after the user had opened another artist, album or track was written to the one now open. It now goes to the one it was started for.
+- Memory, existing bug: PySide never frees the Python half of an object QML created from a Python type. Pages used to live as long as the application, so it did not show. The list types, ScrollGestureController and WheelForwarder now give up their data when destroyed. 160 cycles of opening and closing two panels grew the heap by 8.3 MiB before the last two were fixed, and by nothing measurable after.
+- Customize Layout no longer widens Navigation from 240 to 360 px, which phase 07 had found and left alone. A first browse panel would have made the same jump.
+- Quilt decision: no change. `addPanel`, `removePanel` and the public layout calls were enough for panels created at run time.
+- Workspace version stays 1 with an optional `panels` list. Phase 06 and 07 sessions load. A phase 07 build rejects a layout with browse panels and starts from the familiar row.
+- Fedora 45, Python 3.15.3, PySide6 6.12.1, offscreen. `python scripts/build-gui` produced build 97693fde01c34a26. `python scripts/smoke-quilt` passed with and without --shell, no QML warnings. tests/test_quilt_browse_panels.py has 35 cases on a compiled bundle, tests/test_library_types.py 9 and tests/test_late_results.py 12. Undoing each of 13 changes in a scratch copy made at least one of them fail.
+- The full suite ran in both shells, 3012 tests each. The same three tests failed in each as at 4412276: test_song_selection_and_context_actions_survive_a_layout_switch, test_the_menu_opens_under_the_button_and_hangs_left, and test_too_many_names_are_held_back (only when its whole file runs). The docs checker reports 153 findings, as before, none under docs/quilt.
+- test_reversing_relocation_continues_from_displayed_position, an animation test against the wall clock, failed in one of four full runs and in 2 of 30 repeats of its file on a loaded machine, against 0 of 30 at 4412276. On its own it passed 70 of 70 at both. It loads only the sidebar, which this phase did not change, so load is the likely cause, but that is not proven.
+- The dock tests could hang for good, in about 1 of 90 runs. `QTest.qWait` keeps Python's lock, and a cover read at that moment waits for it while holding Qt's. They now use `wait()` from tests/nocturne_shell.py, and 144 runs passed. Other test files still call `qWait` with the same small risk. The application is not affected.
+- [Measurements](shell/README.md#what-browse-panels-cost) use five alternating warm runs per revision and shell. Without a browse panel the timings overlap, with about 2 MiB more memory. A panel shows its rows in 71 to 76 ms. Two visible artist panels cost no track-change time that stands out from the drift of the run. About 20 MiB stays in use after the first panels close and does not grow.
+- Unverified: pressing and dragging with a real pointer and keyboard (tests synthesize both), native window behavior, GPU pacing and effects, long sessions, libraries far above 1200 tracks in several panels, real plugin sources answering late (tests use stand-ins), cold starts, frozen packaging, hosted CI and Windows.
+- Recovery: launch without --quilt-shell, or use Reset Layout, which closes the browse panels. Next is phase 09.

@@ -10,10 +10,11 @@ selection, clipboard, input helpers, and its existing public primitives.
 | `artwork/` | `CoverArt`, `CornerMask`, `AmbientBackdrop` |
 | `chips/` | `EntityChips`, artist/album pickers, `ChipStack`, `ContributorChips` |
 | `controls/` | General buttons, fields, menus, labels, `ViewHeader`, `Toast` |
+| `docking/` | The optional Quilt shell: `DockShell`, `BrowsePanel`, and `Workspace.js` (what a saved layout may hold) |
 | `dialogs/` | Shared prompts and playlist, backup, export, consent, update dialogs |
 | `editing/` | Metadata field/slider rows, external IDs, album split/unify dialogs |
 | `importing/` | Import sources, split button, status legend, scan options dialog |
-| `library/` | Collection grids/lists, cards/delegates, detail hero, badges, display options |
+| `library/` | Collection grids/lists, cards/delegates, detail hero, badges, display options, `PlaylistActions` (one playlist's menu and dialogs) |
 | `playback/` | Player bar, seek/volume, `LyricsPane` (reading, editing, retiming), its timeline, `ArtworkPane`, equalizer, focus handle |
 | `search/` | `SearchChip`, `FilterPopup`, `TopMatches`, `SearchMessage`, and `Filters.js` (all filter wording) |
 | `settings/` | Searchable setting controls, page/tab layout, vault move guide |
@@ -45,6 +46,15 @@ existing component bodies, delegates, caches, and shared mask ownership remain
 the same.
 
 See [the settings guide](settings/README.md) when adding controls or settings pages.
+
+`controls/PanelMenuRow` offers `Open in new panel` for an artist, album or playlist.
+It hides itself when `BrowsePanels.available` is false, as in the fixed shell. Any
+menu can hold one, because it reaches the dock through that singleton.
+
+`ArtistView`, `AlbumView` and `PlaylistPage` take the record they show as a
+property. `docked` marks one in a browse panel: the header is compact and edits are
+sent to the main page. Read the record from that property in these three, and not
+from `artistVM`, `albumVM`, `albumTracksVM` or `playlistTracksVM`.
 
 `controls/PinMenuRow` offers `Pin to sidebar` for one unpinned library item.
 It reads cached `pinsVM.items` to update visibility without querying on hover.

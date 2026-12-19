@@ -156,20 +156,138 @@ Q.DockArea {
     property var original: null
     property string defaultRow: ""
     readonly property bool editing: original !== null
-    readonly property bool freeLayout: editing || custom
+    readonly property bool freeLayout: editing || custom || browsers.length > 0
     property string lastSaved: ""
     property Timer debounce: Timer {
         interval: 300
         onTriggered: dock.flush()
     }
 
+    // ------------------------------------------------------- browse panels
+    //
+    // An artist, album or playlist each, made on request and gone when closed.
+    // They are made before a layout naming them is restored, because Quilt
+    // leaves out what it does not know. See BrowsePanel.
+
+    property var browsers: []
+    readonly property var focusedBrowser: browsers.find(one => one.hasKeys) || null
+    property Component browser: BrowsePanel { shell: dock }
+
+    function create(id, what) {
+        const made = browser.createObject(dock, { panelId: id })
+        addPanel(made, false)
+        made.restore(what)
+        browsers = browsers.concat([made])
+        return made
+    }
+    function discard(one) {
+        browsers = browsers.filter(other => other !== one)
+        removePanel(one.panelId)
+        one.destroy()
+    }
+
+    function browse(kind, entity) {
+        if (!ready || !BrowsePanels.kinds.includes(kind) || !(entity > 0)) return null
+        sweep()
+        const open = browsers.filter(one => one.isOpen)
+        if (browsers.length >= Workspace.browseLimit) {
+            keyTarget.navigationFailed("Close a panel to make room for another")
+            return null
+        }
+        let number = 1
+        while (panel("browse-" + number)) ++number
+        const id = "browse-" + number
+        ready = false
+        const before = freeLayout ? saveLayout() : measured(saveLayout())
+        const made = create(id, { kind: kind, entity: entity, scroll: 0, selected: [] })
+        restoreLayout(Workspace.place(before, id, open.map(one => one.panelId)))
+        ready = true
+        openPanel(id)
+        made.takeKeys()
+        schedule()
+        return made
+    }
+
+    // Closed panels of this kind are finished with. While the layout is being
+    // edited they wait, because Cancel puts them back.
+    function sweep() {
+        if (!ready || editing) return
+        const closed = browsers.filter(one => !one.isOpen)
+        if (!closed.length) return
+        closed.forEach(discard)
+        if (!freeLayout) familiarRow()
+        schedule()
+    }
+
+    // With the last of them gone an arrangement nobody customized is the plain
+    // row again. A rail that was closed meanwhile is a collapsed one there.
+    function familiarRow() {
+        const open = details.isOpen
+        ready = false
+        if (!rail.isOpen) navigation.collapsed = true
+        windowState.infoOpen = open
+        resetLayout()
+        if (open) details.open()
+        ready = true
+    }
+
+    // The plain row gets its sidebar widths from constraints, and its stored
+    // shares mean nothing. Once those go the shares are all there is.
+    function measured(layout) {
+        const row = layout.main.row
+        if (!row || !row.every(child => child.tabs)) return layout
+        const widths = row.map(child => Math.max(1, panel(child.current).width))
+        const sum = widths.reduce((total, width) => total + width, 0)
+        row.forEach((child, i) => child.size = widths[i] / sum)
+        return layout
+    }
+
+    // Keyboard focus goes where the mouse was pressed. Only a browse panel takes
+    // it from Main, and only a press elsewhere gives it back.
+    property PointHandler presses: PointHandler {
+        parent: dock
+        acceptedButtons: Qt.AllButtons
+        onActiveChanged: {
+            if (!active) return
+            const at = point.scenePosition
+            const pressed = dock.browsers.find(one => one.visible && one.contains(one.mapFromItem(null, at)))
+            if (pressed) pressed.takeKeys()
+            else if (dock.focusedBrowser) dock.keyTarget.forceActiveFocus()
+        }
+    }
+    // Choosing a tab counts as going there.
+    onActivePanelChanged: {
+        const chosen = browsers.find(one => one === activePanel)
+        if (chosen && ready) Qt.callLater(() => { if (chosen.visible) chosen.takeKeys() })
+    }
+
+    Component.onCompleted: BrowsePanels.dock = dock
+    Component.onDestruction: if (BrowsePanels.dock === dock) BrowsePanels.dock = null
+
+    // ------------------------------------------------------------ the session
+
     function snapshot() {
-        return { version: 1, custom: custom, layout: saveLayout(),
-                 rail: navigation.expandedWidth, collapsed: navigation.collapsed,
-                 details: windowState.infoWidth }
+        const state = { version: 1, custom: custom, layout: saveLayout(),
+                        rail: navigation.expandedWidth, collapsed: navigation.collapsed,
+                        details: windowState.infoWidth }
+        // A closed one is not worth saving, nor is a selection of thousands.
+        const open = browsers.filter(one => one.isOpen).map(one => one.describe())
+        if (open.length) {
+            state.panels = open
+            open.forEach(one => {
+                if (one.selected.length > Workspace.selectionLimit) one.selected = []
+            })
+        }
+        state.layout.closed = state.layout.closed.filter(id => !id.startsWith("browse-"))
+        return state
     }
 
     function apply(state) {
+        const wanted = state.panels || []
+        browsers.filter(one => !wanted.some(what => what.id === one.panelId)).forEach(discard)
+        // One that is still here keeps its page and its place.
+        wanted.filter(what => !browsers.some(one => one.panelId === what.id))
+            .forEach(what => create(what.id, what))
         custom = state.custom
         navigation.expandedWidth = state.rail
         navigation.collapsed = state.collapsed
@@ -182,7 +300,7 @@ Q.DockArea {
     // in a panel would go on typing into a draft behind another tab. A closed
     // panel takes it away altogether, and playback keys with it.
     function releaseKeys() {
-        if (!ready || !keyTarget) return
+        if (!dock || !ready || !keyTarget) return
         const item = dock.Window.activeFocusItem
         if (item && item.visible && item !== dock.parent) return
         if (item && item !== keyTarget) item.focus = false
@@ -234,6 +352,7 @@ Q.DockArea {
         if (!ready) return
         if (freeLayout) windowState.infoOpen = details.isOpen
         schedule()
+        if (browsers.length) Qt.callLater(sweep)
     }
 
     // A closing spring can leave details mounted after the toggle commits.
@@ -245,8 +364,11 @@ Q.DockArea {
         if (!ready || editing || resizing) return
         settleRow()
         flush()
-        original = snapshot()
-        defaultRow = custom ? "" : JSON.stringify(original.layout)
+        const before = snapshot()
+        const layout = freeLayout ? null : measured(saveLayout())
+        original = before
+        if (layout) restoreLayout(layout)
+        defaultRow = custom ? "" : JSON.stringify(saveLayout())
     }
 
     function cancel() {
@@ -263,6 +385,7 @@ Q.DockArea {
         custom = defaultRow !== JSON.stringify(saveLayout())
         original = null
         schedule()
+        sweep()
     }
 
     function reset() {

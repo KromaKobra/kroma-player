@@ -111,6 +111,7 @@ class TrackListModel(QAbstractListModel):
     ) -> None:
         super().__init__(parent)
         self._cache = row_cache if row_cache is not None else library_context().row_cache
+        self._cache.watch(self)
         self._selection: SelectionStore = selection if selection is not None else InMemorySelection()
 
         self._ids: list[int] = []
@@ -490,6 +491,11 @@ class TrackListModel(QAbstractListModel):
         if track_id in self._ids:
             # An edit can have changed the track's length.
             self._invalidate_total_duration()
+
+    def repaint_tracks(self, track_ids: set[int]) -> None:
+        """Repaint the rows showing any of *track_ids*, read afresh."""
+        self._unresolved -= track_ids
+        self._emit_changed([i for i, tid in enumerate(self._ids) if tid in track_ids])
 
     # ------------------------------------------------------------------
     # Slots

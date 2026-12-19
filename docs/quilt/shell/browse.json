@@ -1,0 +1,980 @@
+{
+ "head-fixed": [
+  {
+   "launch": {
+    "ms": 638.7,
+    "rssKiB": 371216
+   },
+   "familiar": {
+    "cpuPct": 1.35,
+    "frames": 43,
+    "rssKiB": 410100,
+    "changeMs": 3.26,
+    "objects": 14166,
+    "handlers": 111
+   },
+   "mainArtistMs": 92.1,
+   "afterMainArtist": {
+    "cpuPct": 1.66,
+    "frames": 44,
+    "rssKiB": 454872,
+    "changeMs": 4.68,
+    "objects": 14194,
+    "handlers": 111
+   }
+  },
+  {
+   "launch": {
+    "ms": 642.4,
+    "rssKiB": 371440
+   },
+   "familiar": {
+    "cpuPct": 1.26,
+    "frames": 43,
+    "rssKiB": 410352,
+    "changeMs": 3.42,
+    "objects": 14166,
+    "handlers": 111
+   },
+   "mainArtistMs": 69.2,
+   "afterMainArtist": {
+    "cpuPct": 1.63,
+    "frames": 46,
+    "rssKiB": 453300,
+    "changeMs": 5.25,
+    "objects": 14194,
+    "handlers": 111
+   }
+  },
+  {
+   "launch": {
+    "ms": 610.2,
+    "rssKiB": 371288
+   },
+   "familiar": {
+    "cpuPct": 1.48,
+    "frames": 44,
+    "rssKiB": 410180,
+    "changeMs": 3.46,
+    "objects": 14166,
+    "handlers": 111
+   },
+   "mainArtistMs": 91.4,
+   "afterMainArtist": {
+    "cpuPct": 1.75,
+    "frames": 45,
+    "rssKiB": 453272,
+    "changeMs": 5.35,
+    "objects": 14194,
+    "handlers": 111
+   }
+  },
+  {
+   "launch": {
+    "ms": 621.0,
+    "rssKiB": 370436
+   },
+   "familiar": {
+    "cpuPct": 1.78,
+    "frames": 44,
+    "rssKiB": 409448,
+    "changeMs": 3.45,
+    "objects": 14166,
+    "handlers": 111
+   },
+   "mainArtistMs": 91.9,
+   "afterMainArtist": {
+    "cpuPct": 1.48,
+    "frames": 43,
+    "rssKiB": 453916,
+    "changeMs": 4.88,
+    "objects": 14194,
+    "handlers": 111
+   }
+  },
+  {
+   "launch": {
+    "ms": 641.0,
+    "rssKiB": 371256
+   },
+   "familiar": {
+    "cpuPct": 1.23,
+    "frames": 45,
+    "rssKiB": 410212,
+    "changeMs": 3.4,
+    "objects": 14166,
+    "handlers": 111
+   },
+   "mainArtistMs": 90.9,
+   "afterMainArtist": {
+    "cpuPct": 1.3,
+    "frames": 47,
+    "rssKiB": 453252,
+    "changeMs": 5.15,
+    "objects": 14194,
+    "handlers": 111
+   }
+  }
+ ],
+ "head-quilt": [
+  {
+   "launch": {
+    "ms": 660.1,
+    "rssKiB": 376504
+   },
+   "familiar": {
+    "cpuPct": 1.21,
+    "frames": 44,
+    "rssKiB": 415984,
+    "changeMs": 4.62,
+    "objects": 14224,
+    "handlers": 111
+   },
+   "mainArtistMs": 90.2,
+   "afterMainArtist": {
+    "cpuPct": 1.42,
+    "frames": 44,
+    "rssKiB": 462636,
+    "changeMs": 6.39,
+    "objects": 14252,
+    "handlers": 111
+   }
+  },
+  {
+   "launch": {
+    "ms": 699.2,
+    "rssKiB": 375432
+   },
+   "familiar": {
+    "cpuPct": 1.44,
+    "frames": 46,
+    "rssKiB": 417408,
+    "changeMs": 4.87,
+    "objects": 14224,
+    "handlers": 111
+   },
+   "mainArtistMs": 90.9,
+   "afterMainArtist": {
+    "cpuPct": 1.61,
+    "frames": 46,
+    "rssKiB": 461632,
+    "changeMs": 5.75,
+    "objects": 14252,
+    "handlers": 111
+   }
+  },
+  {
+   "launch": {
+    "ms": 638.4,
+    "rssKiB": 376352
+   },
+   "familiar": {
+    "cpuPct": 1.38,
+    "frames": 47,
+    "rssKiB": 415980,
+    "changeMs": 5.1,
+    "objects": 14224,
+    "handlers": 111
+   },
+   "mainArtistMs": 90.2,
+   "afterMainArtist": {
+    "cpuPct": 1.71,
+    "frames": 45,
+    "rssKiB": 458368,
+    "changeMs": 5.37,
+    "objects": 14252,
+    "handlers": 111
+   }
+  },
+  {
+   "launch": {
+    "ms": 657.4,
+    "rssKiB": 376368
+   },
+   "familiar": {
+    "cpuPct": 1.26,
+    "frames": 46,
+    "rssKiB": 416464,
+    "changeMs": 6.04,
+    "objects": 14224,
+    "handlers": 111
+   },
+   "mainArtistMs": 89.1,
+   "afterMainArtist": {
+    "cpuPct": 2.12,
+    "frames": 45,
+    "rssKiB": 462480,
+    "changeMs": 6.56,
+    "objects": 14252,
+    "handlers": 111
+   }
+  },
+  {
+   "launch": {
+    "ms": 636.3,
+    "rssKiB": 376280
+   },
+   "familiar": {
+    "cpuPct": 1.13,
+    "frames": 47,
+    "rssKiB": 418204,
+    "changeMs": 4.48,
+    "objects": 14224,
+    "handlers": 111
+   },
+   "mainArtistMs": 59.9,
+   "afterMainArtist": {
+    "cpuPct": 1.31,
+    "frames": 47,
+    "rssKiB": 458436,
+    "changeMs": 5.49,
+    "objects": 14252,
+    "handlers": 111
+   }
+  }
+ ],
+ "now-fixed": [
+  {
+   "launch": {
+    "ms": 672.3,
+    "rssKiB": 373200
+   },
+   "familiar": {
+    "cpuPct": 1.29,
+    "frames": 43,
+    "rssKiB": 412136,
+    "changeMs": 3.77,
+    "objects": 14534,
+    "handlers": 124
+   },
+   "mainArtistMs": 103.0,
+   "afterMainArtist": {
+    "cpuPct": 1.73,
+    "frames": 42,
+    "rssKiB": 456660,
+    "changeMs": 4.7,
+    "objects": 14562,
+    "handlers": 124
+   }
+  },
+  {
+   "launch": {
+    "ms": 621.0,
+    "rssKiB": 373200
+   },
+   "familiar": {
+    "cpuPct": 1.2,
+    "frames": 42,
+    "rssKiB": 412584,
+    "changeMs": 3.61,
+    "objects": 14534,
+    "handlers": 124
+   },
+   "mainArtistMs": 89.8,
+   "afterMainArtist": {
+    "cpuPct": 2.03,
+    "frames": 45,
+    "rssKiB": 456876,
+    "changeMs": 5.29,
+    "objects": 14562,
+    "handlers": 124
+   }
+  },
+  {
+   "launch": {
+    "ms": 656.1,
+    "rssKiB": 373316
+   },
+   "familiar": {
+    "cpuPct": 1.5,
+    "frames": 45,
+    "rssKiB": 412320,
+    "changeMs": 4.12,
+    "objects": 14534,
+    "handlers": 124
+   },
+   "mainArtistMs": 62.1,
+   "afterMainArtist": {
+    "cpuPct": 1.74,
+    "frames": 45,
+    "rssKiB": 456124,
+    "changeMs": 5.1,
+    "objects": 14562,
+    "handlers": 124
+   }
+  },
+  {
+   "launch": {
+    "ms": 643.4,
+    "rssKiB": 372172
+   },
+   "familiar": {
+    "cpuPct": 1.39,
+    "frames": 47,
+    "rssKiB": 410564,
+    "changeMs": 2.96,
+    "objects": 14534,
+    "handlers": 124
+   },
+   "mainArtistMs": 59.7,
+   "afterMainArtist": {
+    "cpuPct": 1.26,
+    "frames": 40,
+    "rssKiB": 455160,
+    "changeMs": 4.39,
+    "objects": 14562,
+    "handlers": 124
+   }
+  },
+  {
+   "launch": {
+    "ms": 617.6,
+    "rssKiB": 373108
+   },
+   "familiar": {
+    "cpuPct": 1.86,
+    "frames": 47,
+    "rssKiB": 412968,
+    "changeMs": 4.95,
+    "objects": 14534,
+    "handlers": 124
+   },
+   "mainArtistMs": 112.7,
+   "afterMainArtist": {
+    "cpuPct": 2.12,
+    "frames": 45,
+    "rssKiB": 456028,
+    "changeMs": 4.94,
+    "objects": 14562,
+    "handlers": 124
+   }
+  }
+ ],
+ "now-quilt": [
+  {
+   "launch": {
+    "ms": 654.2,
+    "rssKiB": 378648
+   },
+   "familiar": {
+    "cpuPct": 1.67,
+    "frames": 48,
+    "rssKiB": 420628,
+    "changeMs": 6.85,
+    "objects": 14594,
+    "handlers": 124
+   },
+   "mainArtistMs": 92.7,
+   "afterMainArtist": {
+    "cpuPct": 1.55,
+    "frames": 45,
+    "rssKiB": 461416,
+    "changeMs": 5.97,
+    "objects": 14622,
+    "handlers": 124
+   },
+   "openMs": [
+    80.7,
+    69.0
+   ],
+   "visible": {
+    "cpuPct": 1.86,
+    "frames": 54,
+    "rssKiB": 492248,
+    "changeMs": 6.34,
+    "objects": 16532,
+    "handlers": 146
+   },
+   "hidden": {
+    "cpuPct": 1.48,
+    "frames": 47,
+    "rssKiB": 495936,
+    "changeMs": 7.17,
+    "objects": 16532,
+    "handlers": 146
+   },
+   "closedAgain": {
+    "cpuPct": 1.8,
+    "frames": 46,
+    "rssKiB": 484760,
+    "changeMs": 7.88,
+    "objects": 14622,
+    "handlers": 124
+   },
+   "cycles": [
+    [
+     490132,
+     14622,
+     124
+    ],
+    [
+     490148,
+     14622,
+     124
+    ],
+    [
+     492444,
+     14622,
+     124
+    ],
+    [
+     491808,
+     14622,
+     124
+    ],
+    [
+     492308,
+     14622,
+     124
+    ],
+    [
+     492856,
+     14622,
+     124
+    ],
+    [
+     493288,
+     14622,
+     124
+    ],
+    [
+     493300,
+     14622,
+     124
+    ],
+    [
+     493384,
+     14622,
+     124
+    ],
+    [
+     493468,
+     14622,
+     124
+    ]
+   ],
+   "cycleOpenMs": [
+    67.5,
+    65.4,
+    69.7,
+    52.2,
+    61.6,
+    64.9,
+    61.3,
+    77.4,
+    62.7,
+    62.7,
+    60.2,
+    62.8,
+    65.2,
+    65.0,
+    68.4,
+    68.4,
+    66.5,
+    64.0,
+    66.3,
+    69.8
+   ]
+  },
+  {
+   "launch": {
+    "ms": 752.4,
+    "rssKiB": 377916
+   },
+   "familiar": {
+    "cpuPct": 1.82,
+    "frames": 50,
+    "rssKiB": 418268,
+    "changeMs": 5.36,
+    "objects": 14594,
+    "handlers": 124
+   },
+   "mainArtistMs": 94.9,
+   "afterMainArtist": {
+    "cpuPct": 2.07,
+    "frames": 45,
+    "rssKiB": 464400,
+    "changeMs": 7.98,
+    "objects": 14622,
+    "handlers": 124
+   },
+   "openMs": [
+    73.2,
+    70.8
+   ],
+   "visible": {
+    "cpuPct": 2.9,
+    "frames": 50,
+    "rssKiB": 490348,
+    "changeMs": 7.46,
+    "objects": 16532,
+    "handlers": 146
+   },
+   "hidden": {
+    "cpuPct": 2.14,
+    "frames": 47,
+    "rssKiB": 495460,
+    "changeMs": 7.96,
+    "objects": 16532,
+    "handlers": 146
+   },
+   "closedAgain": {
+    "cpuPct": 2.11,
+    "frames": 45,
+    "rssKiB": 484324,
+    "changeMs": 8.46,
+    "objects": 14622,
+    "handlers": 124
+   },
+   "cycles": [
+    [
+     490100,
+     14622,
+     124
+    ],
+    [
+     490612,
+     14622,
+     124
+    ],
+    [
+     491708,
+     14622,
+     124
+    ],
+    [
+     491900,
+     14622,
+     124
+    ],
+    [
+     491968,
+     14622,
+     124
+    ],
+    [
+     492196,
+     14622,
+     124
+    ],
+    [
+     492176,
+     14622,
+     124
+    ],
+    [
+     492324,
+     14622,
+     124
+    ],
+    [
+     492368,
+     14622,
+     124
+    ],
+    [
+     492652,
+     14622,
+     124
+    ]
+   ],
+   "cycleOpenMs": [
+    68.0,
+    68.3,
+    75.9,
+    62.3,
+    76.5,
+    81.6,
+    77.0,
+    80.0,
+    63.0,
+    60.3,
+    75.6,
+    79.9,
+    79.3,
+    78.5,
+    60.2,
+    63.2,
+    73.6,
+    77.2,
+    63.8,
+    60.0
+   ]
+  },
+  {
+   "launch": {
+    "ms": 683.6,
+    "rssKiB": 378312
+   },
+   "familiar": {
+    "cpuPct": 1.26,
+    "frames": 49,
+    "rssKiB": 420200,
+    "changeMs": 5.23,
+    "objects": 14594,
+    "handlers": 124
+   },
+   "mainArtistMs": 95.3,
+   "afterMainArtist": {
+    "cpuPct": 1.37,
+    "frames": 45,
+    "rssKiB": 464776,
+    "changeMs": 6.98,
+    "objects": 14622,
+    "handlers": 124
+   },
+   "openMs": [
+    76.3,
+    73.2
+   ],
+   "visible": {
+    "cpuPct": 1.69,
+    "frames": 51,
+    "rssKiB": 490444,
+    "changeMs": 7.1,
+    "objects": 16532,
+    "handlers": 146
+   },
+   "hidden": {
+    "cpuPct": 1.47,
+    "frames": 45,
+    "rssKiB": 495656,
+    "changeMs": 7.16,
+    "objects": 16532,
+    "handlers": 146
+   },
+   "closedAgain": {
+    "cpuPct": 1.56,
+    "frames": 46,
+    "rssKiB": 485136,
+    "changeMs": 6.63,
+    "objects": 14622,
+    "handlers": 124
+   },
+   "cycles": [
+    [
+     491336,
+     14622,
+     124
+    ],
+    [
+     491608,
+     14622,
+     124
+    ],
+    [
+     494236,
+     14622,
+     124
+    ],
+    [
+     493488,
+     14622,
+     124
+    ],
+    [
+     493624,
+     14622,
+     124
+    ],
+    [
+     493640,
+     14622,
+     124
+    ],
+    [
+     493256,
+     14622,
+     124
+    ],
+    [
+     494528,
+     14622,
+     124
+    ],
+    [
+     493736,
+     14622,
+     124
+    ],
+    [
+     493792,
+     14622,
+     124
+    ]
+   ],
+   "cycleOpenMs": [
+    69.2,
+    67.5,
+    67.9,
+    52.2,
+    60.4,
+    65.6,
+    59.4,
+    63.0,
+    60.4,
+    60.7,
+    60.2,
+    61.0,
+    65.6,
+    50.8,
+    59.7,
+    62.0,
+    60.6,
+    59.7,
+    59.7,
+    60.5
+   ]
+  },
+  {
+   "launch": {
+    "ms": 642.7,
+    "rssKiB": 378356
+   },
+   "familiar": {
+    "cpuPct": 1.11,
+    "frames": 48,
+    "rssKiB": 420300,
+    "changeMs": 4.77,
+    "objects": 14594,
+    "handlers": 124
+   },
+   "mainArtistMs": 90.1,
+   "afterMainArtist": {
+    "cpuPct": 1.48,
+    "frames": 47,
+    "rssKiB": 461136,
+    "changeMs": 5.55,
+    "objects": 14622,
+    "handlers": 124
+   },
+   "openMs": [
+    76.5,
+    72.9
+   ],
+   "visible": {
+    "cpuPct": 1.75,
+    "frames": 51,
+    "rssKiB": 490900,
+    "changeMs": 7.09,
+    "objects": 16532,
+    "handlers": 146
+   },
+   "hidden": {
+    "cpuPct": 1.5,
+    "frames": 46,
+    "rssKiB": 496132,
+    "changeMs": 6.96,
+    "objects": 16532,
+    "handlers": 146
+   },
+   "closedAgain": {
+    "cpuPct": 1.34,
+    "frames": 45,
+    "rssKiB": 485168,
+    "changeMs": 6.47,
+    "objects": 14622,
+    "handlers": 124
+   },
+   "cycles": [
+    [
+     490968,
+     14622,
+     124
+    ],
+    [
+     492008,
+     14622,
+     124
+    ],
+    [
+     491816,
+     14622,
+     124
+    ],
+    [
+     493828,
+     14622,
+     124
+    ],
+    [
+     493428,
+     14622,
+     124
+    ],
+    [
+     494428,
+     14622,
+     124
+    ],
+    [
+     493504,
+     14622,
+     124
+    ],
+    [
+     494600,
+     14622,
+     124
+    ],
+    [
+     493844,
+     14622,
+     124
+    ],
+    [
+     493800,
+     14622,
+     124
+    ]
+   ],
+   "cycleOpenMs": [
+    68.1,
+    70.0,
+    63.7,
+    62.8,
+    66.1,
+    53.7,
+    60.7,
+    63.8,
+    66.8,
+    52.4,
+    61.2,
+    65.8,
+    67.3,
+    53.5,
+    61.3,
+    64.4,
+    59.7,
+    62.5,
+    60.6,
+    62.8
+   ]
+  },
+  {
+   "launch": {
+    "ms": 688.3,
+    "rssKiB": 378488
+   },
+   "familiar": {
+    "cpuPct": 1.9,
+    "frames": 43,
+    "rssKiB": 420336,
+    "changeMs": 4.39,
+    "objects": 14594,
+    "handlers": 124
+   },
+   "mainArtistMs": 91.1,
+   "afterMainArtist": {
+    "cpuPct": 2.01,
+    "frames": 45,
+    "rssKiB": 464708,
+    "changeMs": 6.37,
+    "objects": 14622,
+    "handlers": 124
+   },
+   "openMs": [
+    68.3,
+    67.0
+   ],
+   "visible": {
+    "cpuPct": 2.52,
+    "frames": 51,
+    "rssKiB": 490644,
+    "changeMs": 6.58,
+    "objects": 16532,
+    "handlers": 146
+   },
+   "hidden": {
+    "cpuPct": 1.99,
+    "frames": 46,
+    "rssKiB": 495620,
+    "changeMs": 8.06,
+    "objects": 16532,
+    "handlers": 146
+   },
+   "closedAgain": {
+    "cpuPct": 2.68,
+    "frames": 46,
+    "rssKiB": 484724,
+    "changeMs": 8.81,
+    "objects": 14622,
+    "handlers": 124
+   },
+   "cycles": [
+    [
+     490412,
+     14622,
+     124
+    ],
+    [
+     490192,
+     14622,
+     124
+    ],
+    [
+     493372,
+     14622,
+     124
+    ],
+    [
+     492632,
+     14622,
+     124
+    ],
+    [
+     492724,
+     14622,
+     124
+    ],
+    [
+     492740,
+     14622,
+     124
+    ],
+    [
+     492744,
+     14622,
+     124
+    ],
+    [
+     492784,
+     14622,
+     124
+    ],
+    [
+     492804,
+     14622,
+     124
+    ],
+    [
+     492804,
+     14622,
+     124
+    ]
+   ],
+   "cycleOpenMs": [
+    72.0,
+    65.7,
+    69.6,
+    54.5,
+    64.6,
+    66.9,
+    63.0,
+    61.6,
+    63.0,
+    65.5,
+    67.1,
+    67.3,
+    67.2,
+    65.0,
+    61.7,
+    63.2,
+    60.1,
+    61.1,
+    60.4,
+    60.1
+   ]
+  }
+ ]
+}

@@ -463,11 +463,18 @@ import is needed.
 | `dependenciesVM` | Whether the external programs Kroma and its plugins need are installed, and whether any is too old |
 | `updatesVM` | Whether a newer Kroma Player has been released, and installing it |
 
-And one QML *type*, which you instantiate yourself:
+And five QML *types*, which you instantiate yourself, as many as you like:
 
 | Type | Purpose |
 |---|---|
-| `TrackQuery` | A sorted, filtered view of the library — declare as many as you like |
+| `TrackQuery` | A sorted, filtered view of the library |
+| `LibraryArtist` | One artist's name and portrait, read-only |
+| `LibraryAlbum` | One album's name, sleeve and credits, read-only |
+| `AlbumTracks` | The tracks of one album, in its own order |
+| `PlaylistTracks` | The tracks of one playlist, in its own order |
+
+See [Declaring your own lists](#declaring-your-own-lists) and
+[Declaring your own pages](#declaring-your-own-pages).
 
 ### Image providers
 
@@ -740,6 +747,47 @@ new paging, no new selection. The bundled GUI's artist page is this query and a
 is what "play all of this" wants: `playerVM.replace_queue_and_play(browse.trackIds())`.
 Rows that are not library tracks — a web result, an unstashed import candidate —
 are skipped. Every list model has it, not just `TrackQuery`.
+
+### Declaring your own pages
+
+`artistVM`, `albumVM`, `albumTracksVM` and `playlistTracksVM` each hold the one
+record that is open. Four types give you the reading half of that for any number
+of records at once, for two artists side by side or a page per tab:
+
+```qml
+import Kroma.Library 1.0
+
+LibraryArtist { id: artist; artistId: 12 }
+TrackQuery { id: songs; filters: [{ field: "artistId", op: "eq", value: artist.artistId }] }
+
+AlbumTracks { id: album; albumId: 7 }        // albumTracksVM, for album 7
+PlaylistTracks { id: mix; playlistId: 3 }    // playlistTracksVM, for playlist 3
+```
+
+| Type | Set | Read | Signal |
+|---|---|---|---|
+| `LibraryArtist` | `artistId` | `hasArtist`, `name`, `imageHash`, `needsAttention`, `identifiedLabel`, `identifiedIcon` | `artist_changed` |
+| `LibraryAlbum` | `albumId` | `hasAlbum`, `name`, `coverHash`, `isComplete`, `needsAttention`, `identifiedLabel`, `identifiedIcon`, and the slot `contributingArtists()` | `album_changed` |
+| `AlbumTracks` | `albumId` | everything [`albumTracksVM`](#albumtracksvm--one-open-album) has | `album_changed` |
+| `PlaylistTracks` | `playlistId` | everything [`playlistTracksVM`](#playlisttracksvm--one-open-playlist) has | `playlist_changed` |
+
+The members have the names the single objects use, so one page component can be
+given either. Each instance has its own selection. They share the row cache, so
+a second list costs its ids and not a second copy of the rows.
+
+**They follow the library.** A change made anywhere reaches every instance. When
+the record is deleted, `hasArtist`, `hasAlbum` and `hasPlaylist` become false, a
+`PlaylistTracks` also sets `playlistId` to `-1`, and the lists empty. An id that is later given to a new record does
+not bring the old page back. A missing id is the same as a deleted one, so you can
+restore a saved id without checking it first.
+
+**They do not edit.** There is one editor for each kind of record, `artistVM`,
+`albumVM` and `editVM`, and two unsaved versions of one record could overwrite each
+other. Send the user to that editor. Reordering and removing rows in `AlbumTracks`
+and `PlaylistTracks` is the exception, because it is written as it happens.
+
+Declare them inside the component that uses them. They stop listening and give up
+their data when QML destroys them, and no call is needed.
 
 ### Columns are yours
 
@@ -1261,8 +1309,8 @@ Signals: `counts_changed`, `playlist_created(id)`.
 
 ### `playlistTracksVM` — one open playlist
 
-List model. Properties: `playlistId`, `playlistName`, `trackCount`, `count`.
-Signal: `playlist_changed`.
+List model. Properties: `playlistId` (writable, the same as `load()`),
+`playlistName`, `trackCount`, `count`. Signal: `playlist_changed`.
 
 These follow the open playlist without a reload: renaming it anywhere — including
 through `playlistsVM.renamePlaylist()` — updates `playlistName`, and deleting it
@@ -2743,7 +2791,7 @@ running order is stored rather than derived, so it cannot be expressed as a
 `TrackQuery` — sorting goes through the field catalog and a running order is not
 a field.
 
-**Properties:** `albumId`, `albumName`, `trackCount`.
+**Properties:** `albumId` (writable, the same as `load()`), `albumName`, `trackCount`.
 **Slots:** `load(albumId)`, `reload()`, `trackIds()`,
 `removeSelectedFromAlbum()`, plus the reorder pair below.
 
@@ -3152,6 +3200,19 @@ Additive. GUI APIs 15–17 remain supported. Plugin API remains 14, minimum 13.
   so a draft that outlives its track does not land on the next one.
 - `lyricVM.current_line_index` no longer moves while `active` is `false`. It is
   brought up to date when `active` becomes `true`.
+
+- `LibraryArtist`, `LibraryAlbum`, `AlbumTracks` and `PlaylistTracks` join
+  `TrackQuery` in `Kroma.Library 1.0`, for showing more than one artist, album or
+  playlist at a time. See [Declaring your own pages](#declaring-your-own-pages).
+- `albumTracksVM.albumId` and `playlistTracksVM.playlistId` are writable. Setting
+  one is the same as calling `load()`.
+- A `TrackQuery` filtered by `artistId` or `albumId` follows an edit that moves a
+  track in or out. After a change elsewhere in the library, a query whose result
+  is the same no longer resets, so a view of it keeps its scroll position.
+- `artistVM`, `albumVM` and `editVM` re-read a record that was changed elsewhere
+  while it was open, and keep what is staged. A refresh or an identification that
+  finishes after you moved on is stored on the record it was started for.
+  `albumVM` clears itself when its album is deleted.
 
 #### What changed in version 17
 

@@ -407,9 +407,10 @@ def test_playlist_context_and_play_button_keep_their_actions(qt_app, backend, li
     QTest.keyClick(window, Qt.Key_Menu)
     QTest.qWait(100)
     page = item(window, "playlistsView")
-    assert page.property("_menuId") == playlist_id
-    assert page.property("_menuName") == "Evening"
-    assert page.property("_menuCount") == 3
+    actions = item(window, "playlistCommands")
+    assert actions.property("playlistId") == playlist_id
+    assert actions.property("name") == "Evening"
+    assert actions.property("count") == 3
     QTest.keyClick(window, Qt.Key_Escape)
     cell.forceActiveFocus(Qt.TabFocusReason)
     play = item(cell, "collectionPlayButton")

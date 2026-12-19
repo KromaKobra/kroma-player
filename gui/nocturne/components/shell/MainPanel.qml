@@ -353,6 +353,7 @@ FocusScope {
     // so a layout can be driven by something else in a test or a fork.
     // The id is deliberately not `columnLayouts`: the views expose a property of
     // that name, and `columnLayouts: columnLayouts` would be ambiguous at best.
+    readonly property alias columnLayouts: trackColumns
     ColumnLayouts {
         id: trackColumns
         settings: settingsVM

@@ -95,10 +95,85 @@ No shared control was swapped for a Quilt one. The panels reuse existing Nocturn
 
 Added panels raise the window's minimum size, up to the size of the screen. Past that they are squeezed below their own minimum, and their buttons can be clipped.
 
+## Browse panels (phase 08)
+
+A browse panel shows one artist, album or playlist beside whatever Main is showing. Right-click an artist, album or playlist, or use the menu on its page, and choose **Open in new panel**. The panel opens to the right of Main. A second one opens below the first, and later ones join it as tabs. There can be eight. Close one with the button in its header, or with its tab's close button while customizing. Customize Layout moves them like any other panel.
+
+The familiar row has none, and the fixed shell does not offer the menu entry. Opening one does not need Customize Layout, because it adds a panel without moving the others.
+
+### What is separate and what is shared
+
+Before the split, Main's pages read four view models that each hold one open record. Two pages of one kind would have shown the same record.
+
+| | Each panel has its own | Shared by everything |
+|---|---|---|
+| Record and list | [LibraryArtist, LibraryAlbum, AlbumTracks, PlaylistTracks](../../GUI_API.md#declaring-your-own-pages) and TrackQuery | Database, services, the row cache and covers. A second list adds track ids, not rows |
+| Navigation | Its own history of up to 20 steps | Main's router and history, which a panel never moves |
+| Selection and scroll position | Yes, and each history step remembers both | Details describe the list that was used last, as in phase 07 |
+| Columns | How they fit the panel's width | Which columns there are and their order. A change in one place shows in all |
+| Editing | Nothing | The one artist, album and track editor, in Main |
+| Queue, playback, pins, dialogs | Nothing | All of it |
+
+Search, the library lists, imports, plugin source pages and Now Playing stay single and stay in Main. Each is either application state or the place you start from to open a panel.
+
+### Editing
+
+An edit command in a browse panel opens the editor in Main. There is never a second unsaved version of a record, so two panels cannot overwrite each other. A save reaches every panel through the event bus. The exceptions are dragging rows in an album or playlist and removing them, which are written at once and appear in every other list of it.
+
+A record can also change while its editor is open, for example when a panel renames a playlist's track or a download finishes. The editor then takes the new values for the fields you have not touched, and keeps the ones you have.
+
+Album repairs (split, unify, find tracks, reorder from source) are offered in Main only. They work on `albumVM`, which holds Main's album.
+
+### Keyboard
+
+The panel you pressed or opened last has the keyboard. Select all, Escape, arrows and Delete act on its list. Alt+Left and Alt+Right step its history. The arrows in the title bar always belong to Main. Playback keys work from every panel. When a panel closes or goes behind a tab, the keyboard returns to Main.
+
+### Late results
+
+A page is rebuilt for each step, so a list that is still loading for the previous page has nothing to arrive at. Plugin refreshes and identifications now carry the record they were started for. Before, starting one and opening another artist wrote the first artist's id onto the second.
+
+### What a session keeps
+
+`window.workspace` stays at version 1 and gains an optional `panels` list. Each entry has an ID (`browse-N`), a kind, an entity id, a scroll position and up to 500 selected track ids. The history of steps is not saved. On launch the dock first creates and registers these panels, then hands Quilt the layout that names them. [Workspace.js](../../../gui/nocturne/components/docking/Workspace.js) refuses a workspace whose panels and layout do not match, and the launch starts from the familiar row.
+
+- A panel behind a tab is restored without building its page. The page is built when first seen.
+- An entity that no longer exists is a message in the panel, with Back and Close. It does not take up the id of a newer record.
+- A phase 07 build does not know the new IDs and starts from the familiar row.
+
+### What browse panels cost
+
+Median and range of five warm processes each, Kroma 4412276 against this phase, alternating revisions and shells. Software renderer, 1440 × 900, 1200 tracks, local Opus playing. [Raw data](browse.json), [script](../../../tests/nocturne_browse.py).
+
+| No browse panel | Fixed before | Fixed after | Dock before | Dock after |
+|---|---:|---:|---:|---:|
+| Launch ms | 639 (610–642) | 643 (618–672) | 657 (636–699) | 684 (643–752) |
+| Launch RSS MiB | 362.6 | 364.5 | 367.5 | 369.5 |
+| Playing CPU % | 1.4 (1.2–1.8) | 1.4 (1.2–1.9) | 1.3 (1.1–1.4) | 1.7 (1.1–1.9) |
+| Track change ms | 3.4 (3.3–3.5) | 3.8 (3.0–5.0) | 4.9 (4.5–6.0) | 5.2 (4.4–6.9) |
+| Open an artist in Main, ms | 91 (69–92) | 90 (60–113) | 90 (60–91) | 93 (90–95) |
+| Objects in the window | 14170 | 14530 | 14220 | 14590 |
+
+| Dock after, two artist panels | Before opening | Visible | Behind Main | Closed |
+|---|---:|---:|---:|---:|
+| Playing CPU % | 1.6 (1.4–2.1) | 1.9 (1.7–2.9) | 1.5 (1.5–2.1) | 1.8 (1.3–2.7) |
+| Frames in one second | 45 | 51 (50–54) | 46 | 46 |
+| Track change ms | 6.4 (5.6–8.0) | 7.1 (6.3–7.5) | 7.2 (7.0–8.1) | 7.9 (6.5–8.8) |
+| Objects in the window | 14620 | 16530 | 16530 | 14620 |
+| Event handlers | 124 | 146 | 146 | 124 |
+| RSS MiB | 453.5 | 479.1 | 484.0 | 473.4 |
+
+- Without a browse panel the timings overlap. Memory is about 2 MiB higher and the window has about 360 more objects. The dock's median launch is 26 ms slower, inside the ranges, so five runs cannot settle it.
+- A panel shows its rows 71 to 76 ms after the command, and 64 ms (51–82) once one has been open. An artist page in Main takes 93 ms the first time.
+- Track changes get slower as the run goes on, with or without panels. One control run that never opened a panel went from 7.1 to between 7.5 and 8.6 ms. The panels add nothing that stands out from that.
+- About 20 MiB stays in use after the first panels close. It does not keep growing. After 30 cycles to settle, 160 more cycles of opening and closing two panels left the live heap at 280.9 MiB, from 282.0. Objects and handlers were the same after every cycle.
+- GPU rendering, long sessions and libraries far above 1200 tracks are unmeasured.
+
 ## Ownership and constraints
 
 - [main.qml](../../../gui/nocturne/main.qml) keeps the title bar and native grips, backdrop, full-height sidebar surfaces and dividers, transport, dialogs, toasts, shortcuts and session writes. One loader creates either [FixedShell.qml](../../../gui/nocturne/components/shell/FixedShell.qml) or [DockShell.qml](../../../gui/nocturne/components/docking/DockShell.qml). Each exposes three visual parents. There is one copy of each view. The content focus scope takes keyboard focus after the loader creates its own scope.
-- [MainPanel.qml](../../../gui/nocturne/components/shell/MainPanel.qml) owns the router, NavigationHistory, page instances, column layouts, dirty-editor checks and transport key handlers. Signals request global dialogs, backup, details and errors. The window forwards navigation calls used by existing controls and automation. No new host property or API level is needed. Nocturne and the host use API 18.
+- [MainPanel.qml](../../../gui/nocturne/components/shell/MainPanel.qml) owns the router, NavigationHistory, page instances, column layouts, dirty-editor checks and transport key handlers. Signals request global dialogs, backup, details and errors. The window forwards navigation calls used by existing controls and automation. Nocturne and the host use API 18. Phase 08 added four types to it.
+- [BrowsePanel.qml](../../../gui/nocturne/components/docking/BrowsePanel.qml) owns one browse panel, and DockShell.qml creates and destroys them. A page component takes its record as a property. Main passes the single view models, a panel passes its own objects.
+- The tests wait with `wait()` from [nocturne_shell.py](../../../tests/nocturne_shell.py). `QTest.qWait` keeps Python's lock while it runs. A cover that is being read at that moment can then stop the process for good. `app.exec()` gives the lock up, so the application is not affected.
 - The dock uses stable IDs nav, main and details. Outside editing, all three panels disallow moving and closing via chrome. Floating is always disabled. The window can still open or park details through the public API. Closed details stay instantiated. A closed panel may initially measure 0 × 0 in Quilt. It occupies zero row width in both layouts.
 - In the default row both edges use the [phase 04 gestures](../docking.md). The left grip is visually above the row, where the stack clip cannot cut off half its hit area. A stationary click on its page side still clears selection. The right grip remains reachable when details are parked. The dock uses equal minimum and maximum side extents and owns all panel geometry. The main panel reserves 380 px. The right constraint uses the rail's requested extent to avoid a geometry feedback loop. During a rapid shrink, details yield space while the spring settles. Window minimums use the expanded side minima and external chrome so a wide saved preference cannot pin the window open.
 - LiveResize follows both grips, their springs and the dock's public resizing state. The shell disables Quilt split grab width and layout interpolation. QuiltBridge.shell suppresses the extra divider paint under the window's continuous material. The separate smoke probe scopes its style to its own dock so a shared engine keeps the application's theme.
@@ -109,8 +184,9 @@ Use the offscreen test defaults. Run the same tests with and without the environ
 
 ```bash
 KROMA_TEST_QUILT_SHELL=1 python -m pytest -q tests/test_{sidebar,sidebar_elastic,right_sidebar,live_resize,tab_navigation,grid_reflow,track_selection_qml,grid_selection_qml,title_bar,sidebar_header,sidebar_pins,scroll_tabs,library_collection_behavior,queue_dismiss}.py
-python -m pytest -q tests/test_quilt_theme.py tests/test_quilt_docking.py tests/test_quilt_shell.py tests/test_quilt_music_panels.py tests/test_gui_packages.py tests/test_smoke_mode.py
+python -m pytest -q tests/test_quilt_theme.py tests/test_quilt_docking.py tests/test_quilt_shell.py tests/test_quilt_music_panels.py tests/test_quilt_browse_panels.py tests/test_library_types.py tests/test_late_results.py tests/test_gui_packages.py tests/test_smoke_mode.py
 CAPTURE=panels.json KROMA_TEST_QUILT_SHELL=1 QT_QUICK_BACKEND=software python -m pytest -q tests/nocturne_panels.py
+CAPTURE=browse.json KROMA_TEST_QUILT_SHELL=1 QT_QUICK_BACKEND=software python -m pytest -q tests/nocturne_browse.py
 sh tests/capture-nocturne.sh
 KROMA_TEST_QUILT_SHELL=1 sh tests/capture-nocturne.sh
 ```

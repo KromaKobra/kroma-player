@@ -19,6 +19,9 @@ if TYPE_CHECKING:
     from app.events.event_bus import EventBus
     from app.library.row_cache import TrackRowCache
     from app.repositories.track_repository import TrackRepository
+    from app.services.album_service import AlbumService
+    from app.services.artist_service import ArtistService
+    from app.services.playlist_service import PlaylistService
 
 
 @dataclass(frozen=True)
@@ -32,6 +35,11 @@ class LibraryContext:
     #: Absent — no plugin host, as in most tests — means none: a track's ids
     #: are kept and simply not shown, exactly as with every plugin off.
     id_kinds: Optional[Callable[[], Sequence[Any]]] = None
+    #: What the types in ``app.viewmodels.library_types`` read from. Only those
+    #: need them, so a test that declares nothing but queries leaves them out.
+    artists: Optional["ArtistService"] = None
+    albums: Optional["AlbumService"] = None
+    playlists: Optional["PlaylistService"] = None
 
 
 def declared_id_kinds() -> Sequence[Any]:

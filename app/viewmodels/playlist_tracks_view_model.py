@@ -22,6 +22,7 @@ from typing import Optional
 from PySide6.QtCore import Property, QModelIndex, QObject, Signal, Slot
 
 from app.events.event_bus import EventBus
+from app.events.subscriptions import Subscriptions
 from app.library.list_model import TrackListModel
 from app.library.row_cache import TrackRowCache
 from app.services.playlist_service import PlaylistService
@@ -58,14 +59,15 @@ class PlaylistTracksViewModel(TrackListModel):
         self._own_write: bool = False
         self._track_artwork_updated.connect(self._refresh_track_cover)
 
-        event_bus.subscribe("track.deleted", self._on_track_deleted)
-        event_bus.subscribe("track.updated", self._on_track_updated)
-        event_bus.subscribe("playlist.track_added", self._on_membership_changed)
-        event_bus.subscribe("playlist.track_removed", self._on_membership_changed)
-        event_bus.subscribe("playlist.reordered", self._on_reordered)
-        event_bus.subscribe("playlist.deleted", self._on_playlist_deleted)
-        event_bus.subscribe("playlist.updated", self._on_playlist_renamed)
-        event_bus.subscribe("playlist.cover_changed", self._on_cover_changed)
+        listening = Subscriptions(event_bus, self)
+        listening.add("track.deleted", self._on_track_deleted)
+        listening.add("track.updated", self._on_track_updated)
+        listening.add("playlist.track_added", self._on_membership_changed)
+        listening.add("playlist.track_removed", self._on_membership_changed)
+        listening.add("playlist.reordered", self._on_reordered)
+        listening.add("playlist.deleted", self._on_playlist_deleted)
+        listening.add("playlist.updated", self._on_playlist_renamed)
+        listening.add("playlist.cover_changed", self._on_cover_changed)
 
     # ------------------------------------------------------------------
     # Writing
@@ -100,6 +102,11 @@ class PlaylistTracksViewModel(TrackListModel):
     @Property(int, notify=playlist_changed)
     def playlistId(self) -> int:  # noqa: N802
         return self._playlist_id
+
+    @playlistId.setter
+    def playlistId(self, playlist_id: int) -> None:  # noqa: N802
+        if int(playlist_id) != self._playlist_id:
+            self.load(playlist_id)
 
     @Property(str, notify=playlist_changed)
     def playlistName(self) -> str:  # noqa: N802

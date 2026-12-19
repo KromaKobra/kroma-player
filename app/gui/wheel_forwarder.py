@@ -6,6 +6,8 @@ from PySide6.QtGui import QWheelEvent
 from PySide6.QtQuick import QQuickItem
 from shiboken6 import isValid
 
+from app.utils.qml_lifetime import empty_when_destroyed
+
 
 class WheelForwarder(QQuickItem):
     """A wheel-only Item; scrolling and gesture state belong to the target.
@@ -22,6 +24,7 @@ class WheelForwarder(QQuickItem):
         self.setAcceptedMouseButtons(Qt.NoButton)
         self._target = None
         self._forwarding = False
+        empty_when_destroyed(self)
 
     @Property(QQuickItem, notify=targetChanged)
     def target(self):

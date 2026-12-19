@@ -91,7 +91,11 @@ class ArtistEditViewModel(QObject):
         # would write over what the first just decided.
         self._fetch_thread: Optional[QThread] = None
         self._fetch_worker: Optional[QObject] = None
+        # Who the running fetch is for. The page can have moved on to somebody
+        # else by the time it answers.
+        self._fetch_for: int = 0
 
+        artist_service.event_bus.subscribe("artist.updated", self._on_artist_updated)
         artist_service.event_bus.subscribe("artist.deleted", self._on_artist_deleted)
 
     # ==================================================================
@@ -149,6 +153,27 @@ class ArtistEditViewModel(QObject):
         self._ids.clear()
         self._image_hash = ""
         self._track_count = 0
+        self.artist_changed.emit()
+        self.dirty_changed.emit()
+        self.ids_changed.emit()
+
+    def _on_artist_updated(self, artist) -> None:
+        """The open artist changed somewhere else. Keep what is staged here.
+
+        Without it a save would compare against a name nobody has any more.
+        """
+        if self._saving or artist is None or int(artist.id) != self._artist_id:
+            return
+        details = self._service.details(self._artist_id)
+        if details is None:
+            return
+        renamed = self._staged != self._baseline
+        self._baseline = {"name": details["name"]}
+        if not renamed:
+            self._staged = dict(self._baseline)
+        self._ids.rebase(details.get("external_ids") or {})
+        self._image_hash = details["image_hash"]
+        self._track_count = int(details["track_count"])
         self.artist_changed.emit()
         self.dirty_changed.emit()
         self.ids_changed.emit()
@@ -288,42 +313,55 @@ class ArtistEditViewModel(QObject):
         thread.started.connect(worker.run)
         worker.fetched.connect(self._on_refresh_fetched)
         worker.failed.connect(self._on_fetch_failed)
+        self._run_fetch(thread, worker)
+
+    def _run_fetch(self, thread: QThread, worker: QObject) -> None:
         own_worker(thread, worker, self._on_fetch_stopped)
         self._fetch_thread = thread
         self._fetch_worker = worker
+        self._fetch_for = self._artist_id
         thread.start()
         self.fetching_changed.emit()
 
+    def _apply_fetched(self, artist_id: int, **changes) -> None:
+        """Write a fetch's answer to the artist it was asked about.
+
+        The page only hears of it while it still shows that artist.
+        """
+        result = self._service.update(artist_id, **changes)
+        if result.error:
+            self._report(artist_id, result.error)
+        elif artist_id == self._artist_id:
+            self.load(artist_id)
+            self.refreshed.emit(artist_id)
+
+    def _report(self, artist_id: int, message: str) -> None:
+        if artist_id == self._artist_id:
+            self.error_occurred.emit(message)
+        else:
+            logger.warning("Artist %s: %s", artist_id, message)
+
     def _on_refresh_fetched(self, info, image_hash: str, _master) -> None:
-        if self._artist_id <= 0:
+        artist_id = self._fetch_for or self._artist_id
+        if artist_id <= 0:
             return
         name = str((info or {}).get("name") or "")
         if not name and not image_hash:
-            self.error_occurred.emit("The source had nothing to refresh this artist with")
+            self._report(artist_id, "The source had nothing to refresh this artist with")
             return
 
         # Only what was actually supplied. A fetch that could not reach a portrait
         # is not a fetch saying the artist has none, so an empty hash leaves the
         # picture alone rather than clearing it.
-        result = self._service.update(
-            self._artist_id,
-            name=name or None,
-            image_hash=image_hash or None,
-        )
-        if result.error:
-            self.error_occurred.emit(result.error)
-            return
-
-        artist_id = self._artist_id
-        self.load(artist_id)
-        self.refreshed.emit(artist_id)
+        self._apply_fetched(artist_id, name=name or None, image_hash=image_hash or None)
 
     def _on_fetch_failed(self, message: str) -> None:
-        self.error_occurred.emit(message or "Could not reach the source")
+        self._report(self._fetch_for or self._artist_id, message or "Could not reach the source")
 
     def _on_fetch_stopped(self) -> None:
         self._fetch_thread = None
         self._fetch_worker = None
+        self._fetch_for = 0
         self.fetching_changed.emit()
 
     @Slot()
@@ -380,33 +418,20 @@ class ArtistEditViewModel(QObject):
         thread.started.connect(worker.run)
         worker.identified.connect(self._on_identified)
         worker.failed.connect(self._on_fetch_failed)
-        own_worker(thread, worker, self._on_fetch_stopped)
-        self._fetch_thread = thread
-        self._fetch_worker = worker
-        thread.start()
-        self.fetching_changed.emit()
+        self._run_fetch(thread, worker)
 
     def _on_identified(self, ids, _name: str, image_hash: str) -> None:
-        if self._artist_id <= 0 or not ids:
+        artist_id = self._fetch_for or self._artist_id
+        if artist_id <= 0 or not ids:
             return
 
         # `update` already refuses an id another artist holds, and refuses it
         # before writing anything — so this surfaces that answer rather than
         # re-implementing the check and getting the two rules out of step.
-        result = self._service.update(
-            self._artist_id,
-            ids=dict(ids),
-            # "" means the portrait could not be reached, not that there is
-            # none, so it leaves whatever picture the artist already had.
-            image_hash=image_hash or None,
-        )
-        if result.error:
-            self.error_occurred.emit(result.error)
-            return
-
-        artist_id = self._artist_id
-        self.load(artist_id)
-        self.refreshed.emit(artist_id)
+        #
+        # An empty hash means the portrait could not be reached, not that there
+        # is none, so it leaves whatever picture the artist already had.
+        self._apply_fetched(artist_id, ids=dict(ids), image_hash=image_hash or None)
 
     # ==================================================================
     # External ids

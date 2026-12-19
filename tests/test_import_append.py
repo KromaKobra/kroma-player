@@ -714,13 +714,14 @@ def test_every_track_list_answers_for_the_new_roles(qt_app):
     """
     from app.library.list_model import TrackListModel
     from app.library.roles import ROLE_NAMES
+    from app.library.row_cache import TrackRowCache
     from app.library.selection import InMemorySelection
 
     names = set(ROLE_NAMES.values())
     for key in (b"isDownload", b"importState", b"sourceFormat"):
         assert key in names
 
-    plain = TrackListModel(row_cache=object(), selection=InMemorySelection())
+    plain = TrackListModel(row_cache=TrackRowCache(None), selection=InMemorySelection())
     plain.set_ids([7])
     for key in ("isDownload", "importState", "sourceFormat", "notFound"):
         assert plain.row_value(0, key) is None

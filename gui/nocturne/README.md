@@ -46,6 +46,10 @@ Requires GUI API version 18 (Kroma Player with `docs/GUI_API.md`).
 - **Music panels** — with the experimental dock shell, Queue, Lyrics and Artwork
   can each have a panel of their own. See
   [the dock shell guide](../../docs/quilt/shell/README.md#music-panels-phase-07).
+- **Browse panels** — with the same shell, *Open in new panel* on an artist, album
+  or playlist shows it beside the main page, with its own selection, scroll
+  position and back and forward steps. Edits still open in the main page. See
+  [the dock shell guide](../../docs/quilt/shell/README.md#browse-panels-phase-08).
 - **Search** — the search box always searches your library, as you type:
   songs in a list, with the artists, albums and playlists whose name matched in
   a strip above it and as tabs. `Filter` builds structured conditions (BPM,
@@ -408,7 +412,8 @@ components/           Reusable pieces, grouped by responsibility
   artwork/              covers, shared corner masks, ambient background
   chips/                artist/album pickers and contributor chip stacks
   controls/             buttons, fields, menus, labels, headers, toast
-  docking/              the optional Quilt shell, its saved layout and theme, see
+  docking/              the optional Quilt shell, its saved layout, browse panels
+                        and theme, see
                         docs/quilt/shell/README.md
   dialogs/              shared prompts, playlists, backup/export, consent, updates
   editing/              metadata field rows and album split/unify dialogs
@@ -424,7 +429,8 @@ previews/             development windows; scripts/preview-quilt opens QuiltPrev
 views/                Complete destinations, grouped by feature
   editing/              AlbumEditView, ArtistEditView, TrackEditView
   importing/            ImportView
-  library/              LibraryView, PlaylistsView, AlbumView, ArtistView
+  library/              LibraryView, PlaylistsView, PlaylistPage, AlbumView,
+                        ArtistView
   playback/             NowPlayingView, QueueView, BackingTrackView
   search/               SearchView
   sources/              SourceView — any plugin track source's page

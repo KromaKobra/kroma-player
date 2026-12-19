@@ -182,6 +182,16 @@ And the same reasoning splits artists into two objects rather than one:
 Both subscribe to a deletion event and clear themselves if the entity they hold
 goes away.
 
+**Two open pages share one editor.** `app/viewmodels/library_types.py` has
+read-only counterparts that a GUI can create per page: `LibraryArtist`,
+`LibraryAlbum`, `AlbumTracks` and `PlaylistTracks`. They leave editing out on
+purpose. A second editor for a record would mean two unsaved versions of it, and
+the later save would undo the earlier one.
+
+The record can still change underneath the one editor. Then the editor re-reads
+it as the new baseline and keeps the staged fields. A network fetch remembers
+which record it was started for and writes there, whatever is open when it ends.
+
 ### Job runners
 
 A worker on a `QThread`, progress signals, a cancel slot, and a `shutdown()`

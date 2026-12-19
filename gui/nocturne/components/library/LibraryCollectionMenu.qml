@@ -9,9 +9,11 @@ NocturneMenu {
     property int selectionCount: 1
     property bool playlist: false
     property bool inDetail: false
+    property bool docked: false
     property string contentType: ""
     property int contentId: -1
     signal openRequested()
+    signal openInMainRequested()
     signal editRequested()
     signal renameRequested()
     signal exportRequested()
@@ -33,6 +35,17 @@ NocturneMenu {
         contentType: root.contentType
         contentId: root.contentId
         eligible: root.selectionCount === 1
+    }
+    PanelMenuRow {
+        contentType: root.contentType
+        contentId: root.contentId
+        eligible: root.selectionCount === 1
+    }
+    MenuRow {
+        objectName: "openInMain"
+        text: "Open in Main"; iconName: "navPlaylist"
+        visible: root.docked; height: visible ? implicitHeight : 0
+        onTriggered: root.openInMainRequested()
     }
     MenuSeparator { visible: root.selectionCount === 1; height: visible ? implicitHeight : 0 }
     MenuRow {

@@ -65,7 +65,7 @@ flowchart TB
 | `row_cache.py` | `TrackRowCache` — one bounded LRU of rows, keyed by track id, filled a tier at a time |
 | `list_model.py` | `TrackListModel` — the demand-driven `QAbstractListModel` every track list is |
 | `track_query.py` | `TrackQuery` — the QML-instantiable subclass that resolves filters and sort into an id vector |
-| `context.py` | `LibraryContext` and the module global that lets a QML-constructed object find its services |
+| `context.py` | `LibraryContext` and the module global that lets a QML-constructed object find its services. The types in `app/viewmodels/library_types.py` use it too |
 | `selection.py` | `SelectionStore`, `InMemorySelection`, `QueueManagerSelection` |
 | `recording_match.py` | When two descriptions of a song are the same **recording**. Pure — no Qt, no session, no network |
 
@@ -405,7 +405,7 @@ synchronous read.
 | No `dataChanged` inside `data()` | The flush timer | Re-entrant paint |
 | A tier fills atomically | `_fetch_tier()` merging a whole tier at once | `get()` can no longer tell a miss from a NULL |
 | The library context is installed before any `TrackQuery` exists | `library_context()` raises | A silently empty list, which is worse |
-| A detached query stops listening | `TrackQuery.detach()` | The bus's strong reference keeps the whole model alive after QML destroyed it |
+| A query QML destroyed stops listening and holds nothing | `Subscriptions` and `empty_when_destroyed()`, both called in its constructor | The bus keeps calling a dead object, and PySide keeps its id vector until the application exits |
 | Selection is keyed by `uid` | `selection.py` throughout | Selecting one copy of a queued track selects the other |
 | `refresh_selection()` is called outside the `begin*`/`end*` bracket | Convention, and a docstring | A listener reads `rowCount()` mid-transaction |
 | A missing title, duration or credit matches **nothing** | `same_recording()`, by testing each | "Unknown" becomes a wildcard, and one untimed row matches every other |

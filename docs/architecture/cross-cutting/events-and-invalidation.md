@@ -9,14 +9,13 @@ or what has to happen when the library changes underneath a list.
 
 ## Why this page exists
 
-`EventBus` in `app/events/event_bus.py` is twenty-six lines and completely
+`EventBus` in `app/events/event_bus.py` is a few lines and completely
 untyped:
 
 ```python
 def emit(self, event_type: str, *args, **kwargs) -> None:
-    if event_type in self._subscribers:
-        for handler in self._subscribers[event_type]:
-            handler(*args, **kwargs)
+    for handler in tuple(self._subscribers.get(event_type, ())):
+        handler(*args, **kwargs)
 ```
 
 There is no registry of event names, no schema for a payload, and no way to ask
@@ -40,12 +39,19 @@ model must therefore bounce through a signal first — see
 [the note below](#the-thread-a-handler-runs-on).
 
 **Subscriptions are strong references.** The bus holds the bound method, which
-holds the object. A `TrackQuery` that is not detached keeps its whole model
-alive after QML has destroyed it, which is why `TrackQuery.detach()` exists.
+holds the object. One that QML has destroyed would stay alive and be called with
+its C++ side gone.
 
-There is no unsubscribe-on-destroy and no weak-reference machinery. Long-lived
+The bus itself has no unsubscribe-on-destroy and no weak references. Long-lived
 subscribers — every view model in the registry — never unsubscribe because they
-live as long as the process. Short-lived ones must clean up after themselves.
+live as long as the process. Anything QML can create and destroy subscribes
+through `Subscriptions(event_bus, self)` in `app/events/subscriptions.py`, which
+drops its handlers when that object is destroyed. Such an object should also call
+`empty_when_destroyed(self)` from `app/utils/qml_lifetime.py`, because PySide never
+frees the Python half of an object QML created from a Python type.
+
+`emit()` goes over a copy of the list, since a handler can lead to a subscriber
+being destroyed.
 
 ---
 
@@ -71,7 +77,7 @@ have to have kept a reference to a deleted row.
 | Handler | Reacts to | What it does |
 |---|---|---|
 | `TrackQuery._on_track_added()` | added | Bounces to `_on_library_changed()`; the id vector is stale, so it invalidates the row and re-runs the query |
-| `TrackQuery._on_track_updated()` | updated | Bounces to `_on_library_changed()`; membership and order are unchanged, so it calls `invalidate_track()` and repaints — **no re-query** |
+| `TrackQuery._on_track_updated()` | updated | Bounces to `_on_library_changed()`; calls `invalidate_track()` and repaints. **No re-query**, unless a filter names an `artistId` or `albumId`, which the edit may have changed |
 | `TrackQuery._on_track_deleted()` | deleted | As for added: the id vector itself is stale |
 | `QueueViewModel._on_track_deleted()` | deleted | Removes every row showing that track, with proper `beginRemoveRows` bracketing |
 | `HistoryViewModel._on_track_deleted()` | deleted | The same |
@@ -101,6 +107,10 @@ the row before announcing.
 |---|---|---|
 | `ArtistsViewModel._on_artists_changed()` | both | Full reload of the artist list and its counts |
 | `ArtistEditViewModel._on_artist_deleted()` | deleted | `clear()`, but only if the id matches the artist it is holding |
+| `ArtistEditViewModel` | updated | Re-reads the artist it is holding and keeps what is staged |
+| `LibraryArtist` | both | Re-reads, or becomes empty for good |
+| `TrackQuery._on_collection_changed()` | both, and the `album.*` pair | Re-runs the query if a filter names an artist or an album. The model resets only if the result differs |
+| `TrackRowCache.forget()`, wired in `app/bootstrap.py` | updated, and `album.updated` | A row quotes its artists and album by name, so the rows of that artist's or album's tracks are dropped and repainted in every list |
 
 ArtistService.sweep_orphans emits artist.deleted once per removed id. Splitting
 uses that sweep rather than emitting a duplicate deletion. The activity recorder
@@ -129,6 +139,9 @@ counts.
 | `AlbumTracksViewModel._on_album_updated()` | `updated` | Re-reads the name and the membership if the event names the open album |
 | `AlbumTracksViewModel._on_reordered()` | `reordered` | Reloads the running order |
 | `AlbumTracksViewModel._on_album_deleted()` | `deleted` | Empties itself if the open album is the one that went |
+| `AlbumEditViewModel` | `updated`, `deleted` | Re-reads its album and keeps what is staged, or clears itself |
+| `LibraryAlbum` | `updated`, `deleted` | Re-reads, or becomes empty for good |
+| `TrackQuery`, `TrackRowCache.forget()` | `updated` (the query also `deleted`) | As for `artist.*` above |
 
 Two deliberate absences. There is no `album.split` or `album.unified`: every
 subscriber would ask the same question of them — *is this the album I am
@@ -301,7 +314,13 @@ flowchart TB
 The `updated` versus `added`/`deleted` distinction is made in
 `TrackQuery._on_library_changed()` and is worth preserving in anything similar:
 treating an update as a membership change costs a query per edit, on every open
-list, for nothing.
+list, for nothing. The exception is a query filtered by `artistId` or `albumId`.
+An edit can move a track out of those, and they name one collection, so the query
+is small.
+
+A query re-run because the library changed resets the model only if the ids came
+out different. A reset sends every view of the list back to its top, and most
+changes are about tracks the list does not hold.
 
 ### Total duration
 
@@ -358,7 +377,7 @@ that misses one of those is a subscription that silently stops firing.
 | React to a track being deleted anywhere | Subscribe `track.deleted`; there is exactly one emitter |
 | Know when an artist row disappears | Subscribe to `artist.deleted`, including orphan sweeps |
 | Make the bus typed | The whole surface is `subscribe`/`unsubscribe`/`emit` in `app/events/event_bus.py`, and the complete set of names is on this page. It is a small change and this catalogue is the specification for it |
-| Stop a short-lived subscriber leaking | Give it a `detach()` and call it from wherever QML destroys it, as `TrackQuery` does |
+| Stop a short-lived subscriber leaking | Subscribe through `Subscriptions(bus, self)`, as `TrackQuery` does |
 
 ---
 

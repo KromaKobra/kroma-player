@@ -192,6 +192,8 @@ class TrackEditViewModel(QObject):
         # So does the refresh — it reaches a plugin and then the network.
         self._refresh_thread: Optional[QThread] = None
         self._refresh_worker: Optional[RefreshWorker] = None
+        # Which track it is for, since the editor can open another meanwhile.
+        self._refresh_for: int = 0
 
         # A track that is deleted while it is open has nothing left to save to.
         track_service.event_bus.subscribe("track.deleted", self._on_track_deleted)
@@ -839,13 +841,19 @@ class TrackEditViewModel(QObject):
         own_worker(thread, worker, self._on_refresh_stopped)
         self._refresh_thread = thread
         self._refresh_worker = worker
+        self._refresh_for = self._track_id
         thread.start()
         self.fetching_changed.emit()
 
     @Slot(object, str, object)
     def _on_refresh_fetched(self, track_info, cover_hash: str, master) -> None:
-        """Apply what the worker fetched. Runs on the UI thread — see the worker."""
-        if self._track_id <= 0:
+        """Apply what the worker fetched. Runs on the UI thread — see the worker.
+
+        To the track it was fetched for. The editor can have moved on to another
+        by now, and then it is left alone and told nothing.
+        """
+        track_id = self._refresh_for or self._track_id
+        if track_id <= 0:
             return
 
         # Only what the source actually gave us. A field it has nothing for is a
@@ -870,52 +878,60 @@ class TrackEditViewModel(QObject):
         lyrics = track_info.get("lyrics") if self._lyrics_service is not None else None
 
         if not changes and not lyrics:
-            self.error_occurred.emit("The source had nothing to refresh this track with")
+            self._report(track_id, "The source had nothing to refresh this track with")
             return
 
         if lyrics:
             try:
-                self._lyrics_service.save(self._track_id, lyrics, SOURCE_SEARCH)
+                self._lyrics_service.save(track_id, lyrics, SOURCE_SEARCH)
             except Exception:  # noqa: BLE001 — the metadata write still stands
-                logger.exception("Storing refreshed lyrics for track %s failed",
-                                 self._track_id)
+                logger.exception("Storing refreshed lyrics for track %s failed", track_id)
 
         if not changes:
             # Lyrics and nothing else. The service has already written the row,
             # the file's LYRICS comment and the bus event, and there is no other
             # edit left to make — calling the metadata update with an empty dict
             # would commit nothing and retag the file a second time for it.
-            self.refreshed.emit(self._track_id)
+            if track_id == self._track_id:
+                self.refreshed.emit(track_id)
             return
 
         try:
             result = self._track_service.update_track_metadata(
-                self._track_id, changes, picture_block=picture_block
+                track_id, changes, picture_block=picture_block
             )
         except Exception as exc:  # noqa: BLE001 — a failed refresh must not kill the tab
-            logger.exception("Refreshing track %s failed", self._track_id)
-            self.error_occurred.emit(str(exc))
+            logger.exception("Refreshing track %s failed", track_id)
+            self._report(track_id, str(exc))
             return
 
+        if track_id != self._track_id:
+            return
         if result.track is None:
             self.error_occurred.emit("That track is no longer in the library")
             self.clear()
             return
 
-        track_id = self._track_id
         self.load(track_id)
         if result.warning:
             self.error_occurred.emit(result.warning)
         self.refreshed.emit(track_id)
 
+    def _report(self, track_id: int, message: str) -> None:
+        if track_id == self._track_id:
+            self.error_occurred.emit(message)
+        else:
+            logger.warning("Track %s: %s", track_id, message)
+
     @Slot(str)
     def _on_refresh_failed(self, message: str) -> None:
-        self.error_occurred.emit(message)
+        self._report(self._refresh_for or self._track_id, message)
 
     @Slot()
     def _on_refresh_stopped(self) -> None:
         self._refresh_thread = None
         self._refresh_worker = None
+        self._refresh_for = 0
         self.fetching_changed.emit()
 
     # ==================================================================

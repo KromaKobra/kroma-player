@@ -59,6 +59,24 @@ QtObject {
     property string settingsKey: ""  // "" means do not persist
     property var settings: null      // settingsVM
 
+    /* A layout whose columns this one shows.
+     *
+     * The same kind of list can be on screen twice, at two widths. The budget
+     * lives in here, so the two cannot share an object, but they are still one
+     * choice of columns. This one copies the choice and hands its own changes
+     * back, and the source is the one that saves them.
+     */
+    property QtObject source: null
+    signal committed()
+    property Connections _link: Connections {
+        target: root.source
+        function onCommitted() { root._adopt(root.source) }
+    }
+    function _adopt(other) {
+        widths = Object.assign({}, other.widths);
+        order = other.order.slice();
+    }
+
     // --- persisted state ---------------------------------------------------
 
     property var order: []           // visible columns, in display order
@@ -131,7 +149,10 @@ QtObject {
 
     // --- setup and persistence ---------------------------------------------
 
-    Component.onCompleted: if (!_restore()) reset()
+    Component.onCompleted: {
+        if (source) _adopt(source);
+        else if (!_restore()) reset();
+    }
 
     function _restore() {
         if (settingsKey === "" || !settings)
@@ -161,10 +182,15 @@ QtObject {
     /* Persist. Called on release of a drag and after any structural change —
      * settingsVM debounces by 750 ms, so this is cheap to call often. */
     function commit() {
-        if (settingsKey === "" || !settings)
+        if (source) {
+            source._adopt(root);
+            source.commit();
             return;
-        settings.setValue(settingsKey,
-                          JSON.stringify({ v: 1, order: order, widths: widths }));
+        }
+        if (settingsKey !== "" && settings)
+            settings.setValue(settingsKey,
+                              JSON.stringify({ v: 1, order: order, widths: widths }));
+        committed();
     }
 
     function reset() {

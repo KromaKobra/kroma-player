@@ -15,6 +15,7 @@ from app.gui.quilt import runtime_root
 from app.gui.resolver import ResolvedGui, inspect_bundle
 from app.main import _build_engine, _load_gui
 from app.settings.store import SettingsStore
+from nocturne_shell import wait
 from test_gui_bundle import rcc  # noqa: F401
 from test_tile_size import backend  # noqa: F401
 
@@ -84,7 +85,7 @@ def test_compiled_shell_restores_one_locked_row(compiled):
         assert view.height() == 630
 
     def sizes():
-        QTest.qWait(40)
+        wait(40)
         return [view.width() for view in views]
 
     assert sizes() == [64, 796, 420]
@@ -119,7 +120,7 @@ def test_page_margin_drag_keeps_selection_and_escape_clears_it(compiled):
     assert QTest.qWaitForWindowActive(window)
     rail = window.findChild(QQuickItem, "navRail")
     rail.libraryNavigated.emit(0)
-    QTest.qWait(250)
+    wait(250)
     table = window.findChild(QQuickItem, "libraryTable")
     model = window.findChild(QObject, "libraryTracks")
     uid = model.uidAt(0)
@@ -185,7 +186,7 @@ def test_layout_transaction_and_restart(compiled):
     assert json.loads(before)["rail"] == 290
     dock.closePanel("nav")
     click_action(window, "Show Details")
-    QTest.qWait(350)
+    wait(350)
     assert settings.sessionValue(WORKSPACE, "") == before
     click_action(window, "Cancel")
     assert main.mapToScene(QPointF()).x() == 290
@@ -203,7 +204,7 @@ def test_layout_transaction_and_restart(compiled):
     window.go(0)
     click_action(window, "Done")
     assert main.isVisible() and not main.property("movable")
-    QTest.qWait(400)
+    wait(400)
     assert json.loads(settings.sessionValue(WORKSPACE, ""))["layout"] == layout
 
     writes = []
@@ -212,7 +213,7 @@ def test_layout_transaction_and_restart(compiled):
     QTest.mousePress(window, Qt.LeftButton, Qt.NoModifier, start)
     for delta in range(5, 81, 5):
         QTest.mouseMove(window, start - QPoint(delta, 0))
-        QTest.qWait(25)
+        wait(25)
     assert dock.property("resizing")
     assert not writes
     QTest.mouseRelease(window, Qt.LeftButton, Qt.NoModifier, start - QPoint(80, 0))

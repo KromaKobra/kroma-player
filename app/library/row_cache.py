@@ -20,10 +20,14 @@ from __future__ import annotations
 import logging
 from collections import OrderedDict
 from typing import TYPE_CHECKING, Any, Iterable
+from weakref import WeakSet
+
+import shiboken6
 
 from app.library.fields import TIER_PROBE, Tier, tiers_for_keys
 
 if TYPE_CHECKING:
+    from app.library.list_model import TrackListModel
     from app.repositories.track_repository import TrackRepository
 
 logger = logging.getLogger(__name__)
@@ -42,6 +46,8 @@ class TrackRowCache:
         self._repo = repository
         self._capacity = max(1, capacity)
         self._rows: "OrderedDict[int, dict[str, Any]]" = OrderedDict()
+        # Weakly, so a list that a GUI creates and destroys is not kept alive.
+        self._lists: "WeakSet[TrackListModel]" = WeakSet()
 
     # -- reading -------------------------------------------------------
 
@@ -140,6 +146,26 @@ class TrackRowCache:
 
     def clear(self) -> None:
         self._rows.clear()
+
+    def watch(self, model: "TrackListModel") -> None:
+        """Have *model* repaint whatever ``forget`` drops."""
+        # PySide can keep the Python half of a list QML has destroyed.
+        self._lists = WeakSet(m for m in self._lists if shiboken6.isValid(m))
+        self._lists.add(model)
+
+    def forget(self, track_ids: Iterable[int]) -> None:
+        """Drop these tracks and repaint them in every list that shows one.
+
+        For a change that reaches tracks from the side. Renaming an artist
+        changes what their rows say without updating a single track, so nothing
+        else would tell the lists.
+        """
+        stale = {int(track_id) for track_id in track_ids}
+        for track_id in stale:
+            self.invalidate(track_id)
+        for model in tuple(self._lists):
+            if shiboken6.isValid(model):
+                model.repaint_tracks(stale)
 
     # -- introspection (tests, diagnostics) ----------------------------
 

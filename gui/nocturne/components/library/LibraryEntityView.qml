@@ -59,7 +59,8 @@ Item {
     Component.onDestruction: TrackSelection.hide(root)
     LibraryCollectionMenu {
         id: ownMenu
-        objectName: root.viewKey + "CollectionMenu"
+        // Not the one in use when the page brought its own.
+        objectName: root.contextMenu === ownMenu ? root.viewKey + "CollectionMenu" : ""
         onOpenRequested: root.openRequested(root.menuEntity.id, root.menuEntity.coverHash)
         onEditRequested: root.editRequested(root.menuEntity.id)
     }

@@ -230,8 +230,14 @@ def create_service_registry() -> ServiceRegistry:
             repository=track_repo, row_cache=row_cache, event_bus=event_bus,
             # What the identity columns are filtered against at paint time.
             id_kinds=provider_registry.declarations,
+            artists=artist_service, albums=album_service, playlists=playlist_service,
         )
     )
+    # A track row quotes its artists and its album by name.
+    event_bus.subscribe(
+        'artist.updated', lambda artist: row_cache.forget(artist_service.get_track_ids(artist.id)))
+    event_bus.subscribe(
+        'album.updated', lambda album: row_cache.forget(album_repo.track_ids(album.id)))
 
     # Setup audio backend
     audio_backend = QtMultimediaBackend()

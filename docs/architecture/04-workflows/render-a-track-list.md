@@ -213,7 +213,7 @@ fires on whichever thread emitted — for an import stash, a worker thread.
 | A cover hash has no row in `covers.db` | The QML placeholder | The provider returns nothing |
 | An AVIF decode fails | The QML placeholder | `_decode_to_qimage()` |
 | `library_context()` not installed | **RuntimeError at construction** | Deliberate: a wiring bug should fail loudly, not produce a silently empty list |
-| A `TrackQuery` is destroyed without `detach()` | A leak — the bus holds a strong reference to the handlers | Call `detach()` |
+| A `TrackQuery` declared in QML is destroyed | It stops listening and gives up its ids | Nothing to call. One held from Python needs `detach()` when its owner is done |
 
 The one *performance* failure worth naming: if scrolling stutters, it is almost
 always the cover LRU thrashing rather than the row cache. The decode holds the

@@ -27,11 +27,17 @@ from typing import Any, Optional
 
 from PySide6.QtCore import Property, QObject, QTimer, Signal, Slot
 
+from app.events.subscriptions import Subscriptions
 from app.library.context import library_context
 from app.library.list_model import TrackListModel
 from app.search.search_query import parse_clauses
+from app.utils.qml_lifetime import empty_when_destroyed
 
 logger = logging.getLogger(__name__)
+
+# Filters an edit can move a track in or out of without adding or deleting it.
+# Each names one collection, so asking again is cheap.
+_MEMBERSHIP_FIELDS = frozenset({"artistId", "albumId"})
 
 
 class TrackQuery(TrackListModel):
@@ -51,10 +57,9 @@ class TrackQuery(TrackListModel):
 
     def __init__(self, parent: Optional[QObject] = None) -> None:
         context = library_context()
-        super().__init__(context.row_cache, parent)
+        super().__init__(context.row_cache, parent=parent)
 
         self._repo = context.repository
-        self._event_bus = context.event_bus
 
         self._filters: list = []
         self._sort_field: str = ""
@@ -65,14 +70,22 @@ class TrackQuery(TrackListModel):
         self._refresh_timer = QTimer(self)
         self._refresh_timer.setSingleShot(True)
         self._refresh_timer.setInterval(0)
-        self._refresh_timer.timeout.connect(self._run_query)
+        self._refresh_timer.timeout.connect(self._run_scheduled)
+        # Whether the scheduled query was only asked for by a library change.
+        self._recheck_only = False
 
         self._libraryChanged.connect(self._on_library_changed)
-        self._event_bus.subscribe("track.added", self._on_track_added)
-        self._event_bus.subscribe("track.updated", self._on_track_updated)
-        self._event_bus.subscribe("track.deleted", self._on_track_deleted)
         self._pluginsChanged.connect(self.refresh_identity_roles)
-        self._event_bus.subscribe("plugins.changed", self._pluginsChanged.emit)
+        self._subscriptions = Subscriptions(context.event_bus, self)
+        self._subscriptions.add("track.added", self._on_track_added)
+        self._subscriptions.add("track.updated", self._on_track_updated)
+        self._subscriptions.add("track.deleted", self._on_track_deleted)
+        # Splitting an artist or an album moves tracks without updating them.
+        for event in ("artist.updated", "artist.deleted", "album.updated", "album.deleted"):
+            self._subscriptions.add(event, self._on_collection_changed)
+        self._subscriptions.add("plugins.changed", self._pluginsChanged.emit)
+
+        empty_when_destroyed(self)
 
         # The first query is scheduled, not run. When QML is constructing the
         # object it has not assigned `filters` or `sortField` yet, so querying
@@ -146,16 +159,26 @@ class TrackQuery(TrackListModel):
         self._refresh_timer.stop()
         self._run_query()
 
-    def _schedule_refresh(self) -> None:
+    def _schedule_refresh(self, recheck: bool = False) -> None:
         if not self._refresh_timer.isActive():
+            self._recheck_only = recheck
             self._refresh_timer.start()
+        elif not recheck:
+            self._recheck_only = False
 
-    def _run_query(self) -> None:
+    def _run_scheduled(self) -> None:
+        self._run_query(unless_same=self._recheck_only)
+
+    def _run_query(self, unless_same: bool = False) -> None:
         parsed = parse_clauses(self._parsed_filters())
         try:
             ids = self._repo.query_ids(parsed, self._sort_field, self._sort_ascending)
         except Exception:
             logger.exception("Track query failed; leaving the previous result in place")
+            return
+        # A reset sends every view of this list back to its top. Most library
+        # changes are about tracks this query does not hold.
+        if unless_same and ids == self._ids:
             return
         self.set_ids(ids)
 
@@ -184,14 +207,22 @@ class TrackQuery(TrackListModel):
     def _on_track_deleted(self, track_id: int) -> None:
         self._libraryChanged.emit("deleted", int(track_id))
 
+    def _on_collection_changed(self, _collection) -> None:
+        self._libraryChanged.emit("collection", 0)
+
     def _on_library_changed(self, kind: str, track_id: int) -> None:
-        if kind == "updated":
-            # Membership and order are unchanged; only the row's contents moved.
-            self.invalidate_track(track_id)
+        if kind in ("updated", "collection"):
+            # The row's contents moved. Order is left alone, and so is
+            # membership, except where the edit may have handed a track to
+            # another artist or album.
+            if kind == "updated":
+                self.invalidate_track(track_id)
+            if any(c.get("field") in _MEMBERSHIP_FIELDS for c in self._parsed_filters()):
+                self._schedule_refresh(recheck=True)
             return
         # An add or a delete makes the id vector itself stale.
         self._cache.invalidate(track_id)
-        self._schedule_refresh()
+        self._schedule_refresh(recheck=True)
 
     # ------------------------------------------------------------------
     # Teardown
@@ -200,16 +231,7 @@ class TrackQuery(TrackListModel):
     def detach(self) -> None:
         """Stop listening to the event bus.
 
-        QML-owned objects are destroyed when their scope goes away, and the bus
-        holds strong references to the handlers, so a query that is not
-        detached keeps its model alive.
+        Being destroyed does this too, so a query declared in QML needs no call.
+        This is for one held from Python, whose owner decides when it is done.
         """
-        for event, handler in (
-            ("track.added", self._on_track_added),
-            ("track.updated", self._on_track_updated),
-            ("track.deleted", self._on_track_deleted),
-        ):
-            try:
-                self._event_bus.unsubscribe(event, handler)
-            except (KeyError, ValueError):
-                pass
+        self._subscriptions.release()

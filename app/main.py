@@ -26,6 +26,7 @@ from app.gui.scroll_gesture import ScrollGestureController, configure_wheel_scro
 from app.gui.resolver import ResolvedGui, inspect_bundle
 from app.system.mpris import IDENTITY, MprisUnavailable
 from app.versions import APP_VERSION
+from app.viewmodels.library_types import LIBRARY_TYPES
 from app.viewmodels.settings_view_model import SettingsViewModel
 from app.plugins.icons import SCHEME as PLUGIN_ICON_SCHEME, PluginIconProvider
 from app.plugins.installer import sweep_leftovers
@@ -204,6 +205,11 @@ def _register_qml_types(registry=None) -> None:
         qmlRegisterType(
             TrackQuery, QML_MODULE, QML_MODULE_MAJOR, QML_MODULE_MINOR, "TrackQuery"
         )
+        for library_type in LIBRARY_TYPES:
+            qmlRegisterType(
+                library_type, QML_MODULE, QML_MODULE_MAJOR, QML_MODULE_MINOR,
+                library_type.__name__,
+            )
         qmlRegisterType(
             WheelForwarder, QML_MODULE, QML_MODULE_MAJOR, QML_MODULE_MINOR, "WheelForwarder"
         )

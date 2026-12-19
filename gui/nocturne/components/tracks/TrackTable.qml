@@ -848,7 +848,60 @@ Item {
     }
     Component.onDestruction: TrackSelection.hide(root)
 
-    onSelectedIdsChanged: reportSelection()
+    onSelectedIdsChanged: {
+        reportSelection()
+        if (keepPlace) placeMoved()
+    }
+
+    // ------------------------------------------------------------ its place
+    //
+    // Where this list is, for an owner that has to bring it back: a browse
+    // panel stepping through its own history, or returning after a restart.
+    // Such a list also stays put when its model starts over. Any other view of
+    // a model that resets is sent to the top, which is right for a page that
+    // was just handed a different artist.
+
+    property bool keepPlace: false
+    signal placeMoved()
+    property var _wanted: null
+
+    // Positions in track ids, which outlive the rows. Every list that keeps its
+    // place holds a track once, so an id says which row.
+    function place() {
+        return {
+            scroll: Math.max(0, Math.round(_wanted ? _wanted.scroll || 0 : list.contentY - list.originY)),
+            selected: _wanted && _wanted.selected || selectedTrackIds()
+        }
+    }
+    function returnTo(where) {
+        _wanted = where || null
+        _settle()
+    }
+    // The rows may not have been read yet, nor the panel given its size.
+    function _settle() {
+        if (!_wanted || !listVM || list.count === 0 || list.height <= 0) return
+        var where = _wanted
+        _wanted = null
+        if (where.selected && where.selected.length > 0) {
+            var ids = new Set(where.selected)
+            var uids = []
+            for (var i = 0; i < listVM.rowCount(); i++)
+                if (ids.has(listVM.trackIdAt(i))) uids.push(listVM.uidAt(i))
+            listVM.setSelectedMultiple(uids)
+        }
+        list.forceLayout()
+        list.contentY = list.originY + Math.max(0,
+            Math.min(where.scroll || 0, list.contentHeight - list.height))
+    }
+    Connections {
+        target: root.keepPlace ? root.listVM : null
+        ignoreUnknownSignals: true
+        function onModelAboutToBeReset() {
+            if (!root._wanted && list.count > 0) root._wanted = { scroll: list.contentY - list.originY }
+        }
+        // The view has its own reset to finish first.
+        function onModelReset() { Qt.callLater(root._settle) }
+    }
 
     // Tell the backend which rows are on screen so it can fill in the fields
     // those rows need. Without this, columns stay blank while scrolling — and
@@ -897,6 +950,7 @@ Item {
     Component.onCompleted: {
         _syncFromModel()
         _pushVisibleRange()
+        _settle()
     }
 
     // ---------------------------------------------------------------- reveal
@@ -1304,8 +1358,14 @@ Item {
         currentIndex: -1
         highlightFollowsCurrentItem: false
 
-        onContentYChanged: root._pushVisibleRange()
-        onHeightChanged: root._pushVisibleRange()
+        onContentYChanged: {
+            root._pushVisibleRange()
+            if (root.keepPlace && !root._wanted) root.placeMoved()
+        }
+        onHeightChanged: {
+            root._pushVisibleRange()
+            root._settle()
+        }
 
         // A hand on the list outranks the reveal. `dragging` is true only for a
         // real grab — a programmatic scroll moves the view without it — so this
@@ -1322,6 +1382,7 @@ Item {
             // There is nothing sensible to salvage, so abandon it.
             root._endDrag(false)
             root._pushVisibleRange()
+            if (root._wanted) Qt.callLater(root._settle)
         }
 
         // Keep the top the top while the header settles.
@@ -2703,6 +2764,11 @@ Item {
             eligible: root._rowsForMenu().length <= 1
                 && (contentType !== "track" || root._idsForMenu().length === 1)
         }
+        PanelMenuRow {
+            contentType: root._menuContentType
+            contentId: root._menuContentId
+            eligible: root._rowsForMenu().length <= 1
+        }
 
         MenuSeparator {
             padding: 0
@@ -2757,7 +2823,7 @@ Item {
             iconName: "x"
             visible: root.mode === "playlist"
             height: visible ? implicitHeight : 0
-            onTriggered: playlistTracksVM.removeSelectedFromPlaylist()
+            onTriggered: root.listVM.removeSelectedFromPlaylist()
         }
 
         // Off the album, not out of the library — the same distinction the
@@ -2768,7 +2834,7 @@ Item {
             iconName: "x"
             visible: root.mode === "album"
             height: visible ? implicitHeight : 0
-            onTriggered: albumTracksVM.removeSelectedFromAlbum()
+            onTriggered: root.listVM.removeSelectedFromAlbum()
         }
 
         MenuRow {
