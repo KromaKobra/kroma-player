@@ -30,3 +30,13 @@ def wait(milliseconds):
     loop = QEventLoop()
     QTimer.singleShot(milliseconds, loop.quit)
     loop.exec()
+
+
+def active(window, timeout=5000):
+    """Whether `window` came to have the keyboard. For `wait`'s reason, this is not
+    `QTest.qWaitForWindowActive`, which stops for good if a cover is being read."""
+    window.requestActivate()
+    while not window.isActive() and timeout > 0:
+        wait(10)
+        timeout -= 10
+    return window.isActive()

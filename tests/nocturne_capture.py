@@ -86,6 +86,8 @@ def test_capture(qt_app, db, isolated_library_root, monkeypatch):
     from nocturne_shell import load_window
     load_window(engine, directory)
     window = engine.rootObjects()[0]
+    window.goLibrary(0)  # the live shell starts on Home
+    window.setProperty("infoOpen", True)
 
     def item(name, parent=window):
         found = parent.findChild(QQuickItem, name)

@@ -286,8 +286,9 @@ def test_the_button_offers_to_stop_while_a_run_is_under_way(qt_app, tmp_path):
     would sit there permanently offering to start an import that is already
     running. Nothing complains; it just never becomes an abort button.
     """
-    from PySide6.QtCore import QObject, QUrl
+    from PySide6.QtCore import QObject
     from PySide6.QtQml import QQmlApplicationEngine
+    from nocturne_shell import load_window
 
     from app.artwork.cover_provider import CoverImageProvider
     from app.artwork.local_art_provider import LocalArtImageProvider
@@ -314,7 +315,7 @@ def test_the_button_offers_to_stop_while_a_run_is_under_way(qt_app, tmp_path):
     for qml_name, service in CONTEXT_PROPERTIES.items():
         context.setContextProperty(qml_name, registry.get_service(service))
     engine.addImportPath(str(directory))
-    engine.load(QUrl.fromLocalFile(str(directory / "main.qml")))
+    load_window(engine, directory)
 
     roots = engine.rootObjects()
     assert roots, "the GUI failed to load"

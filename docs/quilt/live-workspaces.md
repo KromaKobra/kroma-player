@@ -1,6 +1,8 @@
 # Live workspaces for Kroma Player
 
-Design proposal for Nocturne · December 2026 · No runtime changes
+Design rationale for Nocturne · December 2026
+
+This is the reasoning from before the work began. It has shipped. The [workspace guide](shell/README.md) describes what was built and the [implementation notes](implementation-notes.md) what changed on the way. The prototype it refers to was removed and can be read with `git show f10317d:gui/nocturne/previews/LivePreview.qml`.
 
 ## What a listener should experience
 
@@ -81,13 +83,3 @@ Recruit six people for a formative round, split between everyday listeners and p
 5. Save a layout, change it, restart and recover the named version.
 
 Use these provisional release gates for the prototype. All six should complete ordinary playback without layout help or accidental rearrangement. At least five should independently open Queue alongside browsing and predict the next rail click. Investigate every lost draft, unreachable panel or unintended close before proceeding. If people miss placement commands, revise their visibility before adding onboarding. Repeat with new participants after changes. These are decision thresholds for iteration, not population estimates.
-
-## Try the phase 1 prototype
-
-With Quilt staged, run `.venv/bin/python scripts/preview-quilt --live` from the project root. Add `--capture /tmp/kroma-live` to exercise the sample journey offscreen and save eleven screenshots.
-
-Click Albums, Ctrl+click Queue, select a queued track and click Artists. Choose which panel to replace. Drag Home into the center of Artists and click the artist icon beside Home to switch back. Drag a heading to move its panel. Close all views and try Undo layout.
-
-Double-click a tile to simulate playback. After Reset, drag Details from the rail to the right edge of Home, then pull the divider toward the right edge to dismiss it.
-
-The fixture uses eight fictional tracks and temporary layouts. Named saves, actual audio, independent browsing histories and full window recovery belong to subsequent phases.

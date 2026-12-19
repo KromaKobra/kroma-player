@@ -30,7 +30,6 @@ from PySide6.QtCore import (
     QObject,
     Q_RETURN_ARG,
     Qt,
-    QUrl,
 )
 from PySide6.QtQml import QQmlApplicationEngine
 
@@ -40,6 +39,7 @@ if str(REPO_ROOT) not in sys.path:
 
 from app.gui.gui_paths import bundled_gui_root  # noqa: E402
 from app.main import CONTEXT_PROPERTIES, _register_qml_types  # noqa: E402
+from nocturne_shell import load_window
 from tests.fakes.providers import (  # noqa: E402
     FakeAudio,
     FakeIdentity,
@@ -85,7 +85,7 @@ def gui(qt_app, tmp_path_factory):
     warnings: list = []
     engine.warnings.connect(lambda w: warnings.extend(w))
     engine.addImportPath(str(directory))
-    engine.load(QUrl.fromLocalFile(str(directory / "main.qml")))
+    load_window(engine, directory)
 
     roots = engine.rootObjects()
     assert roots, "the GUI failed to load:\n" + "\n".join(

@@ -43,16 +43,6 @@ Item {
             sidebarVM.setSelection([])
     }
 
-    Connections {
-        target: playlistsVM
-        // Opened when it was made here. One made from Add to playlist,
-        // somewhere else, must not change what this tab is showing behind it.
-        function onPlaylist_created(playlistId) {
-            if (root.active)
-                root.openPlaylistRequested(playlistId)
-        }
-    }
-
     // ================================================================== grid
 
     Item {

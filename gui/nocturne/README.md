@@ -43,17 +43,16 @@ Requires GUI API version 18 (Kroma Player with `docs/GUI_API.md`).
   the track they were opened on.
 - **Queue** — the queue and play history behind one toggle, with the playing
   row marked by an animated level meter.
-- **Music panels** — with the experimental dock shell, Queue, Lyrics and Artwork
-  can each have a panel of their own. See
-  [the dock shell guide](../../docs/quilt/shell/README.md#music-panels-phase-07).
-- **Browse panels** — with the same shell, *Open in new panel* on an artist, album
-  or playlist shows it beside the main page, with its own selection, scroll
-  position and back and forward steps. Edits still open in the main page. See
-  [the dock shell guide](../../docs/quilt/shell/README.md#browse-panels-phase-08).
-- **Workspaces** — with the same shell, the panel button in the title bar switches
-  between Default, Listening, Library Management and arrangements saved under a
-  name. See
-  [the dock shell guide](../../docs/quilt/shell/README.md#named-workspaces-phase-09).
+- **Live workspaces** — every page is a view that can sit beside others, share a
+  group with them, move or close. None is the main one. The sidebar, title bar
+  and player stay put. See
+  [opening and moving views](../../docs/quilt/shell/README.md#open-and-move-views).
+- **Browse panels** — *Open in new panel* on an artist, album or playlist shows
+  it in a view of its own, with its own selection, scroll position and history,
+  up to eight at a time.
+- **Workspaces** — the panel button in the title bar switches between Default,
+  Listening, Library Management and arrangements saved under a name. See
+  [named workspaces](../../docs/quilt/shell/README.md#named-workspaces).
 - **Search** — the search box always searches your library, as you type:
   songs in a list, with the artists, albums and playlists whose name matched in
   a strip above it and as tabs. `Filter` builds structured conditions (BPM,
@@ -67,8 +66,8 @@ Requires GUI API version 18 (Kroma Player with `docs/GUI_API.md`).
   there is no such button, and nothing else changes.
 - **Playlists** — a cover grid that opens into a detail page with its own hero.
 - **Songs, Albums, Artists** — the library's three faces. An album or artist
-  opens inside its own tab, as does a track's editor inside Songs — see
-  *Tabs and the pages inside them* below.
+  opens in the view you chose it from — see *Pages and the views they open in*
+  below.
 - **Library** — what is stored and how much space it takes. The import buttons
   live in its header, but the run itself happens on a page of its own.
 - **Settings** — searchable categories for Appearance, Playback, Backing,
@@ -102,19 +101,19 @@ The app logo follows that same live width, growing from 20px to 26px around the
 icon column's center as the wordmark fades out. Its texture stays at a fixed
 resolution while the scene graph scales it.
 
-Navigation history remembers up to 60 destinations for the current session,
-including artist, album and playlist IDs, track editors, library sections, and
-search context.
-Back and Forward move through that stack; choosing a new destination after
-going back replaces the forward branch. The history button opens a keyboard
-accessible list anchored to its control. Revisiting an already loaded editor
+Each view remembers up to 60 destinations for the current session, including
+artist, album and playlist IDs, track editors, library sections, and search
+context. Its heading has Back and Forward once there is somewhere to go. The
+title bar's arrows, its history list and Alt + arrows are for the view in use,
+which the heading marks and the arrows' tooltips name. Choosing a new destination
+after going back replaces the forward branch. Revisiting an already loaded editor
 preserves staged changes; replacing it with another item asks before discarding.
 
 Search is available from every page. Typing opens Search and always searches
 the library, even when a source's page was on screen; a search is taken to a
 source only by its button, by `Ctrl + Enter`, or by Enter when the library found
-nothing. A source's page is its own step in history, one level into the Search
-tab, so Back returns to the library search it was taken from.
+nothing. A source's page is its own step in history, so Back returns to the
+library search it was taken from.
 Escape clears text first, then returns focus to the content. Windows uses the
 existing native frameless bridge for shell snapping, minimize, maximize, and
 restore. Linux window controls remain subject to the compositor's policies,
@@ -345,13 +344,19 @@ Rows arriving at the end of the import list get one thing further, since an
 append lands below the fold where a fade cannot be seen at all: `revealAdded`
 scrolls them into view wearing an accent wash that fades.
 
-**Tabs and the pages inside them.** Every rail entry is a tab, and a tab can
-open pages inside itself: Songs opens a track's editor, Artists an artist and
-then its editor, Albums an album and then its editor, Playlists a playlist.
-Whatever you open lands in the tab it belongs to, wherever you asked for it
-from — an artist named in a Queue row opens in Artists — and the rail lights
-that tab rather than growing an entry of its own. `tabPages` in `main.qml` is
-the whole map.
+**Pages and the views they open in.** A link opens in the view it was clicked
+in. An artist named in a Queue row takes Queue's place there, and Back brings the
+queue back. The rail lights the entry of every view that can be seen, and lights
+Artists for an artist. `LiveRoutes` decides which view shows what, `DockShell`
+where it goes. Finishing an editor or a record returns to what it was opened
+from, or to its collection when there is nothing to return to.
+
+**The recovery shell has tabs instead.** The rest of this section is about
+`--fixed-shell`, which shows one page at a time. Every rail entry is a tab, and a
+tab can open pages inside itself: Songs opens a track's editor, Artists an artist
+and then its editor, Albums an album and then its editor, Playlists a playlist.
+Whatever you open lands in the tab it belongs to, wherever you asked for it from.
+`tabPages` in `FixedRoutes.qml` is the whole map.
 
 The arrow at the top-left of such a page goes up one level inside the tab: an
 editor to its artist or album, the artist or album to its wall, a playlist to
@@ -416,9 +421,8 @@ components/           Reusable pieces, grouped by responsibility
   artwork/              covers, shared corner masks, ambient background
   chips/                artist/album pickers and contributor chip stacks
   controls/             buttons, fields, menus, labels, headers, toast
-  docking/              the optional Quilt shell, its saved layout, browse panels
-                        and theme, see
-                        docs/quilt/shell/README.md
+  docking/              the Quilt shell, its headings, saved layouts, browse panels
+                        and theme, see docs/quilt/shell/README.md
   dialogs/              shared prompts, playlists, backup/export, consent, updates
   editing/              metadata field rows and album split/unify dialogs
   importing/            import button, legend, options, ImportSources.js
@@ -427,7 +431,8 @@ components/           Reusable pieces, grouped by responsibility
                         focus handle
   search/               chips, filter popup, top-matches strip, messages, Filters.js
   settings/             searchable controls, pane, tab bar, vault move guide
-  shell/                navigation, title bar, sidebars, details, window resizing
+  shell/                commands and routers, the pages, title bar, sidebars, details,
+                        window resizing, the recovery row
   tracks/               TrackTable, rows, columns, skeletons, TrackColumns.js
 previews/             development windows; scripts/preview-quilt opens QuiltPreview
 views/                Complete destinations, grouped by feature
@@ -602,7 +607,7 @@ playing". Four gestures do it:
   everything around it goes to the list's own catcher, which lives inside the
   ListView's `contentItem` because a Flickable takes for itself any press its
   content did not want.
-- **Escape**, handled on the view focus scope in `main.qml` alongside the
+- **Escape**, handled on the focus scope in `RouteScope.qml` alongside the
   transport keys. A focused `NocturneField` clears its own text first and only
   passes Escape on once it is already empty.
 - **Pressing the ambient background.** A catcher behind the whole window picks

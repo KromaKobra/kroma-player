@@ -14,29 +14,8 @@ Item {
     // Whether the page can be seen, which being the current page does not settle:
     // the panel it is in can be behind another tab.
     property bool shown: active
-    // The dock panel showing the words, or null while they are on this page.
-    property Item lyricsHost: null
-    readonly property alias lyrics: lyricsPane
-
-    // Lyrics are read on demand, so tell the backend when they are on screen.
-    Binding {
-        target: typeof lyricVM !== "undefined" ? lyricVM : null
-        property: "active"
-        value: root.lyricsHost ? root.lyricsHost.visible : root.shown
-    }
-
-    LyricsPane {
-        id: lyricsPane
-        objectName: "lyricsEditor"
-        parent: root.lyricsHost || lyricsSlot
-        docked: root.lyricsHost !== null
-        messageHost: docked ? lyricsPane : root
-    }
-    SizeWhileVisible {
-        target: lyricsPane
-        width: lyricsPane.parent.width
-        height: lyricsPane.parent.height
-    }
+    required property Item lyricsPane
+    readonly property alias lyricsSlot: lyricsSlot
 
     readonly property bool wide: width > 900
 
@@ -184,7 +163,7 @@ Item {
                 anchors.bottom: parent.bottom
                 anchors.horizontalCenter: parent.horizontalCenter
                 width: Math.min(parent.width, 820)
-                visible: lyricsPane.docked || !lyricsPane.occupied
+                visible: root.lyricsPane.docked || !root.lyricsPane.occupied
 
                 Text {
                     id: upNextTitle
@@ -204,7 +183,7 @@ Item {
                 // `visible` bindings above swaps this pane for the words — no
                 // switching logic of its own.
                 Row {
-                    visible: !lyricsPane.docked
+                    visible: !root.lyricsPane.docked
                     anchors.right: parent.right
                     anchors.verticalCenter: upNextTitle.verticalCenter
                     spacing: 2
@@ -229,7 +208,7 @@ Item {
                         diameter: 28
                         enabledAction: playerVM.has_current_track
                         tooltip: "Write lyrics by hand"
-                        onClicked: lyricsPane.beginEdit()
+                        onClicked: root.lyricsPane.beginEdit()
                     }
                 }
 

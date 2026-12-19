@@ -41,6 +41,7 @@ Item {
         Text {
             objectName: root.actionPrefix + "Title"
             text: root.title
+            visible: !root.Window.window?.workspace
             color: Theme.text
             font.family: Theme.displayFamily
             font.pixelSize: Theme.fzHero

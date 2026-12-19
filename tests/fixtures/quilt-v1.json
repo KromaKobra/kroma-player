@@ -1,0 +1,120 @@
+[
+  {
+    "version": 1,
+    "custom": false,
+    "rail": 275,
+    "collapsed": false,
+    "details": 331,
+    "layout": {
+      "version": 1,
+      "main": {
+        "row": [
+          {
+            "size": 0.2,
+            "tabs": [
+              "nav"
+            ],
+            "current": "nav"
+          },
+          {
+            "size": 0.8,
+            "tabs": [
+              "main"
+            ],
+            "current": "main"
+          }
+        ]
+      },
+      "closed": [
+        "details"
+      ],
+      "windows": []
+    }
+  },
+  {
+    "version": 1,
+    "custom": true,
+    "rail": 275,
+    "collapsed": false,
+    "details": 331,
+    "layout": {
+      "version": 1,
+      "main": {
+        "row": [
+          {
+            "size": 0.25,
+            "tabs": [
+              "nav"
+            ],
+            "current": "nav"
+          },
+          {
+            "size": 0.5,
+            "tabs": [
+              "main",
+              "queue"
+            ],
+            "current": "main"
+          },
+          {
+            "size": 0.25,
+            "tabs": [
+              "details"
+            ],
+            "current": "details"
+          }
+        ]
+      },
+      "closed": [],
+      "windows": []
+    }
+  },
+  {
+    "version": 1,
+    "custom": true,
+    "rail": 275,
+    "collapsed": false,
+    "details": 331,
+    "layout": {
+      "version": 1,
+      "main": {
+        "size": 1,
+        "tabs": [
+          "main",
+          "browse-4"
+        ],
+        "current": "main"
+      },
+      "closed": [
+        "nav",
+        "details"
+      ],
+      "windows": [
+        {
+          "x": 20,
+          "y": 10,
+          "width": 460,
+          "height": 400,
+          "layout": {
+            "size": 1,
+            "tabs": [
+              "lyrics"
+            ],
+            "current": "lyrics"
+          }
+        }
+      ]
+    },
+    "panels": [
+      {
+        "id": "browse-4",
+        "kind": "album",
+        "entity": 2,
+        "scroll": 9,
+        "selected": [
+          1
+        ]
+      }
+    ]
+  }
+]

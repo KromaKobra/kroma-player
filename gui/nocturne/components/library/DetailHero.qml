@@ -65,12 +65,10 @@ Item {
     property string backTooltip: "Back"
     property bool showBack: true
 
-    // In a dock panel: a shorter band whose buttons are words without icons, and a
-    // way to close the panel, which has no tab of its own to do it from.
+    // In a dock panel use a shorter band with text buttons.
     property bool compact: false
-    signal closeRequested()
     // Where the count goes when the buttons need the row to themselves. A panel
-    // beside Main can leave it this narrow.
+    // beside another can leave it this narrow.
     readonly property bool crowded: compact || width < (showExport ? 730 : 620)
 
     signal backRequested()
@@ -111,7 +109,8 @@ Item {
 
     IconButton {
         objectName: "heroBack"
-        visible: root.showBack
+        // A live panel has its history in its heading.
+        visible: root.showBack && !root.Window.window?.workspace
         anchors.left: parent.left
         anchors.leftMargin: root.compact ? Theme.gapXs : Theme.gapLg
         anchors.top: parent.top
@@ -121,19 +120,6 @@ Item {
         diameter: 34
         tooltip: root.backTooltip
         onClicked: root.backRequested()
-    }
-    IconButton {
-        objectName: "heroClose"
-        visible: root.compact
-        anchors.right: parent.right
-        anchors.rightMargin: Theme.gapXs
-        anchors.top: parent.top
-        anchors.topMargin: Theme.gapXs
-        icon: "x"
-        iconSize: 17
-        diameter: 34
-        tooltip: "Close panel"
-        onClicked: root.closeRequested()
     }
 
     Row {

@@ -1,14 +1,44 @@
 .pragma library
 
-// The familiar row, and the panels that can be added to it. An optional panel
-// may be missing from a layout saved before there was one, and is then closed.
-const required = ["nav", "main", "details"]
-const detachable = ["lyrics", "artwork"]
-const optional = ["queue", "lyrics", "artwork"]
+// Static singleton IDs double as stable route kinds. Record instances use
+// browse-N and a separate descriptor. Quilt's tree format stays at v1.
+const routes = ["playing","queue","search","playlists","songs","settings","backing",
+                "trackEditor","import","artist","artistEditor","album","albumEditor",
+                "home","source","history","artists","albums","details","lyrics","artwork"]
+const titles = ["Now Playing","Queue","Search","Playlists","Songs","Settings","Backing tracks",
+                "Edit track","Import","Artist","Edit artist","Album","Edit album",
+                "Home","Source","Listening history","Artists","Albums","Details","Lyrics","Artwork"]
+const icons = ["navPlaying","navQueue","navSearch","navPlaylist","navSong","navSettings","stage-mic",
+               "navSong","navImport","navArtist","navArtist","navAlbum","navAlbum",
+               "navHome","navSearch","navHome","navArtist","navAlbum","info","stage-mic","disc"]
+function iconOf(id, kind) { return icons[routes.indexOf(kind || id)] || (kind === "playlist" ? "navPlaylist" : "panel") }
+const detachable = ["lyrics","artwork"]
+const modes = ["songs","artists","albums"]
+function destination(view, mode) {
+    return view === 4 ? modes[mode] || "songs" : routes[view]
+}
+// The route a panel stands for, or null for one that is no page: Details,
+// Lyrics and Artwork.
+function viewOf(id) {
+    const mode = modes.indexOf(id)
+    if (mode >= 0) return { view: 4, libraryMode: mode }
+    const view = routes.indexOf(id)
+    return view >= 0 && view < 16 ? { view } : null
+}
+// Where a page came out of, for one that was opened with nothing behind it and
+// for the sidebar entry it lights.
+const parents = { artist: "artists", artistEditor: "artists", album: "albums", albumEditor: "albums",
+                  trackEditor: "songs", source: "search", history: "home", playlist: "playlists" }
+function collection(id) { return parents[id] || id }
+// The pages that show one record each, and which editor shares its model.
+const records = { playlists: 3, trackEditor: 7, artist: 9, artistEditor: 10, album: 11, albumEditor: 12 }
+const editors = { artist: "artistEditor", album: "albumEditor" }
 
 // Panels made while the window is open, each showing an artist, an album or a
 // playlist. The layout says where one is and `state.panels` says what it is.
 const kinds = ["artist", "album", "playlist"]
+const views = { artist: 9, album: 11, playlist: 3 }
+function kindOf(view) { return kinds.find(kind => views[kind] === view) || "" }
 const browseLimit = 8
 const selectionLimit = 500
 
@@ -21,17 +51,34 @@ function describes(panel) {
         && panel.selected.every(whole)
 }
 
+// What the record pages and the source page were showing. A layout outlives a
+// descriptor that makes no sense, so these are dropped one at a time.
+function cleanRoutes(kept, main) {
+    const result = {}
+    if (!kept || typeof kept !== "object" || Array.isArray(kept)) return result
+    for (const id of panelsIn(main)) {
+        const route = kept[id]
+        if (!route || typeof route !== "object") continue
+        if (records[id] === route.view && whole(route.entityId) && route.entityId > 0)
+            result[id] = { view: route.view, entityId: route.entityId }
+        else if (id === "source" && route.view === 14 && typeof route.source === "string" && route.source
+                && route.source.length <= 200 && typeof route.query === "string" && route.query.length <= 1000)
+            result[id] = { view: 14, source: route.source, query: route.query }
+    }
+    return result
+}
+
 // Quilt deliberately repairs incomplete layouts. For a known set of panels,
 // reject an incompatible snapshot before changing the live tree.
 function valid(state) {
-    if (!state || state.version !== 1 || typeof state.custom !== "boolean"
+    if (!state || state.version !== 2
             || typeof state.collapsed !== "boolean"
             || !Number.isFinite(state.rail) || state.rail < 200 || state.rail > 360
             || !Number.isFinite(state.details) || state.details < 240 || state.details > 520)
         return false
     const layout = state.layout
     if (!layout || layout.version !== 1 || !Array.isArray(layout.windows) || layout.windows.length > detachable.length
-            || !Array.isArray(layout.closed) || layout.closed.includes("main"))
+            || !Array.isArray(layout.closed))
         return false
     const panels = state.panels === undefined ? [] : state.panels
     if (!Array.isArray(panels) || panels.length > browseLimit || !panels.every(describes))
@@ -40,7 +87,7 @@ function valid(state) {
     // One made by hand is either in the layout or gone, never closed.
     const made = panels.map(panel => panel.id)
     if (made.some(id => layout.closed.includes(id))) return false
-    const remaining = required.concat(optional, made)
+    const remaining = routes.concat(made)
     const count = remaining.length
     function claim(id) {
         const index = remaining.indexOf(id)
@@ -63,25 +110,54 @@ function valid(state) {
             && Math.abs(children.reduce((sum, child) => sum + child.size, 0) - 1) < 0.001
     }
     for (const win of layout.windows) {
-        if (!state.custom || !win || ![win.x, win.y, win.width, win.height].every(Number.isFinite)
+        if (!win || ![win.x, win.y, win.width, win.height].every(Number.isFinite)
                 || win.width <= 0 || win.height <= 0 || !visit(win.layout, 0)
                 || !panelsIn(win.layout).every(id => detachable.includes(id))) return false
     }
     // Two descriptors of one id leave the second of them unclaimed.
-    if (!layout.closed.every(claim) || !visit(layout.main, 0)
-            || remaining.some(id => !optional.includes(id)))
-        return false
-    return state.custom || made.length > 0 || familiar(layout)
+    return layout.closed.every(claim) && (layout.main === null || visit(layout.main, 0))
+        && remaining.every(id => routes.includes(id)) && new Set(made).size === made.length
 }
 
-function familiar(layout) {
-    const order = layout.closed.includes("details") ? ["nav", "main"] : required
-    const row = layout.main.row
-    return !!row && row.length === order.length
-        && row.every((child, i) => child.tabs && child.tabs.length === 1 && child.current === order[i])
+function migrate(state, legacy) {
+    if (!state || typeof state !== "object") return state
+    if (state.version === 2 && valid(state)) state.routes = cleanRoutes(state.routes, state.layout.main)
+    if (state.version !== 1) return state
+    const layout = state.layout
+    const ids = panelsIn(layout.main)
+    if (!ids.includes("main") || ids.filter(id => id === "main").length !== 1
+            || typeof state.custom !== "boolean") return null
+    const all = ids.concat(layout.closed)
+    if (!all.includes("nav") || !all.includes("details") || new Set(all).size !== all.length) return null
+    function weights(node) {
+        if (node.tabs) return true
+        const children = node.row || node.column
+        return children.length >= 2 && children.every(child => child.size > 0 && child.size < 1 && weights(child))
+            && Math.abs(children.reduce((sum,child) => sum + child.size,0)-1) < .001
+    }
+    if (!weights(layout.main)) return null
+    if (!state.custom && state.preset === undefined) state.preset = "default"
+    const route = legacy || "home"
+    if (layout.closed.includes("nav")) state.collapsed = true
+    layout.closed = layout.closed.filter(id => id !== "nav" && id !== route)
+    layout.main = pruned(layout.main, id => id !== "nav" && !(id === "main" && ids.includes(route)))
+    rename(layout.main, {main: route})
+    delete state.custom
+    state.routes = {}
+    state.version = 2
+    return state
 }
-
-// ------------------------------------------------------------------- placing
+// A named workspace from before v2, as one that says no more than it did. One
+// without sidebar sizes still takes those on screen. Null when it cannot open.
+function upgraded(item) {
+    const state = stage(item, {})
+    if (!valid(state)) return null
+    const kept = define(state)
+    for (const size of ["rail", "details"])
+        if (!(size in item)) delete kept[size]
+    if (!("collapsed" in item) && !kept.collapsed) delete kept.collapsed
+    return Object.assign(kept, { id: item.id, name: item.name })
+}
 
 // The group holding a panel, with the split it sits in.
 function find(node, id, parent) {
@@ -94,61 +170,25 @@ function find(node, id, parent) {
     return null
 }
 
-// The layout with a new panel in it. The first goes to the right of Main, the
-// second under it, and any more share the group of the one opened last.
-function place(layout, id, open) {
-    const next = JSON.parse(JSON.stringify(layout))
-    const group = { tabs: [id], current: id }
-    const last = open.length ? find(next.main, open[open.length - 1], null) : null
-    if (last && open.length > 1) {
-        last.group.tabs.push(id)
-        last.group.current = id
-        return next
-    }
-    const beside = last || find(next.main, "main", null)
-    const old = beside.group
-    const moved = { tabs: old.tabs, current: old.current, size: last ? 0.5 : 0.55 }
-    group.size = 1 - moved.size
-    const split = last ? { column: [moved, group] } : { row: [moved, group] }
-    split.size = old.size
-    if (!beside.parent) {
-        delete split.size
-        next.main = split
-        return next
-    }
-    const siblings = beside.parent.row || beside.parent.column
-    siblings[siblings.indexOf(old)] = split
-    return next
+function preset(id, name, main, collapsed) {
+    return {id, name, version: 2, collapsed,
+            layout: {version: 1, main, windows: [], closed: routes.filter(id => !panelsIn(main).includes(id))}}
 }
-
-// ---------------------------------------------------------- named workspaces
-//
-// What one keeps: Quilt's layout as Quilt wrote it, what each browse panel
-// shows and, for the familiar row, the sidebar sizes its layout has no say in.
-// Where a list was scrolled to, what was selected in it and what somebody was
-// typing belong to the session and are left out.
-
-function group(size, ...tabs) { return { tabs: tabs, current: tabs[0], size: size } }
-function arranged(main, closed) { return { version: 1, windows: [], closed: closed, main: main } }
-
-// The familiar row first. These are never written anywhere, so a later version
-// can change them and nothing a user does can.
+function group(size, ...tabs) { return { tabs, current: tabs[0], size } }
 const builtIn = [
-    { id: "default", name: "Default", custom: false,
-      layout: arranged({ row: [group(0.2, "nav"), group(0.8, "main")] }, ["details"].concat(optional)) },
-    { id: "listening", name: "Listening", custom: true,
-      layout: arranged({ row: [
-          { column: [group(0.6, "artwork"), group(0.4, "queue")], size: 0.4 },
-          group(0.6, "lyrics", "main")] }, ["nav", "details"]) },
-    { id: "library", name: "Library Management", custom: true,
-      layout: arranged({ row: [
-          group(0.18, "nav"), group(0.56, "main"), group(0.26, "details", "queue")] }, ["lyrics", "artwork"]) }
+    preset("default", "Default", {tabs:["home"], current:"home"}, false),
+    preset("listening", "Listening", {row:[
+        {column:[group(.6,"artwork"), group(.4,"queue")], size:.4},
+        group(.6,"lyrics","playing")]}, true),
+    preset("library", "Library Management", {row:[
+        group(.68,"songs"), group(.32,"details","queue")]}, false)
 ]
 
 function within(value, low, high, otherwise) { return value >= low && value <= high ? value : otherwise }
 
 // Without the panels nobody knows any more, and without the gaps they leave.
 function pruned(node, known) {
+    if (!node) return null
     if (node.tabs) {
         const tabs = node.tabs.filter(known)
         return !tabs.length ? null
@@ -173,27 +213,48 @@ function stage(workspace, now) {
     const panels = (kept.panels || []).map(panel => ({
         id: panel.id, kind: panel.kind, entity: panel.entity, scroll: 0, selected: [] }))
     const layout = kept.layout
-    if (kept.id === "default" && now.open)
-        layout.main = { row: [group(0.2, "nav"), group(0.6, "main"), group(0.2, "details")] }
-    const known = id => required.includes(id) || optional.includes(id) || panels.some(panel => panel.id === id)
-    layout.main = pruned(layout.main, known)
-    const open = panelsIn(layout.main)
-    layout.closed = layout.closed.filter(id => known(id) && !(kept.id === "default" && open.includes(id)))
-    return { version: 1, preset: kept.id, custom: kept.custom, layout: layout, panels: panels,
+    if (!kept.version) {
+        const known = id => ["nav","main","details","queue","lyrics","artwork"].includes(id)
+            || panels.some(panel => panel.id === id)
+        if (panelsIn(layout.main).some(id => !known(id))) layout.main = pruned(layout.main,known)
+        layout.closed = layout.closed.filter(known)
+    }
+    return migrate({ version: kept.version ?? 1, preset: kept.id, custom: kept.custom, layout, panels, routes: kept.routes || {},
              rail: within(kept.rail ?? now.rail, 200, 360, 240),
              collapsed: kept.collapsed ?? now.collapsed === true,
-             details: within(kept.details ?? now.details, 240, 520, 320) }
+             details: within(kept.details ?? now.details, 240, 520, 320) })
+}
+
+// With Details open at the right-hand edge.
+function withDetails(state) {
+    const layout = state.layout
+    layout.main = { row: [Object.assign(layout.main, { size: .7 }), { tabs: ["details"], current: "details", size: .3 }] }
+    layout.closed = layout.closed.filter(id => id !== "details")
+    return state
 }
 
 function panelsIn(node) {
+    if (!node) return []
     return node.tabs ? node.tabs : [].concat(...(node.row || node.column).map(panelsIn))
 }
 
 function rename(node, names) {
+    if (!node) return
     if (node.tabs) {
         node.tabs = node.tabs.map(id => names[id] || id)
         node.current = names[node.current] || node.current
     } else (node.row || node.column).forEach(child => rename(child, names))
+}
+
+// Puts some panels of a state in the places of others. One that is there already
+// keeps its first place.
+function substitute(state, names) {
+    if (!Object.keys(names).length) return
+    const layout = state.layout
+    rename(layout.main, names)
+    const seen = new Set()
+    layout.main = pruned(layout.main, id => !seen.has(id) && !!seen.add(id))
+    layout.closed = layout.closed.filter(id => !seen.has(id)).concat(Object.keys(names).filter(id => !seen.has(id)))
 }
 
 // Gives the panels of a state that is about to open ids of their own. One that is
@@ -228,34 +289,47 @@ function define(state) {
     const order = panelsIn(layout.main).filter(id => id.startsWith("browse-"))
     order.forEach((id, i) => names[id] = "browse-" + (i + 1))
     rename(layout.main, names)
-    const kept = { custom: state.custom, layout: layout }
+    const kept = { version: 2, layout: layout, routes: cleanRoutes(state.routes, layout.main) }
     if (order.length) kept.panels = order.map(id => {
         const panel = state.panels.find(one => one.id === id)
         return { id: names[id], kind: panel.kind, entity: panel.entity }
     })
-    return state.custom ? kept : Object.assign(kept, {
+    return Object.assign(kept, {
         rail: state.rail, collapsed: state.collapsed, details: state.details })
 }
 
-// Whether a session state is still the workspace it came from. Which tab of a
-// group is in front is not a change: that is using it.
-function matches(state, workspace) {
-    function outline(node) {
+// The arrangement alone: which panels are where, how big, and the sidebars.
+// Which tab of a group is in front is not part of it: that is using it.
+function outline(state) {
+    function shape(node) {
+        if (!node) return null
         return node.tabs ? [node.size || 1, node.tabs]
-            : [node.size || 1, node.row ? "row" : "column", (node.row || node.column).map(outline)]
+            : [node.size || 1, node.row ? "row" : "column", (node.row || node.column).map(shape)]
     }
+    const layout = state.layout
+    return [shape(layout.main),
+            layout.windows.map(win => [win.x, win.y, win.width, win.height, shape(win.layout)]),
+            [state.rail, state.collapsed, state.details]]
+}
+function same(a, b, slack) {
+    if (Array.isArray(a) && Array.isArray(b))
+        return a.length === b.length && a.every((one, i) => same(one, b[i], slack))
+    return a === b || Math.abs(a - b) < slack
+}
+// Whether nothing has moved between two session states, which is what undo asks.
+// Going somewhere else inside a view is that view's own history.
+function unmoved(a, b) { return same(outline(a), outline(b), 0.001) }
+
+// Whether a session state is still the workspace it came from, records included.
+function matches(state, workspace) {
     function facts(of) {
         const kept = define(of)
-        return [kept.custom, outline(kept.layout.main),
-                kept.layout.windows.map(win => [win.x, win.y, win.width, win.height, outline(win.layout)]),
-                (kept.panels || []).map(panel => [panel.kind, panel.entity]),
-                [kept.rail, kept.collapsed, kept.details]]
+        return [outline(kept), (kept.panels || []).map(panel => [panel.kind, panel.entity]),
+                Object.keys(records).concat("source").map(id => {
+                    const route = kept.routes[id]
+                    return route ? [route.entityId || 0, route.source || "", route.query || ""] : 0
+                })]
     }
-    function same(a, b) {
-        if (Array.isArray(a) && Array.isArray(b))
-            return a.length === b.length && a.every((one, i) => same(one, b[i]))
-        // Quilt rounds the shares it saves.
-        return a === b || Math.abs(a - b) < 0.005
-    }
-    return same(facts(state), facts(stage(workspace, state)))
+    // Quilt rounds the shares it saves.
+    return same(facts(state), facts(stage(workspace, state)), 0.005)
 }

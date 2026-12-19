@@ -1,6 +1,6 @@
 # Quilt as Nocturne's panel framework
 
-> **Start with the [build guide](native.md) and [workspace guide](shell/README.md).** The [migration log](PLAN.md) records the switch to Quilt by default. The notes below are historical. Current Quilt.Style requires native Qt modules and shaders. The pure-QML vendoring instructions in this guide are obsolete. [theme.md](theme.md) describes the theme as built.
+> **Start with the [build guide](native.md) and [workspace guide](shell/README.md).** The [implementation notes](implementation-notes.md) cover live workspaces, where no panel is the main one. The notes below are historical and describe a shell with a fixed main panel. Current Quilt.Style requires native Qt modules and shaders. The pure-QML vendoring instructions in this guide are obsolete. [theme.md](theme.md) describes the theme as built.
 
 Read this if you want Kroma Player's interface to have **movable, resizable,
 tabbable, pop-out panels** while still looking and behaving like Nocturne.

@@ -24,7 +24,7 @@ from app.viewmodels.library_types import LIBRARY_TYPES
 from nocturne_shell import wait
 from test_gui_bundle import rcc  # noqa: F401
 from test_quilt_music_panels import Shell, below, row, settle
-from test_quilt_shell import WORKSPACE, click_action, compiled  # noqa: F401
+from test_quilt_shell import WORKSPACE, compiled  # noqa: F401
 from test_tile_size import backend  # noqa: F401
 
 pytestmark = pytest.mark.skipif(
@@ -155,11 +155,12 @@ def test_two_artists_side_by_side_keep_to_themselves(shell):
     assert shell.selected(one) == [first] and shell.selected(two) == second
     # Main goes about its own business.
     shell.window.openArtist(3)
+    shell.dock.choose("home")
     settle()
     assert shell.window.property("viewIndex") == 9
     assert [p.property("entity") for p in (one, two)] == [1, 2]
     # And closing one is nothing to the other.
-    shell.press(shell.button(one, "heroClose"))
+    shell.press(shell.button(one, "close-browse-1"))
     assert shell.ids() == ["browse-2"]
     assert shell.scroll(two) == 700 and shell.selected(two) == second
     assert two.isVisible() and shell.tracks(two)
@@ -173,13 +174,15 @@ def test_the_menus_open_them(shell):
     shell.choose(page, "openInNewPanel")
     panel, = shell.shown()
     assert panel.property("entity") == 1 and panel.property("kind") == "artist"
-    # From the panel itself, back into Main.
+    # From the panel itself, in its place.
     shell.window.goLibrary(0)
+    assert shell.dock.choose("artist")
     settle()
-    shell.press(next(i for i in below(panel) if i.property("icon") == "more" and i.property("diameter") == 32))
-    shell.choose(panel, "openInMain")
+    shell.press(next(i for i in below(panel) if i.property("diameter") == 32 and i.property("icon") == "more"))
+    shell.choose(panel, "openFullPage")
     assert shell.window.property("viewIndex") == 9
-    assert shell.content.hasActiveFocus()
+    assert shell.panel("artist").hasActiveFocus()
+    assert not shell.shown() and shell.item("libraryTable").isVisible()
 
 
 def test_the_fixed_shell_has_nowhere_to_open_one(shell):
@@ -212,15 +215,16 @@ def test_an_album_leads_to_its_artists_and_back(shell):
     assert shell.scroll(panel) == 400 and shell.selected(panel) == chosen
     shell.key(Qt.Key_Right, Qt.AltModifier)
     assert panel.property("kind") == "artist" and shell.scroll(panel) == 120
-    shell.press(shell.button(panel, "heroBack"))
+    shell.press(shell.button(panel, "back-browse-1"))
     assert panel.property("kind") == "album"
-    assert not [i for i in below(panel) if i.objectName() == "heroBack" and i.isVisible()]
+    # One back control, in the heading, and only while there is somewhere to go.
+    names = {i.objectName() for i in below(panel) if i.isVisible()}
+    assert "forward-browse-1" in names and not names & {"back-browse-1", "heroBack"}
 
 
 def test_a_playlist_panel_reorders_the_playlist_everywhere(shell):
-    one, two = shell.open("playlist", 1), shell.open("playlist", 1)
     shell.window.openPlaylist(1)
-    settle()
+    one, two = shell.open("playlist", 1), shell.open("playlist", 1)
     shell.scroll(two, 300)
     shell.table(one).property("listVM").moveRows([0], 3)
     settle()
@@ -235,7 +239,7 @@ def test_a_playlist_panel_reorders_the_playlist_everywhere(shell):
 
 
 def test_a_row_is_removed_from_the_list_it_is_in(shell, library):
-    """The table used to ask for Main's playlist, whichever one it was showing."""
+    """The table used to ask for the full page's playlist, whichever one it was showing."""
     playlists = library.get_service("playlist_service")
     other = playlists.create_playlist("Other")
     playlists.add_tracks(other, [1, 2, 3])
@@ -261,11 +265,13 @@ def test_a_row_is_removed_from_the_list_it_is_in(shell, library):
 def test_keys_go_to_the_panel_that_was_pressed(shell):
     one, two = shell.open("artist", 1), shell.open("artist", 2)
     shell.window.openArtist(3)
+    assert shell.dock.choose("home")
     shell.window.openArtist(4)
+    assert shell.dock.choose("artist")
     settle()
     for panel in (one, two):
         shell.select(panel, *shell.tracks(panel)[:2])
-    shell.press(shell.rows(one), QPointF(200, 90))
+    shell.press(shell.rows(one), QPointF(200, 20))
     assert one.property("hasKeys") and not two.property("hasKeys")
     assert len(shell.selected(one)) == 1
     shell.key(Qt.Key_Escape)
@@ -273,8 +279,8 @@ def test_keys_go_to_the_panel_that_was_pressed(shell):
     # Alt+Left is this panel's, and it has been nowhere else.
     shell.key(Qt.Key_Left, Qt.AltModifier)
     assert shell.engine.rootContext().contextProperty("artistVM").artistId == 4
-    # Pressing Main gives it back.
-    shell.press(shell.content, QPointF(shell.content.width() / 2, 60))
+    # Pressing another view is how to leave it.
+    shell.press(shell.panel("artist"), QPointF(100, 60))
     assert shell.content.hasActiveFocus() and not one.property("hasKeys")
     shell.key(Qt.Key_Left, Qt.AltModifier)
     assert shell.engine.rootContext().contextProperty("artistVM").artistId == 3
@@ -311,9 +317,10 @@ def test_the_details_follow_the_list_in_use(shell):
     assert len(shell.selected(one)) == 1 and shell.sidebar.trackId == -1
 
 
-def test_edits_are_made_in_main(shell):
+def test_edits_are_made_in_the_one_editor(shell):
     panel = shell.open("artist", 2)
     shell.window.goLibrary(0)
+    shell.dock.choose("home")
     shell.press(shell.button(panel, "heroPlay"), None)
     page = next(i for i in below(panel) if i.property("docked") and i.property("artistId") == 2)
     page.editArtistRequested.emit(2)
@@ -323,7 +330,7 @@ def test_edits_are_made_in_main(shell):
     editor = shell.engine.rootContext().contextProperty("artistVM")
     editor.name = "Half typed"
     # Unsaved work is asked about, and not thrown away by a panel.
-    page.editArtistRequested.emit(1)
+    shell.window.editArtist(1)
     settle()
     assert editor.artistId == 2 and editor.name == "Half typed"
     assert shell.window.findChild(QObject, "replaceEditorDialog").property("visible")
@@ -390,9 +397,8 @@ def test_rapid_steps_end_where_they_were_sent(shell):
 
 
 def test_a_deleted_playlist_says_so_and_stays_gone(shell, library):
-    panel, other = shell.open("playlist", 1), shell.open("artist", 1)
     shell.window.openPlaylist(1)
-    settle()
+    panel, other = shell.open("playlist", 1), shell.open("artist", 1)
     library.get_service("playlist_service").delete_playlist(1)
     settle()
     missing = next(i for i in below(panel) if i.objectName() == "browseMissing")
@@ -426,71 +432,16 @@ def test_a_step_back_to_something_deleted(shell, library):
 # -------------------------------------------------------------------- the layout
 
 
-def test_the_first_goes_beside_main_and_leaves_the_sidebars(shell):
-    nav, main = shell.panel("nav"), shell.panel("main")
-    assert nav.width() == 240 and not shell.dock.property("freeLayout")
+def test_browse_close_and_undo(shell):
+    rail = shell.item("navRail")
     one = shell.open("artist", 1)
-    assert shell.dock.property("freeLayout") and not shell.dock.property("custom")
-    assert nav.width() == pytest.approx(240, abs=4)
-    assert one.mapToScene(QPointF()).x() > main.mapToScene(QPointF()).x() + main.width() - 1
-    two = shell.open("artist", 2)
-    assert two.mapToScene(QPointF()).y() > one.mapToScene(QPointF()).y()
-    assert two.mapToScene(QPointF()).x() == one.mapToScene(QPointF()).x()
-    three = shell.open("album", 1)
-    assert three.isVisible() and not two.isVisible()
-    assert three.parentItem() is two.parentItem()
-    # The row comes back as it was when the last of them goes.
-    for panel in (one, two, three):
-        panel.close()
-        settle()
-    assert not shell.dock.property("freeLayout") and not shell.dock.property("custom")
-    assert nav.width() == 240 and main.width() == shell.window.width() - 240
-
-
-def test_customizing_no_longer_moves_the_sidebar(shell):
-    nav = shell.panel("nav")
-    before = nav.width()
-    shell.dock.customize()
+    assert rail.width() == 240 and one.isVisible()
+    shell.dock.closePanel("browse-1")
     settle()
-    assert nav.width() == pytest.approx(before, abs=4)
-    shell.dock.done()
+    shell.dock.undo()
     settle()
-    assert not shell.dock.property("custom") and nav.width() == before
-
-
-def test_a_customized_arrangement_outlives_them(shell):
-    shell.lay(["main"], ["nav"], ["queue"])
-    shell.open("artist", 1).close()
-    settle()
-    assert shell.dock.property("custom")
-    assert shell.panel("queue").property("isOpen")
-    assert shell.panel("nav").mapToScene(QPointF()).x() > 300
-
-
-def test_cancel_brings_back_one_closed_while_editing(shell):
-    one = shell.open("artist", 1)
-    shell.scroll(one, 300)
-    shell.dock.customize()
-    two = shell.open("artist", 2)
-    one.close()
-    settle()
-    assert not one.property("isOpen") and shiboken6.isValid(one)
-    shell.dock.cancel()
-    settle()
-    assert shell.ids() == ["browse-1"] and not shiboken6.isValid(two)
-    assert shell.scroll(one) == 300
-    # Done means it, and so does Reset.
-    shell.dock.customize()
-    one.close()
-    shell.dock.done()
-    settle()
-    assert not shiboken6.isValid(one) and not js(shell.dock.property("browsers"))
-    shell.open("artist", 1)
-    shell.dock.customize()
-    shell.dock.reset()
-    shell.dock.done()
-    settle()
-    assert not js(shell.dock.property("browsers")) and not shell.dock.property("freeLayout")
+    assert shell.shown()[0].property("entity") == 1
+    assert rail.width() == 240
 
 
 def test_there_is_a_limit(shell):
@@ -537,6 +488,10 @@ def test_two_artists_come_back_after_a_restart(shell, library, compiled):  # noq
 
 def test_a_panel_behind_a_tab_is_not_built_until_seen(shell, library, compiled):  # noqa: F811
     one, two, three = (shell.open(*what) for what in (("artist", 1), ("artist", 2), ("playlist", 1)))
+    assert shell.dock.restoreLayout(json.dumps(row(["home"], ["browse-1"], ["browse-2", "browse-3"],
+                                                   closed=["details"])))
+    shell.dock.openPanel("browse-3")
+    settle()
     shell.scroll(three, 600)
     shell.dock.openPanel("browse-2")
     settle()
@@ -572,15 +527,12 @@ def test_a_missing_entity_is_a_message_after_a_restart(shell, library, compiled)
 def test_a_customized_arrangement_of_them_comes_back(shell, library, compiled):  # noqa: F811
     shell.open("artist", 1)
     shell.open("artist", 2)
-    shell.dock.customize()
-    mixed = row(["nav"], ["main", "browse-2"], ["browse-1", "queue"],
+    mixed = row(["home", "browse-2"], ["browse-1", "queue"],
                 closed=["details", "lyrics", "artwork"])
     assert shell.dock.restoreLayout(json.dumps(mixed))
-    shell.dock.done()
     settle()
     before = js(shell.dock.saveLayout())
     again = shell.restart(library, compiled)
-    assert again.dock.property("custom")
     assert js(again.dock.saveLayout()) == before
     one, two = again.shown()
     assert one.isVisible() and again.tracks(one) and not two.isVisible()
@@ -608,7 +560,7 @@ def test_descriptors_that_do_not_add_up_are_refused(library, compiled, panels, p
     compiled[2].setSessionValue(WORKSPACE, json.dumps(dict(
         version=1, custom=False, collapsed=False, rail=240, details=340, layout=layout, panels=panels)))
     opened = Browse(library, compiled)
-    assert not opened.shown() and not opened.dock.property("freeLayout")
+    assert not opened.shown()
     opened.window.close()
     assert not compiled[3]
 

@@ -3,11 +3,12 @@ from datetime import date
 import sqlite3
 import time
 import pytest
-from PySide6.QtCore import QObject, QPointF, Qt, QUrl
+from PySide6.QtCore import QObject, QPointF, Qt
 from PySide6.QtQuick import QQuickItem
 from PySide6.QtQml import QQmlApplicationEngine
 from PySide6.QtTest import QTest
 from conftest import make_track
+from nocturne_shell import load_window
 
 
 @pytest.fixture
@@ -41,7 +42,7 @@ def home_gui(qt_app, tmp_path):
         engine.rootContext().setContextProperty(name, registry.get_service(service))
     warnings = []
     engine.warnings.connect(lambda messages: warnings.extend(m.toString() for m in messages))
-    engine.load(QUrl.fromLocalFile(str(directory / 'main.qml')))
+    load_window(engine, directory)
     assert engine.rootObjects(), warnings
     window = engine.rootObjects()[0]
     window.setProperty('viewIndex', 13)

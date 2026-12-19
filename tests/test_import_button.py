@@ -30,7 +30,7 @@ import time
 from pathlib import Path
 
 import pytest
-from PySide6.QtCore import QMetaObject, QUrl
+from PySide6.QtCore import QMetaObject
 from PySide6.QtQml import QJSValue, QQmlApplicationEngine
 
 REPO_ROOT = Path(__file__).resolve().parents[1]
@@ -39,6 +39,7 @@ if str(REPO_ROOT) not in sys.path:
 
 from app.gui.gui_paths import bundled_gui_root  # noqa: E402
 from app.main import CONTEXT_PROPERTIES, _register_qml_types  # noqa: E402
+from nocturne_shell import load_window
 
 
 # What ImportSources.js declares, restated here on purpose: a test that read the
@@ -86,7 +87,7 @@ def gui(qt_app, tmp_path_factory):
     warnings: list = []
     engine.warnings.connect(lambda w: warnings.extend(w))
     engine.addImportPath(str(directory))
-    engine.load(QUrl.fromLocalFile(str(directory / "main.qml")))
+    load_window(engine, directory)
 
     roots = engine.rootObjects()
     assert roots, "the GUI failed to load:\n" + "\n".join(

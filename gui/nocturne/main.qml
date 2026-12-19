@@ -60,20 +60,18 @@ Window {
         infoResize.targetWidth
 
     readonly property var workspace: quiltShell && shell.status === Loader.Ready ? shell.item : null
-    readonly property bool freeLayout: !!workspace && workspace.freeLayout
+    readonly property bool edgeDragging: infoResize.dragging || infoResize.pulled
 
     // Open is not the same as on screen once the details can share a tab group.
     readonly property bool detailsShown: infoOpen
-        && (!freeLayout || workspace.detailsHost.visible)
+        && (!workspace || workspace.detailsHost.visible)
 
     function showDetails(show) {
-        if (freeLayout) {
-            if (show) workspace.openPanel("details")
-            else workspace.closePanel("details")
-        } else infoOpen = show
+        if (!workspace) infoOpen = show
+        else if (show) workspace.openDetails()
+        else workspace.dismiss("details")
     }
-
-    onInfoWidthChanged: if (workspace) workspace.schedule()
+    onInfoWidthChanged: if (workspace) workspace.changed()
 
     // The familiar row's sidebars, as either shell last left them. Another
     // workspace has sizes of its own and leaves these alone.
@@ -106,29 +104,23 @@ Window {
     ConfirmDialog {
         id: replaceEditor
         objectName: "replaceEditorDialog"
-        property var pendingRoute: null
-        property int pendingIndex: -1
+        property var proceed
         title: "Discard unsaved edits?"
         body: "Opening another item replaces the edits staged for the current item."
         confirmText: "Discard edits"
         danger: true
-        onConfirmed: content.navigate(pendingRoute, pendingIndex, true)
+        onConfirmed: proceed()
     }
     ConfirmDialog {
         id: discardEdits
         objectName: "discardEditsDialog"
-        property int pendingView: -1
+        property var proceed
         title: "Discard unsaved edits?"
         body: "Your changes haven't been saved. Going back throws them away."
         confirmText: "Discard"
         cancelText: "Keep editing"
         danger: true
-        onConfirmed: {
-            if (pendingView === 7) editVM.revert()
-            else if (pendingView === 10) artistVM.revert()
-            else if (pendingView === 12) albumVM.revert()
-            content.goUp(pendingView)
-        }
+        onConfirmed: proceed()
     }
     Toast { id: navigationToast }
     Connections {
@@ -165,7 +157,6 @@ Window {
     // below start below the toolbar; the toolbar's drag region remains above.
     SidebarSurface {
         objectName: "navigationSurface"
-        visible: !mainWindow.freeLayout
         anchors.left: parent.left
         anchors.top: parent.top
         anchors.bottom: player.top
@@ -182,7 +173,7 @@ Window {
         anchors.top: parent.top
         anchors.bottom: player.top
         width: infoPanel.width
-        visible: !mainWindow.freeLayout && width > 0
+        visible: !mainWindow.workspace && width > 0
         Rectangle {
             anchors.left: parent.left
             width: 1; height: parent.height
@@ -200,27 +191,24 @@ Window {
         z: 10
         targetWindow: mainWindow
         workspace: mainWindow.workspace
-        sidebarWidth: mainWindow.freeLayout ? 160 : nav.width
-        sidebarToggleControl: mainWindow.freeLayout ? null : nav.headerToggle
+        sidebarWidth: nav.width
+        sidebarToggleControl: nav.headerToggle
+        historyOf: workspace?.stackCount > 1 ? workspace.panel(workspace.inUse)?.title ?? "" : ""
         canGoBack: content.history.canGoBack
         canGoForward: content.history.canGoForward
         historyEntries: content.history.entries
         historyCursor: content.history.cursor
         searchPlaceholder: content.search.searchPlaceholder
-        onBackRequested: mainWindow.visitHistory(content.history.cursor - 1)
-        onForwardRequested: mainWindow.visitHistory(content.history.cursor + 1)
+        onBackRequested: content.step(-1)
+        onForwardRequested: content.step(1)
         onHistoryRequested: function (index) { mainWindow.visitHistory(index) }
-        onHistoryOpened: content.history.update(content.currentRoute())
+        onHistoryOpened: content.routes.remember()
         onSearchEdited: function (text) { content.typeSearch(text) }
-        onSearchAccepted: function (text) {
-            // Enter on a source's page, with the text it already answers:
-            // nothing was asked, so nothing moves. Only typing leaves it.
-            if (mainWindow.viewIndex === 14 && text.trim() === sourceVM.query.trim())
-                return
-            content.typeSearch(text)
-            content.search.submitQuery(text)
+        onSearchAccepted: function (text) { content.submitSearch(text) }
+        onSearchDismissed: {
+            if (workspace) workspace.takeKeys()
+            else content.forceActiveFocus()
         }
-        onSearchDismissed: content.forceActiveFocus()
     }
 
     Binding {
@@ -229,19 +217,23 @@ Window {
         value: content.search.query
     }
 
-    // The loader owns geometry only. Pages, editors and session state have
-    // the same lifetime in either shell. Load exactly one set of hosts.
-    Loader {
-        id: shell
+    Item {
+        id: canvas
         anchors.left: parent.left
         anchors.right: parent.right
         anchors.top: titleBar.bottom
         anchors.bottom: player.top
+    }
+    Loader {
+        id: shell
+        parent: mainWindow.quiltShell ? content : canvas
+        anchors.fill: parent
         focus: true
         source: mainWindow.quiltShell ? "components/docking/DockShell.qml" : "components/shell/FixedShell.qml"
         onLoaded: {
-            item.railWidth = Qt.binding(() => nav.displayedWidth)
             item.detailsWidth = Qt.binding(() => infoResize.displayedWidth)
+            if (mainWindow.quiltShell) return
+            item.railWidth = Qt.binding(() => nav.displayedWidth)
             item.detailsNeeded = Qt.binding(() => mainWindow.infoOpen
                 || infoResize.displayedWidth > 0 || infoResize.dragging)
         }
@@ -256,21 +248,20 @@ Window {
     NavRail {
         id: nav
         objectName: "navRail"
-        parent: shell.item ? shell.item.navHost : null
-        anchors.fill: parent
-        resizeHost: shell
-        fixedSidebar: !mainWindow.freeLayout
-        onExpandedWidthChanged: if (mainWindow.workspace) mainWindow.workspace.schedule()
-        onCollapsedChanged: if (mainWindow.workspace) mainWindow.workspace.schedule()
+        parent: mainWindow.quiltShell ? canvas : shell.item?.navHost || null
+        height: canvas.height
+        workspace: mainWindow.workspace
+        resizeHost: canvas
+        onExpandedWidthChanged: if (mainWindow.workspace) mainWindow.workspace.changed()
+        onCollapsedChanged: if (mainWindow.workspace) mainWindow.workspace.changed()
         // The tab, not the page: an artist lights Artists, an editor its tab.
-        currentIndex: content.tabRootOf(mainWindow.viewIndex)
-        queueDocked: content.queueHost !== null
+        currentIndex: content.routes.tab
         libraryMode: Theme.prefs.libraryMode
         reducedMotion: Theme.prefs.reducedMotion
         expandedWidth: settingsVM.sessionValue("window.sidebarWidth", 240)
         collapsed: settingsVM.sessionValue("window.sidebarCollapsed", false)
-        maximumWidth: Math.min(360, mainWindow.width - 380
-            - (mainWindow.infoOpen ? 240 : 0))
+        maximumWidth: Math.min(360, mainWindow.width - (mainWindow.workspace
+            ? mainWindow.workspace.leastWidth : mainWindow.infoOpen ? 620 : 380))
         onNavigated: function (index) { content.selectTab(index) }
         onLibraryNavigated: function (mode) { content.selectTab(4, mode) }
         pinModel: pinsVM
@@ -293,30 +284,28 @@ Window {
 
     // ------------------------------------------------------------------ views
 
-    MainPanel {
+    ConfirmDialog {
+        id: closeGuard
+        property var proceed
+        title: "Discard unsaved edits?"
+        body: "Closing this view will discard your changes."
+        confirmText: "Discard"
+        danger: true
+        onConfirmed: proceed()
+    }
+    RouteScope {
         id: content
-        parent: shell.item ? shell.item.mainHost : null
+        parent: mainWindow.quiltShell ? canvas : shell.item?.mainHost || null
         anchors.fill: parent
-        queueHost: mainWindow.workspace && mainWindow.workspace.queueHost.isOpen
-            ? mainWindow.workspace.queueHost : null
-        lyricsHost: mainWindow.workspace && mainWindow.workspace.lyricsHost.isOpen
-            ? mainWindow.workspace.lyricsHost : null
-        onPanelRequested: panelId => mainWindow.workspace.openPanel(panelId)
-        onPageRequested: {
-            if (mainWindow.freeLayout && !visible) mainWindow.workspace.openPanel("main")
-        }
+        anchors.leftMargin: mainWindow.quiltShell ? nav.displayedWidth : 0
+        workspace: mainWindow.workspace
+        lyricsHost: workspace && workspace.panel("lyrics")?.isOpen ? workspace.lyricsHost : null
+        onConfirmDiscard: action => { closeGuard.proceed = action; closeGuard.open() }
         onDetailsRequested: mainWindow.showDetails(true)
         onBackupRequested: thenUpdate => mainWindow.openBackup(thenUpdate)
         onNavigationFailed: message => navigationToast.show(message, true)
-        onDiscardRequested: view => {
-            discardEdits.pendingView = view
-            discardEdits.open()
-        }
-        onReplaceRequested: (route, historyIndex) => {
-            replaceEditor.pendingRoute = route
-            replaceEditor.pendingIndex = historyIndex
-            replaceEditor.open()
-        }
+        onDiscardRequested: action => { discardEdits.proceed = action; discardEdits.open() }
+        onReplaceRequested: action => { replaceEditor.proceed = action; replaceEditor.open() }
     }
 
     // ------------------------------------------------------------ info panel
@@ -337,23 +326,39 @@ Window {
     SidebarResizeHandle {
         id: infoResize
         objectName: "infoResizeHandle"
-        visible: !mainWindow.freeLayout
-        x: Math.min(mainWindow.width - infoPanel.width - width / 2, mainWindow.width - width)
-        anchors.top: shell.top
-        anchors.bottom: shell.bottom
+        visible: !mainWindow.workspace || mainWindow.workspace.edgeDetails || !mainWindow.infoOpen || dragging
+        x: Math.min(mainWindow.width - (mainWindow.workspace && !mainWindow.infoOpen ? 0 : infoPanel.width) - width / 2, mainWindow.width - width)
+        anchors.top: canvas.top
+        anchors.bottom: canvas.bottom
         expandedWidth: mainWindow.infoWidth
         collapsed: !mainWindow.infoOpen
         collapsedWidth: 0
         minimumExpandedWidth: 240
         // Use the requested rail extent. Reading Quilt's output width here
         // would feed the result of a layout back into its own constraints.
-        maximumWidth: Math.min(520, mainWindow.width - nav.displayedWidth - 380)
+        maximumWidth: Math.min(520, mainWindow.workspace ? mainWindow.workspace.detailsRoom
+            : mainWindow.width - nav.displayedWidth - 380)
         collapseThreshold: 156
         rightSidebar: true
         reducedMotion: Theme.prefs.reducedMotion
         onResizeCommitted: function (preferredWidth, collapse) {
+            pulled = false
             mainWindow.infoWidth = preferredWidth
-            mainWindow.infoOpen = !collapse
+            mainWindow.showDetails(!collapse)
+        }
+        // Pulling Details out of the edge opens it there and then, and pushing
+        // it back or giving up the drag closes it again. Keeping it is above.
+        property bool pulled: false
+        onDraggingChanged: Qt.callLater(follow)
+        onPreviewCollapsedChanged: Qt.callLater(follow)
+        function follow() {
+            if (!mainWindow.workspace) return
+            const open = dragging && !previewCollapsed
+            if (open && !mainWindow.infoOpen) pulled = mainWindow.workspace.openDetails(true)
+            else if (!open && pulled) {
+                mainWindow.workspace.withdrawDetails()
+                pulled = false
+            }
         }
     }
 
@@ -385,26 +390,27 @@ Window {
 
     Shortcut {
         sequence: "Ctrl+B"
+        onActivated: nav.toggle()
+    }
+    Shortcut {
+        sequence: "Escape"
+        enabled: infoResize.dragging || !!mainWindow.workspace?.pending || !!mainWindow.workspace?.carried
         onActivated: {
-            if (!mainWindow.freeLayout) nav.toggle()
-            else if (nav.visible) mainWindow.workspace.closePanel("nav")
-            else mainWindow.workspace.openPanel("nav")
+            if (infoResize.dragging) infoResize.finish(true)
+            if (mainWindow.workspace) mainWindow.workspace.cancelPlacement()
         }
     }
-
+    Text {
+        visible: infoResize.dragging && infoResize.previewCollapsed
+        anchors.right: parent.right; anchors.rightMargin: 20; y: 96
+        text: "Release to hide Details"; color: Theme.accent
+    }
     Shortcut {
         sequence: "Ctrl+F"
         onActivated: titleBar.focusSearch()
     }
-    // A browse panel with the keyboard has been somewhere of its own. The title
-    // bar's arrows are always Main's.
-    function stepHistory(by) {
-        const browser = workspace ? workspace.focusedBrowser : null
-        if (browser) browser.step(by)
-        else visitHistory(content.history.cursor + by)
-    }
-    Shortcut { sequence: "Alt+Left"; onActivated: mainWindow.stepHistory(-1) }
-    Shortcut { sequence: "Alt+Right"; onActivated: mainWindow.stepHistory(1) }
+    Shortcut { sequence: "Alt+Left"; onActivated: content.step(-1) }
+    Shortcut { sequence: "Alt+Right"; onActivated: content.step(1) }
     Shortcut { sequence: "Ctrl+1"; onActivated: content.selectTab(0) }
     Shortcut { sequence: "Ctrl+2"; onActivated: content.selectTab(1) }
     Shortcut { sequence: "Ctrl+3"; onActivated: content.selectTab(2) }
@@ -581,7 +587,7 @@ Window {
         // Loader establishes its own focus scope while it creates the row.
         // Select the page scope once both the hosts and their children exist.
         if (workspace) {
-            workspace.keyTarget = content
+            workspace.commands = content
             workspace.initialize(settingsVM, mainWindow, nav)
         }
         content.focus = true
@@ -592,7 +598,25 @@ Window {
     // Where the window was, not how the user likes it — so `setSessionValue`,
     // into session.json. Keys are scoped to this GUI package, so they never
     // collide with the ones kroma writes under the same names.
+    property bool quitApproved: false
+    ConfirmDialog {
+        id: quitGuard
+        objectName: "quitGuard"
+        title: "Discard unsaved edits and quit?"
+        body: "You have unsaved changes in an editor."
+        confirmText: "Discard and quit"
+        danger: true
+        onConfirmed: {
+            mainWindow.quitApproved = true
+            mainWindow.close()
+        }
+    }
     onClosing: function (close) {
+        if (workspace && content.dirty && !quitApproved) {
+            close.accepted = false
+            quitGuard.open()
+            return
+        }
         if (workspace) workspace.shutdown()
         else saveSidebars()
         var maximized = visibility === Window.Maximized

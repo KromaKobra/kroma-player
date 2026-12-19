@@ -37,6 +37,7 @@ def test_workspaces(qt_app, db, isolated_library_root):
     engine = _build_engine(registry)
     load_window(engine, bundled_gui_root() / "nocturne")
     window = engine.rootObjects()[0]
+    window.goLibrary(0)  # the live shell starts on Home
     swaps = []
     window.frameSwapped.connect(lambda: swaps.append(1))
     songs = window.findChild(QQuickItem, "libraryTable").findChild(QQuickItem, "trackList")

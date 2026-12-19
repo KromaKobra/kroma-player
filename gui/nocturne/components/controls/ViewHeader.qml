@@ -14,6 +14,9 @@ Item {
     property string subtitle: ""
     property int sideMargin: Theme.gapXl
     property bool showBack: false
+    // A live panel has its title and its history in its heading.
+    readonly property bool bare: !!root.Window.window?.workspace
+    readonly property bool hasBack: showBack && !bare
     // Names where the arrow goes, not just that it goes back.
     property string backTooltip: "Back"
 
@@ -26,7 +29,7 @@ Item {
     IconButton {
         id: backButton
         objectName: "viewHeaderBack"
-        visible: root.showBack
+        visible: root.hasBack
         anchors.left: parent.left
         anchors.leftMargin: Theme.gapLg
         anchors.verticalCenter: parent.verticalCenter
@@ -40,8 +43,8 @@ Item {
     }
 
     Column {
-        anchors.left: root.showBack ? backButton.right : parent.left
-        anchors.leftMargin: root.showBack ? Theme.gapSm : root.sideMargin
+        anchors.left: root.hasBack ? backButton.right : parent.left
+        anchors.leftMargin: root.hasBack ? Theme.gapSm : root.sideMargin
         anchors.right: actionRow.left
         anchors.rightMargin: Theme.gap
         anchors.verticalCenter: parent.verticalCenter
@@ -50,6 +53,7 @@ Item {
         Text {
             width: parent.width
             text: root.title
+            visible: !root.bare
             elide: Text.ElideRight
             color: Theme.text
             font.family: Theme.displayFamily

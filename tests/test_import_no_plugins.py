@@ -160,9 +160,10 @@ def test_a_tagged_folder_imports_as_itself_with_its_own_artwork(app_graph, qt_ap
 def test_the_matching_options_are_not_drawn(app_graph, qt_app):
     """A switch about how matching behaves, with nothing to match against, is a
     switch about nothing."""
-    from PySide6.QtCore import QObject, QUrl
+    from PySide6.QtCore import QObject
     from PySide6.QtQml import QQmlApplicationEngine
 
+    from nocturne_shell import load_window
     from app.artwork.cover_provider import CoverImageProvider
     from app.artwork.local_art_provider import LocalArtImageProvider
     from app.gui.gui_paths import bundled_gui_root
@@ -177,7 +178,7 @@ def test_the_matching_options_are_not_drawn(app_graph, qt_app):
     for qml_name, service in CONTEXT_PROPERTIES.items():
         context.setContextProperty(qml_name, app_graph.get_service(service))
     engine.addImportPath(str(directory))
-    engine.load(QUrl.fromLocalFile(str(directory / "main.qml")))
+    load_window(engine, directory)
     roots = engine.rootObjects()
     assert roots
     qt_app.processEvents()

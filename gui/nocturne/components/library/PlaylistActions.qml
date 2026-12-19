@@ -12,11 +12,11 @@ Item {
     property string name: ""
     property int count: 0
 
-    // In a panel, where the page can also be handed to Main.
+    // In a panel of its own, from where the full page can be opened.
     property alias docked: menu.docked
 
     signal openRequested(int playlistId)
-    signal openInMainRequested()
+    signal openFullRequested()
     // Said before it goes, so a page showing it can leave first.
     signal aboutToDelete(int playlistId)
     signal notify(string message, bool isError)
@@ -43,7 +43,7 @@ Item {
         objectName: "playlistCollectionMenu"
         playlist: true
         onOpenRequested: root.openRequested(root.playlistId)
-        onOpenInMainRequested: root.openInMainRequested()
+        onOpenFullRequested: root.openFullRequested()
         onRenameRequested: nameDialog.openRename(root.playlistId, root.name)
         onExportRequested: root.exportPlaylist(root.playlistId, root.name, root.count)
         onDeleteRequested: confirmDelete.open()
@@ -54,8 +54,12 @@ Item {
         onSubmitted: function (name, editId) {
             if (editId > 0)
                 playlistsVM.renamePlaylist(editId, name)
-            else
-                playlistsVM.createPlaylist(name)
+            else {
+                // Opened because it was made here. One made from Add to playlist
+                // must not change what a page beside that list is showing.
+                const made = playlistsVM.createPlaylist(name)
+                if (made > 0) root.openRequested(made)
+            }
         }
     }
 

@@ -1,8 +1,10 @@
 """The candidate shell in a compiled Nocturne bundle over a disposable library."""
 import json
 import shutil
+import os
+from pathlib import Path
 
-from PySide6.QtCore import QPointF, Qt
+from PySide6.QtCore import Qt
 from PySide6.QtQuick import QQuickItem
 from PySide6.QtTest import QTest
 import pytest
@@ -14,8 +16,7 @@ from app.gui.gui_paths import bundled_gui_source
 from app.gui.quilt import runtime_root
 from app.gui.resolver import ResolvedGui, inspect_bundle
 from app.main import _build_engine, _load_gui
-from app.settings.store import SettingsStore
-from nocturne_shell import wait
+from nocturne_shell import active, wait
 from test_gui_bundle import rcc  # noqa: F401
 from test_tile_size import backend  # noqa: F401
 
@@ -52,7 +53,7 @@ def test_missing_runtime_returns_to_fixed_shell(compiled):
     engine, resolved, _, warnings = compiled
     assert _load_gui(engine, resolved)
     window, = engine.rootObjects()
-    assert QTest.qWaitForWindowExposed(window)
+    assert active(window)
     assert not window.property("quiltShell")
     assert not window.findChildren(QQuickItem, "nocturneDock")
     view, = window.findChildren(QQuickItem, "contentArea")
@@ -62,50 +63,42 @@ def test_missing_runtime_returns_to_fixed_shell(compiled):
 
 
 @pytest.mark.skipif(not (runtime_root() / "Quilt").exists(), reason="run scripts/build-quilt")
-def test_compiled_shell_restores_one_locked_row(compiled):
-    engine, resolved, settings, warnings = compiled
-    settings.setValue("reducedMotion", True)
-    for key, value in dict(sidebarWidth=300, sidebarCollapsed=True, infoOpen=True,
-                           infoWidth=420, width=1280, height=780).items():
-        settings.setSessionValue(f"window.{key}", value)
-    assert _load_gui(engine, resolved)
-    window, = engine.rootObjects()
-    window.requestActivate()
-    assert QTest.qWaitForWindowActive(window)
-    dock, = window.findChildren(QQuickItem, "nocturneDock")
-    assert not dock.property("allowPopOut")
-    views = []
-    for name, panel in (("navRail", "nav"), ("contentArea", "main"), ("infoPanel", "details")):
-        view, = window.findChildren(QQuickItem, name)
-        views.append(view)
-        host = view.parentItem()
-        assert host.property("panelId") == panel
-        assert not any(host.property(prop) for prop in ("closable", "movable", "floatable"))
-        assert view.mapToScene(QPointF()).y() == 64
-        assert view.height() == 630
+def test_live_placement(compiled):
+    window, dock = load_workspace(compiled)
+    def click(name, mods=Qt.NoModifier):
+        from test_quilt_music_panels import below
+        item = next(i for i in below(window.contentItem()) if i.objectName() == name and i.isVisible())
+        QTest.mouseClick(window, Qt.LeftButton, mods, item.mapToScene(item.boundingRect().center()).toPoint())
+        wait(100)
 
-    def sizes():
-        wait(40)
-        return [view.width() for view in views]
+    def tree():
+        return dock.saveLayout().toVariant()["main"]
 
-    assert sizes() == [64, 796, 420]
-    assert views[1].hasActiveFocus(), window.activeFocusItem()
-    QTest.keyClick(window, Qt.Key_B, Qt.ControlModifier)
-    assert sizes() == [300, 560, 420]
-    window.resize(940, 600)
-    assert sizes() == [300, 380, 260]
-    window.resize(1280, 780)
-    assert sizes() == [300, 560, 420]
-    QTest.keyClick(window, Qt.Key_I, Qt.ControlModifier)
-    assert sizes() == [300, 980, 0]
-    assert not views[2].parentItem().property("isOpen")
-    QTest.keyClick(window, Qt.Key_I, Qt.ControlModifier)
-    assert sizes() == [300, 560, 420]
-    assert views[2].isVisible()
+    assert tree()["tabs"] == ["home"]
+    capture(window,"home")
+    click("nav_Albums")
+    click("nav_Queue", Qt.ControlModifier)
+    assert [g["current"] for g in tree()["row"]] == ["albums","queue"]
+    before = tree()
+    click("nav_Artists")
+    capture(window,"choose")
+    assert dock.property("pending").toVariant()
+    QTest.keyClick(window, Qt.Key_Escape)
+    assert tree() == before
+    click("nav_Artists")
+    click("choose-albums")
+    assert [g["current"] for g in tree()["row"]] == ["artists","queue"]
+    capture(window,"beside")
+    click("close-queue")
+    click("close-artists")
+    assert not tree()
+    capture(window,"empty")
+    dock.undo()
+    assert tree()["current"] == "artists"
+    dock.reset()
+    assert tree()["current"] == "home"
     window.close()
-    assert settings.sessionValue("window.infoWidth", 0) == 420
-    assert not settings.sessionValue("window.sidebarCollapsed", True)
-    assert not warnings
+    assert not compiled[3]
 
 
 @pytest.mark.skipif(not (runtime_root() / "Quilt").exists(), reason="run scripts/build-quilt")
@@ -116,8 +109,7 @@ def test_page_margin_drag_keeps_selection_and_escape_clears_it(compiled):
     settings.setValue("reducedMotion", True)
     assert _load_gui(engine, resolved)
     window, = engine.rootObjects()
-    window.requestActivate()
-    assert QTest.qWaitForWindowActive(window)
+    assert active(window)
     rail = window.findChild(QQuickItem, "navRail")
     rail.libraryNavigated.emit(0)
     wait(250)
@@ -150,13 +142,11 @@ WORKSPACE = "window.workspace"
 MUSIC_PANELS = ["queue", "lyrics", "artwork"]
 
 
-def click_action(window, label):
-    title = window.findChild(QQuickItem, "titleBar")
-    button, = [item for item in title.findChildren(QQuickItem)
-               if item.isVisible() and item.property("text") == label
-               and item.inherits("QQuickAbstractButton")]
-    QTest.mouseClick(window, Qt.LeftButton, Qt.NoModifier,
-                     button.mapToScene(button.boundingRect().center()).toPoint())
+def capture(window, name):
+    if location := os.getenv("KROMA_LIVE_CAPTURES"):
+        out = Path(location)
+        out.mkdir(exist_ok=True, parents=True)
+        assert window.grabWindow().save(str(out / f"{name}.png"))
 
 
 def load_workspace(compiled):
@@ -164,105 +154,114 @@ def load_workspace(compiled):
     settings.setValue("reducedMotion", True)
     assert _load_gui(engine, resolved)
     window = engine.rootObjects()[-1]
-    window.requestActivate()
-    assert QTest.qWaitForWindowActive(window)
+    assert active(window)
     dock = window.findChild(QQuickItem, "nocturneDock")
     assert dock.property("ready")
     return window, dock
 
 
 @pytest.mark.skipif(not (runtime_root() / "Quilt").exists(), reason="run scripts/build-quilt")
-def test_layout_transaction_and_restart(compiled):
-    from PySide6.QtCore import QPoint
-
-    _, _, settings, warnings = compiled
-    settings.setSessionValue("window.sidebarWidth", 290)
-    window, dock = load_workspace(compiled)
-    click_action(window, "Customize Layout")
-    assert dock.property("editing")
-    main = window.findChild(QQuickItem, "contentArea").parentItem()
-    assert main.property("movable") and not main.property("closable")
-    before = settings.sessionValue(WORKSPACE, "")
-    assert json.loads(before)["rail"] == 290
-    dock.closePanel("nav")
-    click_action(window, "Show Details")
-    wait(350)
-    assert settings.sessionValue(WORKSPACE, "") == before
-    click_action(window, "Cancel")
-    assert main.mapToScene(QPointF()).x() == 290
-    assert not window.property("infoOpen")
-
-    dock.customize()
-    # Simulate the result of a tab drop and a split using Quilt's public format.
-    layout = dict(version=1, windows=[], closed=MUSIC_PANELS, main={"row": [
-        dict(tabs=["main", "details"], current="main", size=0.7),
-        dict(tabs=["nav"], current="nav", size=0.3)]})
-    assert dock.restoreLayout(json.dumps(layout))
-    dock.closePanel("details")
-    click_action(window, "Show Details")
-    assert not main.isVisible()
-    window.go(0)
-    click_action(window, "Done")
-    assert main.isVisible() and not main.property("movable")
-    wait(400)
-    assert json.loads(settings.sessionValue(WORKSPACE, ""))["layout"] == layout
-
-    writes = []
-    settings.valueChanged.connect(lambda key: writes.append(key) if key == WORKSPACE else None)
-    start = QPoint(round(main.width()), 315)
-    QTest.mousePress(window, Qt.LeftButton, Qt.NoModifier, start)
-    for delta in range(5, 81, 5):
-        QTest.mouseMove(window, start - QPoint(delta, 0))
-        wait(25)
-    assert dock.property("resizing")
-    assert not writes
-    QTest.mouseRelease(window, Qt.LeftButton, Qt.NoModifier, start - QPoint(80, 0))
+def test_empty_restart(compiled):
+    window,dock = load_workspace(compiled)
+    dock.closePanel("home")
     window.close()
-    assert writes == [WORKSPACE]
-    saved = settings.sessionValue(WORKSPACE, "")
-    assert SettingsStore().session_gui_get(settings.guiPackage, WORKSPACE) == saved
-    assert json.loads(saved)["layout"] != layout
-    assert not warnings
-
-    # Recreate the entire window in the same engine. Only one engine may
-    # own the backend's cover provider.
     shiboken6.delete(window)
-    second, restored = load_workspace(compiled)
-    assert restored.property("custom")
-    assert restored.saveLayout().toVariant() == json.loads(saved)["layout"]
-    restored.customize()
-    restored.reset()
-    second.close()
-    assert settings.sessionValue(WORKSPACE, "") == saved
-    assert not warnings
+    window,dock = load_workspace(compiled)
+    assert not dock.saveLayout().toVariant()["main"]
+    window.go(13)
+    assert dock.saveLayout().toVariant()["main"]["current"] == "home"
+    window.close()
+    assert not compiled[3]
 
 
 @pytest.mark.skipif(not (runtime_root() / "Quilt").exists(), reason="run scripts/build-quilt")
-@pytest.mark.parametrize("raw", ["", "{", '{"version":42}', "missing", "size"])
-def test_workspace_recovery_and_reset(compiled, raw):
-    _, _, settings, warnings = compiled
-    if raw in ("missing", "size"):
-        tree = dict(tabs=["nav", "details"], current="details") if raw == "missing" else {
-            "column": [dict(tabs=["nav", "details"], current="nav", size=-1),
-                       dict(tabs=["main"], current="main", size=2)]}
-        raw = json.dumps(dict(version=1, custom=True, collapsed=False, rail=300, details=400,
-                              layout=dict(version=1, main=tree, closed=[], windows=[])))
-    settings.setSessionValue(WORKSPACE, raw)
-    settings.setSessionValue("window.infoOpen", True)
-    window, dock = load_workspace(compiled)
-    assert not dock.property("custom")
-    assert dock.property("panelCount") == 3
-    assert window.findChild(QQuickItem, "contentArea").isVisible()
-    dock.customize()
-    dock.closePanel("nav")
-    dock.closePanel("details")
-    assert dock.property("panelCount") == 1
-    click_action(window, "Show Navigation")
-    assert dock.property("panelCount") == 2
-    click_action(window, "Reset Layout")
-    click_action(window, "Done")
-    assert not dock.property("custom")
-    assert dock.property("panelCount") == 2
+@pytest.mark.parametrize("raw", ["{", '{"version":42}'])
+def test_workspace_recovery(compiled,raw):
+    settings = compiled[2]
+    settings.setSessionValue(WORKSPACE,raw)
+    window,dock = load_workspace(compiled)
+    assert dock.saveLayout().toVariant()["main"]["current"] == "home"
     window.close()
-    assert json.loads(settings.sessionValue(WORKSPACE, ""))["layout"]["closed"] == ["details", *MUSIC_PANELS]
-    assert not warnings
+    assert settings.sessionValue(WORKSPACE,"") == raw
+    assert not compiled[3]
+
+
+@pytest.mark.skipif(not (runtime_root() / "Quilt").exists(), reason="run scripts/build-quilt")
+@pytest.mark.parametrize("index",range(3))
+def test_v1(compiled,index):
+    old = json.loads((Path(__file__).parent/"fixtures/quilt-v1.json").read_text())[index]
+    settings = compiled[2]
+    raw = json.dumps(old)
+    settings.setSessionValue(WORKSPACE,raw)
+    settings.setSessionValue(WORKSPACE+".unsaved",raw)
+    named = dict(old, id="own-1", name="Preserved")
+    named.pop("version")
+    named_raw = json.dumps(dict(version=1,items=[named]))
+    settings.setValue("workspaces",named_raw)
+    settings.setSessionValue("navIndex",1)
+    window,dock = load_workspace(compiled)
+    window.close()
+    saved = settings.sessionValue(WORKSPACE,"")
+    assert json.loads(saved)["version"] == 2
+    assert json.loads(settings.sessionValue(WORKSPACE+".unsaved",""))["version"] == 2
+    assert settings.sessionValue(WORKSPACE+".unsaved.v1","") == raw
+    assert settings.value("workspaces.v1","") == named_raw
+    converted = json.loads(settings.value("workspaces",""))
+    assert converted["version"] == 2 and converted["items"][0]["name"] == "Preserved"
+    assert converted["items"][0]["version"] == 2
+    assert settings.sessionValue(WORKSPACE+".v1","") == raw
+    assert "nav" not in json.dumps(json.loads(saved)["layout"]["main"])
+    shiboken6.delete(window)
+    window,dock = load_workspace(compiled)
+    window.close()
+    assert json.loads(settings.sessionValue(WORKSPACE,"")) == json.loads(saved)
+    assert not compiled[3]
+
+
+@pytest.mark.skipif(not (runtime_root() / "Quilt").exists(), reason="run scripts/build-quilt")
+def test_stack_drag_keyboard_and_details(compiled):
+    from test_quilt_music_panels import below
+    from PySide6.QtCore import QPoint
+
+    window, dock = load_workspace(compiled)
+    window.resize(940,600)
+    wait(100)
+
+    def item(name):
+        return next(i for i in below(window.contentItem()) if i.isVisible() and i.objectName() == name)
+
+    def drag(name, dest):
+        target = item(name)
+        start = target.mapToScene(target.boundingRect().center()).toPoint()
+        QTest.mousePress(window,Qt.LeftButton,Qt.NoModifier,start)
+        for n in range(1,7):
+            QTest.mouseMove(window,start+((dest-start)*n/6))
+            wait(10)
+        assert dock.property("drop").toVariant()["side"] == "tab"
+        QTest.mouseRelease(window,Qt.LeftButton,Qt.NoModifier,dest)
+        wait(80)
+
+    drag("nav_Queue",QPoint(565,285))
+    drag("nav_Albums",QPoint(565,285))
+    assert dock.saveLayout().toVariant()["main"]["tabs"] == ["home","queue","albums"]
+    item("switch-albums-queue").forceActiveFocus()
+    QTest.keyClick(window,Qt.Key_Return)
+    wait(60)
+    assert item("queueView").isVisible()
+    capture(window,"narrow-stack")
+    assert len([i for i in below(window.contentItem()) if i.isVisible() and i.objectName().startswith("heading-")]) == 1
+    dock.reset()
+    QTest.keyClick(window,Qt.Key_I,Qt.ControlModifier)
+    wait(100)
+    edge = item("infoResizeHandle")
+    start = edge.mapToScene(edge.boundingRect().center()).toPoint()
+    QTest.mousePress(window,Qt.LeftButton,Qt.NoModifier,start)
+    QTest.mouseMove(window,QPoint(912,300))
+    wait(90)
+    assert edge.property("previewCollapsed")
+    QTest.mouseMove(window,start)
+    assert not edge.property("previewCollapsed")
+    QTest.mouseRelease(window,Qt.LeftButton,Qt.NoModifier,start)
+    assert window.property("infoOpen")
+    window.close()
+    assert not compiled[3]

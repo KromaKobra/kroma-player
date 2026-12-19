@@ -73,6 +73,7 @@ Item {
         spacing: 5
         Text {
             text: "Settings"
+            visible: !root.Window.window?.workspace
             color: Theme.text
             font.family: Theme.fontFamily
             font.pixelSize: 32

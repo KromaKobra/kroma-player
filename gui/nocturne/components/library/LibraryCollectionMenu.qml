@@ -13,7 +13,7 @@ NocturneMenu {
     property string contentType: ""
     property int contentId: -1
     signal openRequested()
-    signal openInMainRequested()
+    signal openFullRequested()
     signal editRequested()
     signal renameRequested()
     signal exportRequested()
@@ -42,10 +42,10 @@ NocturneMenu {
         eligible: root.selectionCount === 1
     }
     MenuRow {
-        objectName: "openInMain"
-        text: "Open in Main"; iconName: "navPlaylist"
+        objectName: "openFullPage"
+        text: "Open full page"; iconName: "navPlaylist"
         visible: root.docked; height: visible ? implicitHeight : 0
-        onTriggered: root.openInMainRequested()
+        onTriggered: root.openFullRequested()
     }
     MenuSeparator { visible: root.selectionCount === 1; height: visible ? implicitHeight : 0 }
     MenuRow {

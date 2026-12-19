@@ -2,6 +2,7 @@ import QtQuick
 import QtQuick.Controls
 import Nocturne
 import "../artwork"
+import "../docking/Workspace.js" as Workspace
 import "../controls"
 
 // Presentation belongs here; navigation and persistence belong to the window.
@@ -17,10 +18,10 @@ Item {
     property real maximumWidth: 360
     property bool reducedMotion: false
     property bool drawSurface: true
-    property bool fixedSidebar: true
-    // The queue has a panel of its own, so its entry shows that panel rather
-    // than a page. The wheel steps between pages and passes it by.
-    property bool queueDocked: false
+    // The DockShell, or nothing in the recovery shell. With one, the entries and
+    // pins can also be dragged into place, and light up for what is on screen.
+    property var workspace
+    readonly property var pages: workspace?.pages ?? null
     property Item resizeHost: null
     property Item headerHost: null
     readonly property Item headerToggle: toggleButton
@@ -62,17 +63,26 @@ Item {
     readonly property var settingsItem: ({ view: 5, icon: "navSettings", label: "Settings" })
     readonly property var items: mainItems.concat([settingsItem])
     readonly property int currentSlot: {
+        if (pages) return items.findIndex(entry => isCurrent(entry) && isSelected(entry))
         for (var i = 0; i < items.length; ++i)
             if (isSelected(items[i])) return i
         return -1
     }
-    function isSelected(item) {
+    function isCurrent(item) {
         return currentIndex === item.view
             && (item.mode === undefined || libraryMode === item.mode)
+    }
+    function isSelected(item) {
+        return workspace ? !!workspace.lit[Workspace.destination(item.view, item.mode)] : isCurrent(item)
     }
     function activate(item) {
         if (item.mode !== undefined) libraryNavigated(item.mode)
         else navigated(item.view)
+    }
+    function routeOf(item) { return { view: item.view, libraryMode: item.mode, label: item.label } }
+    function pinRoute(pin) {
+        const view = Workspace.views[pin.contentType]
+        return view ? { view: view, entityId: pin.contentId, title: pin.title } : null
     }
     function toggle() { collapsed = !collapsed }
 
@@ -90,7 +100,6 @@ Item {
     }
     Button {
         id: toggleButton
-        visible: root.fixedSidebar
         objectName: "sidebarToggle"
         // One control retains focus and identity in both presentations. Its
         // visual parent is the toolbar, while this rail owns its behaviour.
@@ -129,10 +138,15 @@ Item {
         anchors.fill: parent
         enabled: scroll.contentHeight <= scroll.height
         onStepped: function (delta) {
-            if (root.currentSlot < 0) return
-            var next = Math.max(0, Math.min(root.items.length - 1, root.currentSlot + delta))
-            if (root.queueDocked && root.items[next].view === 1) next += delta < 0 ? -1 : 1
-            if (next !== root.currentSlot) root.activate(root.items[next])
+            const slot = root.currentSlot
+            if (slot < 0) return
+            // With several views up, scrolling goes between those and never
+            // asks where to put another.
+            const near = root.items.map((entry, i) => i).filter(i => i === slot || !root.workspace
+                || root.workspace.stackCount < 2
+                || root.workspace.panel(Workspace.destination(root.items[i].view, root.items[i].mode)).visible)
+            const next = near[Math.max(0, Math.min(near.length - 1, near.indexOf(slot) + delta))]
+            if (next !== slot) root.activate(root.items[next])
         }
     }
     component Heading: Item {
@@ -158,7 +172,43 @@ Item {
         Accessible.name: entry.label
         Accessible.checkable: true
         Accessible.checked: selected
-        onClicked: root.activate(entry)
+        down: pressed || grip.containsPress
+        function place(mode) {
+            if (root.pages) root.pages.rail(root.routeOf(entry), { mode: mode })
+            else root.activate(entry)
+        }
+        onClicked: place("replace")
+        Keys.onReturnPressed: e => place(e.modifiers & Qt.ControlModifier ? "right" : "replace")
+        Keys.onMenuPressed: if (root.workspace) options.popup(destination, 0, destination.height)
+        Keys.onPressed: e => {
+            if (root.workspace && e.key === Qt.Key_F10 && (e.modifiers & Qt.ShiftModifier)) {
+                options.popup(destination, 0, destination.height)
+                e.accepted = true
+            }
+        }
+        PlaceDrag {
+            id: grip
+            anchors.fill: parent
+            enabled: !!root.workspace
+            acceptedButtons: Qt.LeftButton | Qt.RightButton
+            dock: root.workspace
+            action: () => root.pages.railAction(root.routeOf(destination.entry))
+            onTapped: e => {
+                if (e.button === Qt.RightButton) options.popup(destination, e.x, e.y)
+                else destination.place(e.modifiers & Qt.ControlModifier ? "right" : "replace")
+            }
+        }
+        IconButton {
+            anchors.right: parent.right
+            visible: !!root.workspace && !root.collapsed && (destination.hovered || destination.activeFocus)
+            icon: "more"; tooltip: "Open options"
+            onClicked: options.popup(destination, 0, destination.height)
+        }
+        NocturneMenu {
+            id: options
+            MenuRow { text: "Open beside"; shortcutHint: "Ctrl+click"; onTriggered: destination.place("right") }
+            MenuRow { text: "Open in a group"; onTriggered: destination.place("tab") }
+        }
         onActiveFocusChanged: if (activeFocus) {
             reveal()
         }
@@ -210,22 +260,28 @@ Item {
         objectName: "pinned_" + entry.contentType + "_" + entry.contentId
         x: 12; width: root.width - 24; height: 48
         padding: 0
-        readonly property bool selected: root.activePinType === entry.contentType
-            && root.activePinId === entry.contentId
+        readonly property bool selected: root.pages ? root.pages.onScreen(entry.contentType, entry.contentId)
+            : root.activePinType === entry.contentType && root.activePinId === entry.contentId
+        down: pressed || pinGrip.containsPress
+        function place(mode) {
+            const to = root.pages ? root.pinRoute(entry) : null
+            if (to) root.pages.navigate(to, { mode: mode })
+            else root.pinActivated(entry.contentType, entry.contentId)
+        }
         Accessible.name: entry.title + ", " + entry.subtitle
         Accessible.checkable: true
         Accessible.checked: selected
-        onClicked: root.pinActivated(entry.contentType, entry.contentId)
+        onClicked: place("replace")
+        Keys.onReturnPressed: e => place(e.modifiers & Qt.ControlModifier ? "right" : "replace")
         onActiveFocusChanged: if (activeFocus) {
             var position = mapToItem(navigation, 0, 0).y
             if (position < scroll.contentY) scroll.contentY = position
             else if (position + height > scroll.contentY + scroll.height)
                 scroll.contentY = Math.max(0, position + height - scroll.height)
         }
-        function openMenu() {
-            pinMenu.contentType = entry.contentType
-            pinMenu.contentId = entry.contentId
-            pinMenu.popup(pin, 0, height)
+        function openMenu(at) {
+            pinMenu.entry = entry
+            pinMenu.popup(pin, at ?? Qt.point(0, height))
         }
         Keys.onMenuPressed: openMenu()
         Keys.onPressed: function(event) {
@@ -234,12 +290,18 @@ Item {
                 event.accepted = true
             }
         }
-        TapHandler {
-            acceptedButtons: Qt.RightButton
-            onTapped: function(eventPoint) {
-                pinMenu.contentType = pin.entry.contentType
-                pinMenu.contentId = pin.entry.contentId
-                pinMenu.popup(pin, eventPoint.position)
+        PlaceDrag {
+            id: pinGrip
+            anchors.fill: parent
+            acceptedButtons: Qt.LeftButton | Qt.RightButton
+            dock: root.workspace
+            action: () => {
+                const to = root.pinRoute(pin.entry)
+                return to ? root.pages.railAction(to) : null
+            }
+            onTapped: e => {
+                if (e.button === Qt.RightButton) pin.openMenu(Qt.point(e.x, e.y))
+                else pin.place(e.modifiers & Qt.ControlModifier ? "right" : "replace")
             }
         }
         background: Rectangle {
@@ -296,12 +358,26 @@ Item {
     NocturneMenu {
         id: pinMenu
         objectName: "sidebarPinMenu"
-        property string contentType: ""
-        property int contentId: -1
+        property var entry: null
+        readonly property string contentType: entry?.contentType ?? ""
+        readonly property var route: root.pages && entry ? root.pinRoute(entry) : null
+        MenuRow {
+            objectName: "openPinBeside"
+            text: "Open beside"; shortcutHint: "Ctrl+click"
+            visible: !!pinMenu.route
+            height: visible ? implicitHeight : 0
+            onTriggered: root.pages.navigate(pinMenu.route, { mode: "right" })
+        }
+        MenuRow {
+            text: "Open in a group"
+            visible: !!pinMenu.route
+            height: visible ? implicitHeight : 0
+            onTriggered: root.pages.navigate(pinMenu.route, { mode: "tab" })
+        }
         MenuRow {
             objectName: "unpinFromSidebar"
             text: "Unpin from sidebar"; iconName: "pin"
-            onTriggered: if (root.pinModel) root.pinModel.unpin(pinMenu.contentType, pinMenu.contentId)
+            onTriggered: if (root.pinModel) root.pinModel.unpin(pinMenu.entry.contentType, pinMenu.entry.contentId)
         }
     }
     CornerMask { id: pinMask; width: 32; height: 32; radius: 5 }
@@ -349,7 +425,6 @@ Item {
     }
     SidebarResizeHandle {
         id: resizeHandle
-        visible: root.fixedSidebar
         // Keep the grip above both panels, including its outer six pixels.
         parent: root.resizeHost || root
         z: 1

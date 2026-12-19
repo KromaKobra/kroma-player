@@ -30,8 +30,15 @@ QtObject {
         const raw = settings.value(key, "")
         let stored = null
         try { stored = JSON.parse(raw) } catch (_) {}
-        const readable = !!stored && stored.version === 1 && Array.isArray(stored.items)
+        const readable = !!stored && [1,2].includes(stored.version) && Array.isArray(stored.items)
         items = readable ? stored.items : []
+        if (readable && stored.version === 1) {
+            if (!settings.value(key + ".v1", "")) settings.setValue(key + ".v1", raw)
+            items = items.map(item => {
+                try { return Workspace.upgraded(item) || item } catch (_) { return item }
+            })
+            _write(items)
+        }
         unread = raw && !readable ? raw : null
     }
 
@@ -39,7 +46,7 @@ QtObject {
         if (unread) settings.setValue(key + ".unread", unread)
         unread = null
         items = next
-        settings.setValue(key, JSON.stringify({ version: 1, items: next }))
+        settings.setValue(key, JSON.stringify({ version: 2, items: next }))
     }
     function _change(id, next) {
         const old = own.find(one => one.id === id)

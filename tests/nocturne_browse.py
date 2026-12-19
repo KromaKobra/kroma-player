@@ -4,7 +4,7 @@
         python -m pytest -q tests/nocturne_browse.py
 
 Without the variable, or on a revision that has no browse panels, it measures the
-familiar arrangement and one artist page in Main only.
+familiar arrangement and the shared artist page only.
 """
 import json
 import os
@@ -41,6 +41,7 @@ def test_browse(qt_app, db, isolated_library_root):
     engine = _build_engine(registry)
     load_window(engine, bundled_gui_root() / "nocturne")
     window = engine.rootObjects()[0]
+    window.goLibrary(0)  # the live shell starts on Home
     swaps = []
     window.frameSwapped.connect(lambda: swaps.append(1))
     songs = window.findChild(QQuickItem, "libraryTable").findChild(QQuickItem, "trackList")
@@ -107,11 +108,11 @@ def test_browse(qt_app, db, isolated_library_root):
     (one, count), (two, other) = [(a.id, len(a.tracks)) for a in session.query(Artist).limit(2)]
     page = window.findChild(QQuickItem, "artistView")
     if page:
-        results["mainArtistMs"] = timed(lambda: window.openArtist(one), lambda: page, count)
-        window.setProperty("viewIndex", 4)
+        results["sharedArtistMs"] = timed(lambda: window.openArtist(one), lambda: page, count)
+        window.goLibrary(0)
         wait(100)
         # That page keeps its rows, so this is what the panels are compared with.
-        sample("afterMainArtist")
+        sample("afterSharedArtist")
 
     dock = window.findChild(QQuickItem, "nocturneDock")
     if dock and dock.property("browsers") is not None:
@@ -124,12 +125,9 @@ def test_browse(qt_app, db, isolated_library_root):
                              timed(lambda: open_(two), lambda: made[-1], other)]
         sample("visible")
         names = [p.property("panelId") for p in made]
-        dock.customize()
         assert dock.restoreLayout(json.dumps(dict(
             version=1, windows=[], closed=["details", "queue", "lyrics", "artwork"],
-            main={"row": [dict(tabs=["nav"], current="nav", size=.2),
-                          dict(tabs=["main", *names], current="main", size=.8)]})))
-        dock.done()
+            main=dict(tabs=["songs", *names], current="songs"))))
         sample("hidden")
         for name in names:
             dock.closePanel(name)

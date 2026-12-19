@@ -8,11 +8,12 @@ import "../controls"
 Item {
     id: root
     property var workspace: null
-    readonly property bool editing: !!workspace && workspace.editing
     property var targetWindow: null
     property real sidebarWidth: 240
     property Item sidebarToggleControl: null
     readonly property bool sidebarHovered: sidebarHover.hovered
+    // The view whose history this is, where there can be more than one.
+    property string historyOf: ""
     property bool canGoBack: false
     property bool canGoForward: false
     property var historyEntries: []
@@ -149,7 +150,6 @@ Item {
 
     Row {
         id: navigation
-        visible: !root.editing
         x: root.sidebarWidth + 16
         anchors.verticalCenter: parent.verticalCenter
         spacing: 4
@@ -163,13 +163,13 @@ Item {
         }
         ChromeButton {
             objectName: "navigationBackButton"
-            text: "Back"; hint: "Back (Alt+Left)"; glyph: "chevronLeft"
+            text: "Back"; hint: (root.historyOf ? "Back in " + root.historyOf : "Back") + " (Alt+Left)"; glyph: "chevronLeft"
             enabled: root.canGoBack
             onClicked: root.backRequested()
         }
         ChromeButton {
             objectName: "navigationForwardButton"
-            text: "Forward"; hint: "Forward (Alt+Right)"; glyph: "chevronRight"
+            text: "Forward"; hint: (root.historyOf ? "Forward in " + root.historyOf : "Forward") + " (Alt+Right)"; glyph: "chevronRight"
             enabled: root.canGoForward
             onClicked: root.forwardRequested()
         }
@@ -177,7 +177,6 @@ Item {
 
     NocturneField {
         id: search
-        visible: !root.editing
         objectName: "globalSearchField"
         x: navigation.x + navigation.width + 20
         anchors.verticalCenter: parent.verticalCenter
@@ -191,49 +190,6 @@ Item {
         onAccepted: function (text) { root.searchAccepted(text) }
     }
 
-    component LayoutButton: ChromeButton {
-        id: action
-        implicitWidth: implicitContentWidth + 20
-        contentItem: Text {
-            text: action.text
-            color: Theme.text
-            font.pixelSize: Theme.fzBody
-            verticalAlignment: Text.AlignVCenter
-            horizontalAlignment: Text.AlignHCenter
-        }
-    }
-
-    Row {
-        visible: root.editing
-        x: navigation.x
-        anchors.verticalCenter: parent.verticalCenter
-        LayoutButton {
-            text: "Show Navigation"
-            onClicked: root.workspace.openPanel("nav")
-        }
-        LayoutButton {
-            text: "Show Details"
-            onClicked: root.workspace.openPanel("details")
-        }
-        LayoutButton {
-            id: addPanel
-            text: "Add Panel"
-            onClicked: panelMenu.popup(addPanel, 0, addPanel.height)
-        }
-        LayoutButton {
-            text: "Reset Layout"
-            onClicked: root.workspace.reset()
-        }
-        LayoutButton {
-            text: "Cancel"
-            onClicked: root.workspace.cancel()
-        }
-        LayoutButton {
-            text: "Done"
-            onClicked: root.workspace.done()
-        }
-    }
-
     // Built the first time it is asked for, and never without a dock.
     Loader { id: workspaceActions }
 
@@ -242,16 +198,6 @@ Item {
         anchors.right: parent.right
         anchors.rightMargin: 8
         anchors.verticalCenter: parent.verticalCenter
-        LayoutButton {
-            objectName: "customizeLayout"
-            text: "Customize Layout"
-            height: 40
-            // The workspace menu has it too. With a wide sidebar in a narrow
-            // window it would cover the search field.
-            visible: !!root.workspace && !root.editing
-                && root.width - search.x - 120 - 64 - 182 >= implicitWidth
-            onClicked: root.workspace.customize()
-        }
         ChromeButton {
             id: workspaceButton
             objectName: "workspacesButton"
@@ -259,7 +205,7 @@ Item {
             height: 40
             hint: root.workspace && root.workspace.workspaceName
                 ? "Workspace: " + root.workspace.workspaceName : "Workspaces"
-            visible: !!root.workspace && !root.editing
+            visible: !!root.workspace
             onClicked: {
                 if (!workspaceActions.item)
                     workspaceActions.setSource("WorkspaceActions.qml", { workspace: root.workspace })
@@ -285,25 +231,6 @@ Item {
             text: "Close"; glyph: "winClose"; closing: true
             width: 46; height: 40
             onClicked: if (root.targetWindow) root.targetWindow.close()
-        }
-    }
-
-    // Panels that are not part of the familiar row. Choosing one that is
-    // already open brings it forward.
-    NocturneMenu {
-        id: panelMenu
-        objectName: "addPanelMenu"
-        MenuRow {
-            text: "Queue"; iconName: "navQueue"
-            onTriggered: root.workspace.openPanel("queue")
-        }
-        MenuRow {
-            text: "Lyrics"; iconName: "stage-mic"
-            onTriggered: root.workspace.openPanel("lyrics")
-        }
-        MenuRow {
-            text: "Artwork"; iconName: "disc"
-            onTriggered: root.workspace.openPanel("artwork")
         }
     }
 

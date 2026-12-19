@@ -25,13 +25,11 @@ Item {
     // LibraryArtist of somebody's own. See BrowsePanel.
     property var source: artistVM
     property bool docked: false
-    property bool canGoBack: true
     readonly property alias table: table
 
     // Forwarded up to the window, which owns navigation.
     signal done()
-    signal closeRequested()
-    signal openInMainRequested()
+    signal openFullRequested()
     signal editArtistRequested(int artistId)
     signal editTrackRequested(int trackId)
     signal generateBackingRequested(var trackIds)
@@ -95,10 +93,9 @@ Item {
         menuAlertTooltip: "This name looks like more than one artist"
 
         compact: root.docked
-        showBack: root.canGoBack
+        showBack: true
         backTooltip: root.docked ? "Back" : "Back to Artists"
         onBackRequested: root.done()
-        onCloseRequested: root.closeRequested()
         onPlayRequested: playerVM.replaceQueueAndPlayEntries(table.entriesFor(artistTracks.trackIds()))
         onShuffleRequested: playerVM.replaceQueueAndPlayEntries(
                                 table.entriesFor(hero.shuffled(artistTracks.trackIds())))
@@ -115,12 +112,12 @@ Item {
         PinMenuRow { contentType: "artist"; contentId: root.artistId }
         PanelMenuRow { contentType: "artist"; contentId: root.artistId }
         MenuRow {
-            objectName: "openInMain"
-            text: "Open in Main"
+            objectName: "openFullPage"
+            text: "Open full page"
             iconName: "navArtist"
             visible: root.docked
             height: visible ? implicitHeight : 0
-            onTriggered: root.openInMainRequested()
+            onTriggered: root.openFullRequested()
         }
 
         MenuRow {

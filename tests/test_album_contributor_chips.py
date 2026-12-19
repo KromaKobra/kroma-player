@@ -18,13 +18,13 @@ tests/test_contributor_chips_fit.py, where the width is an input.
 from __future__ import annotations
 
 import pytest
-from PySide6.QtCore import QUrl
 from PySide6.QtQml import QQmlApplicationEngine
 
 from app.gui.gui_paths import bundled_gui_root
 from app.main import CONTEXT_PROPERTIES, _register_qml_types
 from app.models.track import Album, Artist, Track
 from app.repositories.track_repository import write_artist_positions
+from nocturne_shell import load_window
 
 
 ALBUM_VIEW = 11
@@ -145,7 +145,7 @@ def _load(qt_app, backend, album_id):
     engine.warnings.connect(lambda w: warnings.extend(w))
 
     engine.addImportPath(str(directory))
-    engine.load(QUrl.fromLocalFile(str(directory / "main.qml")))
+    load_window(engine, directory)
     assert engine.rootObjects(), "nocturne failed to load:\n" + "\n".join(
         w.toString() for w in warnings
     )
@@ -328,7 +328,13 @@ def test_nobody_leads_a_compilation(qt_app, backend):
 
 
 def test_too_many_names_are_held_back(qt_app, backend):
-    engine, root, _ = _load(qt_app, backend, backend.crowded_id)
+    # All fourteen just fit at the width the window normally opens at.
+    settings = backend.get_service("settings_view_model")
+    settings.setSessionValue("window.width", 940)
+    try:
+        engine, root, _ = _load(qt_app, backend, backend.crowded_id)
+    finally:
+        settings.setSessionValue("window.width", 1280)
     strip = _strip(root)
     _settle(qt_app, strip)
 

@@ -38,6 +38,7 @@ def test_panels(qt_app, db, isolated_library_root):
     from nocturne_shell import load_window
     load_window(engine, bundled_gui_root() / "nocturne")
     window = engine.rootObjects()[0]
+    window.goLibrary(0)  # the live shell starts on Home
     swaps = []
     window.frameSwapped.connect(lambda: swaps.append(1))
     songs = window.findChild(QQuickItem, "libraryTable").findChild(QQuickItem, "trackList")
@@ -88,22 +89,20 @@ def test_panels(qt_app, db, isolated_library_root):
     if dock and any(i.property("panelId") == "queue" for i in window.findChildren(QQuickItem)):
         def lay(*groups):
             shown = [name for tabs in groups for name in tabs]
-            dock.customize()
             assert dock.restoreLayout(json.dumps(dict(
                 version=1, windows=[],
-                closed=[n for n in ("nav", "details", *PANELS) if n not in shown],
+                closed=[n for n in ("details", *PANELS) if n not in shown],
                 main={"row": [dict(tabs=tabs, current=tabs[0], size=1 / len(groups))
                               for tabs in groups]})))
-            dock.done()
 
-        lay(["nav"], ["main"])
+        lay(["songs"])
         sample("closed")
-        lay(["nav"], ["main"], ["queue"], ["lyrics"], ["artwork"])
+        lay(["songs"], ["queue"], ["lyrics"], ["artwork"])
         sample("visible")
-        # Behind Main, not Details, which would do work of its own in front.
-        lay(["nav"], ["main", *PANELS])
+        # Behind Songs, not Details, which would do work of its own in front.
+        lay(["songs", *PANELS])
         sample("hidden")
-        lay(["nav"], ["main"])
+        lay(["songs"])
         sample("closedAgain")
         memory = []
         for _ in range(10):

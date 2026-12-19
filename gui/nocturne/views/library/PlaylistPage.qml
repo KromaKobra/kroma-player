@@ -17,14 +17,12 @@ Item {
     property var tracks: playlistTracksVM
     property int playlistId: tracks.playlistId
     property bool docked: false
-    property bool canGoBack: true
     readonly property alias table: table
     // In a panel there is no grid to share a menu with, so the page has its own.
     readonly property var actions: ownActions.item
 
     signal done()
-    signal closeRequested()
-    signal openInMainRequested()
+    signal openFullRequested()
     signal menuRequested(int playlistId, string name, int count)
     signal exportRequested(int playlistId, string name, int count)
     signal generateBackingRequested(var trackIds)
@@ -46,11 +44,10 @@ Item {
         showExport: true
         canExport: table.count > 0
         compact: root.docked
-        showBack: root.canGoBack
+        showBack: true
         backTooltip: root.docked ? "Back" : "Back to Playlists"
 
         onBackRequested: root.done()
-        onCloseRequested: root.closeRequested()
         onPlayRequested: playerVM.replaceQueueAndPlayEntries(table.entriesFor(root.tracks.trackIds()))
         onShuffleRequested: playerVM.replaceQueueAndPlayEntries(
                                 table.entriesFor(hero.shuffled(root.tracks.trackIds())))
@@ -92,7 +89,7 @@ Item {
         active: root.docked
         sourceComponent: PlaylistActions {
             docked: true
-            onOpenInMainRequested: root.openInMainRequested()
+            onOpenFullRequested: root.openFullRequested()
             onNotify: function (message, isError) { toast.show(message, isError) }
         }
     }

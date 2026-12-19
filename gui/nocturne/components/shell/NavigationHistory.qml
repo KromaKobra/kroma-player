@@ -24,4 +24,15 @@ QtObject {
         entries = next.slice(-Math.max(1, limit))
         cursor = entries.length - 1
     }
+    // Forgets a page that can no longer be gone back to.
+    function drop(index) {
+        if (index < 0 || index >= entries.length) return
+        if (index <= cursor) --cursor
+        entries = entries.filter((_, i) => i !== index)
+    }
+    // Carries on where another view's history is, for one that takes its place.
+    function follow(other) {
+        entries = other ? other.entries.slice() : []
+        cursor = other ? other.cursor : -1
+    }
 }

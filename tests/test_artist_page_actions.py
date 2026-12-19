@@ -14,13 +14,14 @@ split-looking name is inside the menu.
 from __future__ import annotations
 
 import pytest
-from PySide6.QtCore import QObject, QUrl
+from PySide6.QtCore import QObject
 from PySide6.QtQml import QQmlApplicationEngine
 
 from app.gui.gui_paths import bundled_gui_root
 from app.main import CONTEXT_PROPERTIES, _register_qml_types
 from app.models.track import Artist, Track
 from tests.fakes.providers import FakeMetadata, FakeRegistry, use_registry
+from nocturne_shell import load_window
 
 
 ARTIST_VIEW = 9
@@ -85,7 +86,7 @@ def _load(qt_app, backend, artist_id):
     engine.warnings.connect(lambda w: warnings.extend(w))
 
     engine.addImportPath(str(directory))
-    engine.load(QUrl.fromLocalFile(str(directory / "main.qml")))
+    load_window(engine, directory)
     assert engine.rootObjects(), "nocturne failed to load:\n" + "\n".join(
         w.toString() for w in warnings
     )

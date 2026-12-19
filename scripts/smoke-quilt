@@ -10,7 +10,7 @@ import tempfile
 
 parser = argparse.ArgumentParser(description=__doc__)
 parser.add_argument("package", nargs="?", type=Path, help="frozen dist/kroma-player folder")
-parser.add_argument("--shell", action="store_true", help="require the locked Quilt shell in the main window")
+parser.add_argument("--shell", action="store_true", help="require the live Quilt shell in the main window")
 args = parser.parse_args()
 package = args.package
 if package:

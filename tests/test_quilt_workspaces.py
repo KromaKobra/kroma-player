@@ -22,7 +22,7 @@ from nocturne_shell import wait
 from test_gui_bundle import rcc  # noqa: F401
 from test_quilt_browse_panels import Browse, js, library  # noqa: F401
 from test_quilt_music_panels import LYRICS, below, row, settle
-from test_quilt_shell import MUSIC_PANELS, WORKSPACE, click_action, compiled  # noqa: F401
+from test_quilt_shell import MUSIC_PANELS, WORKSPACE, compiled  # noqa: F401
 from test_tile_size import backend  # noqa: F401
 
 pytestmark = pytest.mark.skipif(
@@ -30,7 +30,7 @@ pytestmark = pytest.mark.skipif(
 
 KEY = "workspaces"
 UNSAVED = "window.workspace.unsaved"
-PANELS = ("nav", "main", "details", *MUSIC_PANELS)
+PANELS = ("home", "playing", "songs", "details", *MUSIC_PANELS)
 BUILT_IN = ["Default", "Listening", "Library Management"]
 
 
@@ -139,53 +139,21 @@ def restart(shell, library, compiled, clear=False):  # noqa: F811
 # ---------------------------------------------------------------- the built-in ones
 
 
-def test_default_is_the_familiar_row(shell):
-    row_ = shell.places()
-    assert row_ == {"nav": (0, 64, 240, 630), "main": (240, 64, 1040, 630)}
+def test_default_is_home(shell):
+    assert set(shell.places()) == {"home"}
     assert shell.now == "default" and not shell.dock.unsaved()
     for other in ("listening", "library"):
-        assert shell.go(other) and shell.dock.property("freeLayout")
+        assert shell.go(other)
         assert shell.go("default")
-        assert shell.places() == row_
-        assert not shell.dock.property("freeLayout") and not shell.dock.property("custom")
-        # The sidebars work as they do without a dock.
+        assert set(shell.places()) == {"home"}
         shell.key(Qt.Key_B, Qt.ControlModifier)
-        assert shell.places()["nav"][2] == 64
+        assert shell.item("navRail").width() == 64
         shell.key(Qt.Key_B, Qt.ControlModifier)
-    assert not shell.settings.sessionValue(UNSAVED, "")
-
-
-def test_default_keeps_the_sidebars_it_was_left_with(shell, library, compiled):  # noqa: F811
-    shell.item("navRail").setProperty("expandedWidth", 300)
-    shell.window.setProperty("infoWidth", 400)
-    shell.window.showDetails(True)
-    settle()
-    row_ = shell.places()
-    assert [row_[name][2] for name in ("nav", "main", "details")] == [300, 580, 400]
-    shell.go("library")
-    # Closing them somewhere else is not closing them here.
-    shell.window.showDetails(False)
-    shell.dock.closePanel("nav")
-    shell.saved()
-    again = restart(shell, library, compiled)
-    assert again.now == "library" and set(again.places()) == {"main", "queue"}
-    again.go("default")
-    assert again.places() == row_
-    # Reset Layout puts them back to what they first were.
-    click_action(again.window, "Customize Layout")
-    click_action(again.window, "Reset Layout")
-    click_action(again.window, "Done")
-    settle()
-    assert again.places() == {"nav": (0, 64, 240, 630), "main": (240, 64, 1040, 630)}
-    again.go("listening")
-    again.go("default")
-    assert again.places()["nav"][2] == 240
-    again.window.close()
 
 
 @pytest.mark.parametrize("name, shown, behind", [
-    ("listening", {"artwork", "queue", "lyrics"}, {"main"}),
-    ("library", {"nav", "main", "details"}, {"queue"}),
+    ("listening", {"artwork", "queue", "lyrics"}, {"playing"}),
+    ("library", {"songs", "details"}, {"queue"}),
 ])
 def test_what_the_others_are_made_of(shell, name, shown, behind):
     shell.go(name)
@@ -193,11 +161,8 @@ def test_what_the_others_are_made_of(shell, name, shown, behind):
     assert {p for p in PANELS if shell.panel(p).property("isOpen")} == shown | behind
     assert (shell.window.width(), shell.window.height()) == (1280, 780)
     for panel in map(shell.panel, shown | behind):
-        assert not panel.property("movable") and not panel.property("closable")
-    # Wherever Main is, going to a page brings it out.
-    shell.window.openArtist(1)
-    settle()
-    assert shell.item("artistView").isVisible()
+        assert panel.property("movable") and panel.property("closable")
+    shell.dock.openPanel(next(iter(behind)))
     # Choosing a tab is using the workspace, not changing it.
     assert not shell.dock.unsaved()
 
@@ -212,8 +177,8 @@ def test_the_space_bar_still_pauses(shell, monkeypatch):
     assert shell.window.activeFocusItem() is not shell.content
     shell.menu("Listening")
     wait(60)
-    assert shell.now == "listening" and not shell.content.isVisible()
-    assert shell.window.activeFocusItem() is shell.content
+    assert shell.now == "listening" and not shell.panel("songs").isVisible()
+    assert shell.window.activeFocusItem().isVisible()
     shell.key(Qt.Key_Space)
     assert presses == [1]
     assert not shell.seen(lambda i: i.objectName().startswith("workspace_"))
@@ -236,10 +201,10 @@ def test_saving_renaming_duplicating_and_deleting(shell):
     assert shell.now == "own-1" and not shell.dock.unsaved()
     mixing, = shell.stored()
     # Quilt's layout is as Quilt wrote it, and what it is called is beside it.
-    assert mixing["layout"] == {**js(shell.dock.saveLayout()), "closed": ["details", *MUSIC_PANELS]}
+    assert mixing["layout"] == js(shell.dock.saveLayout())
     assert set(mixing["layout"]) == {"version", "main", "windows", "closed"}
     assert mixing["panels"] == [dict(id="browse-1", kind="artist", entity=1)]
-    assert {k: mixing[k] for k in ("id", "name", "custom")} == dict(id="own-1", name="Mixing", custom=False)
+    assert {k: mixing[k] for k in ("id", "name", "version")} == dict(id="own-1", name="Mixing", version=2)
 
     marked = [i.property("text") for i in shell.menu() if i.property("iconName") == "check"]
     assert marked == ["Mixing"]
@@ -323,7 +288,7 @@ def test_names_that_are_free(shell):
 def test_the_built_in_ones_stay_as_they_are(shell, name):
     before = js(shell.spaces.find(name))
     shell.go(name)
-    shell.lay(["main"], ["queue"])
+    shell.lay(["home"], ["queue"])
     assert shell.now == name and shell.dock.unsaved()
     assert not shell.dock.updateWorkspace(name) and not shell.dock.removeWorkspace(name)
     assert not shell.spaces.rename(name, "Mine")
@@ -338,10 +303,10 @@ def test_the_built_in_ones_stay_as_they_are(shell, name):
 
 
 def test_only_update_replaces_one(shell):
-    shell.lay(["nav"], ["main"], ["queue"])
+    shell.lay(["home"], ["queue"])
     shell.dock.saveWorkspace("Mixing")
     before = shell.stored()
-    shell.lay(["main"], ["lyrics"])
+    shell.lay(["home"], ["lyrics"])
     wait(400)
     assert shell.dock.unsaved() and shell.stored() == before
     hint = [i.property("shortcutHint") for i in shell.menu() if i.property("text") == "Mixing"]
@@ -365,7 +330,7 @@ def test_the_familiar_row_can_be_saved_with_its_sidebars(shell):
     assert shell.stored()[0]["rail"] == 340
     shell.go("listening")
     shell.go("own-1")
-    assert shell.places() == wide and not shell.dock.property("freeLayout")
+    assert shell.places() == wide
     # The sidebars are part of this one, so moving them changes it.
     shell.item("navRail").setProperty("expandedWidth", 250)
     settle()
@@ -380,7 +345,7 @@ def test_an_arrangement_left_unsaved_can_be_had_back(shell, library, compiled): 
     shell.scroll(one, 300)
     chosen = shell.tracks(one)[6]
     shell.select(one, chosen)
-    shell.lay(["nav"], ["main", "queue"], ["browse-1"])
+    shell.lay(["home", "queue"], ["browse-1"])
     before = shell.tree()
     assert "Back to unsaved layout" not in [i.property("text") for i in shell.menu()]
     shell.key(Qt.Key_Escape)
@@ -399,25 +364,13 @@ def test_an_arrangement_left_unsaved_can_be_had_back(shell, library, compiled): 
     again.window.close()
 
 
-def test_nothing_switches_while_the_layout_is_being_edited(shell):
-    shell.dock.saveWorkspace("Mine")
-    shell.dock.customize()
+def test_reset_is_undoable(shell):
     shell.dock.openPanel("queue")
     settle()
     before = shell.tree()
-    assert not shell.seen(lambda i: i.objectName() == "workspacesButton")
-    assert not shell.go("listening") and not shell.dock.saveWorkspace("Other")
-    assert not shell.dock.updateWorkspace("own-1")
-    assert shell.tree() == before and shell.dock.property("editing")
-    # Cancelling a reset is still being in the one that was open.
     shell.dock.reset()
-    assert shell.now == "default"
-    shell.dock.cancel()
-    settle()
-    assert shell.now == "own-1" and not shell.dock.unsaved()
-
-
-# ------------------------------------------------------------------ browse panels
+    shell.dock.undo()
+    assert shell.tree() == before
 
 
 def test_a_panel_both_have_stays_as_it_is(shell):
@@ -555,10 +508,10 @@ def test_panels_that_came_and_went_since(shell):
         dict(tabs=["mixer"], current="mixer", size=0.2)]})))
     before = shell.stored()
     assert shell.go("own-1") and not shell.said()
-    assert shell.tree() == {"row": [dict(tabs=["nav"], current="nav", size=0.25),
-                                    dict(tabs=["main"], current="main", size=0.5),
-                                    dict(tabs=["queue"], current="queue", size=0.25)]}
-    assert js(shell.dock.saveLayout())["closed"] == ["details", "lyrics", "artwork"]
+    groups = shell.tree()["row"]
+    assert [g["current"] for g in groups] == ["home","queue"]
+    assert groups[0]["size"] == pytest.approx(2/3, abs=.001)
+    assert {"details","lyrics","artwork"} <= set(js(shell.dock.saveLayout())["closed"])
     assert shell.stored() == before
 
 
@@ -566,14 +519,14 @@ def test_panels_that_came_and_went_since(shell):
 
 
 def test_named_ones_outlast_the_session(shell, library, compiled):  # noqa: F811
-    shell.lay(["nav"], ["main"], ["lyrics", "queue"])
+    shell.lay(["home"], ["lyrics", "queue"])
     shell.dock.saveWorkspace("Mixing")
     kept, tree = shell.stored(), shell.tree()
     again = restart(shell, library, compiled)
     assert again.now == "own-1" and again.tree() == tree and not again.dock.unsaved()
     cleared = restart(again, library, compiled, clear=True)
-    assert cleared.now == "default" and not cleared.dock.property("freeLayout")
-    assert cleared.places() == {"nav": (0, 64, 240, 630), "main": (240, 64, 1040, 630)}
+    assert cleared.now == "default"
+    assert set(cleared.places()) == {"home"}
     assert cleared.names() == [*BUILT_IN, "Mixing"] and cleared.stored() == kept
     assert cleared.go("own-1") and cleared.tree() == tree
     cleared.window.close()
@@ -585,7 +538,7 @@ def test_named_ones_outlast_the_session(shell, library, compiled):  # noqa: F811
     assert "Mixing" not in disk.session_gui_get(package, WORKSPACE)
 
 
-@pytest.mark.parametrize("raw", ['{"version":2,"items":[{"id":"own-1","name":"Later"}]}', "{", '{"version":1}'])
+@pytest.mark.parametrize("raw", ['{"version":3,"items":[{"id":"own-1","name":"Later"}]}', "{", '{"version":1}'])
 def test_a_list_this_version_cannot_read_is_put_aside(shell, raw):
     shell.settings.setValue(KEY, raw)
     shell.spaces.load(shell.settings)
@@ -612,7 +565,7 @@ def test_a_session_from_before_workspaces(library, compiled):  # noqa: F811
     settings.setSessionValue(WORKSPACE, json.dumps(dict(
         version=1, custom=True, collapsed=False, rail=240, details=340, layout=layout)))
     shell = Spaces(library, compiled)
-    assert shell.dock.property("custom") and shell.now == ""
+    assert shell.now == ""
     tree = shell.tree()
     # It has no name, so trying a workspace must not cost it.
     shell.go("listening")
@@ -652,7 +605,10 @@ def test_typing_and_playback_carry_on(shell, library):
         assert shell.go(name)
         assert shell.words() == draft
     assert editor.isDirty and editor.title == "Half typed" and editor.trackId == 5
+    shell.window.editTrack(5)
+    shell.dock.choose("queue")
     assert shell.window.property("viewIndex") == 7
+    assert editor.title == "Half typed"
     assert not heard and js(shell.queue.trackIds()) == order
     assert shell.player.current_track_id == 1
 
@@ -681,6 +637,11 @@ def test_switching_over_and_over_leaves_nothing_behind(shell, library):
     before = count()
     for _ in range(6):
         cycle()
+    # Something on its way out can still be counted. What is left behind stays.
+    for _ in range(10):
+        if count() == before:
+            break
+        wait(50)
     assert count() == before
     assert not js(shell.dock.property("browsers"))
 
@@ -696,7 +657,4 @@ def test_the_title_bar_has_room(shell, width, rail):
     field, controls = shell.item("globalSearchField"), shell.item("workspacesButton").parentItem()
     end = field.mapToScene(QPointF(field.width(), 0)).x()
     assert end + 60 <= controls.mapToScene(QPointF()).x()
-    if not shell.item("customizeLayout").isVisible():
-        assert rail == 360
-        shell.menu("Customize Layout")
-        assert shell.dock.property("editing")
+    assert shell.item("workspacesButton").isVisible()

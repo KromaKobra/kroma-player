@@ -38,12 +38,21 @@ HARNESS = """
 import QtQuick
 import Nocturne
 import "views/playback"
+import "components/playback"
 
 Window {
     width: 1600
     height: 900
     visible: true
     NowPlayingView {
+        id: playing
+        lyricsPane: LyricsPane {
+            objectName: "lyricsEditor"
+            parent: playing.lyricsSlot
+            anchors.fill: parent
+            messageHost: playing
+        }
+        Binding { target: lyricVM; property: "active"; value: playing.active }
         objectName: "npv"
         anchors.fill: parent
         active: true
@@ -101,7 +110,8 @@ def editor(qt_app, tmp_path_factory):
         context.setContextProperty(qml_name, registry.get_service(service))
     engine.addImportPath(str(directory))
 
-    # The harness has to sit inside the package so `import "views/playback"` resolves.
+    # The harness has to sit inside the package so `import "views/playback"
+    # and import "components/playback"` resolve.
     harness = directory / "__LyricsEditorHarness.qml"
     harness.write_text(HARNESS)
     try:

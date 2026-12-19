@@ -37,12 +37,10 @@ Item {
     property var source: albumVM
     property var tracks: albumTracksVM
     property bool docked: false
-    property bool canGoBack: true
     readonly property alias table: table
 
     signal done()
-    signal closeRequested()
-    signal openInMainRequested()
+    signal openFullRequested()
     signal openArtistRequested(int artistId)
     signal editAlbumRequested(int albumId)
     signal editTrackRequested(int trackId)
@@ -171,10 +169,9 @@ Item {
         contributors: root.contributors
 
         compact: root.docked
-        showBack: root.canGoBack
+        showBack: true
         backTooltip: root.docked ? "Back" : "Back to Albums"
         onBackRequested: root.done()
-        onCloseRequested: root.closeRequested()
         onContributorClicked: function (id) { root.openArtistRequested(id) }
         onPlayRequested: playerVM.replaceQueueAndPlayEntries(table.entriesFor(root.tracks.trackIds()))
         onShuffleRequested: playerVM.replaceQueueAndPlayEntries(
@@ -197,12 +194,12 @@ Item {
         PinMenuRow { contentType: "album"; contentId: root.albumId }
         PanelMenuRow { contentType: "album"; contentId: root.albumId }
         MenuRow {
-            objectName: "openInMain"
-            text: "Open in Main"
+            objectName: "openFullPage"
+            text: "Open full page"
             iconName: "navAlbum"
             visible: root.docked
             height: visible ? implicitHeight : 0
-            onTriggered: root.openInMainRequested()
+            onTriggered: root.openFullRequested()
         }
 
         MenuRow {

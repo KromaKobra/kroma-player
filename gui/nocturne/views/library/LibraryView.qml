@@ -11,6 +11,7 @@ import "../../components/tracks/TrackColumns.js" as Catalog
 Item {
     id: root
 
+    property var workspace: null
     property bool active: false
     property var columnLayouts: null
 
@@ -28,8 +29,8 @@ Item {
     signal openAlbumRequested(int albumId)
 
     // Sidebar collection identity is independent of each display preference.
-    readonly property bool artistsMode: Theme.prefs.libraryMode === 1
-    readonly property bool albumsMode: Theme.prefs.libraryMode === 2
+    readonly property bool artistsMode: !workspace && Theme.prefs.libraryMode === 1
+    readonly property bool albumsMode: !workspace && Theme.prefs.libraryMode === 2
     // Collection identity is independent of its display layout.
     readonly property bool collectionMode: artistsMode || albumsMode
 
@@ -174,13 +175,28 @@ Item {
 
     // Collection pages remain alive across tab navigation to preserve scrolling.
     // Their internal layout loader only changes when the presentation changes.
+    LibraryHeader {
+        id: artistHeader
+        parent: root.workspace?.panel("artists")?.body || null
+        visible: !!parent
+        width: parent?.width ?? 0
+        height: implicitHeight
+        actionPrefix: "artist"
+        collectionName: "Artist"
+        showSort: true
+        summary: Fmt.count(artistsVM.count,"artist")
+        onSortRequested: artistCollection.openSort(sortAnchor)
+        onOptionsRequested: artistCollection.openOptions(optionsAnchor)
+    }
     LibraryEntityView {
         id: artistCollection
         objectName: "artistCollection"
-        anchors.top: header.bottom
+        parent: root.workspace ? root.workspace.panel("artists")?.body || null : root
+        y: root.workspace ? artistHeader.height : header.height
+        onActiveChanged: if (active && root.workspace) refresh()
         anchors.left: parent.left
 
-        active: root.active && root.artistsMode
+        active: root.workspace ? !!parent && parent.visible : root.active && root.artistsMode
         columnLayout: root.columnLayouts ? root.columnLayouts.artistCollection : null
         onOpenRequested: function(id, cover) { root.openArtistRequested(id) }
         onEditRequested: function(id) { root.editArtistRequested(id) }
@@ -194,22 +210,37 @@ Item {
             onActivated: root.openArtistRequested(Number(artistId))
         }
 
-        opacity: root.artistsMode ? 1 : 0
+        opacity: root.workspace || root.artistsMode ? 1 : 0
         visible: opacity > 0
         Behavior on opacity { NumberAnimation { duration: Theme.prefs.reducedMotion ? 0 : Theme.normal } }
     }
-    SizeWhileVisible { target: artistCollection; width: root.width; height: root.height - header.height }
+    SizeWhileVisible { target: artistCollection; width: artistCollection.parent?.width ?? 0; height: root.workspace ? (artistCollection.parent?.height ?? 0) - artistHeader.height : root.height - header.height }
 
     // ---------------------------------------------------------------- albums
 
     // Cross-faded like the artist wall, and for the same reasons.
+    LibraryHeader {
+        id: albumHeader
+        parent: root.workspace?.panel("albums")?.body || null
+        visible: !!parent
+        width: parent?.width ?? 0
+        height: implicitHeight
+        actionPrefix: "album"
+        collectionName: "Album"
+        showSort: true
+        summary: Fmt.count(albumsVM.count,"album")
+        onSortRequested: albumCollection.openSort(sortAnchor)
+        onOptionsRequested: albumCollection.openOptions(optionsAnchor)
+    }
     LibraryEntityView {
         id: albumCollection
         objectName: "albumCollection"
-        anchors.top: header.bottom
+        parent: root.workspace ? root.workspace.panel("albums")?.body || null : root
+        y: root.workspace ? albumHeader.height : header.height
+        onActiveChanged: if (active && root.workspace) refresh()
         anchors.left: parent.left
 
-        active: root.active && root.albumsMode
+        active: root.workspace ? !!parent && parent.visible : root.active && root.albumsMode
         columnLayout: root.columnLayouts ? root.columnLayouts.albumCollection : null
         onOpenRequested: function(id, cover) { root.openAlbumRequested(id) }
         onEditRequested: function(id) { root.editAlbumRequested(id) }
@@ -222,11 +253,11 @@ Item {
             onActivated: root.openAlbumRequested(Number(albumId))
         }
 
-        opacity: root.albumsMode ? 1 : 0
+        opacity: root.workspace || root.albumsMode ? 1 : 0
         visible: opacity > 0
         Behavior on opacity { NumberAnimation { duration: Theme.prefs.reducedMotion ? 0 : Theme.normal } }
     }
-    SizeWhileVisible { target: albumCollection; width: root.width; height: root.height - header.height }
+    SizeWhileVisible { target: albumCollection; width: albumCollection.parent?.width ?? 0; height: root.workspace ? (albumCollection.parent?.height ?? 0) - albumHeader.height : root.height - header.height }
 
     // --------------------------------------------------------------- dialogs
 

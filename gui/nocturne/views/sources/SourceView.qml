@@ -39,6 +39,16 @@ Item {
             sourceVM.runSearch()
     }
 
+    // Put it back with a saved layout, which is nobody asking it anything. The
+    // text waits for the button below, or for a source that answers as it is
+    // typed, to be typed again.
+    function reopen(route) {
+        if (sourceVM.source === route.source) return
+        sourceVM.query = ""
+        sourceVM.setSource(route.source)
+        if (!root.policy.searchAsYouType) sourceVM.query = route.query
+    }
+
     signal backRequested()
     signal editTrackRequested(int trackId)
     // A row has been paired with a local file. The import list it landed in
@@ -169,9 +179,20 @@ Item {
             anchors.verticalCenterOffset: -Theme.gapLg
             visible: message.which === "idle"
             iconName: "globe"
-            title: Number(root.policy.minQuery) > 1
+            readonly property bool waiting: sourceVM.query.trim().length >= Math.max(1, root.policy.minQuery)
+            title: waiting ? "Search " + root.label + " for " + root._quoted(sourceVM.query.trim()) + "?"
+                   : Number(root.policy.minQuery) > 1
                    ? "Type at least " + root.policy.minQuery + " characters to search " + root.label
                    : "Type something to search " + root.label
+
+            AppButton {
+                objectName: "sourceAsk"
+                anchors.horizontalCenter: parent.horizontalCenter
+                visible: parent.visible && sourceVM.isDraft
+                variant: "filled"
+                text: "Search"
+                onClicked: sourceVM.runSearch()
+            }
         }
 
         SearchMessage {

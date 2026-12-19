@@ -7,7 +7,7 @@ from PySide6.QtCore import QObject, Qt
 from PySide6.QtTest import QTest
 
 from app.gui.quilt import runtime_root
-from nocturne_shell import wait
+from nocturne_shell import active, wait
 from test_gui_bundle import rcc  # noqa: F401
 from test_quilt_music_panels import LYRICS, Shell, below, settle
 from test_quilt_shell import WORKSPACE, compiled  # noqa: F401
@@ -23,7 +23,7 @@ def floating(backend, compiled):  # noqa: F811
     shell = Shell(backend, compiled)
     shell.store.save(1, LYRICS, "manual", write_tag=False)
     shell.play(1)
-    shell.lay(["nav"], ["main"], ["lyrics"], ["artwork"])
+    shell.lay(["home"], ["lyrics"], ["artwork"])
     yield shell
     for window in compiled[0].rootObjects():
         window.close()
@@ -32,7 +32,6 @@ def floating(backend, compiled):  # noqa: F811
 
 
 def detach(shell):
-    shell.dock.customize()
     shell.panel("lyrics").popOut()
     settle()
     win = shell.panel("lyrics").window()
@@ -54,7 +53,6 @@ def test_draft_and_keys(floating):
     QTest.keyClick(win, Qt.Key_Down)
     assert shell.player.volume == pytest.approx(0.45)
     win.close()
-    shell.dock.done()
     settle()
     assert pane.window() == shell.window
     assert shell.words()[0] == "Changed"
@@ -68,6 +66,30 @@ def move(shell, panel, area, target=None):
     settle()
 
 
+def test_the_question_is_asked_in_the_main_window(floating):
+    """A view in a window of its own is neither a place to put one nor lost."""
+    shell = floating
+    win = detach(shell)
+
+    def choices(window):
+        return sorted(i.objectName() for i in below(window.contentItem())
+                      if i.objectName().startswith("choose-") and i.isVisible())
+
+    assert active(shell.window)
+    rail = next(i for i in below(shell.window.contentItem()) if i.objectName() == "nav_Queue")
+    QTest.mouseClick(shell.window, Qt.LeftButton, Qt.NoModifier,
+                     rail.mapToScene(rail.boundingRect().center()).toPoint())
+    settle()
+    assert choices(shell.window) == ["choose-artwork", "choose-home"] and not choices(win)
+    QTest.keyClick(shell.window, Qt.Key_Escape)
+    settle()
+    assert not choices(shell.window) and win.isVisible() and shell.panel("lyrics").window() == win
+    # Asking for it again brings its window forward and makes no second one.
+    shell.dock.request("lyrics", "replace", "")
+    settle()
+    assert shell.panel("lyrics").window() == win and shell.panel("lyrics").property("isOpen")
+
+
 def test_restart_and_return(floating, backend, compiled):  # noqa: F811
     shell = floating
     win = detach(shell)
@@ -76,7 +98,6 @@ def test_restart_and_return(floating, backend, compiled):  # noqa: F811
     assert not shell.panel("queue").property("isPoppedOut")
     move(shell, "artwork", area)
     assert shell.panel("artwork").window() == win
-    shell.dock.done()
     settle()
     assert shell.dock.saveWorkspace("Second screen")
     win.setPosition(5000, -5000)
@@ -100,22 +121,19 @@ def test_restart_and_return(floating, backend, compiled):  # noqa: F811
     assert again.dock.openWorkspace("own-1")
     settle()
     assert again.panel("lyrics").window() != again.window
-    again.dock.customize()
     move(again, "lyrics", again.dock)
     move(again, "artwork", again.dock)
-    again.dock.done()
     assert not again.dock.saveLayout().toVariant()["windows"]
 
 
 def test_cancel_and_recover_without_flag(floating, backend, compiled):  # noqa: F811
     shell = floating
     win = detach(shell)
-    shell.dock.cancel()
+    shell.dock.undo()
     settle()
     assert not shiboken6.isValid(win)
     assert shell.panel("lyrics").window() == shell.window
     win = detach(shell)
-    shell.dock.done()
     win.resize(456, 432)
     wait(450)
     saved = json.loads(shell.settings.sessionValue(WORKSPACE, ""))
@@ -138,7 +156,6 @@ def test_cycles(floating, qt_app):
     for _ in range(5):
         win = detach(shell)
         assert len(qt_app.topLevelWindows()) == count + 1
-        shell.dock.done()
         win.close()
         settle()
         assert not shiboken6.isValid(win)
@@ -154,7 +171,6 @@ def test_same_content_restore(floating, qt_app):
     count = len(qt_app.topLevelWindows())
     single = shell.dock.saveWorkspace("Together")
     detach(shell)
-    shell.dock.done()
     separate = shell.dock.saveWorkspace("Apart")
     assert single and separate
     for _ in range(5):
@@ -173,7 +189,6 @@ def test_same_content_restore(floating, qt_app):
 def test_invalid_secondary_tree_never_replaces_the_main_one(floating):
     shell = floating
     detach(shell)
-    shell.dock.done()
     before = shell.dock.snapshot().toVariant()
     for wrong in ("queue", "main", "artwork"):
         bad = json.loads(json.dumps(before))
@@ -196,7 +211,6 @@ def test_secondary_tab_focus_and_playlist_popup(floating):
     field.forceActiveFocus()
     stack = area.property("root").toVariant()["id"]
     move(shell, "artwork", area, {"kind": "tab", "stackId": stack, "index": 1})
-    shell.dock.done()
     settle()
     assert not pane.isVisible()
     QTest.keyClick(win, Qt.Key_X)

@@ -86,10 +86,17 @@ Item {
             onTriggered: manager.open()
         }
         Line { }
-        MenuRow {
-            text: "Customize Layout"
-            onTriggered: root.workspace.customize()
-        }
+        MenuRow { text: "Undo layout change"; enabled: root.workspace.undoStack.length > 0; onTriggered: root.workspace.undo() }
+        MenuRow { text: "Add panel…"; onTriggered: add.popup() }
+        MenuRow { text: "Reset layout"; onTriggered: root.workspace.reset() }
+    }
+    NocturneMenu {
+        id: add
+        objectName: "addPanelMenu"
+        MenuRow { text: "Details"; onTriggered: root.workspace.openDetails() }
+        MenuRow { text: "Lyrics"; onTriggered: root.workspace.request("lyrics","right") }
+        MenuRow { text: "Artwork"; onTriggered: root.workspace.request("artwork","right") }
+        MenuRow { text: "Queue"; onTriggered: root.workspace.request("queue","right") }
     }
 
     WorkspacesDialog {

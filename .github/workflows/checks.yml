@@ -85,4 +85,4 @@ jobs:
       - run: python scripts/smoke-quilt dist/kroma-player
       - run: python scripts/smoke-quilt --shell dist/kroma-player
       - run: python -m pip install pytest
-      - run: python -m pytest -q tests/test_quilt_theme.py tests/test_quilt_docking.py tests/test_quilt_shell.py tests/test_quilt_workspaces.py
+      - run: python -m pytest -q tests/test_quilt_theme.py tests/test_quilt_docking.py tests/test_quilt_shell.py tests/test_quilt_navigation.py tests/test_quilt_workspaces.py
