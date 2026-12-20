@@ -35,14 +35,31 @@ def configure_wheel_scrolling(app: QGuiApplication) -> None:
 
 
 class _ScrollInterrupts(QObject):
-    """One application filter, including presses consumed by child controls."""
+    """Observe input at the window before child controls can consume it."""
 
     def __init__(self, app):
         super().__init__(app)
         self.controllers = WeakSet()
-        app.installEventFilter(self)
+        app.applicationStateChanged.connect(self._state_changed)
+
+    @Slot(Qt.ApplicationState)
+    def _state_changed(self, state):
+        if state != Qt.ApplicationActive:
+            self._cancel_all()
+
+    def _cancel_all(self):
+        for controller in tuple(self.controllers):
+            if isValid(controller):
+                controller.cancel()
 
     def watch(self, controller):
+        # A Python application filter makes PySide wrap every event receiver,
+        # including transient Qt Quick objects during scene construction.
+        # Only a Wayland gesture needs interruption, and its window sees input
+        # before the target. Qt deduplicates repeated installs on that window.
+        window = controller.target.window()
+        if window is not None:
+            window.installEventFilter(self)
         # A weak reference is not enough, because PySide keeps the Python half of
         # a controller that QML has destroyed.
         self.controllers = WeakSet(c for c in self.controllers if isValid(c))
@@ -51,10 +68,8 @@ class _ScrollInterrupts(QObject):
     def eventFilter(self, obj, event):
         kind = event.type()
         if kind in (QEvent.MouseButtonPress, QEvent.TouchBegin, QEvent.KeyPress,
-                    QEvent.WindowDeactivate, QEvent.ApplicationDeactivate):
-            for controller in tuple(self.controllers):
-                if isValid(controller):
-                    controller.cancel()
+                    QEvent.WindowDeactivate):
+            self._cancel_all()
         elif kind == QEvent.Wheel and isinstance(obj, QQuickWindow):
             # Even a wheel claimed by another control (e.g. lyrics zoom) must
             # interrupt our coast. Do not disturb an ongoing finger gesture.
@@ -86,10 +101,6 @@ class ScrollGestureController(QObject):
         self._release = QTimer(self)
         self._release.setSingleShot(True)
         self._release.timeout.connect(self._start_flick)
-        app = QGuiApplication.instance()
-        if not hasattr(app, "_kroma_scroll_interrupts"):
-            app._kroma_scroll_interrupts = _ScrollInterrupts(app)
-        app._kroma_scroll_interrupts.watch(self)
         empty_when_destroyed(self)
 
     @Property(QQuickItem, notify=targetChanged)
@@ -161,6 +172,10 @@ class ScrollGestureController(QObject):
         device = event.pointingDevice().systemId()
         if phase == Qt.ScrollBegin:
             self.cancel()
+            app = QGuiApplication.instance()
+            if not hasattr(app, "_kroma_scroll_interrupts"):
+                app._kroma_scroll_interrupts = _ScrollInterrupts(app)
+            app._kroma_scroll_interrupts.watch(self)
             self._begun = True
             self._device = device
         elif phase == Qt.ScrollMomentum:

@@ -31,7 +31,7 @@ env = os.environ.copy()
 for key in ("QML_IMPORT_PATH", "QML2_IMPORT_PATH", "QT_PLUGIN_PATH", "QT_QPA_PLATFORM_PLUGIN_PATH",
             "LD_LIBRARY_PATH", "PYTHONPATH", "KROMA_GUI", "KROMA_GUI_DIR"):
     env.pop(key, None)
-env.update(QT_QPA_PLATFORM="offscreen", QT_QUICK_BACKEND="software")
+env.update(QT_QPA_PLATFORM="offscreen", QT_QUICK_BACKEND="software", PYTHONFAULTHANDLER="1")
 with tempfile.TemporaryDirectory() as work:
     report = Path(work) / "report.json"
     result = subprocess.run([*command, f"--smoke-test={report}"], cwd=work, env=env, timeout=90)

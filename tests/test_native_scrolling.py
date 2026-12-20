@@ -425,6 +425,16 @@ def test_release_flick_is_cancelled_by_new_interaction(wayland, interrupt):
     assert view.property('contentY') == pytest.approx(stopped, abs=0.5)
 
 
+def test_unrelated_window_events_do_not_interrupt_a_release(wayland):
+    # The reference window has no gesture controller. An application-wide
+    # filter would see its events too, forcing PySide to wrap unrelated items.
+    _, reference, view, _, _ = wayland
+    finger_gesture(wayland)
+    QCoreApplication.sendEvent(reference.window(), QEvent(QEvent.WindowDeactivate))
+    QTest.qWait(60)
+    assert view.property('moving')
+
+
 def test_new_begin_cancels_release_before_queued_flick_starts(wayland):
     window, _, view, _, device = wayland
     finger_gesture(wayland)
