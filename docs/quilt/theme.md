@@ -10,9 +10,14 @@ How Quilt's panels and controls come to look like Nocturne, how to use that in a
 python scripts/fetch-quilt                          # once
 python scripts/preview-quilt                        # a window to try
 python scripts/preview-quilt --capture /tmp/quilt   # pictures of every theme and state, no window
+python scripts/preview-quilt --showcase             # every Quilt control, laid out as an application
 ```
 
 The preview shows each Nocturne control beside the Quilt control themed after it, inside real dock panels. The Appearance panel changes mode, accent, artwork, backdrop and motion live. Settings are kept in memory, so neither your vault nor your Nocturne preferences are read or written.
+
+The showcase puts every public Quilt control in one window, the way an application would use them: a title bar with menus, two sidebars, pages of controls and fields, the palette and type sizes, Quilt's icons, a queue and a property inspector. The player bar across the bottom is Nocturne's own `PlayerBar`, as in the application, playing a stand-in track: its transport is not made of Quilt controls. The Theme menu changes the appearance live. `--showcase --capture DIR` saves each page in each appearance.
+
+Offscreen captures use Qt's software renderer, which leaves Quilt's icons, knobs and spinners unclipped and sometimes where they were first laid out. A real window does not. For faithful pictures, capture in a virtual desktop, for example `kwin_wayland --virtual --socket NAME` and then `--platform wayland` with `WAYLAND_DISPLAY=NAME`.
 
 ## The files
 
@@ -22,6 +27,7 @@ The preview shows each Nocturne control beside the Quilt control themed after it
 | [NocturneLook.qml](../../gui/nocturne/components/docking/NocturneLook.qml) | How each part is drawn in each state: tabs, dividers, buttons, fields and so on. Comments name the Nocturne component each one copies. |
 | [QuiltBridge.qml](../../gui/nocturne/components/docking/QuiltBridge.qml) | Hands the theme to Quilt, with reduced motion and the tooltip delay. |
 | [QuiltPreview.qml](../../gui/nocturne/previews/QuiltPreview.qml) | The preview window. `main.qml` never loads it. |
+| [QuiltShowcase.qml](../../gui/nocturne/previews/QuiltShowcase.qml) | Every Quilt control in one window. `tests/test_quilt_showcase.py` fails when Quilt gains a control the showcase leaves out. |
 
 Sizes that used to be typed into several controls (the 36-pixel control height, the switch, tick box and slider sizes, the slider groove colour, the line beside a sidebar) are now in `Theme.qml`. Nocturne's controls and Quilt's read the same ones.
 

@@ -9,6 +9,8 @@ import sys
 # Nocturne's controls beside Quilt's, inside Nocturne's own bundle. No launch
 # loads it: scripts/preview-quilt, the smoke test and the theme tests do.
 PREVIEW_ENTRY = "previews/QuiltPreview.qml"
+# Every Quilt control in Nocturne's theme, in one window: scripts/preview-quilt --showcase.
+SHOWCASE_ENTRY = "previews/QuiltShowcase.qml"
 
 
 def runtime_root() -> Path:
@@ -26,7 +28,7 @@ def add_import_path(engine):
         engine.addImportPath(str(root))
 
 
-def preview_of(resolved, *, dock=False):
+def preview_of(resolved, *, dock=False, showcase=False):
     """*resolved*, a Nocturne bundle, opened at its Quilt preview."""
-    entry = "previews/DockPreview.qml" if dock else PREVIEW_ENTRY
+    entry = "previews/DockPreview.qml" if dock else SHOWCASE_ENTRY if showcase else PREVIEW_ENTRY
     return replace(resolved, manifest=replace(resolved.manifest, entry=entry))

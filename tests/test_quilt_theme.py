@@ -231,9 +231,10 @@ def test_preview_scales_and_closes_cleanly(tmp_path, scale):
 
 def test_the_theme_holds_no_colours_of_its_own():
     """Theme.qml stays the one place a colour is written down, and Quilt stores no preference."""
-    files = [*(ROOT / "gui/nocturne/components/docking").glob("*.qml"), ROOT / "gui/nocturne/previews/QuiltPreview.qml"]
+    files = [*(ROOT / "gui/nocturne/components/docking").glob("*.qml"), ROOT / "gui/nocturne/previews/QuiltPreview.qml",
+             ROOT / "gui/nocturne/previews/QuiltShowcase.qml"]
     assert {"NocturneSpec.qml", "NocturneLook.qml", "QuiltBridge.qml",
-            "QuiltPreview.qml", "DockShell.qml"} <= {path.name for path in files}
+            "QuiltPreview.qml", "QuiltShowcase.qml", "DockShell.qml"} <= {path.name for path in files}
     for path in files:
         source = re.sub(r"//.*", "", path.read_text(encoding="utf-8"))
         assert not re.search(r'"#[0-9a-fA-F]{3,8}"|Qt\.rgba|autoSaveKey', source), path.name

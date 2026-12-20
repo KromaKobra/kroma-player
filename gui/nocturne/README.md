@@ -434,7 +434,8 @@ components/           Reusable pieces, grouped by responsibility
   shell/                commands and routers, the pages, title bar, navigation,
                         window resizing, the recovery row
   tracks/               TrackTable, rows, columns, skeletons, TrackColumns.js
-previews/             development windows; scripts/preview-quilt opens QuiltPreview
+previews/             development windows; scripts/preview-quilt opens QuiltPreview,
+                      and with --showcase, QuiltShowcase (every Quilt control)
 views/                Complete destinations, grouped by feature
   editing/              AlbumEditView, ArtistEditView, TrackEditView
   importing/            ImportView

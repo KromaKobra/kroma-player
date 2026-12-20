@@ -3,6 +3,7 @@
 
     python scripts/preview-quilt                  # a window to try
     python scripts/preview-quilt --capture DIR    # PNGs of each theme and state, then exit
+    python scripts/preview-quilt --showcase       # every Quilt control, laid out as an application
 
 Compiles gui/nocturne and loads its preview out of the bundle, with the staged
 Quilt modules (scripts/fetch-quilt). Settings stay in memory and the library is
@@ -33,7 +34,57 @@ def cover(hue):
     return data.getvalue()
 
 
-def build_engine(work, *, dock=False):
+# What Nocturne's PlayerBar reads from the backend, so the showcase can show the
+# real bar: one track that plays, seeks and changes volume, and a queue. Nothing
+# reaches a player. The showcase sets the title, artist and cover.
+PLAYER = b"""
+import QtQuick
+QtObject {
+    id: player
+    property bool has_current_track: true
+    property int current_track_id: 1
+    property string current_track_title
+    property string current_track_artist
+    property string current_track_cover_hash
+    property bool is_playing: true
+    property real position: 74
+    property real duration: 214
+    property real volume: 0.6
+    property bool currentTrackHasBacking: true
+    property bool backingTrackEnabled: false
+    function toggle_playback() { is_playing = !is_playing }
+    function previous() { position = 0 }
+    function next() { position = 0 }
+    function seek(seconds) { position = seconds }
+    function set_volume(value) { volume = value }
+    function toggleBackingTrack() { backingTrackEnabled = !backingTrackEnabled }
+    property Timer clock: Timer {
+        interval: 1000
+        repeat: true
+        running: player.is_playing
+        onTriggered: player.position = (player.position + 1) % player.duration
+    }
+}
+"""
+QUEUE = b"import QtQuick\nQtObject { function rowCount() { return 14 } }"
+
+
+def stand_ins(engine):
+    """Give *engine* the stand-in playerVM and queueVM, before anything reads them."""
+    from PySide6.QtCore import QUrl
+    from PySide6.QtQml import QQmlComponent
+
+    for name, source in (("playerVM", PLAYER), ("queueVM", QUEUE)):
+        component = QQmlComponent(engine)
+        component.setData(source, QUrl())
+        made = component.create()
+        if made is None:
+            sys.exit(component.errorString())
+        made.setParent(engine)
+        engine.rootContext().setContextProperty(name, made)
+
+
+def build_engine(work, *, dock=False, showcase=False):
     """An engine showing the preview, and the window in it."""
     from PySide6.QtGui import QImage
     from PySide6.QtQml import QQmlApplicationEngine
@@ -63,8 +114,10 @@ def build_engine(work, *, dock=False):
         "covers": [str(hue) for hue in HUES],
         "palettes": [extract_palette(cover(hue)) for hue in HUES],
     })
+    if showcase:
+        stand_ins(engine)
     resolved = ResolvedGui(candidate.manifest, bundle, candidate.build_id, "nocturne")
-    if not _load_gui(engine, preview_of(resolved, dock=dock)):
+    if not _load_gui(engine, preview_of(resolved, dock=dock, showcase=showcase)):
         sys.exit("The preview did not load. Run scripts/fetch-quilt first.")
     return engine, engine.rootObjects()[0]
 
@@ -195,6 +248,42 @@ def capture(engine, window, out, only=()):
             save(state_sheet(window), f"states-{name}")
 
 
+def capture_showcase(engine, window, out, only):
+    """The showcase in each appearance, with each page of the centre panel, then the other tabs."""
+    from PySide6.QtCore import QObject
+    from PySide6.QtTest import QTest
+
+    if not window.property("themed"):
+        sys.exit("The showcase is not in Nocturne's colours.")
+    prefs = theme_prefs(engine)
+    dock = window.findChild(QObject, "dock")
+    out.mkdir(parents=True, exist_ok=True)
+    for name, cover_index, mode, plain in (
+        ("dark", -1, "dark", False),
+        ("light", -1, "light", False),
+        ("artwork-dark", 1, "dark", False),
+        ("artwork-light", 1, "light", False),
+        ("solid", -1, "dark", True),
+    ):
+        window.setProperty("cover", cover_index)
+        prefs.setProperty("themeMode", mode)
+        prefs.setProperty("ambient", not plain)
+        prefs.setProperty("reducedMotion", plain)
+        # Each shot raises these panels in their tab groups; "lists" shows the other tabs.
+        for page, panels in (("controls", ("appearance", "controls")), ("fields", ("fields",)),
+                             ("tokens", ("tokens",)), ("icons", ("icons",)), ("lists", ("library", "queue"))):
+            shot = f"{name}-{page}"
+            if only and shot not in only and name not in only:
+                continue
+            for panel in panels:
+                dock.openPanel(panel)
+            QTest.qWait(1000 if cover_index >= 0 else 500)      # a cover has to load, blur and fade in
+            path = out / f"{shot}.png"
+            if not window.grabWindow().save(str(path)):
+                sys.exit(f"Could not save {path}")
+            print(path)
+
+
 def capture_dock(engine, window, out, only):
     from PySide6.QtTest import QTest
 
@@ -227,6 +316,7 @@ def main():
     parser.add_argument("--platform", default="offscreen", help="Qt platform to capture on (%(default)s)")
     modes = parser.add_mutually_exclusive_group()
     modes.add_argument("--dock", action="store_true", help="try the three-panel docking fixture")
+    modes.add_argument("--showcase", action="store_true", help="every Quilt control in one window")
     args = parser.parse_args()
     if args.capture:
         os.environ["QT_QPA_PLATFORM"] = args.platform
@@ -247,9 +337,9 @@ def main():
         settings = SettingsViewModel(SettingsStore({}, {}), "preview")
         _register_qml_types()
         register_settings_singleton(settings)
-        engine, window = build_engine(work, dock=args.dock)
+        engine, window = build_engine(work, dock=args.dock, showcase=args.showcase)
         if args.capture:
-            render = capture_dock if args.dock else capture
+            render = capture_dock if args.dock else capture_showcase if args.showcase else capture
             render(engine, window, args.capture, args.only)
             status = 0
         else:
