@@ -2,7 +2,7 @@
 
 The numbers come from `docs/code-analysis/scripts/bench_search.py`, which this
 imports rather than duplicates; run that script for the full table. The slack
-is generous on purpose — a shared CI runner is slower and noisier than a desk —
+is generous on purpose, and wider again on a CI runner (see `tests/speed.py`),
 so this catches a search that has become several times slower, not one that
 had a bad millisecond.
 """
@@ -13,7 +13,11 @@ from pathlib import Path
 
 import pytest
 
-SLACK = 3.0
+from tests.speed import SLOWER_MACHINE
+
+pytestmark = pytest.mark.speed
+
+SLACK = 3.0 * SLOWER_MACHINE
 SIZE = 5_000
 
 _SCRIPT = Path(__file__).resolve().parents[1] / "docs" / "code-analysis" / "scripts" / "bench_search.py"
@@ -49,5 +53,6 @@ def timings(tmp_path_factory, request):
 def test_the_5k_budget(timings, label):
     budget, measured = timings
     assert measured[label] <= budget[label] * SLACK, (
-        f"{label}: {measured[label]:.1f} ms against a budget of {budget[label]} ms"
+        f"{label}: {measured[label]:.1f} ms against a budget of {budget[label]} ms, "
+        f"with {SLACK:g}x slack"
     )

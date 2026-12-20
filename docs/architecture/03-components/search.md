@@ -256,7 +256,8 @@ scoring to a worker later needs no locking.
 
 `docs/code-analysis/scripts/bench_search.py` builds synthetic libraries with
 realistic names and times each row cold (the result memo cleared).
-`tests/test_search_performance.py` holds the 5k column with threefold slack.
+`tests/test_search_performance.py` holds the 5k column with threefold slack,
+ninefold on a CI runner. It is marked `speed`, which the release workflow skips.
 
 | Measure | Budget 5k / 20k / 65k | Measured 5k / 20k / 65k |
 |---|---|---|

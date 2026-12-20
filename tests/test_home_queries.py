@@ -159,10 +159,9 @@ def test_buckets_exclude_tombstones_and_missing_library_rows(home_library):
             conn.execute('DELETE FROM history.plays')
 
 
-def test_large_history_uses_time_indexes_and_stays_bounded(tmp_path, monkeypatch):
-    import time as clock
-    from contextlib import contextmanager
-    from app.activity import home
+@pytest.fixture
+def large_history(tmp_path):
+    """The paths of a library of 60,000 tracks with 300,000 plays."""
     library = tmp_path / 'large-tracks.db'
     manager = DatabaseManager.from_path(library)
     with sqlite3.connect(library) as conn:
@@ -180,6 +179,14 @@ def test_large_history_uses_time_indexes_and_stays_bounded(tmp_path, monkeypatch
             VALUES(?,?,?,?,?,0,40000,180000,40000,'auto','finished','context','play',1,0,0,1)''',
             ((str(n), n % 60000 + 1, start-(n % 1000)*86400000, start-(n % 1000)*86400000+40000, days[n % 1000])
              for n in range(300000)))
+    yield paths
+    store.conn.close()
+    manager.engine.dispose()
+
+
+def test_large_history_uses_time_indexes(large_history, monkeypatch):
+    from contextlib import contextmanager
+    from app.activity import home
     original = home.open_reader
     plans = []
     @contextmanager
@@ -193,15 +200,20 @@ def test_large_history_uses_time_indexes_and_stays_bounded(tmp_path, monkeypatch
                 if 'history.plays' in query:
                     plans.extend(r[3] for r in conn.execute('EXPLAIN QUERY PLAN ' + query))
     monkeypatch.setattr(home, 'open_reader', traced)
-    began = clock.perf_counter()
-    snapshot = build_home(paths, TODAY)
-    elapsed = clock.perf_counter() - began
+    snapshot = build_home(large_history, TODAY)
     assert len(snapshot.buckets) == 60000
-    assert elapsed < 1.0, f'Home build took {elapsed:.3f}s'
     assert plans
     assert not any(p.startswith('SCAN p') or p.startswith('SCAN history.plays') for p in plans), plans
-    store.conn.close()
-    manager.engine.dispose()
+
+
+@pytest.mark.speed
+def test_large_history_stays_bounded(large_history):
+    import time as clock
+    from tests.speed import SLOWER_MACHINE
+    began = clock.perf_counter()
+    build_home(large_history, TODAY)
+    elapsed = clock.perf_counter() - began
+    assert elapsed < 1.0 * SLOWER_MACHINE, f'Home build took {elapsed:.3f}s'
 
 
 def test_recently_added_uses_search_utc_date_at_local_evening(home_library, monkeypatch):

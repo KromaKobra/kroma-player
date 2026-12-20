@@ -109,8 +109,12 @@ jobs:
       # under the offscreen platform on a clean checkout, and a release is not
       # held hostage to them. No check-docs: docs/ is being rewritten outside
       # the repository and is knowingly stale.
+      #
+      # Nor the `speed` tests, for the same reason: they time the machine as
+      # much as the code, and a slow runner is no reason to refuse a release.
+      # checks.yml runs them.
       - name: pytest (everything but the GUI)
-        run: python -m pytest -q -m "not gui"
+        run: python -m pytest -q -m "not gui and not speed"
 
       # Each suite gets a fresh Qt application and QML type registry.
       - name: pytest (compiled Quilt shell)
