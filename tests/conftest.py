@@ -45,7 +45,7 @@ def pytest_collection_modifyitems(items):
     three quarters of the wall clock (~200s of ~260s) for a third of the files,
     almost all of it spent pumping the event loop through cross-fades that have
     to run in real time; the rest of the suite is a minute and answers most of
-    what a small change breaks. Run the whole thing before pushing.
+    what a small change breaks. Run ``scripts/test-gui`` too before pushing.
 
     Walked from what each test *asks for* rather than off ``item.fixturenames``,
     which is the whole closure and therefore includes the autouse fixtures. The

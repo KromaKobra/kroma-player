@@ -84,8 +84,10 @@ def preview(qt_app, rcc, tmp_path_factory):  # noqa: F811
 
 def problems(messages):
     # What the offscreen platform says about itself: it has no size hints, and on
-    # Windows no font folder (QT_QPA_FONTDIR).
-    ignored = ("propagateSizeHints", "QFontDatabase: Cannot find font directory")
+    # Windows no font folder (QT_QPA_FONTDIR). Nor is an optional library Qt
+    # Multimedia looks for and does without, such as PipeWire on a CI runner.
+    ignored = ("propagateSizeHints", "QFontDatabase: Cannot find font directory",
+               "qt.multimedia.symbolsresolver:")
     return [text for text in messages if not any(one in text for one in ignored)]
 
 

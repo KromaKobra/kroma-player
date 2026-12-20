@@ -52,8 +52,8 @@ Use the activated project environment. Install Quilt with `python scripts/fetch-
 ```sh
 python scripts/build-gui
 python scripts/smoke-quilt --shell
-python -m pytest -q tests/test_quilt_*.py tests/test_tab_navigation.py tests/test_gui_bundle.py tests/test_gui_packages.py tests/test_smoke_mode.py
-python -m pytest -q
+python -m pytest -q -m "not gui"
+python scripts/test-gui
 git diff --check
 ```
 

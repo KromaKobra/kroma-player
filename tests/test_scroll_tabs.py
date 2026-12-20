@@ -213,7 +213,7 @@ def test_a_notch_over_the_rail_moves_one_destination(gui):
     window, qt_app = gui
     rail = _item(window, "navRail")
 
-    _go(window, qt_app, 0)
+    _go(window, qt_app, 13)
     point = _centre(rail, y=100)
 
     _notch(window, qt_app, point, -1)
@@ -256,14 +256,16 @@ def test_a_trackpad_flick_does_not_tear_through_the_rail(gui):
     rail = _item(window, "navRail")
     point = _centre(rail, y=100)
 
-    _go(window, qt_app, 0)
+    _go(window, qt_app, 13)
+    assert rail.property("currentSlot") == 0, "Home is the top of the rail"
 
     started = time.monotonic()
     for _ in range(30):
         _wheel(window, qt_app, point, pixels=-40)
     elapsed = time.monotonic() - started
 
-    moved = window.property("viewIndex")
+    # Slots, not view indices: the rail is not in view-index order.
+    moved = rail.property("currentSlot")
     # 1200px of swipe is more than twenty steps' worth at the pixel threshold.
     # What it may actually spend is one step per throttle interval, and the
     # loop above is nowhere near long enough to afford the whole rail.

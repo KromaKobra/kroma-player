@@ -30,7 +30,7 @@ import time
 from pathlib import Path
 
 import pytest
-from PySide6.QtCore import QMetaObject
+from PySide6.QtCore import QMetaObject, QPointF
 from PySide6.QtQml import QJSValue, QQmlApplicationEngine
 
 REPO_ROOT = Path(__file__).resolve().parents[1]
@@ -285,8 +285,13 @@ def test_a_plugin_brings_its_source_and_csv_with_it(gui):
 def test_the_menu_opens_under_the_button_and_hangs_left(gui):
     """Both headers sit against the right margin, so it cannot open rightwards."""
     window, _, app, _ = gui
+    # Opened on the page it belongs to. A page that is not showing has no
+    # width, which puts the button off the left edge, and Qt then pushes the
+    # menu back inside the window.
+    window.setProperty("viewIndex", 8)
     button = _import_buttons(window)[0]
     menu = _menu_of(button)
+    assert _pump_until(app, lambda: button.isVisible() and button.mapToScene(QPointF()).x() > 0)
 
     assert QMetaObject.invokeMethod(button, "openMenu")
     app.processEvents()

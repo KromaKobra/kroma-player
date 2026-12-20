@@ -10,7 +10,7 @@ import gc
 import json
 
 from PySide6.QtCore import QObject, QPointF, Qt
-from PySide6.QtQml import QQmlComponent
+from PySide6.QtQml import QQmlComponent, QQmlExpression
 from PySide6.QtQuick import QQuickItem
 from PySide6.QtTest import QTest
 import pytest
@@ -776,12 +776,20 @@ def test_switching_over_and_over_leaves_nothing_behind(shell, library):
     shell.open("playlist", 1)
     shell.dock.saveWorkspace("Panels")
     bus, cache = library.get_service("event_bus"), library.get_service("row_cache")
+    priority = shell.engine.singletonInstance("Nocturne", "ScrollBarPriority")
+    # ScrollBarPriority.covers reads Window.window only for visible bars.
+    # Create that lazy attached object for every bar at both measurements,
+    # independent of which scrollbar has received a hit test by then.
+    attach = QQmlExpression(shell.engine.contextForObject(priority), priority,
+                            "_bars.forEach(bar => { if (bar) void bar.Window.window })")
 
     def count():
         shell.engine.collectGarbage()
         settle()
         gc.collect()
         cache.watch(shell.queue)
+        attach.evaluate()
+        assert not attach.hasError(), attach.error().toString()
         return (len(shell.window.findChildren(QObject)),
                 sum(len(handlers) for handlers in bus._subscribers.values()), len(cache._lists),
                 len(js(shell.engine.singletonInstance("Nocturne", "TrackSelection").property("tables"))))
@@ -790,8 +798,7 @@ def test_switching_over_and_over_leaves_nothing_behind(shell, library):
         for name in ("listening", "own-1", "library", "default"):
             assert shell.go(name)
 
-    # A restored scrollbar may create its Window attached object only after
-    # the first layout pass. Exercise the restored views before measuring.
+    # Exercise the restored views before measuring.
     cycle()
     cycle()
     before = count()

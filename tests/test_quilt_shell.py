@@ -22,7 +22,9 @@ from test_tile_size import backend  # noqa: F401
 
 
 @pytest.fixture
-def compiled(backend, rcc, tmp_path, request):  # noqa: F811
+def compiled(qt_app, backend, rcc, tmp_path, request):  # noqa: F811
+    # The engine requires a GUI application. Request it explicitly so the
+    # collection hook also classifies every fixture using this shell as GUI.
     bundle = tmp_path / "nocturne.kpi"
     source = bundled_gui_source("nocturne")
     if getattr(request, "param", None) == "missing":

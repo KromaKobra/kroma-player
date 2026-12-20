@@ -33,7 +33,7 @@ repository root.
 ```sh
 python -m pytest tests/test_track_query.py   # one file
 python -m pytest -m "not gui"                # skip the slower interface tests
-python -m pytest                             # everything, before you submit
+python scripts/test-gui                      # the interface tests, before you submit
 ```
 
 Tests need no display and never touch your own library. Use the closest

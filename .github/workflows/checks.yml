@@ -6,8 +6,8 @@ name: checks
 # once without covering it twice.
 #
 # Deliberately not on `push: main`: nothing pushes to `main` directly, and a tag
-# on it is release.yml's job, which runs these same two commands behind its own
-# guard before it builds anything.
+# on it is release.yml's job, which runs the fast suite and the GUI tests a
+# release depends on behind its own guard before it builds anything.
 on:
   push:
     branches:
@@ -41,8 +41,12 @@ jobs:
       - uses: ./.github/actions/qt-runtime
       - uses: ./.github/actions/playback
       - uses: ./.github/actions/quilt
-      - name: pytest
-        run: python -m pytest -q
+      # Not one `pytest` for everything: PySide6 can crash in a process that has
+      # already run many tests. scripts/test-gui starts a fresh one per file.
+      - name: pytest (everything but the GUI)
+        run: python -m pytest -q -m "not gui"
+      - name: pytest (the GUI, one process per file)
+        run: python scripts/test-gui
 
       # The documentation checks are part of the build rather than a habit:
       # every backticked path resolves, every symbol() exists, every view model
@@ -77,4 +81,4 @@ jobs:
       - run: python scripts/smoke-quilt --shell dist/kroma-player
       - run: python -m pip install pytest
       - run: python -m pytest -q tests/test_native_playback.py
-      - run: python -m pytest -q tests/test_quilt_theme.py tests/test_quilt_docking.py tests/test_quilt_shell.py tests/test_quilt_navigation.py tests/test_quilt_workspaces.py
+      - run: python scripts/test-gui tests/test_quilt_theme.py tests/test_quilt_docking.py tests/test_quilt_shell.py tests/test_quilt_navigation.py tests/test_quilt_workspaces.py

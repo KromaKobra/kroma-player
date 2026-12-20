@@ -53,11 +53,15 @@ class Browse(Shell):
         return [p.property("panelId") for p in self.shown()]
 
     def table(self, panel):
-        table, = [i for i in below(panel) if i.property("keepPlace")]
+        # Resolve the page's own table without wrapping every visual delegate.
+        expression = QQmlExpression(self.engine.contextForObject(panel), panel, "page.table")
+        table, undefined = expression.evaluate()
+        assert not undefined and table is not None, expression.error().toString()
+        assert table.property("keepPlace")
         return table
 
     def rows(self, panel):
-        found, = [i for i in below(self.table(panel)) if i.objectName() == "trackList"]
+        found, = [i for i in self.table(panel).childItems() if i.objectName() == "trackList"]
         return found
 
     def scroll(self, panel, to=None):
@@ -83,7 +87,7 @@ class Browse(Shell):
         settle()
 
     def button(self, panel, name):
-        found, = [i for i in below(panel) if i.objectName() == name and i.isVisible()]
+        found, = [i for i in panel.findChildren(QQuickItem, name) if i.isVisible()]
         return found
 
     def choose(self, panel, name):

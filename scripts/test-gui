@@ -1,0 +1,60 @@
+#!/usr/bin/env python3
+"""Run the GUI tests, each file in a process of its own.
+
+    python scripts/test-gui                        # every GUI test
+    python scripts/test-gui tests/test_sidebar.py  # these files, whole
+    python scripts/test-gui -j 1                   # one at a time
+
+PySide6 can crash while wrapping a QML item in a process that has already run
+many unrelated tests. The same tests pass in a fresh one, so this starts one
+per file instead of running them all with a single ``pytest``.
+"""
+import argparse
+from concurrent.futures import ThreadPoolExecutor, as_completed
+import os
+from pathlib import Path
+import subprocess
+import sys
+
+ROOT = Path(__file__).resolve().parents[1]
+PYTEST = [sys.executable, "-m", "pytest", "-q", "-p", "no:cacheprovider"]
+
+
+def gui_files():
+    """Every file holding a test that tests/conftest.py marks as ``gui``."""
+    found = subprocess.run([*PYTEST, "--collect-only", "-m", "gui"], cwd=ROOT,
+                           stdout=subprocess.PIPE, encoding="utf-8", errors="replace")
+    files = sorted({line.partition("::")[0] for line in found.stdout.splitlines() if "::" in line})
+    if found.returncode or not files:
+        sys.exit(f"{found.stdout}\nCould not collect the GUI tests")
+    return files
+
+
+def run(file, options):
+    return subprocess.run([*PYTEST, *options, file], cwd=ROOT,
+                          stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
+
+
+parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+parser.add_argument("files", nargs="*", help="test files to run whole; every GUI test by default")
+# Half the cores: many of these tests time real animations.
+parser.add_argument("-j", "--jobs", type=int, default=max(1, (os.cpu_count() or 2) // 2))
+args = parser.parse_args()
+
+files, options = (args.files, []) if args.files else (gui_files(), ["-m", "gui"])
+failed = []
+with ThreadPoolExecutor(args.jobs) as pool:
+    runs = {pool.submit(run, file, options): file for file in files}
+    for done in as_completed(runs):
+        file, result = runs[done], done.result()
+        lines = result.stdout.decode("utf-8", "replace").splitlines()
+        if result.returncode:
+            failed.append(file)
+            sys.stdout.buffer.write(result.stdout)
+            sys.stdout.buffer.flush()
+        print(f"{'FAILED' if result.returncode else 'ok':6} {file}: "
+              f"{lines[-1] if lines and not result.returncode else f'exit {result.returncode}'}", flush=True)
+
+if failed:
+    sys.exit("\nFailed:\n  " + "\n  ".join(sorted(failed)))
+print(f"\nAll {len(files)} files passed")

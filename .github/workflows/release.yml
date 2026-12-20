@@ -104,13 +104,22 @@ jobs:
       - uses: ./.github/actions/quilt
 
       # The fast suite whole, then only the GUI tests that cover what a release
-      # ships: the interface packages, the settings tabs, and the update
+      # ships: the compiled shell, interface packages, settings tabs and update
       # dialog. The rest of the GUI suite includes geometry tests that fail
       # under the offscreen platform on a clean checkout, and a release is not
       # held hostage to them. No check-docs: docs/ is being rewritten outside
       # the repository and is knowingly stale.
       - name: pytest (everything but the GUI)
         run: python -m pytest -q -m "not gui"
+
+      # Each suite gets a fresh Qt application and QML type registry.
+      - name: pytest (compiled Quilt shell)
+        run: |
+          set -e
+          for suite in browse_panels music_panels navigation shell windows workspaces; do
+            echo "Running tests/test_quilt_${suite}.py"
+            python -m pytest -q -m gui "tests/test_quilt_${suite}.py"
+          done
 
       - name: pytest (the GUI a release depends on)
         run: |

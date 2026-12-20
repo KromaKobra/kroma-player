@@ -76,8 +76,8 @@ Follow the [native build guide](../native.md). The staged Quilt build is unchang
 python scripts/build-gui
 python scripts/smoke-quilt --shell
 KROMA_LIVE_CAPTURES=/tmp/live python -m pytest -q tests/test_quilt_shell.py
-python -m pytest -q tests/test_quilt_*.py tests/test_tab_navigation.py tests/test_gui_bundle.py tests/test_gui_packages.py tests/test_smoke_mode.py
-python -m pytest -q
+python -m pytest -q -m "not gui"
+python scripts/test-gui
 ```
 
 `tests/test_quilt_navigation.py` drives the shipped shell with real mouse and keyboard input. Start there when changing placement, history or the main area.
