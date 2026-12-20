@@ -4,14 +4,13 @@
 
 # Kroma Player
 
-### A library and player for the music you own
+### A library and player for your local music
 
 **Import, organize and play** your local files.<br>
-The whole app takes its color from the cover art.
+Built with an interface to stay out of your way.
 
 [![Latest release](https://img.shields.io/github/v/release/KromaKobra/kroma-player?style=for-the-badge&label=Release&labelColor=black&color=6654E4)](https://github.com/KromaKobra/kroma-player/releases/latest)&nbsp;&nbsp;
 ![Windows and Linux](https://img.shields.io/badge/Windows_%26_Linux-x86__64-6654E4?style=for-the-badge&labelColor=black)&nbsp;&nbsp;
-[![Discord](https://img.shields.io/badge/Discord-Join-6654E4?style=for-the-badge&logo=discord&logoColor=white&labelColor=black)](https://discord.gg/sGgZGGggmE)&nbsp;&nbsp;
 [![Ko-fi](https://img.shields.io/badge/Ko--fi-Donate-6654E4?style=for-the-badge&logo=kofi&logoColor=white&labelColor=black)](https://ko-fi.com/kromakobra)
 
 [**Install**](#install) &nbsp;·&nbsp; [**Features**](#features) &nbsp;·&nbsp; [**Releases**](https://github.com/KromaKobra/kroma-player/releases) &nbsp;·&nbsp; [**Documentation**](docs/README.md)
