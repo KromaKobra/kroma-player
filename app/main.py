@@ -25,7 +25,8 @@ from app.gui.pointer import Pointer
 from app.gui.wheel_forwarder import WheelForwarder
 from app.gui.scroll_gesture import ScrollGestureController, configure_wheel_scrolling
 from app.gui.resolver import ResolvedGui, inspect_bundle
-from app.system.mpris import IDENTITY, MprisUnavailable
+from app.system import MediaControlsUnavailable
+from app.system.mpris import IDENTITY
 from app.versions import APP_VERSION
 from app.viewmodels.library_types import LIBRARY_TYPES
 from app.viewmodels.settings_view_model import SettingsViewModel
@@ -597,24 +598,16 @@ def _main():
         if not _load_gui(engine, fallback):
             return 1
 
-    # Join the desktop's media controls. This is what makes the hardware media
-    # keys reach the app and what puts it in the system media widget, so it is
-    # attempted on every launch — but it depends entirely on the environment
-    # (no session bus on Windows, in a bare container, or under some sandboxes),
-    # and playback is completely unaffected by its absence. Never fatal.
-    mpris = registry.get_service('mpris_service')
-    if mpris is not None:
+    # SMTC binds to the native window handle. MPRIS needs the window for Raise.
+    media_controls = registry.get_service('media_controls')
+    if media_controls is not None:
+        roots = engine.rootObjects()
         try:
-            mpris.start()
-        except MprisUnavailable as exc:
+            media_controls.start(roots[0] if roots else None)
+        except MediaControlsUnavailable as exc:
             logger.debug("System media controls unavailable: %s", exc)
-            mpris = None
         else:
-            # Raise() needs the window, which only exists once QML has loaded.
-            roots = engine.rootObjects()
-            if roots:
-                mpris.set_window(roots[0])
-            app.aboutToQuit.connect(mpris.stop)
+            app.aboutToQuit.connect(media_controls.stop)
 
     # The backend persists what it owns — the queue, and whatever the GUI
     # asked it to store — rather than relying on a GUI to call in on the way out.

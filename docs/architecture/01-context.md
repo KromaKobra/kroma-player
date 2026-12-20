@@ -46,7 +46,7 @@ flowchart TB
     plug(["Plugins<br/><i>child processes, JSON-RPC</i>"])
     progs(["Programs plugins need<br/><i>their children</i>"])
     ff(["ffmpeg / ffprobe<br/><i>child process</i>"])
-    shell(["Desktop shell<br/><i>MPRIS over D-Bus</i>"])
+    shell(["Desktop shell<br/><i>MPRIS or Windows SMTC</i>"])
     audio(["PulseAudio / PipeWire<br/><i>audio server</i>"])
     fs(["User filesystem<br/><i>the vault, and backup targets</i>"])
     sidecar(["User's Python<br/><i>PyTorch, for vocal removal</i>"])
@@ -84,7 +84,7 @@ so that no entry in it reads "the app does not start".
 | **GitHub** | HTTPS | Checking for, and downloading, a newer Kroma Player | No update notices. Everything else is unaffected |
 | **ffmpeg / ffprobe** | child process | Probing durations, transcoding imports to Opus, encoding MP3 exports, decoding and encoding around the separation model | No importing anything that is not already Opus, no fetched audio, no MP3 export, no generating instrumentals. Playing and browsing an existing library is untouched |
 | **Lyric providers** | `syncedlyrics` | Fetching synced lyrics when a track arrives and on a metadata refresh | Tracks arrive with no `LYRICS` tag. The lyrics pane shows nothing for them and everything else proceeds |
-| **Desktop shell** | MPRIS over D-Bus | Hardware media keys, the system media widget and lock screen, Bluetooth headset buttons via `mpris-proxy` | Registration is skipped with a debug line. There is no session bus on Windows, in a bare container, or under some sandboxes. Playback is completely unaffected — this is never fatal |
+| **Desktop shell** | MPRIS over D-Bus on Linux, SMTC on Windows | Hardware media keys, desktop media controls and headset buttons | Registration failures are logged at debug level. In-app playback continues normally |
 | **Audio server** | PulseAudio / PipeWire, through Qt Multimedia | Playback, and naming the stream so the mixer shows *Kroma Player* rather than `python3` | No sound. This is the one dependency the application genuinely cannot work around, and it is also the one that is always present on a desktop |
 | **User filesystem** | direct | The vault — audio, both databases, the session, installed GUI packages — and any backup target | There is no library. The first-run setup window asks for a vault before anything else is built |
 | **User's Python** | child process | Running a vocal-removal model to generate an instrumental | The backing-track tab is present and inert. PyTorch publishes no wheels for the interpreter this app runs on, and the right build depends on the user's accelerator, so the interpreter is theirs to configure — see `app/separation/__init__.py` |

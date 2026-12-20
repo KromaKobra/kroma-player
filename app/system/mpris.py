@@ -38,7 +38,7 @@ from typing import Any, Optional
 
 from PySide6.QtCore import ClassInfo, QMetaType, QObject, QTimer, Property, Signal, Slot
 
-from app.system import mpris_art, mpris_metadata
+from app.system import MediaControlsUnavailable, mpris_art, mpris_metadata
 
 logger = logging.getLogger(__name__)
 
@@ -109,7 +109,7 @@ def _empty_string_array():
     return argument
 
 
-class MprisUnavailable(RuntimeError):
+class MprisUnavailable(MediaControlsUnavailable):
     """Raised when the session bus cannot be used.
 
     Not an error condition — it is the normal state on Windows, in a bare CI
@@ -397,7 +397,7 @@ class MprisService(QObject):
     # Lifecycle
     # ------------------------------------------------------------------
 
-    def start(self) -> None:
+    def start(self, window=None) -> None:
         """Register on the session bus.
 
         Raises:
@@ -432,6 +432,8 @@ class MprisService(QObject):
         self._bus_name = name
         self._connect_view_model()
         self._rebuild_metadata()
+        if window is not None:
+            self.set_window(window)
         logger.info("MPRIS registered as %s", name)
 
     def stop(self) -> None:

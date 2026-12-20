@@ -50,6 +50,7 @@ from app.viewmodels.artwork_palette_view_model import ArtworkPaletteViewModel
 from app.utils.library_paths import covers_db_path, data_root, tracks_db_path
 from app.system.mpris import MprisService
 from app.system.mpris_art import CACHE_DIR_NAME
+from app.system.smtc import SmtcService
 from app.gui.installer import ensure_official_gui_installed
 from app.gui.resolver import resolve_gui
 from app.session import load_session
@@ -347,15 +348,14 @@ def create_service_registry() -> ServiceRegistry:
     player_vm.playback_error.connect(lambda track_id, reason: recorder.event('playback.failed', ok=0,
         item=dict(kind='track', library_id=track_id), detail=dict(reason=reason)))
 
-    # Desktop media integration. Constructed unconditionally and inert until
-    # started, so this stays platform-independent; app/main.py calls start()
-    # and swallows MprisUnavailable when there is no session bus.
-    mpris_service = MprisService(
-        player_vm,
-        cover_store=cover_store,
-        art_cache_dir=data_root() / CACHE_DIR_NAME,
-    )
-    registry.register('mpris_service', mpris_service)
+    # Both services wait for the GUI window before joining the desktop.
+    if sys.platform == "win32":
+        media_controls = SmtcService(player_vm, queue_vm, cover_store)
+    else:
+        media_controls = MprisService(
+            player_vm, cover_store=cover_store, art_cache_dir=data_root() / CACHE_DIR_NAME,
+        )
+    registry.register('media_controls', media_controls)
 
     # Library search is answered on a folded in-memory index the view model
     # keeps current from the event bus; online search is a worker thread over

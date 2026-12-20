@@ -37,7 +37,9 @@ def art_url(path: Path | None) -> str | None:
     """
     if path is None:
         return None
-    return "file://" + quote(str(path))
+    if path.is_absolute():
+        return path.as_uri()
+    return "file://" + quote(path.as_posix())
 
 
 def export_cover(store, cover_hash: str | None, cache_dir: Path) -> Path | None:

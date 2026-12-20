@@ -4,6 +4,11 @@ mutagen>=1.47       # Audio metadata editor (for database stashing)
 pillow>=12.2.0      # Image processing + AVIF encode/decode for album art (bundles libavif)
 syncedlyrics>=1.0.1 # Synced (LRC) lyrics lookup when a track is imported
 
+# Desktop SMTC interop. The runtime includes the PyInstaller hook for WinRT projections.
+winrt-runtime>=4.2.1,<5 ; sys_platform == "win32"
+winrt-Windows.Media.Interop>=4,<5 ; sys_platform == "win32"
+winrt-Windows.Storage.Streams ; sys_platform == "win32"
+
 # Not a Python package — install separately and put on PATH (see
 # kroma-player.spec and app/utils/binaries.py):
 #   ffmpeg (with ffprobe)  audio extraction and transcoding

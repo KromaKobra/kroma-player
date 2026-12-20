@@ -28,7 +28,7 @@ flowchart TB
   subgraph process["Backend process — Python 3.11 + Qt 6"]
     core["Backend<br/><i>view models, services, repositories,<br/>library core, queue, audio</i>"]
     engine["QQmlApplicationEngine<br/><i>Qt Quick, one per run</i>"]
-    mpris["MPRIS2 service<br/><i>QtDBus, optional</i>"]
+    media["Desktop media controls<br/><i>MPRIS or SMTC, optional</i>"]
   end
 
   subgraph vault["The vault — one portable folder"]
@@ -51,7 +51,7 @@ flowchart TB
     sidecar(["Separation sidecar<br/><i>the user's own interpreter</i>"])
   end
 
-  shell(["Desktop shell<br/><i>session bus</i>"])
+  shell(["Desktop shell"])
   audioserver(["PulseAudio / PipeWire"])
   backupdir[("Backup folder<br/><i>another drive</i>")]
 
@@ -74,8 +74,8 @@ flowchart TB
   core -. "spawns, one at a time" .-> sidecar
   sidecar -.reads.-> models
   core --> audioserver
-  mpris -.registers on.-> shell
-  core <--> mpris
+  media -.registers on.-> shell
+  core <--> media
   core -. "scan, then apply" .-> backupdir
 ```
 
@@ -95,7 +95,7 @@ shared by every repository, and a handful of `QThread` workers that come and go.
 
 **Lifecycle.** `app/main.py` is the entry point. It locates the vault, builds the
 service registry, registers QML types and image providers, loads a GUI package,
-starts MPRIS, and enters the Qt event loop. On the way out, `persist_app_state()`
+starts desktop media controls, and enters the Qt event loop. On the way out, `persist_app_state()`
 in `app/bootstrap.py` writes what the backend owns.
 
 **Internal shape.** A layer stack, plus subsystem packages that cut across it:
@@ -454,7 +454,11 @@ Detail: [plugins](03-components/plugins.md). Protocol:
 
 ---
 
-## The MPRIS service
+## Desktop media controls
+
+On Windows, `SmtcService` in `app/system/smtc.py` registers the main window
+with System Media Transport Controls through PyWinRT. It forwards transport
+commands and seeks to the player and publishes metadata, artwork and progress.
 
 `MprisService` in `app/system/mpris.py` registers
 `org.mpris.MediaPlayer2.kromaplayer` on the session bus. That registration is
@@ -469,9 +473,8 @@ slot `PlayerViewModel` already has, and every property reads state the view mode
 already publishes to QML. It is a second front-end onto the same view model,
 spoken over D-Bus instead of QML.
 
-Constructed unconditionally and inert until started, so it stays
-platform-independent; `app/main.py` calls `start()` and swallows
-`MprisUnavailable` when there is no session bus. **Never fatal.**
+Both services remain inert until `app/main.py` starts the selected service.
+Registration failures leave in-app playback available.
 
 `mpris:artUrl` has to be a URL another process can open, and the cover store
 holds AVIF blobs in SQLite, so `app/system/mpris_art.py` exports PNG files into
@@ -493,7 +496,7 @@ sequenceDiagram
     participant Boot as app/bootstrap.py
     participant Lib as app/library/context.py
     participant Engine as QQmlApplicationEngine
-    participant Mpris as MprisService
+    participant Media as Desktop media controls
 
     Note over Main: PULSE_PROP_OVERRIDE, before any Qt object exists
     Main->>Main: QGuiApplication, applicationName = "kord"
@@ -519,8 +522,7 @@ sequenceDiagram
     Main->>Engine: load the GUI's entry file
     Engine-->>Main: root objects, or nothing → try the bundled GUI
     Main->>Main: enable_for_root_objects(...)
-    Main->>Mpris: start(), swallowing MprisUnavailable
-    Mpris->>Mpris: set_window(root)
+    Main->>Media: start(root), catching MediaControlsUnavailable
     Main->>Main: app.exec()
 ```
 
@@ -560,8 +562,8 @@ Why each of the load-bearing ones is where it is:
   own title bar asked Qt for a frameless window, which on Windows costs it
   snapping, taskbar minimising and the rest. QML cannot reach the native handle
   to get those back, so the backend does it — see `app/gui/native_window.py`.
-- **MPRIS last, and `set_window()` after that.** `Raise()` needs the window,
-  which only exists once QML has loaded.
+- **Desktop controls last.** SMTC needs the native window handle and MPRIS
+  needs the window for `Raise()`. Both are available once QML has loaded.
 
 The construction order *inside* `create_service_registry()` is a correctness
 constraint of its own and is documented separately in
@@ -571,8 +573,8 @@ constraint of its own and is documented separately in
 
 ## Shutdown
 
-`app.aboutToQuit` fires two things, in order of registration: `mpris.stop()` when
-MPRIS started, and `persist_app_state(registry)`.
+`app.aboutToQuit` stops the registered media controls before calling
+`persist_app_state(registry)`.
 
 `persist_app_state()` stops everything Kroma started before it writes what it
 owns:

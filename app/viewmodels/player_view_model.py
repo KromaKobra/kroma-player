@@ -134,6 +134,11 @@ class PlayerViewModel(QObject):
     def current_track_artist(self) -> str:
         return cast(str, self._current_track.artist) if self._current_track else "Unknown"
 
+    @property
+    def current_track_album(self) -> str:
+        """Primary album for desktop media controls."""
+        return self._current_track.album if self._current_track else ""
+
     @Property(int, notify=current_track_changed)
     def current_track_id(self) -> int:
         """Library id of the playing track, or -1 when nothing is loaded."""

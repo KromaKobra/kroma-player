@@ -26,6 +26,7 @@ flowchart TB
   pvm["PlayerViewModel"]
 
   subgraph sys["app/system/"]
+    smtc["smtc.py<br/><i>Windows media controls</i>"]
     mpris["mpris.py<br/><i>the D-Bus service</i>"]
     meta["mpris_metadata.py<br/><i>pure conversions — no Qt, no D-Bus, no I/O</i>"]
     art["mpris_art.py<br/><i>AVIF-in-SQLite → PNG files</i>"]
@@ -53,6 +54,9 @@ flowchart TB
   win(["Win32"])
 
   pvm <--> mpris
+  pvm <--> smtc
+  smtc --> covers
+  smtc -.registers via WinRT.-> win
   mpris --> meta
   mpris --> art
   art --> covers
@@ -67,9 +71,8 @@ flowchart TB
 
 ## The design contract for `app/system/`
 
-**Optional, never load-bearing.** There is no session bus on Windows, none in a
-bare CI container, and none under some sandboxes. Every entry point either
-degrades to a no-op or raises `MprisUnavailable` for the caller to swallow.
+**Optional, never load-bearing.** If registration fails, `app/main.py` catches
+`MediaControlsUnavailable` and logs the reason at debug level.
 **Playback must behave identically with the whole package inert.**
 
 **The system is a mirror, not a source of truth.** State flows out of
@@ -77,6 +80,21 @@ degrades to a no-op or raises `MprisUnavailable` for the caller to swallow.
 owns playback state or reimplements queue policy.
 
 ---
+
+## Windows System Media Transport Controls
+
+On Windows, `app/system/smtc.py` uses PyWinRT to bind SMTC to the main window's
+native handle after QML loads. Button and seek callbacks arrive on Windows
+threads. Queued Qt signals deliver them to the player on the GUI thread.
+The queue model's count signal keeps Next available when a listener adds
+another song during playback.
+
+SMTC receives the timeline on track, duration, playback state and seek changes,
+and every five seconds during playback. A Qt worker converts cached AVIF covers
+to in-memory PNG streams. The service checks the cover hash before attaching
+the result, so a slow conversion cannot replace the next song's artwork.
+On shutdown it disconnects the Qt signals, removes the WinRT event handlers
+and disables the controls.
 
 ## MPRIS
 
@@ -344,7 +362,7 @@ the pane opens the folder and says what to do with it.
 
 | Invariant | Enforced by | Breaks how |
 |---|---|---|
-| MPRIS is never fatal | `MprisUnavailable` caught in `app/main.py` | The app fails to start on Windows |
+| Desktop controls are optional | `MediaControlsUnavailable` caught in `app/main.py` | The app fails to start without a desktop session |
 | MPRIS owns no state | Every method delegating to `PlayerViewModel` | Two sources of truth for what is playing |
 | `PULSE_PROP_OVERRIDE` is set before any Qt object | The call order in `main()` | The stream is labelled `python3` |
 | `applicationName` stays `"kord"` | A comment, and this document | The config directory moves and orphans the vault path |
@@ -379,6 +397,7 @@ the pane opens the folder and says what to do with it.
 | File | What it pins |
 |---|---|
 | `tests/test_mpris.py` | Metadata conversion, object-path round-trip, the adaptors, and inertness without a bus |
+| `tests/test_smtc.py` | Windows commands, timeline, metadata, queue edits and cleanup |
 | `tests/test_native_window.py` | The frameless repair, and that it is a no-op off Windows |
 | `tests/test_install_kind.py` | Each install kind from its condition, in order, and what each may do |
 | `tests/test_update_release.py` | Parsing GitHub's answer, and every malformed one returning `None` without raising |

@@ -12,12 +12,12 @@ Contents
 - ``mpris_art``      — bridges the AVIF-in-SQLite cover cache to the plain image
   file that ``mpris:artUrl`` has to point at.
 - ``mpris``          — the D-Bus service itself.
+- ``smtc``           — Windows System Media Transport Controls.
 
 Design contract
 ---------------
-* **Optional, never load-bearing.** There is no session bus on Windows, none in
-  a bare CI container, and none under some sandboxes. Every entry point here
-  either degrades to a no-op or raises :class:`~app.system.mpris.MprisUnavailable`
+* **Optional, never load-bearing.** Every entry point here
+  either degrades to a no-op or raises :class:`MediaControlsUnavailable`
   for the caller to swallow. Playback must behave identically with the whole
   package inert.
 * **The system is a mirror, not a source of truth.** State flows out of
@@ -26,3 +26,7 @@ Design contract
 """
 
 from __future__ import annotations
+
+
+class MediaControlsUnavailable(RuntimeError):
+    """The desktop could not provide media controls for this session."""

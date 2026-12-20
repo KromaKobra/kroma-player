@@ -206,7 +206,7 @@ the call rather than left to the reader:
 | `finalize_and_stash(cover_service=None)` | The track is stashed without artwork. The download still succeeds |
 | `enrich_artist_refs(registry=None)` | Artists arrive identified but faceless. A no-op, never an error |
 | a view model's `registry=None` | No plugin capabilities at all: nothing online offered, every id field hidden — the plain install, reached without a host |
-| `MprisService` | Constructed unconditionally and inert until `start()`, so this stays platform-independent |
+| `media_controls` | `SmtcService` on Windows and `MprisService` elsewhere. Both wait for the main window before registration |
 
 Consent is the counter-example and is deliberately **not** optional anywhere:
 `AudioSource.get()` asks the host before every fetch, whatever the caller
