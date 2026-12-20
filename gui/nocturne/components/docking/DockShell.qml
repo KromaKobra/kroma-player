@@ -4,6 +4,11 @@ import QtQuick
 import Nocturne
 import Quilt as Q
 import Quilt.Style as S
+// The layout engine Quilt itself runs, from inside its library: what is worked out
+// here has to match what Quilt then does. Quilt ships this script but does not
+// export it, so a new Quilt release may change it. It comes after `import Quilt`,
+// which loads the library it is in.
+import "qrc:/qt/qml/Quilt/LayoutTree.js" as LayoutTree
 
 import "../playback"
 import "Workspace.js" as Workspace
@@ -100,7 +105,7 @@ Q.DockArea {
     // The narrowest the canvas can be with everything in it at its minimum.
     readonly property real leastWidth: {
         revision
-        return root ? Q.LayoutTree.minimumSize(root, limits({})).width : 0
+        return root ? LayoutTree.minimumSize(root, limits({})).width : 0
     }
     readonly property real minimumRowWidth: leastWidth + (navigation?.displayedWidth ?? 0)
 
@@ -224,7 +229,7 @@ Q.DockArea {
         }
         return []
     }
-    function currentIn(stackId) { return Q.LayoutTree.findStack(root, stackId)?.current ?? "" }
+    function currentIn(stackId) { return LayoutTree.findStack(root, stackId)?.current ?? "" }
 
     // What the browsing tab shows. One tab is where the sidebar goes, and it and
     // the group it is in are the main area. The role belongs to the place and not
@@ -233,7 +238,7 @@ Q.DockArea {
     //
     // Quilt has no part in this. Its `layout.main` is the whole of the main window.
     property string mainViewId: "home"
-    readonly property string mainStackId: { revision; return Q.LayoutTree.findStackOf(root, mainViewId)?.id ?? "" }
+    readonly property string mainStackId: { revision; return LayoutTree.findStackOf(root, mainViewId)?.id ?? "" }
     // The sidebar entry for it.
     readonly property string browsing: Workspace.collection(browserAt(mainViewId)?.kind || mainViewId)
     // The sidebar entries that have something on screen, in any window.
@@ -393,17 +398,17 @@ Q.DockArea {
         const left = leaves(action)
         if (left) {
             // What stays is in its place before the view goes. It may not have a panel yet.
-            const stack = Q.LayoutTree.findStackOf(tree, id)
+            const stack = LayoutTree.findStackOf(tree, id)
             stack.panels = stack.panels.map(one => one === id ? "left" : one)
             if (stack.current === id) stack.current = "left"
             size.left = left.size
-        } else if (id === mainViewId || action.id && Q.LayoutTree.isNoop(root, [id], spot)) return null
-        const next = Q.LayoutTree.applyDrop(tree, [id], spot, () => true, id)
+        } else if (id === mainViewId || action.id && LayoutTree.isNoop(root, [id], spot)) return null
+        const next = LayoutTree.applyDrop(tree, [id], spot, () => true, id)
         size[id] = action.size
-        const least = Q.LayoutTree.minimumSize(next, limits(size))
-        const rects = Q.LayoutTree.computeLayout(next, width, height, limits(size)).rects
-        const at = Q.LayoutTree.findStackOf(next, id).id
-        const behind = left ? Q.LayoutTree.findStackOf(next, "left").id : at
+        const least = LayoutTree.minimumSize(next, limits(size))
+        const rects = LayoutTree.computeLayout(next, width, height, limits(size)).rects
+        const at = LayoutTree.findStackOf(next, id).id
+        const behind = left ? LayoutTree.findStackOf(next, "left").id : at
         return { spot: spot, tree: next, rect: rects[at],
                  fits: least.width <= width + 1 && least.height <= height + 1,
                  left: behind === at ? null : { title: left.title, rect: rects[behind] } }
@@ -412,7 +417,7 @@ Q.DockArea {
     // of that state. A session is read before the canvas has its size, so this goes
     // by the window.
     function roomFor(layout, state) {
-        const least = Q.LayoutTree.minimumSize(Q.LayoutTree.parse(layout), limits({}))
+        const least = LayoutTree.minimumSize(LayoutTree.parse(layout), limits({}))
         return least.width <= windowState.width - (state.collapsed ? navigation.collapsedWidth : state.rail)
             && least.height <= windowState.height - Theme.titleBarHeight - Theme.playerHeight
     }
