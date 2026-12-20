@@ -1,7 +1,20 @@
 #!/usr/bin/env python3
-"""Build the pinned Quilt runtime, or --source ../quilt for local development."""
+"""Build Quilt from source into build/quilt-runtime, for working on Quilt itself.
+
+    scripts/build-quilt --source ../quilt    a Quilt checkout, with its edits
+    scripts/build-quilt                      the commit packaging/quilt/quilt.lock.json pins
+
+Most of the time scripts/fetch-quilt is what you want: it installs the pinned
+release's prebuilt binaries and needs no compiler or Qt SDK. This builds Quilt's
+plugins as a release does, with Quilt's own CMake, and needs a Qt SDK of exactly
+PySide6's Qt version (CMAKE_PREFIX_PATH), CMake, Ninja and a C++ compiler; on
+Windows, run it from an x64 developer shell. Run scripts/fetch-quilt
+again to go back to the pinned release.
+"""
 import argparse
+import json
 from pathlib import Path
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -10,32 +23,46 @@ from PySide6.QtCore import qVersion
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
-from app.gui.quilt import REVISION, runtime_root
+from app.gui.quilt import runtime_root
 from app.gui.compiler import build_bundle
 
+LOCK = ROOT / "packaging" / "quilt" / "quilt.lock.json"
 
-def run(*args):
-    subprocess.run(args, check=True)
+
+def run(*args, **kwargs):
+    return subprocess.run([str(a) for a in args], check=True, **kwargs)
 
 
 def build(work, source):
     if source is None:
+        lock = json.loads(LOCK.read_text(encoding="utf-8"))
+        if not lock.get("commit"):
+            sys.exit(f"No Quilt commit is pinned in {LOCK.relative_to(ROOT)} yet; "
+                     "build from a checkout with --source ../quilt")
         source = work / "source"
         run("git", "init", "-q", source)
         run("git", "-C", source, "fetch", "--depth=1",
-            "https://github.com/KromaKobra/quilt.git", REVISION)
-        run("git", "-C", source, "checkout", "--detach", REVISION)
-        # Unreleased docking changes already present in the development sibling.
-        run("git", "-C", source, "apply", ROOT / "packaging/quilt/docking.patch")
-    project = ROOT / "packaging" / "quilt"
-    build_dir = work / "build"
-    stage = work / "runtime"
-    run("cmake", "-S", project, "-B", build_dir, "-G", "Ninja",
-        "-DCMAKE_BUILD_TYPE=Release", f"-DQUILT_SOURCE={source.resolve()}",
-        f"-DKROMA_QT_VERSION={qVersion()}")
-    run("cmake", "--build", build_dir, "--parallel", "4")
-    run("cmake", "--install", build_dir, "--prefix", stage)
-    build_bundle(project / "probe", stage / "probe.kpi")
+            f"https://github.com/{lock['repository']}.git", lock["commit"])
+        run("git", "-C", source, "checkout", "-q", "--detach", lock["commit"])
+    if not (source / "packaging" / "install.cmake").is_file():
+        sys.exit(f"{source} has no packaging/install.cmake: update the Quilt checkout")
+    binary, prefix = work / "build", work / "prefix"
+    # Compiling QML is left to PySide6's Qt: compiled ahead, it can need private
+    # symbols PySide6's build of the same Qt doesn't export. And the checkout's
+    # editor settings (.qmlls.ini) stay as they are: this build folder goes away.
+    run("cmake", "-S", source, "-B", binary, "-G", "Ninja", "-DCMAKE_BUILD_TYPE=Release",
+        "-DQUILT_LIBRARY_TYPE=SHARED", "-DQT_QML_NO_CACHEGEN=ON",
+        "-DQT_QML_GENERATE_QMLLS_INI=OFF")
+    qt = json.loads((binary / "quilt-build.json").read_text(encoding="utf-8"))["qt"]
+    if qt != qVersion():
+        sys.exit(f"CMake found Qt {qt}, PySide6 has Qt {qVersion()}. Set CMAKE_PREFIX_PATH to "
+                 f"the Qt {qVersion()} kit, the folder holding lib/cmake/Qt6")
+    run("cmake", "--build", binary)
+    run("cmake", "--install", binary, "--prefix", prefix)
+    stage = prefix / "qml"
+    for name in ("quilt-build.json", "LICENSE"):
+        shutil.copy2(prefix / name, stage)
+    build_bundle(ROOT / "packaging" / "quilt" / "probe", stage / "probe.kpi")
     dest = runtime_root()
     previous = work / "previous"
     if dest.exists():
@@ -50,9 +77,11 @@ def build(work, source):
 
 
 if __name__ == "__main__":
-    parser = argparse.ArgumentParser(description=__doc__)
+    parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--source", type=Path, help="local Quilt repository root")
     args = parser.parse_args()
     runtime_root().parent.mkdir(exist_ok=True)
-    with tempfile.TemporaryDirectory(dir=runtime_root().parent) as folder:
-        build(Path(folder), args.source)
+    # Errors: Windows can't delete DLLs a running Kroma has loaded. fetch-quilt clears them later.
+    with tempfile.TemporaryDirectory(
+            dir=runtime_root().parent, prefix="quilt-install-", ignore_cleanup_errors=True) as folder:
+        build(Path(folder), args.source.resolve() if args.source else None)

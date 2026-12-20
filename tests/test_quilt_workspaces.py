@@ -27,7 +27,7 @@ from test_quilt_shell import MUSIC_PANELS, WORKSPACE, compiled  # noqa: F401
 from test_tile_size import backend  # noqa: F401
 
 pytestmark = pytest.mark.skipif(
-    not (runtime_root() / "Quilt").exists(), reason="run scripts/build-quilt")
+    not (runtime_root() / "Quilt").exists(), reason="run scripts/fetch-quilt")
 
 KEY = "workspaces"
 UNSAVED = "window.workspace.unsaved"

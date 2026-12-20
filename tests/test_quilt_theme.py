@@ -1,7 +1,7 @@
 """Nocturne's Quilt theme: drawn right from the first frame, and followed live.
 
 Runs the compiled preview, which puts each Quilt control beside the Nocturne
-control it is themed after. Needs the native modules from scripts/build-quilt.
+control it is themed after. Needs the native modules from scripts/fetch-quilt.
 """
 import importlib.machinery
 import importlib.util
@@ -25,7 +25,7 @@ ROOT = Path(__file__).resolve().parents[1]
 SCRIPT = ROOT / "scripts" / "preview-quilt"
 DEFAULTS = {"themeMode": "dark", "accent": "aurora", "followArtwork": True, "ambient": True, "reducedMotion": False}
 
-needs_quilt = pytest.mark.skipif(not (runtime_root() / "Quilt").exists(), reason="run scripts/build-quilt")
+needs_quilt = pytest.mark.skipif(not (runtime_root() / "Quilt").exists(), reason="run scripts/fetch-quilt")
 
 
 def load_script():

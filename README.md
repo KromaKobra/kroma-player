@@ -68,12 +68,12 @@ Download `kroma-player-<version>-x86_64.AppImage` from the releases page, make i
 
 ## Build and run from source
 
-Nocturne now uses Quilt by default. Install the Python dependencies and matching Qt SDK from the [native build guide](docs/quilt/native.md), then run from the repository root
+Nocturne now uses Quilt by default. Install the Python dependencies, then run from the repository root. `fetch-quilt` downloads the prebuilt Quilt release Kroma pins; see the [native build guide](docs/quilt/native.md) to build Quilt yourself.
 
 ```sh
-python scripts/build-quilt
+python scripts/fetch-quilt
 python scripts/build-gui
 python run.py
 ```
 
-Rebuild the GUI after QML changes. Rebuild Quilt when its pin, patch or Qt version changes. See [workspaces and layout recovery](docs/quilt/shell/README.md). Detached windows remain experimental behind `--quilt-windows`. Use `--fixed-shell` for the deprecated layout if needed.
+Rebuild the GUI after QML changes. Run `fetch-quilt` again when its pin or the Qt version changes. See [workspaces and layout recovery](docs/quilt/shell/README.md). Detached windows remain experimental behind `--quilt-windows`. Use `--fixed-shell` for the deprecated layout if needed.

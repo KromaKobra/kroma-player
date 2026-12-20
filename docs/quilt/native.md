@@ -1,41 +1,64 @@
 # Native Quilt modules for Kroma
 
-Nocturne uses the [Quilt dock shell](shell/README.md) by default. Build the native runtime and GUI before launching or packaging. A failed dock import falls back to the deprecated fixed shell. Use `python run.py --fixed-shell` for explicit recovery.
+Nocturne uses the [Quilt dock shell](shell/README.md) by default. Install the native runtime and build the GUI before launching or packaging. A failed dock import falls back to the deprecated fixed shell. Use `python run.py --fixed-shell` for explicit recovery.
 
-## Toolchain
+## Where Quilt comes from
+
+Quilt publishes prebuilt modules with each [release](https://github.com/KromaKobra/quilt/releases): one zip per platform and Qt version, built and tested by Quilt's release workflow. Quilt is a C++ library and its packages are made for C++ applications; Kroma uses only the `qml/` folder in them, the loadable plugins. Kroma pins one release in [packaging/quilt/quilt.lock.json](../../packaging/quilt/quilt.lock.json): the tag, the commit it names, and each zip's SHA-256.
+
+| Script | Needs | Use it to |
+|---|---|---|
+| `scripts/fetch-quilt` | Python and PySide6 | install the pinned release for this platform and PySide6's Qt into `build/quilt-runtime`. CI and packaging use this. |
+| `scripts/fetch-quilt --update vX.Y.Z` | network access to GitHub | pin another release: rewrites the lock from its `SHA256SUMS` and tag. Review the diff. |
+| `scripts/fetch-quilt --file ZIP --unpinned` | a Quilt package zip | try a build the lock doesn't list, such as one from a draft release. Nothing checks its hash. |
+| `scripts/build-quilt --source ../quilt` | the Qt SDK below, CMake, Ninja, a C++ compiler | build a Quilt checkout, edits included, with Quilt's own CMake. |
+
+`fetch-quilt` checks the zip against the lock, then checks its `quilt-build.json` names PySide6's Qt and this platform before it replaces `build/quilt-runtime`. It does nothing if that build is installed already. Run it again after `build-quilt` to go back to the release. Quilt's licence is installed with the modules, because Kroma's packages include them.
+
+### Move to a new Quilt release
+
+Quilt's [release process](https://github.com/KromaKobra/quilt/blob/main/docs/releasing.md) tests its packages with C++ applications, not with PySide6, so check them here before they are published:
+
+1. Download `release-preview` from Quilt's rehearsal run and unpack it. Run `scripts/fetch-quilt --file` on the zip inside for this platform, with `--unpinned`, then `scripts/smoke-quilt --shell`.
+2. Publish the release. A version tag only creates a draft, which `--update` can't see.
+3. Run `scripts/fetch-quilt --update vX.Y.Z`, then `scripts/fetch-quilt`, and commit the lock. The tag rebuilds the packages, so their hashes differ from the rehearsal's.
+
+A published release never changes. When PySide6's pin moves to a new Qt, Quilt first needs a new release built for that Qt.
+
+## Toolchain for source builds
 
 | Target | Qt SDK and compiler | Runtime |
 |---|---|---|
 | Linux x86-64 | Qt 6.12.1 linux_gcc_64, GCC, Ninja | PySide6 6.12.1 wheel |
 | Windows x64 | Qt 6.12.1 win64_msvc2022_64, MSVC x64 developer shell, Ninja | PySide6 6.12.1 wheel |
 
-Install Git, CMake 3.21 or later, a C++17 compiler and Qt Quick, Quick Controls 2 and Shader Tools including qsb. Quilt requires at least Qt 6.8. The wrapper checks the SDK against the exact Qt version reported by the selected Python interpreter. Set CMAKE_PREFIX_PATH to the kit directory containing lib/cmake/Qt6. Keep SDK plugins and libraries off the runtime search path. The [CI action](../../.github/actions/quilt/action.yml) installs the SDK separately. CI uses Python 3.12. The alternative Nix shell uses the PySide6 and SDK pair from the same flake.lock revision, subject to the same configure check. That pairing is development-only and unverified.
+Only `build-quilt` needs this. Install Git, CMake 3.21 or later, a C++17 compiler and Qt Quick, Quick Controls 2 and Shader Tools including qsb. Quilt requires at least Qt 6.8. The build checks the SDK against the exact Qt version reported by the selected Python interpreter. Set CMAKE_PREFIX_PATH to the kit directory containing lib/cmake/Qt6. Keep SDK plugins and libraries off the runtime search path. aqtinstall 3.3.0 cannot install Qt 6.12 for Windows, whose repository moved to one folder per compiler; Qt's own installer can, and so can the CMake script Quilt's release workflow uses, [.github/install-qt.cmake](https://github.com/KromaKobra/quilt/blob/main/.github/install-qt.cmake). The alternative Nix shell uses the PySide6 and SDK pair from the same flake.lock revision, subject to the same configure check. That pairing is development-only and unverified.
 
 ## Build and try
 
-Use an activated development environment at Kroma's root. On Windows run these commands in the x64 developer shell.
+Use an activated development environment at Kroma's root.
 
 ```sh
 python -m pip install -r requirements.txt pytest pyinstaller==6.22.3
 python scripts/build-gui
-python scripts/build-quilt
+python scripts/fetch-quilt
 python scripts/smoke-quilt --shell
-python -m pytest -q tests/test_quilt_runtime.py tests/test_gui_bundle.py tests/test_gui_packages.py tests/test_smoke_mode.py
+python -m pytest -q tests/test_quilt_runtime.py tests/test_fetch_quilt.py tests/test_gui_bundle.py tests/test_gui_packages.py tests/test_smoke_mode.py
 python -m PyInstaller --noconfirm kroma-player.spec
 python scripts/smoke-quilt dist/kroma-player
 ```
 
-The default build fetches KromaKobra/quilt commit b03f6a6d582c2701155824df2fbef1dad1afad2e into a temporary directory, applies the [phase 04 docking patch](docking.md), and removes the checkout after staging. The pin lives in [app/gui/quilt.py](../../app/gui/quilt.py). For development, substitute `python scripts/build-quilt --source ../quilt` to use the working tree including edits. Rerun the default command before packaging. Close running instances first on Windows so DLLs can be replaced.
+A running Kroma keeps the Quilt it has loaded until it is restarted. Run `fetch-quilt` before packaging if `build/quilt-runtime` holds a source build.
 
 Both smoke commands use a temporary working directory, the application's disposable smoke vault and offscreen software rendering. They clear developer import paths and require successful quilt and quilt_theme stages in the JSON report. The second loads [Nocturne's theme preview](theme.md) from the official bundle. A source checkout without staged modules can still run the ordinary application smoke test. The explicit Quilt check and frozen smoke always require them.
 
 ## Deployment and diagnosis
 
-- The [CMake wrapper](../../packaging/quilt/CMakeLists.txt) builds the four shared modules from Quilt's public subdirectory. Each installed directory contains its generated qmldir and qmltypes, plugin and backing library. QML, JavaScript and compiled shaders are resources. The Linux loader uses $ORIGIN for sibling dependencies.
-- A distribution Qt 6.12.1 build of Quilt referenced Qt_6.12_PRIVATE_API in generated AOT code. The PySide6 wheel lacked those versioned symbols. The wrapper disables QML cache generation for these modules, leaving compilation to the running Qt. Shader Tools still builds the shader resources. The startup cost of runtime compilation has not been measured.
-- The build replaces build/quilt-runtime only after compilation, installation and probe bundling. PyInstaller copies this tree at collection time, outside the replaceable GUI and without scanning a second Qt SDK. The host prepends this location after adding each bundle import path. It does not import Quilt on behalf of a GUI.
+- Quilt's [packaging/install.cmake](https://github.com/KromaKobra/quilt/blob/main/packaging/install.cmake) installs the modules. Each folder has its generated qmldir and qmltypes and one library, which is both the module and its plugin. QML, JavaScript and compiled shaders are resources inside it. It depends on Qt only, so neither Linux nor Windows has a sibling library to find. Quilt's own themes come along; Nocturne doesn't import them.
+- A distribution Qt 6.12.1 build of Quilt referenced Qt_6.12_PRIVATE_API in generated AOT code. The PySide6 wheel lacked those versioned symbols. The build disables QML cache generation for these modules, leaving compilation to the running Qt. Shader Tools still builds the shader resources. The startup cost of runtime compilation has not been measured.
+- Both scripts replace build/quilt-runtime only after the modules are staged and the probe is bundled. PyInstaller copies this tree at collection time, outside the replaceable GUI and without scanning a second Qt SDK. The host prepends this location after adding each bundle import path. It does not import Quilt on behalf of a GUI.
 - The [probe](../../packaging/quilt/probe/main.qml) runs as a compiled .kpi in the real engine alongside Nocturne during smoke only. Its custom ThemeSpec styles a button. The check grabs a frame, checks an embedded shader, closes details and restores serialized JSON. The complete layout must match, with nav, main and details in one row.
-- For a missing plugin or symbol, inspect the Qt error and reported runtime directory. Rebuild with matching tools or reinstall the packaged app. Leave the official GUI available for fallback. To return to a source-only checkout, move build/quilt-runtime aside while Kroma is closed. No GUI or session migration is required.
+- For a missing plugin or symbol, inspect the Qt error and reported runtime directory. Run `scripts/fetch-quilt --force`, rebuild with matching tools, or reinstall the packaged app. Leave the official GUI available for fallback. To return to a source-only checkout, move build/quilt-runtime aside while Kroma is closed. No GUI or session migration is required.
 
 ## Evidence and limits
 

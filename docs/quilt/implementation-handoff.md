@@ -47,7 +47,7 @@ Delete obsolete code once its responsibilities have moved or intentionally ended
 
 ## Verification and delivery
 
-Use the activated project environment. Stage Quilt with `python scripts/build-quilt` if missing or changed. Run from the repository root.
+Use the activated project environment. Install Quilt with `python scripts/fetch-quilt` if missing or changed. Run from the repository root.
 
 ```sh
 python scripts/build-gui

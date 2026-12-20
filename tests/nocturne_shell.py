@@ -16,7 +16,7 @@ def load_window(engine, directory):
     engine.load(QUrl.fromLocalFile(str(directory / "main.qml")))
     if engine.rootObjects():
         dock = engine.rootObjects()[0].findChild(QQuickItem, "nocturneDock")
-        assert (dock is not None) == candidate, "wrong shell loaded, check scripts/build-quilt"
+        assert (dock is not None) == candidate, "wrong shell loaded, check scripts/fetch-quilt"
 
 
 def wait(milliseconds):

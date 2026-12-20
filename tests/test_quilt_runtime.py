@@ -63,7 +63,7 @@ def test_failed_import_allows_existing_gui(qt_app, tmp_path, monkeypatch, caplog
     engine.warnings.connect(lambda messages: warnings.extend(m.toString() for m in messages))
     assert not _load_gui(engine, compile_gui(source, rcc))
     assert any("Quilt.Unavailable" in msg or "invalidquilt" in msg for msg in warnings)
-    assert "scripts/build-quilt" in caplog.text and str(host) in caplog.text
+    assert "scripts/fetch-quilt" in caplog.text and str(host) in caplog.text
     engine.clearComponentCache()
     existing = make_source(tmp_path, "existing", api_version=18)
     assert _load_gui(engine, compile_gui(existing, rcc))

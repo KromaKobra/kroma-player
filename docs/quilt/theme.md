@@ -7,7 +7,7 @@ How Quilt's panels and controls come to look like Nocturne, how to use that in a
 ## Try it
 
 ```sh
-python scripts/build-quilt                          # once
+python scripts/fetch-quilt                          # once
 python scripts/preview-quilt                        # a window to try
 python scripts/preview-quilt --capture /tmp/quilt   # pictures of every theme and state, no window
 ```

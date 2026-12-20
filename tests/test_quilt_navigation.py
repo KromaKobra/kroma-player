@@ -25,7 +25,7 @@ from tests.fakes.providers import FakeRegistry, FakeTrackSource
 from tests.fakes.providers import row as provided
 
 pytestmark = pytest.mark.skipif(
-    not (runtime_root() / "Quilt").exists(), reason="run scripts/build-quilt")
+    not (runtime_root() / "Quilt").exists(), reason="run scripts/fetch-quilt")
 
 BESIDE = Qt.ControlModifier
 

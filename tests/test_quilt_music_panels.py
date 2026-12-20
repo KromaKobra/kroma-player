@@ -19,7 +19,7 @@ from test_quilt_shell import MUSIC_PANELS, WORKSPACE, compiled, load_workspace  
 from test_tile_size import backend  # noqa: F401
 
 pytestmark = pytest.mark.skipif(
-    not (runtime_root() / "Quilt").exists(), reason="run scripts/build-quilt")
+    not (runtime_root() / "Quilt").exists(), reason="run scripts/fetch-quilt")
 
 LYRICS = "[00:01.00]One\n[00:06.00]Two\n[00:12.00]Three"
 

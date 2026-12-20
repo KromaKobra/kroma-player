@@ -1,5 +1,5 @@
-name: Build and check Quilt
-description: Build the native modules and load the compiled probe with the PySide6 runtime
+name: Install and check Quilt
+description: Install the pinned Quilt release's prebuilt modules and load the compiled probe with the PySide6 runtime
 runs:
   using: composite
   steps:
@@ -7,26 +7,10 @@ runs:
       shell: bash
       run: |
         sudo apt-get update
-        sudo apt-get install -y --no-install-recommends ninja-build libgl-dev libxkbcommon-dev libegl1 libpulse0 libdbus-1-3
-    - if: runner.os == 'Windows'
-      uses: ilammy/msvc-dev-cmd@v1
-      with:
-        arch: x64
-    - uses: jurplel/install-qt-action@v4
-      with:
-        version: '6.12.1'
-        arch: ${{ runner.os == 'Windows' && 'win64_msvc2022_64' || 'linux_gcc_64' }}
-        modules: qtshadertools
-        dir: ${{ runner.temp }}/quilt-sdk
-        set-env: false
-        aqtversion: '==3.3.0'
-    - shell: python {0}
-      run: |
-        import os, pathlib, subprocess, sys
-        # Keep the SDK out of PATH and the runtime's QML plugin search.
-        sdk = pathlib.Path(os.environ["RUNNER_TEMP"]) / "quilt-sdk"
-        config, = sdk.rglob("Qt6Config.cmake")
-        subprocess.run([sys.executable, "scripts/build-quilt"], check=True,
-                       env=dict(os.environ, CMAKE_PREFIX_PATH=str(config.parents[3])))
+        sudo apt-get install -y --no-install-recommends libgl1 libxkbcommon0 libegl1 libfontconfig1 libpulse0 libdbus-1-3
+    # The zip for this platform and PySide6's Qt, checked against the SHA-256 in
+    # packaging/quilt/quilt.lock.json. Quilt's own release workflow builds it.
+    - shell: bash
+      run: python scripts/fetch-quilt
     - shell: bash
       run: python scripts/smoke-quilt

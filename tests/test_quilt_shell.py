@@ -62,7 +62,7 @@ def test_missing_runtime_returns_to_fixed_shell(compiled):
     window.close()
 
 
-@pytest.mark.skipif(not (runtime_root() / "Quilt").exists(), reason="run scripts/build-quilt")
+@pytest.mark.skipif(not (runtime_root() / "Quilt").exists(), reason="run scripts/fetch-quilt")
 def test_live_placement(compiled):
     window, dock = load_workspace(compiled)
     def click(name, mods=Qt.NoModifier):
@@ -94,7 +94,7 @@ def test_live_placement(compiled):
     assert not compiled[3]
 
 
-@pytest.mark.skipif(not (runtime_root() / "Quilt").exists(), reason="run scripts/build-quilt")
+@pytest.mark.skipif(not (runtime_root() / "Quilt").exists(), reason="run scripts/fetch-quilt")
 def test_page_margin_drag_keeps_selection_and_escape_clears_it(compiled):
     from PySide6.QtCore import QObject, QPoint
 
@@ -153,7 +153,7 @@ def load_workspace(compiled):
     return window, dock
 
 
-@pytest.mark.skipif(not (runtime_root() / "Quilt").exists(), reason="run scripts/build-quilt")
+@pytest.mark.skipif(not (runtime_root() / "Quilt").exists(), reason="run scripts/fetch-quilt")
 def test_restart_of_an_empty_window(compiled):
     """Which an earlier version could leave behind. It comes back with Home in it."""
     window,dock = load_workspace(compiled)
@@ -171,7 +171,7 @@ def test_restart_of_an_empty_window(compiled):
     assert not compiled[3]
 
 
-@pytest.mark.skipif(not (runtime_root() / "Quilt").exists(), reason="run scripts/build-quilt")
+@pytest.mark.skipif(not (runtime_root() / "Quilt").exists(), reason="run scripts/fetch-quilt")
 @pytest.mark.parametrize("raw", ["{", '{"version":42}'])
 def test_workspace_recovery(compiled,raw):
     settings = compiled[2]
@@ -183,7 +183,7 @@ def test_workspace_recovery(compiled,raw):
     assert not compiled[3]
 
 
-@pytest.mark.skipif(not (runtime_root() / "Quilt").exists(), reason="run scripts/build-quilt")
+@pytest.mark.skipif(not (runtime_root() / "Quilt").exists(), reason="run scripts/fetch-quilt")
 @pytest.mark.parametrize("index",range(3))
 def test_v1(compiled,index):
     old = json.loads((Path(__file__).parent/"fixtures/quilt-v1.json").read_text())[index]
@@ -215,7 +215,7 @@ def test_v1(compiled,index):
     assert not compiled[3]
 
 
-@pytest.mark.skipif(not (runtime_root() / "Quilt").exists(), reason="run scripts/build-quilt")
+@pytest.mark.skipif(not (runtime_root() / "Quilt").exists(), reason="run scripts/fetch-quilt")
 def test_stack_drag_keyboard_and_details(compiled):
     from test_quilt_music_panels import below
     from PySide6.QtCore import QPoint

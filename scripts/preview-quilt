@@ -5,7 +5,7 @@
     python scripts/preview-quilt --capture DIR    # PNGs of each theme and state, then exit
 
 Compiles gui/nocturne and loads its preview out of the bundle, with the staged
-Quilt modules (scripts/build-quilt). Settings stay in memory and the library is
+Quilt modules (scripts/fetch-quilt). Settings stay in memory and the library is
 a temporary folder, so nothing reaches a vault.
 """
 import argparse
@@ -65,7 +65,7 @@ def build_engine(work, *, dock=False):
     })
     resolved = ResolvedGui(candidate.manifest, bundle, candidate.build_id, "nocturne")
     if not _load_gui(engine, preview_of(resolved, dock=dock)):
-        sys.exit("The preview did not load. Run scripts/build-quilt first.")
+        sys.exit("The preview did not load. Run scripts/fetch-quilt first.")
     return engine, engine.rootObjects()[0]
 
 

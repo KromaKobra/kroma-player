@@ -284,8 +284,9 @@ def _load_gui(engine: QQmlApplicationEngine, resolved: ResolvedGui) -> bool:
         logger.error("Cannot load %s from %s. %s", resolved.manifest.name,
                      resolved.entry_url.toString(), detail)
         if "quilt" in detail.lower():
-            logger.error("Check the Quilt plugins in %s. Rebuild with scripts/build-quilt "
-                         "using the matching Qt SDK or reinstall Kroma.", quilt.runtime_root())
+            logger.error("Check the Quilt plugins in %s. Install them with scripts/fetch-quilt "
+                         "(or build them with scripts/build-quilt and the matching Qt SDK), "
+                         "or reinstall Kroma.", quilt.runtime_root())
         return False
 
     # A GUI that drew its own title bar asked Qt for a frameless window, which

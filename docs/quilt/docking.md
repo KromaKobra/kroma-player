@@ -4,10 +4,10 @@ Phase 04 runs three sample panels from a compiled Nocturne bundle. The ordinary 
 
 ## Try it on Linux
 
-With the [native toolchain](native.md) and Kroma's development environment active, run these from Kroma's root.
+With Kroma's development environment active, run these from Kroma's root. [Native modules](native.md) explains where Quilt comes from.
 
 ```sh
-python scripts/build-quilt
+python scripts/fetch-quilt
 python scripts/preview-quilt --dock
 ```
 
@@ -32,7 +32,7 @@ Quilt owns geometry, drop targets, keyboard focus and split grabs. A tabless CAD
 
 A fixed dashboard can permit resize and forbid maximization. Panel movement and close restrictions still allowed double-click and menu maximization, so DockStyle.allowMaximize now controls those paths, the button and the method. It defaults to true. The existing internal resize flag is now a documented read-only property derived from the active split drag. Other clients can use it to defer expensive rendering. The layout format and default chrome are unchanged. Nocturne's thresholds and gestures need no new Quilt sizing API.
 
-The sibling reference is in `../quilt/docs/reference/docking.md`, the example in `../quilt/examples/minimal.qml` (F6), and tests in `../quilt/tests/tst_dock_area.qml`. The sibling edits are uncommitted. [docking.patch](../../packaging/quilt/docking.patch) contains the runtime changes against b03f6a6. The default build applies it in a temporary checkout. The local override uses the sibling as supplied. Check parity with `git -C ../quilt -c diff.suppressBlankEmpty=true diff b03f6a6 -- Quilt | cmp - packaging/quilt/docking.patch`. When the changes are available upstream, update REVISION, remove the patch and its apply step together, rebuild and rerun the tests.
+The sibling reference is in `../quilt/docs/reference/docking.md`, the example in `../quilt/examples/minimal.qml` (F6), and tests in `../quilt/tests/tst_dock_area.qml`. These changes are upstream in Quilt as of commit 72662a0, so Kroma no longer carries a patch for them: it installs a released Quilt with `scripts/fetch-quilt` ([native modules](native.md)).
 
 ## Cost on Linux
 

@@ -103,7 +103,7 @@ Offscreen tests cannot certify a compositor. On X11, Wayland and Windows, check 
 
 ## Historical pre-redesign Linux results on 2026-12-18
 
-Kroma f3501e0 plus the phase 04 and 05 changes, Quilt b03f6a6 plus the [phase 04 patch](../../../packaging/quilt/docking.patch). Fedora 45, x86-64, Python 3.15.3, Qt and PySide6 6.12.1, Fusion, software renderer, scale 1. The [comparison table](measurements.md) includes ranges and links to both sets of raw measurements.
+Kroma f3501e0 plus the phase 04 and 05 changes, Quilt b03f6a6 plus the phase 04 patch (since merged into Quilt as [72662a0](https://github.com/KromaKobra/quilt/commit/72662a0)). Fedora 45, x86-64, Python 3.15.3, Qt and PySide6 6.12.1, Fusion, software renderer, scale 1. The [comparison table](measurements.md) includes ranges and links to both sets of raw measurements.
 
 I alternated shells in pairs of cold and warm processes. The table uses five pairs per shell after the loader focus and width fixes. Early development runs are excluded. Some runs overlapped other tests or packaging. The left-margin click fix landed during measurement. The capture drags the right divider and never clicks that margin. A stopped capture batch resumed with the matching warm cache. Filesystem cache and machine load were uncontrolled.
 

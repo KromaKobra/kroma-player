@@ -1,0 +1,276 @@
+#!/usr/bin/env python3
+"""Install the Quilt release Kroma pins into build/quilt-runtime. No Qt SDK needed.
+
+    scripts/fetch-quilt                   download and install the pinned build
+    scripts/fetch-quilt --update v1.2.0   pin that release: rewrite the lock from it
+    scripts/fetch-quilt --file ZIP        install a zip you have, e.g. from a Quilt draft
+
+The pin is packaging/quilt/quilt.lock.json: the Quilt repository, the release tag,
+the commit it names, and for each Qt version and platform the zip's file name and
+SHA-256. This picks the zip for this machine and for the Qt inside PySide6, checks
+it against that hash, checks its quilt-build.json names the same Qt and platform,
+unpacks its qml/ folder, the part Kroma loads (the rest is for C++ applications),
+and its licence, adds the probe bundle, and swaps it in for build/quilt-runtime. It
+does nothing when that build is installed already (--force reinstalls).
+
+--update reads the release's SHA256SUMS and the commit its tag names from GitHub
+and writes them into the lock. Review that diff: every later download is checked
+against it. A Quilt release is a draft until someone publishes it, and can't be pinned
+before that. Set GITHUB_TOKEN if GitHub's API rate limit gets in the way.
+
+To build Quilt yourself instead, from a checkout and a Qt SDK: scripts/build-quilt.
+A Kroma that is running keeps the Quilt it has loaded until it is restarted.
+"""
+from __future__ import annotations
+
+import argparse
+import hashlib
+import json
+import os
+import platform
+import re
+import shutil
+import sys
+import tempfile
+import urllib.error
+import urllib.request
+import zipfile
+from pathlib import Path, PurePosixPath
+
+ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT))
+LOCK = ROOT / "packaging" / "quilt" / "quilt.lock.json"
+PROBE = ROOT / "packaging" / "quilt" / "probe"
+MANIFEST = "quilt-build.json"
+ASSET = re.compile(r"^quilt-(?P<version>.+)-qt(?P<qt>\d+\.\d+\.\d+)-(?P<platform>[a-z]+-[a-z0-9_]+)\.zip$")
+USER_AGENT = "kroma-player-fetch-quilt"
+WORK_PREFIX = "quilt-install-"
+
+
+class FetchError(Exception):
+    """Something the person running this has to act on; the message says what."""
+
+
+def platform_key() -> str:
+    """This machine as Quilt's releases name it: windows-x64, linux-x86_64, ..."""
+    machine = platform.machine().lower()
+    machine = {"amd64": "x86_64", "x64": "x86_64", "aarch64": "arm64"}.get(machine, machine)
+    if sys.platform == "win32":
+        return {"x86_64": "windows-x64", "arm64": "windows-arm64"}.get(machine, f"windows-{machine}")
+    if sys.platform == "darwin":
+        return f"macos-{machine}"
+    return f"linux-{machine}"
+
+
+def read_lock(path: Path = LOCK) -> dict:
+    return json.loads(path.read_text(encoding="utf-8"))
+
+
+def write_lock(lock: dict, path: Path = LOCK) -> None:
+    with open(path, "w", encoding="utf-8", newline="\n") as f:
+        f.write(json.dumps(lock, indent=2, sort_keys=False) + "\n")
+
+
+def pinned(lock: dict, qt: str, key: str) -> dict:
+    """The lock's entry for this Qt and platform."""
+    if not lock.get("tag"):
+        raise FetchError(
+            f"No Quilt release is pinned in {LOCK.relative_to(ROOT).as_posix()} yet. Once one is "
+            "published: scripts/fetch-quilt --update vX.Y.Z. Until then, build from a "
+            "checkout: scripts/build-quilt --source ../quilt")
+    entry = lock.get("assets", {}).get(qt, {}).get(key)
+    if not entry:
+        raise FetchError(
+            f"Quilt {lock['tag']} has no build for Qt {qt} on {key}, and published releases don't "
+            f"change. Pin a Quilt release that has one (docs/releasing.md in the Quilt repository "
+            "says how to add it), or build it: scripts/build-quilt --source ../quilt")
+    return entry
+
+
+def http_get(url: str, *, api: bool = False) -> bytes:
+    headers = {"User-Agent": USER_AGENT}
+    if api:
+        headers["Accept"] = "application/vnd.github+json"
+        if os.environ.get("GITHUB_TOKEN"):
+            headers["Authorization"] = "Bearer " + os.environ["GITHUB_TOKEN"]
+    with urllib.request.urlopen(urllib.request.Request(url, headers=headers), timeout=120) as response:
+        return response.read()
+
+
+def sha256(path: Path) -> str:
+    digest = hashlib.sha256()
+    with open(path, "rb") as f:
+        for block in iter(lambda: f.read(1 << 20), b""):
+            digest.update(block)
+    return digest.hexdigest()
+
+
+def read_package(archive: Path) -> tuple[str, dict]:
+    """The folder everything in a Quilt package is under, and its quilt-build.json."""
+    with zipfile.ZipFile(archive) as zf:
+        names = zf.namelist()
+        for name in names:
+            if name.startswith(("/", "\\")) or ".." in PurePosixPath(name).parts or ":" in name or "\\" in name:
+                raise FetchError(f"{archive.name} has an unsafe path in it: {name!r}")
+        inner = [name for name in names if ASSET.match(name)]
+        if inner:
+            raise FetchError(f"{archive.name} is a download from GitHub Actions with the packages inside it. "
+                             f"Unpack it and pass one of those: {', '.join(inner)}")
+        top = names[0].split("/")[0] if names else ""
+        missing = [name for name in (MANIFEST, "LICENSE", "qml/Quilt/qmldir") if f"{top}/{name}" not in names]
+        if missing:
+            raise FetchError(f"{archive.name} has no {', '.join(missing)}: is it a Quilt package?")
+        return top, json.loads(zf.read(f"{top}/{MANIFEST}"))
+
+
+def check_manifest(manifest: dict, *, qt: str, key: str) -> None:
+    if manifest.get("qt") != qt:
+        raise FetchError(f"The zip is built for Qt {manifest.get('qt')}, PySide6 has Qt {qt}")
+    if manifest.get("platform") != key:
+        raise FetchError(f"The zip is for {manifest.get('platform')}, this machine is {key}")
+
+
+def swap_in(stage: Path, dest: Path, work: Path) -> None:
+    """Replace *dest* with *stage*, putting the old one back if that fails."""
+    previous = work / "previous"
+    if dest.exists():
+        try:
+            dest.rename(previous)
+        except OSError as error:
+            raise FetchError(f"Can't replace {dest}: {error}. Close Kroma and try again.") from error
+    try:
+        stage.rename(dest)
+    except OSError:
+        if previous.exists():
+            previous.rename(dest)
+        raise
+
+
+def installed(dest: Path) -> dict | None:
+    try:
+        return json.loads((dest / MANIFEST).read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return None
+
+
+def install(archive: Path | None, *, lock: dict, qt: str, key: str, dest: Path,
+            force: bool = False, unpinned: bool = False) -> str:
+    """Install the pinned zip (downloaded unless *archive* is given) into *dest*."""
+    entry = None if unpinned else pinned(lock, qt, key)
+    if entry and not force and (installed(dest) or {}).get("sha256") == entry["sha256"]:
+        return f"Quilt {lock['tag']} for Qt {qt} on {key} is installed already"
+    from app.gui.compiler import build_bundle
+
+    dest.parent.mkdir(parents=True, exist_ok=True)
+    # Windows can't delete the DLLs a running Kroma has loaded, only move them:
+    # what the last run had to leave goes now, if it can.
+    for left in dest.parent.glob(WORK_PREFIX + "*"):
+        shutil.rmtree(left, ignore_errors=True)
+    with tempfile.TemporaryDirectory(dir=dest.parent, prefix=WORK_PREFIX, ignore_cleanup_errors=True) as folder:
+        work = Path(folder)
+        if archive is None:
+            url = f"https://github.com/{lock['repository']}/releases/download/{lock['tag']}/{entry['file']}"
+            print("Downloading", url, flush=True)
+            archive = work / entry["file"]
+            archive.write_bytes(http_get(url))
+        digest = sha256(archive)
+        if entry and digest != entry["sha256"]:
+            raise FetchError(f"{archive.name} has SHA-256 {digest}, the lock pins {entry['sha256']}")
+        top, manifest = read_package(archive)
+        check_manifest(manifest, qt=qt, key=key)
+        with zipfile.ZipFile(archive) as zf:
+            zf.extractall(work, [n for n in zf.namelist() if n.startswith(f"{top}/qml/")])
+            # Kroma ships this folder, and Quilt's licence has to go with it.
+            (work / top / "qml" / "LICENSE").write_bytes(zf.read(f"{top}/LICENSE"))
+        stage = work / top / "qml"
+        manifest["sha256"] = digest
+        (stage / MANIFEST).write_text(json.dumps(manifest, indent=2) + "\n", encoding="utf-8")
+        build_bundle(PROBE, stage / "probe.kpi")
+        swap_in(stage, dest, work)
+    pin = "unpinned" if unpinned else lock["tag"]
+    return f"Installed Quilt {manifest['quilt']} ({pin}) for Qt {qt} on {key} at {dest}"
+
+
+def lock_from_release(repository: str, tag: str, sums: str, names: set[str], commit: str) -> dict:
+    """The lock for *tag*, from its SHA256SUMS text and the asset names it has."""
+    assets: dict = {}
+    version = tag.removeprefix("v")
+    for line in sums.splitlines():
+        if not line.strip():
+            continue
+        digest, name = line.split(maxsplit=1)
+        name = name.lstrip("*").strip()
+        match = ASSET.match(name)
+        if not match or name not in names:
+            continue
+        if match["version"] != version:
+            raise FetchError(f"{name} is not version {version}, but it is on release {tag}")
+        if not re.fullmatch(r"[0-9a-f]{64}", digest):
+            raise FetchError(f"SHA256SUMS has a malformed hash for {name}")
+        assets.setdefault(match["qt"], {})[match["platform"]] = {"file": name, "sha256": digest}
+    if not assets:
+        raise FetchError(f"Release {tag} lists no Quilt packages in its SHA256SUMS")
+    ordered = {qt: dict(sorted(assets[qt].items())) for qt in sorted(assets)}
+    return {"repository": repository, "tag": tag, "commit": commit, "assets": ordered}
+
+
+def update(tag: str, lock: dict) -> dict:
+    repository = lock["repository"]
+    api = f"https://api.github.com/repos/{repository}"
+    try:
+        release = json.loads(http_get(f"{api}/releases/tags/{tag}", api=True))
+    except urllib.error.HTTPError as error:
+        if error.code != 404:
+            raise
+        raise FetchError(
+            f"{repository} has no published release {tag}. If it is still a draft, publish it on GitHub "
+            "first. To try a draft's zip: scripts/fetch-quilt --file ZIP --unpinned") from error
+    links = {a["name"]: a["browser_download_url"] for a in release.get("assets", [])}
+    if "SHA256SUMS" not in links:
+        raise FetchError(f"Release {tag} of {repository} has no SHA256SUMS")
+    sums = http_get(links["SHA256SUMS"]).decode("utf-8")
+    commit = json.loads(http_get(f"{api}/commits/{tag}", api=True))["sha"]
+    return lock_from_release(repository, tag, sums, set(links), commit)
+
+
+def main() -> int:
+    parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    action = parser.add_mutually_exclusive_group()
+    action.add_argument("--update", metavar="TAG", help="pin this release of Quilt in the lock file")
+    action.add_argument("--file", type=Path, help="install this zip instead of downloading the pinned one")
+    parser.add_argument("--unpinned", action="store_true",
+                        help="with --file: install a zip the lock doesn't list, without a hash check")
+    parser.add_argument("--force", action="store_true", help="reinstall even if it is installed")
+    args = parser.parse_args()
+    if args.unpinned and not args.file:
+        parser.error("--unpinned needs --file")
+
+    try:
+        lock = read_lock()
+        if args.update:
+            new = update(args.update, lock)
+            write_lock(new)
+            print(f"Pinned Quilt {new['tag']} ({new['commit'][:12]}) in {LOCK.relative_to(ROOT).as_posix()}:")
+            for qt, platforms in new["assets"].items():
+                print(f"  Qt {qt}: {', '.join(platforms)}")
+            print("Review the diff, then run scripts/fetch-quilt to install it.")
+            return 0
+        from PySide6.QtCore import qVersion
+        from app.gui.quilt import runtime_root
+
+        if args.unpinned:
+            print("warning: installing a zip the lock doesn't pin, without checking its hash")
+        print(install(args.file, lock=lock, qt=qVersion(), key=platform_key(), dest=runtime_root(),
+                      force=args.force, unpinned=args.unpinned))
+        return 0
+    except FetchError as error:
+        print(f"fetch-quilt: {error}", file=sys.stderr)
+        return 1
+    except urllib.error.URLError as error:
+        where = f" for {error.url}" if isinstance(error, urllib.error.HTTPError) else ""
+        print(f"fetch-quilt: GitHub: {error}{where}", file=sys.stderr)
+        return 1
+
+
+if __name__ == "__main__":
+    sys.exit(main())

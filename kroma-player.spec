@@ -105,7 +105,7 @@ print(
 certifi_datas = collect_data_files("certifi")
 
 if not Path("build/quilt-runtime/probe.kpi").is_file():
-    raise SystemExit("Run python scripts/build-quilt before packaging")
+    raise SystemExit("Run python scripts/fetch-quilt before packaging")
 
 a = Analysis(
     ["run.py"],
