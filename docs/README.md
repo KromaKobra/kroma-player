@@ -23,6 +23,7 @@ and are worth knowing before you start:
 
 | …do this | …read this |
 |---|---|
+| Build and run it from source | [Build guide](building.md) |
 | Understand what this application *is* | [Context](architecture/01-context.md) |
 | See how the pieces fit and what talks to what | [Containers](architecture/02-containers.md) |
 | Add a column to a track list | [Add a track column](guides/add-a-track-column.md) |
@@ -158,6 +159,9 @@ whatever you are extending, then
 
 ## Also in `docs/`
 
+- [**install.md**](install.md) — installing, updating and uninstalling, ffmpeg,
+  and where files are kept. Written for users.
+- [**building.md**](building.md) — running the app from a checkout.
 - [**GUI_API.md**](GUI_API.md) — the versioned ViewModel↔QML contract. Every
   view model, role, signal and property a GUI package may use. Written for GUI
   authors; the architecture set links to it and never restates it.
@@ -174,8 +178,8 @@ whatever you are extending, then
 
 And outside `docs/`:
 
-- [**../README.md**](../README.md) — features, installation, dependencies, vault
-  layout, packaging.
+- [**../README.md**](../README.md) — what the app is, for someone deciding
+  whether to install it.
 - [**../gui/nocturne/README.md**](../gui/nocturne/README.md) — the official
   GUI's own documentation: layout, keyboard map, import states, selection model.
 
