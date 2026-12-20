@@ -1,0 +1,171 @@
+#!/usr/bin/env python3
+"""Rehearse v1.3.0 discovery, AppImage replacement and vault migration on Linux.
+
+Run python scripts/smoke-upgrade OLD_CHECKOUT dist/release after release-manifest.
+The optional third argument is a v1.3.0 AppImage to copy into the sandbox.
+"""
+from datetime import datetime, timezone
+import json
+import os
+from pathlib import Path
+import shutil
+import sqlite3
+import subprocess
+import sys
+import tempfile
+from unittest.mock import patch
+
+
+def check_announcement(kind, version):
+    from PySide6.QtCore import QEventLoop, QTimer
+    from app.settings.updates import UpdateSettings
+    from app.viewmodels import updates_view_model as updates
+
+    with patch.object(updates, "install_kind", return_value=kind), \
+            patch.object(updates, "update_eligibility", return_value=""):
+        model = updates.UpdatesViewModel(UpdateSettings(None))
+        announced = []
+        loop = QEventLoop()
+        model.update_available.connect(announced.append)
+        model.update_available.connect(loop.quit)
+        model.error_occurred.connect(loop.quit)
+        timer = QTimer()
+        timer.setSingleShot(True)
+        timer.timeout.connect(loop.quit)
+        timer.start(10000)
+        model.checkOnStartup()
+        loop.exec()
+        assert announced == [version], (kind, model.phase, announced)
+        assert model.willMigrate, "v1.3.0 must warn before upgrading the library"
+
+
+def previous(old, assets, work, version, schema):
+    # A separate interpreter keeps the two sets of app modules isolated.
+    sys.path.insert(0, str(old))
+    from PySide6.QtCore import QCoreApplication
+    from app.database.connection import migrate_database
+    from app.settings import document
+    from app.settings.file import SETTINGS_VERSION
+    from app.update import release
+    from app.update.apply import replace_appimage
+    from app.update.download import download_asset
+    from app.update.install_kind import InstallKind
+    from app.versions import APP_VERSION
+
+    assert APP_VERSION == "1.3.0"
+    db = work / "vault/.data/tracks.db"
+    db.parent.mkdir(parents=True)
+    document.save(db.parent / "settings.json", SETTINGS_VERSION,
+                  {"app": {"updates_check_on_launch": False}}, atomic=True)
+    migrate_database(db)
+    with sqlite3.connect(db) as conn:
+        conn.execute("INSERT INTO playlists (name, created_at, updated_at) VALUES ('Mix', 20260101, 20260102)")
+        conn.execute("INSERT INTO artists (name) VALUES ('Artist')")
+        conn.execute("INSERT INTO tracks (title, duration_seconds) VALUES ('Intro', 30), ('Song', 180)")
+        conn.execute("INSERT INTO playlist_tracks (playlist_id, track_id, position) VALUES (1, 2, 0), (1, 1, 1)")
+
+    # Substitute only the unpublished GitHub listing. Read the actual manifest
+    # and download the actual files through urllib's file URL handler.
+    listing = {
+        "tag_name": f"v{version}",
+        "draft": False,
+        "prerelease": False,
+        "assets": [
+            {"name": p.name, "size": p.stat().st_size, "browser_download_url": p.as_uri()}
+            for p in assets.iterdir()
+        ],
+    }
+    app = QCoreApplication([])
+    get = release._get
+
+    def fetch(url, accept):
+        return json.dumps(listing).encode() if url == release.API_URL else get(url, accept)
+
+    with patch.object(release, "_get", fetch):
+        offer = release.fetch_latest_release()
+        check_announcement(InstallKind.WINDOWS_INSTALLER, version)
+        check_announcement(InstallKind.APPIMAGE, version)
+    app.processEvents()
+    assert offer and release.is_newer(offer.version, APP_VERSION)
+    assert offer.schema_version == schema > 7
+    installer = offer.asset_for(InstallKind.WINDOWS_INSTALLER)
+    assert installer and installer.name == f"KromaPlayerSetup-{version}-x86_64.exe"
+    download_asset(installer, work)
+    image = offer.asset_for(InstallKind.APPIMAGE)
+    assert image and image.name == f"kroma-player-{version}-x86_64.AppImage"
+    os.environ["APPIMAGE"] = str(work / "Kroma Player.AppImage")
+    downloaded = download_asset(image)
+
+    # Keep the real rename and exec, adding unattended smoke arguments for CI.
+    execute = os.execve
+
+    def restart(path, argv, env):
+        execute(path, [*argv, "--appimage-extract-and-run", "--quilt-shell",
+                       f"--smoke-test={work / 'report.json'}"], env)
+
+    with patch("os.execve", restart):
+        replace_appimage(downloaded)
+
+
+def check_database(path, schema, date):
+    from app.settings import document
+    from app.settings.file import SETTINGS_VERSION
+
+    settings = document.load(path.parent / "settings.json", SETTINGS_VERSION)
+    assert settings["app"]["updates_check_on_launch"] is False
+    with sqlite3.connect(path.as_uri() + "?mode=ro", uri=True) as conn:
+        assert conn.execute("PRAGMA integrity_check").fetchone() == ("ok",)
+        assert conn.execute("PRAGMA user_version").fetchone() == (schema,)
+        assert conn.execute("SELECT name, updated_at FROM playlists").fetchall() == [("Mix", date)]
+        assert conn.execute("SELECT name FROM artists").fetchall() == [("Artist",)]
+        assert not conn.execute("PRAGMA foreign_key_check").fetchall()
+        songs = conn.execute("""
+            SELECT title, duration_seconds FROM tracks
+            JOIN playlist_tracks ON tracks.id = track_id
+            WHERE playlist_id = 1 ORDER BY position
+        """).fetchall()
+        assert songs == [("Song", 180), ("Intro", 30)]
+
+
+def rehearse(old, assets, baseline=None):
+    sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+    from app.database.schema import SCHEMA_VERSION
+    from app.vault import startup
+    from app.versions import APP_VERSION
+
+    with tempfile.TemporaryDirectory(prefix="Kroma upgrade ") as folder:
+        work = Path(folder)
+        target = work / "Kroma Player.AppImage"
+        if baseline:
+            shutil.copyfile(baseline, target)
+        else:
+            target.write_bytes(b"previous image")
+        subprocess.run([sys.executable, __file__, "--previous", old.resolve(), assets.resolve(),
+                        work, APP_VERSION, str(SCHEMA_VERSION)], cwd=work, check=True, timeout=180,
+                       env=dict(os.environ, QT_QPA_PLATFORM="offscreen", QT_QUICK_BACKEND="software"))
+        report = json.loads((work / "report.json").read_text())
+        assert report["ok"] and report["version"] == APP_VERSION and report["frozen"]
+        assert report["install_kind"] == "appimage" and not report["update_eligibility"]
+        stages = {s["name"]: s for s in report["stages"]}
+        assert {"quilt", "quilt_theme"} <= stages.keys() and stages["gui"]["detail"]["quilt_shell"]
+        assert report["qml_warnings"] == [], report["qml_warnings"]
+
+        vault = work / "vault"
+        modified = int(datetime(2026, 1, 2, tzinfo=timezone.utc).timestamp()) * 1_000_000
+        for _ in range(2):
+            assert startup.prepare_vault(vault) == ""
+            check_database(vault / ".data/tracks.db", SCHEMA_VERSION, modified)
+        snapshot, = (p for p in startup.snapshot_root(vault).iterdir() if p.is_dir())
+        check_database(snapshot / "data/tracks.db", 7, 20260102)
+        print(f"v1.3.0 → v{APP_VERSION} passed discovery, downloads, AppImage restart and vault upgrade")
+
+
+if __name__ == "__main__":
+    if not __debug__:
+        sys.exit("The upgrade checks require Python assertions")
+    if sys.argv[1:2] == ["--previous"]:
+        previous(*map(Path, sys.argv[2:5]), sys.argv[5], int(sys.argv[6]))
+    elif len(sys.argv) in (3, 4):
+        rehearse(*map(Path, sys.argv[1:]))
+    else:
+        sys.exit(__doc__)

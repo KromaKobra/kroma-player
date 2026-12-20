@@ -41,6 +41,9 @@ param(
     [Parameter(Mandatory)] [string] $Installer,
     [Parameter(Mandatory)] [string] $Version,
     [Parameter(Mandatory)] [string] $Work,
+    # Supply both to upgrade an older install instead of reinstalling.
+    [string] $InitialInstaller = $Installer,
+    [string] $InitialVersion = $Version,
     [string] $Repo = (Get-Location).Path,
     [string] $Python = "python",
     [int] $TimeoutSeconds = 240
@@ -126,7 +129,7 @@ try {
     # ----------------------------------------------------------------- 2
     Step 'A silent per-user install'
     $installLog = Join-Path $Logs 'inno-install.log'
-    $process = Start-Process -FilePath $Installer -PassThru -Wait -ArgumentList @(
+    $process = Start-Process -FilePath $InitialInstaller -PassThru -Wait -ArgumentList @(
         '/VERYSILENT', '/SUPPRESSMSGBOXES', '/CURRENTUSER', '/NORESTART', "`"/LOG=$installLog`""
     )
     Assert-That ($process.ExitCode -eq 0) "the installer exited 0 (got $($process.ExitCode))"
@@ -134,13 +137,13 @@ try {
     $entry = Get-ItemProperty -LiteralPath $UninstallKey
     $installRoot = $entry.'Inno Setup: App Path'
     Assert-That ([bool] $installRoot) "the key names the install folder ($installRoot)"
-    Assert-That ($entry.DisplayVersion -eq $Version) "DisplayVersion is $Version (got $($entry.DisplayVersion))"
+    Assert-That ($entry.DisplayVersion -eq $InitialVersion) "DisplayVersion is $InitialVersion (got $($entry.DisplayVersion))"
     $installedExe = Join-Path $installRoot $ExeName
     Assert-That (Test-Path -LiteralPath $installedExe) "$ExeName is installed"
     Assert-That (Test-Path -LiteralPath (Join-Path $installRoot '_internal')) '_internal\ is installed'
     Assert-That (Test-Path -LiteralPath (Join-Path $installRoot 'kroma-plugin-host.exe')) 'the plugin host is installed'
     $info = (Get-Item -LiteralPath $installedExe).VersionInfo
-    Assert-That ($info.ProductVersion -eq $Version) "the exe's version resource says $Version (got $($info.ProductVersion))"
+    Assert-That ($info.ProductVersion -eq $InitialVersion) "the exe's version resource says $InitialVersion (got $($info.ProductVersion))"
     Assert-That ($info.FileDescription -eq 'Kroma Player') "and calls itself Kroma Player (got $($info.FileDescription))"
 
     # ----------------------------------------------------------------- 3
@@ -201,6 +204,12 @@ try {
     # a machine with no vault. Nothing to wait for.
     Stop-Kroma $installRoot
     Start-Sleep -Seconds 2
+
+    $updated = Invoke-Smoke $installedExe 'updated'
+    Assert-That ($updated.version -eq $Version) "the updated app reports $Version"
+    Assert-That ($updated.install_kind -eq 'windows_installer' -and $updated.installer_scope -eq 'user' -and $updated.update_eligibility -eq '') 'the updated copy remains updatable in place'
+    Assert-That ((Get-ItemProperty -LiteralPath $UninstallKey).DisplayVersion -eq $Version) "the registry reports $Version"
+    Assert-That ((Get-Item -LiteralPath $installedExe).VersionInfo.ProductVersion -eq $Version) "the installed executable reports $Version"
 
     # ----------------------------------------------------------------- 6
     Step 'A silent uninstall'

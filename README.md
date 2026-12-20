@@ -63,7 +63,20 @@ Uninstall Kroma Player from **Settings → Apps**, like any other app. This remo
 
 ### Linux
 
-Download `kroma-player-<version>-x86_64.AppImage` from the releases page, make it executable, and run it. It updates itself the same way. Install ffmpeg with your package manager.
+Ubuntu, Fedora and Arch Linux use the same **x86_64 AppImage**. It includes Qt and Quilt.
+
+1. Install FFmpeg for audio conversion. Skip this step if you already have `ffmpeg` and `ffprobe`.
+
+   | Distribution | Command |
+   | --- | --- |
+   | Ubuntu | `sudo apt install ffmpeg` |
+   | Fedora | `sudo dnf install ffmpeg-free` |
+   | Arch Linux | `sudo pacman -S ffmpeg` |
+
+2. Download `kroma-player-<version>-x86_64.AppImage` from the [latest release](https://github.com/KromaKobra/kroma-player/releases/latest). Save it in a folder you can write to, such as `~/Applications`, so **Update and restart** can replace it in place.
+3. In the file's properties, allow execution as a program. Double-click the file to start Kroma Player. Run it as your regular user.
+
+If the AppImage reports a missing FUSE helper, install `fuse` on Fedora or `fuse2` on Arch. You can also run the AppImage with `--appimage-extract-and-run` to start it without FUSE. In **Settings → System**, check that Kroma Player found FFmpeg and check for updates.
 
 
 ## Build and run from source

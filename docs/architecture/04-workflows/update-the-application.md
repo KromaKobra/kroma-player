@@ -291,9 +291,32 @@ reads the same `kord-config.json`, finds the same vault, and
 bytes; a suite that reached out would fail on an aeroplane and start failing the
 day somebody publishes a release.
 
-**The only test that proves the feature is a real one**, on both platforms: tag
-`v<n>` on `main`, install from the published artifact, play something, queue a
-few tracks, resize the window, close. Tag `v<n+1>`. Then Settings → System →
-Check for updates → Install and restart, and confirm the app comes back **on its
-own**, at the new version, on the same vault, with the same queue and window
-position — and that Windows Settings → Apps shows *one* Kroma Player, not two.
+## Rehearse a release before tagging
+
+Run **Actions → release → Run workflow** on the candidate branch. Select the
+commit you intend to ship by checking the run's SHA. A manual run builds both
+platforms and generates the manifest. Only a tag push can publish.
+
+- The Windows job checks a clean per-user install and a reinstall. It then
+  installs the published v1.3.0 installer after verifying its SHA-256, starts
+  the old copy and upgrades it with the candidate. Check the
+  `windows-install-logs` artifact for both runs if either fails.
+- The final job runs `scripts/smoke-upgrade` against the actual release files.
+  The v1.3.0 client sees a simulated GitHub listing with local URLs. It must
+  announce the update and migration for both eligible install types and verify
+  both downloads. On Linux it replaces a temporary file and starts the new
+  AppImage in extraction mode, checking Nocturne, Quilt and update eligibility.
+- In the same job, v1.3.0 creates a sample database and settings. The candidate's
+  startup code opens the vault twice. The check compares the original snapshot
+  and the upgraded library, including playlist order and modification time.
+
+For v1.4.0, schema 7 becomes 8. An older player cannot open the upgraded
+database. The snapshot in `.data/upgrade-snapshots` covers the database and
+settings. Keep a separate backup for audio files.
+
+After publication, check that GitHub lists the tag as the latest stable release.
+On a v1.3.0 installation with a disposable vault, use **Settings → System →
+Check for updates** to bypass the daily interval. Confirm the offer names the
+right version and shows the migration warning. After updating, check the vault,
+queue and window state. On Windows, check that Installed apps lists one copy.
+This last check covers live GitHub delivery and session restoration.
