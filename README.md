@@ -77,3 +77,11 @@ Stuck? See the [install guide](docs/install.md).
 | Understand the code | [Documentation](docs/README.md) |
 | Report a bug or request a feature | [Issues](https://github.com/KromaKobra/kroma-player/issues) |
 | Ask a question | [Discord](https://discord.gg/sGgZGGggmE) |
+
+## Contributing
+
+Bug reports and pull requests are welcome. [CONTRIBUTING.md](CONTRIBUTING.md) shows where the code lives and how to run the tests.
+
+## License
+
+Kroma Player's code is open source under the [MIT License](LICENSE). The downloads also include libraries with their own licenses, such as [mutagen](https://github.com/quodlibet/mutagen) (GPL) and [Qt](https://www.qt.io/licensing/open-source-lgpl-obligations) (LGPL).
