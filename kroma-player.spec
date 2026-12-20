@@ -131,6 +131,14 @@ a = Analysis(
         # The first-run vault picker. Built into the app, not part of a GUI
         # package — it runs before any GUI has been resolved.
         ("app/vault/VaultSetup.qml", "app/vault"),
+        # The Barlow styles that picker draws with. The official GUI's own
+        # files, copied to the same relative path so vault_setup.font_dir()
+        # finds them frozen or from source. OFL.txt is the font's licence,
+        # which has to travel with it.
+        *[
+            (f"gui/nocturne/assets/fonts/barlow/{name}", "gui/nocturne/assets/fonts/barlow")
+            for name in ("Barlow-Regular.ttf", "Barlow-Bold.ttf", "OFL.txt")
+        ],
         *certifi_datas,
     ],
     hiddenimports=[

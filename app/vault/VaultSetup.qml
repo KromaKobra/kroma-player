@@ -24,6 +24,10 @@ ApplicationWindow {
     title: "Kroma Player — Vault setup"
     color: "#1e1e1e"
 
+    // Registered by vault_setup.py before this loads, and inherited by every
+    // control below. Without it the window uses the system font.
+    font.family: "Barlow"
+
     palette: Palette {
         buttonText: "#ffffff"
         button: "#3d3d3d"

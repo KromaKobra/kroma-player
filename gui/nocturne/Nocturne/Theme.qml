@@ -454,8 +454,26 @@ QtObject {
 
     // ------------------------------------------------------------ typography
 
-    readonly property string fontFamily: "Segoe UI Variable Text"
-    readonly property string displayFamily: "Segoe UI Variable Display"
+    // Barlow ships inside the bundle, in assets/fonts/barlow, so the interface
+    // looks the same whether or not the font is installed. Every style there
+    // is loaded, and all of them register as the one family "Barlow", so
+    // `font.weight` and `font.italic` pick the matching file instead of
+    // faking it. All eighteen cost about a millisecond more than the four
+    // weights in use. A bundled file loads synchronously, so the family exists
+    // before anything reads the names below. Monospace text stays on
+    // "Consolas": Barlow has no monospace cut.
+    readonly property Instantiator _barlow: Instantiator {
+        model: ["Thin", "ThinItalic", "ExtraLight", "ExtraLightItalic", "Light", "LightItalic",
+                "Regular", "Italic", "Medium", "MediumItalic", "SemiBold", "SemiBoldItalic",
+                "Bold", "BoldItalic", "ExtraBold", "ExtraBoldItalic", "Black", "BlackItalic"]
+        delegate: FontLoader {
+            required property string modelData
+            source: Qt.resolvedUrl("../assets/fonts/barlow/Barlow-" + modelData + ".ttf")
+        }
+    }
+
+    readonly property string fontFamily: "Barlow"
+    readonly property string displayFamily: "Barlow"
 
     readonly property int fzMicro: 10
     readonly property int fzTiny:  11

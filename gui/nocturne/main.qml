@@ -473,6 +473,10 @@ Window {
     // ------------------------------------------------------------------ session
 
     Component.onCompleted: {
+        // `ToolTip.text` on a control shows one stock tooltip that the whole
+        // engine shares. It does not inherit the control's font, so it gets
+        // Nocturne's here, once, for every control that uses it.
+        ToolTip.toolTip.font.family = Theme.fontFamily
         // Loader establishes its own focus scope while it creates the row.
         // Select the page scope once both the hosts and their children exist.
         if (workspace) {

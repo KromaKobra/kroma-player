@@ -16,7 +16,7 @@ import sys
 from pathlib import Path
 
 from PySide6.QtCore import Property, QEventLoop, QObject, QUrl, Signal, Slot
-from PySide6.QtGui import QGuiApplication
+from PySide6.QtGui import QFontDatabase, QGuiApplication
 from PySide6.QtQml import QQmlApplicationEngine
 
 from app.backup.locator import is_backup
@@ -35,6 +35,10 @@ logger = logging.getLogger(__name__)
 
 QML_FILENAME = "VaultSetup.qml"
 
+# The two Barlow styles the window draws with: body text and its bold heading.
+# kroma-player.spec ships the same two in a frozen build; keep them in step.
+FONT_FILES = ("Barlow-Regular.ttf", "Barlow-Bold.ttf")
+
 _MISSING_VAULT_MESSAGE = (
     "The vault recorded in your settings could not be found — it may have been "
     "moved or deleted. Open it in its new location, or create a new one."
@@ -47,6 +51,36 @@ def qml_path() -> Path:
     if meipass:
         return Path(meipass) / "app" / "vault" / QML_FILENAME
     return Path(__file__).resolve().parent / QML_FILENAME
+
+
+def font_dir() -> Path:
+    """Return the folder holding Barlow, frozen or from source.
+
+    These are the official GUI's own files. Its bundle cannot supply them,
+    because the bundle is installed in the vault this window is choosing, so
+    kroma-player.spec copies the files this window needs to the same relative
+    path in a frozen build.
+    """
+    meipass = getattr(sys, "_MEIPASS", None)
+    root = Path(meipass) if meipass else Path(__file__).resolve().parents[2]
+    return root / "gui" / "nocturne" / "assets" / "fonts" / "barlow"
+
+
+def _load_fonts() -> list[int]:
+    """Register Barlow for the window and return the ids to remove afterwards.
+
+    A file that will not load is logged and skipped. The window then draws in
+    the system font, which is all a missing file costs.
+    """
+    ids = []
+    for name in FONT_FILES:
+        path = font_dir() / name
+        font_id = QFontDatabase.addApplicationFont(str(path))
+        if font_id < 0:
+            logger.warning("Could not load %s; vault setup falls back to the system font", path)
+        else:
+            ids.append(font_id)
+    return ids
 
 
 class VaultSetupController(QObject):
@@ -195,6 +229,17 @@ def run_vault_setup(initial_error: str = "") -> Path | None:
     Returns the chosen vault, or ``None`` if the user closed the window (or the
     window could not be shown at all).
     """
+    fonts = _load_fonts()
+    try:
+        return _run_window(initial_error)
+    finally:
+        # The GUI loads its own fonts. Removing this window's copies means a
+        # GUI gets the same fonts on a first run as on any other.
+        for font_id in fonts:
+            QFontDatabase.removeApplicationFont(font_id)
+
+
+def _run_window(initial_error: str) -> Path | None:
     app = QGuiApplication.instance()
 
     engine = QQmlApplicationEngine()

@@ -118,7 +118,7 @@ SettingsPane {
                                     GradientStop { position: 0; color: Theme.accentOf(swatch.modelData) }
                                     GradientStop { position: 1; color: Theme.accentAltOf(swatch.modelData) }
                                 }
-                                Text { anchors.centerIn: parent; text: Theme.prefs.accent === swatch.modelData ? "✓" : ""; color: Theme.accentInk }
+                                Text { anchors.centerIn: parent; text: Theme.prefs.accent === swatch.modelData ? "✓" : ""; color: Theme.accentInk; font.family: Theme.fontFamily }
                             }
                             Text { anchors.horizontalCenter: parent.horizontalCenter; text: Theme.accentTable[swatch.modelData].label; color: Theme.text; font.family: Theme.fontFamily; font.pixelSize: Theme.fzTiny }
                         }

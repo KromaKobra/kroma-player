@@ -64,8 +64,8 @@ SettingRow {
         }
         Row {
             width: parent.width
-            Text { width: parent.width / 2; text: root.minimum + root.suffix; color: Theme.dim; font.pixelSize: Theme.fzTiny }
-            Text { width: parent.width / 2; horizontalAlignment: Text.AlignRight; text: root.maximum + root.suffix; color: Theme.dim; font.pixelSize: Theme.fzTiny }
+            Text { width: parent.width / 2; text: root.minimum + root.suffix; color: Theme.dim; font.family: Theme.fontFamily; font.pixelSize: Theme.fzTiny }
+            Text { width: parent.width / 2; horizontalAlignment: Text.AlignRight; text: root.maximum + root.suffix; color: Theme.dim; font.family: Theme.fontFamily; font.pixelSize: Theme.fzTiny }
         }
     }
 }
