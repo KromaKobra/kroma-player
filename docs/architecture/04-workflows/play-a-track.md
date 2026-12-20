@@ -166,11 +166,14 @@ panel goes on showing a track that is no longer selected.
 
 `load_track()` reads the `Track`, decides the category — `bt` if the instrumental
 toggle is on and one exists, otherwise `mix` — and hands
-`QtMultimediaBackend.load()` the path from `track_path()`.
+`QtMultimediaBackend.load()` the track and category. The Python adapter resolves
+the file and converts dB to linear gain. It loads the Qt plugin built by
+`scripts/build-playback` through `QPluginLoader`. The plugin creates a C++
+`PlaybackController` for each adapter on the Qt application thread.
 
 ### Two trims, one multiplication
 
-`_level()` is the only place a level is computed, and it multiplies the master
+`PlaybackController::level()` multiplies the master
 volume by two independent trims:
 
 | Trim | Says | Scope |
@@ -195,7 +198,7 @@ everything else down to make room, which is worse.
 
 ### Two decks, and why
 
-`QtMultimediaBackend` holds **two** `QMediaPlayer` + `QAudioOutput` pairs. One is
+`PlaybackController` holds **two** `QMediaPlayer` + `QAudioOutput` pairs. One is
 active — audible, and the only one whose signals are believed — and the other is
 idle, standing by.
 
@@ -206,10 +209,12 @@ idle, standing by.
 > With two decks the replacement is already playing, in sync and silent, before
 > anything is taken away from the listener.
 
-`crossfade_to()` is the toggle; `FADE_MS` is 150.
+`crossfade_to()` calls `switchVariant()`. The C++ controller handles the deferred
+seek, synchronizes the incoming deck and runs the 150 ms fade. Only active
+position, playback state, completion and errors reach Python.
 
-Both decks always point at the same output device, **and this module is the only
-thing that decides which one**:
+The Python adapter resolves device preferences and watches for hotplug events.
+The controller applies the selected device to both decks.
 
 > Qt pins each stream to the device its `QAudioOutput` was holding, and tears the
 > stream down and rebuilds it on every `setSource`. So a device chosen anywhere
@@ -309,17 +314,14 @@ that the library only ever *stores* Opus. See
 
 ### Change how a level is worked out
 
-`_level()` in `app/audio/qt_multimedia_backend.py`, and nowhere else. Every path
-that sets an output volume re-asserts through it, so a new factor is one line
-there plus a way to set it — the bounds and the dB→linear conversion already
-live in `app/audio/gain.py`. **Resist computing a level at a call site**; that is
-what makes the crossfade, the device swap and the volume slider agree today.
+Edit `PlaybackController::level()` in `native/playback/playback.cpp`. Both decks
+use it during fades, device changes and volume updates. The bounds and dB to
+linear conversion live in `app/audio/gain.py`.
 
 ### Change crossfade behaviour
 
-`FADE_MS`, `crossfade_to()` and `_apply_fade()` in
-`app/audio/qt_multimedia_backend.py`. The two-deck design is what makes any of it
-possible; do not collapse it to one player.
+See `fadeMs`, `switchVariant()` and `applyLevels()` in
+`native/playback/playback.cpp`.
 
 ### Add a transport control
 
@@ -337,6 +339,7 @@ reimplement the logic on the MPRIS side**; it is a mirror.
 | `tests/test_queue_playback.py` | Loading, advancing, previous-as-back-stack |
 | `tests/test_queue_removal.py`, `tests/test_queue_dismiss.py` | Removal, and what happens to selection |
 | `tests/test_audio_device.py` | `resolve_output_device()` when the saved device has gone |
+| `tests/test_native_playback.py` | Native transport, signal filtering and crossfading with silent audio |
 | `tests/test_mpris.py` | That the D-Bus surface mirrors the view model |
 | `tests/test_instrumental_import.py` | The instrumental toggle's preconditions |
 

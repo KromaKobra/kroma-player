@@ -676,7 +676,7 @@ def test_volume_starts_at_the_default_on_a_fresh_vault(registry):
     backend = registry.get_service("audio_backend")
 
     assert player.volume == pytest.approx(DEFAULT_VOLUME)
-    assert backend._volume == pytest.approx(DEFAULT_VOLUME), "pushed to the output too"
+    assert backend.audio_output.volume() == pytest.approx(DEFAULT_VOLUME), "pushed to the output too"
 
 
 def test_volume_survives_a_restart(registry):
@@ -726,14 +726,21 @@ def test_output_device_survives_a_restart(registry):
     backend = registry.get_service("audio_backend")
     store = registry.get_service("settings_store")
 
-    device = backend.available_output_devices()[0]
+    from PySide6.QtMultimedia import QAudioOutput
+
+    devices = backend.available_output_devices()
+    if not devices:
+        pytest.skip("No audio output to pin")
+    device = devices[0]
     device_id = bytes(device.id()).decode()
 
     player.audioOutputDeviceId = device_id
     store.flush()
 
-    for deck in backend._decks:
-        assert bytes(deck.output.device().id()).decode() == device_id
+    outputs = backend.findChildren(QAudioOutput)
+    assert len(outputs) == 2
+    for output in outputs:
+        assert bytes(output.device().id()).decode() == device_id
 
     restored = PlaybackSettings(SettingsStore(None))
     assert restored.output_device == device_id
@@ -747,12 +754,7 @@ def test_output_device_survives_a_restart(registry):
 
 
 def test_instrumental_gain_only_lifts_the_instrumental(registry):
-    """The trim is per-variant: the mix must come out exactly as before.
-
-    Reaching into ``_level`` rather than reading the outputs back is deliberate
-    — QAudioOutput rounds what it is given, and what is asserted here is the
-    arithmetic, not Qt's storage of it.
-    """
+    """Only the instrumental should receive the extra trim."""
     from app.utils.library_paths import BACKING_CATEGORY, DEFAULT_CATEGORY
 
     player = registry.get_service("player_view_model")
@@ -761,13 +763,13 @@ def test_instrumental_gain_only_lifts_the_instrumental(registry):
     player.set_volume(0.4)
     player.backingGainDb = 6.0
 
-    deck = backend._active
-    deck.category = DEFAULT_CATEGORY
-    assert backend._level(deck) == pytest.approx(0.4), "mixes are untouched"
+    track = registry.get_service("db_session").query(Track).first()
+    backend.load(track, DEFAULT_CATEGORY)
+    assert backend.audio_output.volume() == pytest.approx(0.4), "mixes are untouched"
 
-    deck.category = BACKING_CATEGORY
+    backend.load(track, BACKING_CATEGORY)
     # +6 dB is a hair under double the amplitude.
-    assert backend._level(deck) == pytest.approx(0.4 * 10 ** 0.3, rel=1e-6)
+    assert backend.audio_output.volume() == pytest.approx(0.4 * 10 ** 0.3, rel=1e-6)
 
 
 def test_instrumental_gain_cannot_push_the_output_past_full(registry):
@@ -780,8 +782,8 @@ def test_instrumental_gain_cannot_push_the_output_past_full(registry):
     player.set_volume(0.9)
     player.backingGainDb = 12.0
 
-    backend._active.category = BACKING_CATEGORY
-    assert backend._level(backend._active) == 1.0
+    backend.load(registry.get_service("db_session").query(Track).first(), BACKING_CATEGORY)
+    assert backend.audio_output.volume() == 1.0
 
 
 def test_instrumental_gain_survives_a_restart(registry):
@@ -825,16 +827,17 @@ def test_track_gain_trims_both_variants(registry):
 
     player.set_volume(0.4)
     player.backingGainDb = 0.0
-    backend.set_track_gain_db(-6.0)
 
     quieter = 10 ** -0.3  # -6 dB, a hair over half the amplitude
 
-    deck = backend._active
-    deck.category = DEFAULT_CATEGORY
-    assert backend._level(deck) == pytest.approx(0.4 * quieter, rel=1e-6)
+    track = registry.get_service("db_session").query(Track).first()
+    backend.load(track, DEFAULT_CATEGORY)
+    backend.set_track_gain_db(-6.0)
+    assert backend.audio_output.volume() == pytest.approx(0.4 * quieter, rel=1e-6)
 
-    deck.category = BACKING_CATEGORY
-    assert backend._level(deck) == pytest.approx(0.4 * quieter, rel=1e-6)
+    backend.load(track, BACKING_CATEGORY)
+    backend.set_track_gain_db(-6.0)
+    assert backend.audio_output.volume() == pytest.approx(0.4 * quieter, rel=1e-6)
 
 
 def test_track_gain_and_instrumental_gain_stack(registry):
@@ -846,11 +849,11 @@ def test_track_gain_and_instrumental_gain_stack(registry):
 
     player.set_volume(0.2)
     player.backingGainDb = 6.0
-    backend.set_track_gain_db(6.0)
 
-    backend._active.category = BACKING_CATEGORY
+    backend.load(registry.get_service("db_session").query(Track).first(), BACKING_CATEGORY)
+    backend.set_track_gain_db(6.0)
     # +6 and +6 is +12 dB, i.e. two doublings — and 0.2 leaves room for both.
-    assert backend._level(backend._active) == pytest.approx(0.2 * 10 ** 0.6, rel=1e-6)
+    assert backend.audio_output.volume() == pytest.approx(0.2 * 10 ** 0.6, rel=1e-6)
 
 
 def test_track_gain_cannot_push_the_output_past_full(registry):
@@ -861,10 +864,10 @@ def test_track_gain_cannot_push_the_output_past_full(registry):
     backend = registry.get_service("audio_backend")
 
     player.set_volume(0.9)
-    backend.set_track_gain_db(12.0)
 
-    backend._active.category = DEFAULT_CATEGORY
-    assert backend._level(backend._active) == 1.0
+    backend.load(registry.get_service("db_session").query(Track).first(), DEFAULT_CATEGORY)
+    backend.set_track_gain_db(12.0)
+    assert backend.audio_output.volume() == 1.0
 
 
 def test_loading_a_track_picks_its_gain_up_off_the_row(registry):
@@ -877,6 +880,7 @@ def test_loading_a_track_picks_its_gain_up_off_the_row(registry):
 
     player = registry.get_service("player_view_model")
     backend = registry.get_service("audio_backend")
+    player.set_volume(0.25)
     session = registry.get_service("db_session")
 
     track = session.query(Track).first()
@@ -886,7 +890,7 @@ def test_loading_a_track_picks_its_gain_up_off_the_row(registry):
     backend.set_track_gain_db(0.0)
     player.load_track(track.id)
 
-    assert backend._track_gain == pytest.approx(10 ** -0.3, rel=1e-6)
+    assert backend.audio_output.volume() == pytest.approx(0.25 * 10 ** -0.3, rel=1e-6)
 
 
 def test_a_previewed_gain_only_applies_to_the_track_playing(registry):
@@ -895,6 +899,7 @@ def test_a_previewed_gain_only_applies_to_the_track_playing(registry):
 
     player = registry.get_service("player_view_model")
     backend = registry.get_service("audio_backend")
+    player.set_volume(0.25)
     session = registry.get_service("db_session")
 
     playing, other = session.query(Track).limit(2).all()
@@ -902,10 +907,10 @@ def test_a_previewed_gain_only_applies_to_the_track_playing(registry):
     backend.set_track_gain_db(0.0)
 
     player.set_gain_preview(other.id, -12.0)
-    assert backend._track_gain == pytest.approx(1.0), "a different track is not audible"
+    assert backend.audio_output.volume() == pytest.approx(0.25 * 1.0), "a different track is not audible"
 
     player.set_gain_preview(playing.id, -6.0)
-    assert backend._track_gain == pytest.approx(10 ** -0.3, rel=1e-6)
+    assert backend.audio_output.volume() == pytest.approx(0.25 * 10 ** -0.3, rel=1e-6)
 
 
 def test_clearing_the_preview_falls_back_to_what_is_stored(registry):
@@ -914,6 +919,7 @@ def test_clearing_the_preview_falls_back_to_what_is_stored(registry):
 
     player = registry.get_service("player_view_model")
     backend = registry.get_service("audio_backend")
+    player.set_volume(0.25)
     session = registry.get_service("db_session")
 
     track = session.query(Track).first()
@@ -922,10 +928,10 @@ def test_clearing_the_preview_falls_back_to_what_is_stored(registry):
 
     player.load_track(track.id)
     player.set_gain_preview(track.id, -12.0)
-    assert backend._track_gain == pytest.approx(10 ** -0.6, rel=1e-6)
+    assert backend.audio_output.volume() == pytest.approx(0.25 * 10 ** -0.6, rel=1e-6)
 
     player.clear_gain_preview()
-    assert backend._track_gain == pytest.approx(10 ** 0.15, rel=1e-6)
+    assert backend.audio_output.volume() == pytest.approx(0.25 * 10 ** 0.15, rel=1e-6)
 
 
 def test_saving_a_gain_is_audible_without_replaying_the_track(registry):
@@ -934,6 +940,7 @@ def test_saving_a_gain_is_audible_without_replaying_the_track(registry):
 
     player = registry.get_service("player_view_model")
     backend = registry.get_service("audio_backend")
+    player.set_volume(0.25)
     track_service = registry.get_service("track_service")
     session = registry.get_service("db_session")
 
@@ -942,11 +949,11 @@ def test_saving_a_gain_is_audible_without_replaying_the_track(registry):
     session.commit()
 
     player.load_track(track.id)
-    assert backend._track_gain == pytest.approx(1.0)
+    assert backend.audio_output.volume() == pytest.approx(0.25 * 1.0)
 
     track_service.update_track_metadata(track.id, {"gain_db": -6.0})
 
-    assert backend._track_gain == pytest.approx(10 ** -0.3, rel=1e-6)
+    assert backend.audio_output.volume() == pytest.approx(0.25 * 10 ** -0.3, rel=1e-6)
 
 
 def test_deleting_a_track_removes_it_from_every_list(registry):

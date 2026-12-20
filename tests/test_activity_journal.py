@@ -190,21 +190,19 @@ def test_private_report_omits_old_titles_and_messages(qt_app, recorder):
 
 
 def test_active_deck_error_is_reported_once_and_idle_deck_is_ignored(qt_app):
-    from PySide6.QtCore import QObject
     from PySide6.QtMultimedia import QMediaPlayer
     from app.audio.qt_multimedia_backend import QtMultimediaBackend
-    backend = QtMultimediaBackend.__new__(QtMultimediaBackend)
-    QObject.__init__(backend)
-    backend._decks = [SimpleNamespace(), SimpleNamespace()]
-    backend._active_index = 0
-    backend._error_reported = False
-    backend.current_track = object()
+
+    backend = QtMultimediaBackend()
+    backend.load(SimpleNamespace(id=1))
+    active = backend.player
+    idle, = [p for p in backend.findChildren(QMediaPlayer) if p is not active]
     seen = []
     backend.playback_error.connect(seen.append)
-    backend._on_error(backend._idle, QMediaPlayer.Error.ResourceError)
+    idle.errorOccurred.emit(QMediaPlayer.Error.ResourceError, "")
     assert seen == []
-    backend._on_error(backend._active, QMediaPlayer.Error.ResourceError)
-    backend._on_media_status_changed(backend._active, QMediaPlayer.MediaStatus.InvalidMedia)
+    active.errorOccurred.emit(QMediaPlayer.Error.ResourceError, "")
+    active.mediaStatusChanged.emit(QMediaPlayer.MediaStatus.InvalidMedia)
     assert seen == ['ResourceError']
 
 

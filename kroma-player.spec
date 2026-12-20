@@ -107,6 +107,10 @@ certifi_datas = collect_data_files("certifi")
 if not Path("build/quilt-runtime/probe.kpi").is_file():
     raise SystemExit("Run python scripts/fetch-quilt before packaging")
 
+playback_plugin = "kroma_playback.dll" if sys.platform == "win32" else "kroma_playback.so"
+if not (Path("build/playback-runtime") / playback_plugin).is_file():
+    raise SystemExit("Run python scripts/build-playback before packaging")
+
 a = Analysis(
     ["run.py"],
     pathex=[],
@@ -346,6 +350,7 @@ coll = COLLECT(
     # Already deployed by CMake with sibling libraries and embedded resources.
     # Keep Analysis from collecting the SDK Qt or duplicating backing libraries.
     Tree("build/quilt-runtime", prefix="quilt-runtime"),
+    Tree("build/playback-runtime", prefix="playback-runtime"),
     # The plugin host, in the same folder: `default_command` in
     # app/plugins/host.py looks for it beside sys.executable. Shared binaries —
     # the Python runtime above all — are collected once.

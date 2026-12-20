@@ -83,7 +83,10 @@ def preview(qt_app, rcc, tmp_path_factory):  # noqa: F811
 
 
 def problems(messages):
-    return [text for text in messages if "propagateSizeHints" not in text]
+    # What the offscreen platform says about itself: it has no size hints, and on
+    # Windows no font folder (QT_QPA_FONTDIR).
+    ignored = ("propagateSizeHints", "QFontDatabase: Cannot find font directory")
+    return [text for text in messages if not any(one in text for one in ignored)]
 
 
 def close_to(a, b, tolerance=6):

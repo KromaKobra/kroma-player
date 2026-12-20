@@ -1,0 +1,21 @@
+name: Build playback controller
+description: Build a Qt Multimedia plugin without putting the SDK on the app's runtime path
+runs:
+  using: composite
+  steps:
+    - if: runner.os == 'Linux'
+      shell: bash
+      run: |
+        sudo apt-get update
+        sudo apt-get install -y --no-install-recommends libgl-dev libxkbcommon-dev
+    - uses: jurplel/install-qt-action@v4
+      with:
+        version: '6.8.3'
+        modules: 'qtmultimedia'
+        dir: ${{ runner.temp }}
+        set-env: false
+        cache: true
+    - shell: bash
+      env:
+        CMAKE_PREFIX_PATH: ${{ runner.temp }}/Qt/6.8.3/${{ runner.os == 'Windows' && 'msvc2022_64' || 'gcc_64' }}
+      run: python scripts/build-playback

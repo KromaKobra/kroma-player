@@ -68,12 +68,19 @@ Download `kroma-player-<version>-x86_64.AppImage` from the releases page, make i
 
 ## Build and run from source
 
-Nocturne now uses Quilt by default. Install the Python dependencies, then run from the repository root. `fetch-quilt` downloads the prebuilt Quilt release Kroma pins; see the [native build guide](docs/quilt/native.md) to build Quilt yourself.
+Install the Python dependencies, CMake 3.21+, a C++17 compiler and a Qt 6 SDK with Qt Multimedia. Use Qt 6.8 or later up to PySide6's Qt version. Set `CMAKE_PREFIX_PATH` to the kit directory containing `lib/cmake/Qt6`. For example, in PowerShell with the MSVC kit installed, use `$env:CMAKE_PREFIX_PATH = 'C:\Qt\6.8.3\msvc2022_64'`. The Nix development shell includes the build dependencies.
+
+Run these commands from the repository root.
 
 ```sh
 python scripts/fetch-quilt
+python scripts/build-playback
 python scripts/build-gui
 python run.py
 ```
+
+Build playback before running the tests or PyInstaller, and rebuild it after changing `native/playback/`. The plugin uses PySide6's Qt runtime. The Qt SDK is only needed at build time.
+
+`fetch-quilt` downloads the pinned Quilt release. See the [native build guide](docs/quilt/native.md) to build Quilt yourself.
 
 Rebuild the GUI after QML changes. Run `fetch-quilt` again when its pin or the Qt version changes. See [workspaces and layout recovery](docs/quilt/shell/README.md). Detached windows remain experimental behind `--quilt-windows`. Use `--fixed-shell` for the deprecated layout if needed.

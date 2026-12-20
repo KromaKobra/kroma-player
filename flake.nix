@@ -61,6 +61,7 @@
             pkgs.ninja
             pkgs.git
             pkgs.qt6.qtbase.dev
+            pkgs.qt6.qtmultimedia.dev
             pkgs.qt6.qtdeclarative.dev
             pkgs.qt6.qtshadertools
             (pkgs.lib.getDev pkgs.qt6.qtshadertools)
