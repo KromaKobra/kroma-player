@@ -1,16 +1,14 @@
 pragma Singleton
+pragma ComponentBehavior: Bound
 
 import QtQuick
 import Kroma.Settings 1.0
 import Nocturne
+import Quilt.Style as S
 
 // The listener's look choices: the mode, the accent, whether the accent follows
 // the artwork, the ambient backdrop and reduced motion. Only the settings page
 // writes them.
-//
-// Choices only, never colours. Theme draws with them, and Quilt is told about
-// them through QuiltBridge. The keys and defaults are the ones Theme.qml used,
-// so settings.json needs no migration.
 //
 // Real properties rather than reads of `SettingsStore.value()` where they are
 // used: `value()` is a method, not a notifying property, so a binding to it
@@ -112,4 +110,31 @@ QtObject {
         var preset = Accents.presets[key] || Accents.presets["aurora"]
         return isLight ? preset.lb : preset.b
     }
+
+    // The window supplies a cover even when the listener uses a preset accent.
+    property url artwork
+    readonly property var _pair: followArtwork && artworkPalette.a
+        ? artworkPalette : (Accents.presets[accent] || Accents.presets.aurora)
+
+    // Keep specs alive for the engine's lifetime. A window can be destroyed
+    // before the controls that still read its theme.
+    readonly property Component _theme: Nocturne {
+        accent: root._pair
+        artwork: root.artwork
+        ambient: root.ambient
+    }
+
+    // Quilt's Motion objects subscribe to reduceMotion in their constructors.
+    // Resolve the singleton before creating any spec so live toggles reach all three.
+    readonly property QtObject _quilt: S.Theme
+    readonly property Nocturne page: _quilt && _theme.createObject(root, { drawCanvas: false })
+    readonly property Nocturne shell: _quilt && _theme.createObject(root, { windowDividers: true })
+    readonly property Nocturne sidebar: _quilt && _theme.createObject(root, { sidebar: true, drawCanvas: false })
+
+    readonly property list<QtObject> _bindings: [
+        Binding { target: root._quilt; property: "spec"; value: root.page },
+        Binding { target: root._quilt; property: "dark"; value: !root.isLight },
+        Binding { target: root._quilt; property: "reduceMotion"; value: root.reducedMotion },
+        Binding { target: root._quilt; property: "toolTipDelay"; value: 480 }
+    ]
 }

@@ -102,6 +102,13 @@ Window {
 
     // -------------------------------------------------------------- backdrop
 
+    Binding {
+        target: Appearance
+        property: "artwork"
+        readonly property string hash: playerVM.current_track_cover_hash
+        value: hash ? "image://cover/" + hash : ""
+    }
+
     AmbientBackdrop {
         anchors.fill: parent
         hash: playerVM.current_track_cover_hash

@@ -9,7 +9,6 @@ import Quilt.Controls as C
 import Quilt.Style as S
 import "../components/artwork"
 import "../components/controls"
-import "../components/docking"
 import "../components/library"
 import "../components/playback"
 import "../components/settings"
@@ -45,6 +44,13 @@ Window {
         target: Appearance
         property: "artworkPalette"
         value: window.palettes[window.cover] || ({})
+    }
+
+    Binding {
+        target: Appearance
+        property: "artwork"
+        readonly property string hash: window.covers[window.cover] || ""
+        value: hash ? "image://cover/" + hash : ""
     }
 
     AmbientBackdrop {
@@ -84,7 +90,7 @@ Window {
         objectName: "dock"
         anchors.fill: parent
         allowPopOut: false
-        S.ThemeScope.spec: QuiltBridge.page
+        S.ThemeScope.spec: Appearance.page
 
         // ------------------------------------------------------ live settings
 
@@ -96,7 +102,7 @@ Window {
             areaSize: 0.22
             minimumWidth: 220
             closable: false
-            S.ThemeScope.spec: QuiltBridge.sidebar
+            S.ThemeScope.spec: Appearance.sidebar
 
             Column {
                 x: Theme.gap
@@ -278,7 +284,7 @@ Window {
             title: "Playback"
             area: Q.Dock.Right
             areaSize: 0.26
-            S.ThemeScope.spec: QuiltBridge.sidebar
+            S.ThemeScope.spec: Appearance.sidebar
 
             Column {
                 id: transport
@@ -315,7 +321,7 @@ Window {
             panelId: "queue"
             title: "Queue"
             area: Q.Dock.Right
-            S.ThemeScope.spec: QuiltBridge.sidebar
+            S.ThemeScope.spec: Appearance.sidebar
 
             ListView {
                 anchors.fill: parent

@@ -2,256 +2,90 @@ pragma Singleton
 
 import QtQuick
 import App
+import Quilt.Style as S
 
-// Active tokens while Nocturne.qml is tested alongside the docking theme.
-// Appearance supplies the listener's choices and Accents holds the presets.
+// Compatibility names for views still importing Nocturne. Reading Appearance
+// installs the app theme even when the fixed shell loads before any dock.
 QtObject {
-    id: root
+    readonly property S.ThemeInstance _t: Appearance.page && S.Theme.instance
 
-    // ---------------------------------------------------------------- accents
+    function alpha(c: color, a: real): color { return _t.alpha(c, a) }
 
-    // The cover's pair when following the artwork and there is one, otherwise
-    // the chosen preset's.
-    readonly property var _acc: Appearance.followArtwork && Appearance.artworkPalette.a
-        ? Appearance.artworkPalette : (Accents.presets[Appearance.accent] || Accents.presets["aurora"])
+    readonly property color bg: _t.palette.canvas
+    readonly property color surface: _t.palette.surface
+    readonly property color raised: _t.palette.controlHover
+    readonly property color menuBg: _t.palette.raised
+    readonly property color sunken: _t.palette.well
+    readonly property color text: _t.palette.text
+    readonly property color dim: _t.palette.textSecondary
+    readonly property color faint: _t.palette.textTertiary
+    readonly property color danger: _t.palette.error
+    readonly property color positive: _t.palette.success
+    readonly property color warning: _t.palette.warning
+    readonly property color line: _t.palette.border
+    readonly property color groove: _t.palette.controlFill
+    readonly property color accent: _t.palette.accent
+    readonly property color accentAlt: _t.palette.accent2
+    readonly property color accentInk: _t.palette.accentInk
+    readonly property color accentSoft: _t.palette.selection
+    readonly property color closeHover: _t.palette.danger
+    readonly property color closeHoverInk: _t.palette.dangerInk
+    readonly property color scrim: _t.palette.scrim
 
-    readonly property color accent:    Appearance.isLight ? _acc.la : _acc.a
-    readonly property color accentAlt: Appearance.isLight ? _acc.lb : _acc.b
+    readonly property color card: _t.tokens.card
+    readonly property color lineSoft: _t.tokens.borderSoft
+    readonly property color lineHard: _t.tokens.borderStrong
+    readonly property color barBg: _t.tokens.playerBar
+    readonly property color panelBg: _t.tokens.panelFill
+    readonly property color dialogBg: _t.tokens.dialog
+    readonly property color toastBg: _t.tokens.toast
+    readonly property color tooltipBg: _t.tokens.toolTip
+    readonly property color warningInk: _t.tokens.warningInk
+    readonly property color dangerBed: _t.tokens.removeBed
+    readonly property color dangerBedInk: _t.tokens.removeBedInk
+    readonly property color imageScrim: _t.tokens.imageScrim
+    readonly property color imageInk: _t.tokens.imageInk
+    readonly property color accentGlow: _t.tokens.accentGlow
+    readonly property real ambientBrightness: _t.tokens.ambientBrightness
+    readonly property real ambientSaturation: _t.tokens.ambientSaturation
 
-    // ------------------------------------------------------------- base tones
+    readonly property string fontFamily: _t.type.fontFamily
+    readonly property string displayFamily: _t.type.fontFamilyTitle
+    readonly property int fzBody: _t.type.fontSize
+    readonly property int fzSmall: _t.type.fontSizeSmall
+    readonly property int fzTiny: _t.type.fontSizeTitle
 
-    readonly property var _darkTones: ({
-        bg:       "#08090D",   // window
-        surface:  "#0F1118",   // panels
-        card:     "#161A24",   // cards, rows
-        raised:   "#1E2331",   // hover
-        sunken:   "#0B0D13",
+    readonly property int radiusSm: _t.metrics.controlRadius
+    readonly property int radius: _t.metrics.radius
+    readonly property int gapXs: _t.metrics.spacingTiny
+    readonly property int gapSm: _t.metrics.spacingSmall
+    readonly property int gap: _t.metrics.spacing
+    readonly property int gapLg: _t.metrics.spacingLarge
+    readonly property int gapXl: _t.metrics.spacingHuge
+    readonly property int titleBarHeight: _t.metrics.titleBarHeight
+    readonly property int controlHeight: _t.metrics.controlHeight
+    readonly property int focusWidth: _t.metrics.focusWidth
+    readonly property int switchWidth: _t.metrics.switchWidth
+    readonly property int switchHeight: _t.metrics.switchHeight
+    readonly property int checkSize: _t.metrics.checkSize
+    readonly property int thumbSize: _t.metrics.thumbSize
+    readonly property int grooveHeight: _t.metrics.trackThickness
 
-        text:     "#EDEFF5",
-        dim:      "#9BA3B7",
-        faint:    "#646C81",
+    readonly property int fast: _t.motion.durationFast
+    readonly property int normal: _t.motion.duration
+    readonly property int slow: _t.motion.durationSlow
+    readonly property int easing: _t.motion.easing
 
-        danger:   "#F87171",
-        positive: "#4ADE80",
-        // Amber, from the same family as the two above. For a row that is not
-        // wrong, only unverified — an import that matched nothing is still
-        // importable, so it must not be dressed as an error.
-        warning:  "#FBBF24",
-
-        // Hairlines. Translucent so they read correctly over the ambient
-        // backdrop, and drawn in the direction that separates: light on dark,
-        // dark on light.
-        line:     Qt.rgba(1, 1, 1, 0.07),
-        lineSoft: Qt.rgba(1, 1, 1, 0.04),
-        lineHard: Qt.rgba(1, 1, 1, 0.13),
-
-        // Chrome and floating surfaces. These sit over the ambient backdrop
-        // rather than in the flow of a page, so they are values of their own
-        // rather than steps on the elevation scale above.
-        barBg:     "#0A0C12",   // the transport
-        panelBg:   "#0C0E15",   // the details panel
-        menuBg:    "#11131A",
-        dialogBg:  "#12141C",
-        toastBg:   "#151821",
-        tooltipBg: "#0A0C12",
-        scrim:     Qt.rgba(0.016, 0.020, 0.039, 0.66),
-
-        // Ink for a fill that is not one of the tones: the accent and the amber
-        // badge. Both fills keep their colour across modes, so the ink on them
-        // flips instead — dark on the bright dark-mode accents, white on the
-        // deep light-mode ones.
-        accentInk:  "#0A0B10",
-        warningInk: "#1A1206",
-
-        /* The bed a row is pulled off, which does not follow that rule.
-         *
-         * `danger` is bright here because it has to carry on a dark page as a
-         * word or a hairline. Filling half a row with it is a different job: at
-         * this size it stops reading as a warning and starts reading as a hole
-         * punched in the page, far louder than the row it is about to remove.
-         * So the fill goes the other way in dark mode — deep enough to sit in
-         * the elevation scale with the cards around it — and the ink on it goes
-         * light, which is the pairing every other dark surface here uses.
-         *
-         * Light mode keeps the deep `danger` red and white on it, because there
-         * the same reasoning already lands on that answer.
-         */
-        dangerBed:    "#3F1218",
-        dangerBedInk: "#FECACA",
-
-        // How hard the artwork behind the window is pushed away from the tone
-        // of the page: down toward black here, up toward white in light mode.
-        ambientBrightness: -0.34,
-        ambientSaturation:  0.55
-    })
-
-    readonly property var _lightTones: ({
-        bg:       "#F1F2F7",
-        surface:  "#FAFBFD",
-        card:     "#FFFFFF",
-        raised:   "#E9EBF2",
-        sunken:   "#E7E9F0",
-
-        text:     "#111318",
-        dim:      "#4C5364",
-        faint:    "#7A8294",
-
-        danger:   "#D22C2C",
-        positive: "#12874A",
-        warning:  "#B4690E",
-
-        line:     Qt.rgba(0, 0, 0, 0.09),
-        lineSoft: Qt.rgba(0, 0, 0, 0.05),
-        lineHard: Qt.rgba(0, 0, 0, 0.16),
-
-        barBg:     "#F7F8FC",
-        panelBg:   "#F7F8FC",
-        menuBg:    "#FFFFFF",
-        dialogBg:  "#FFFFFF",
-        toastBg:   "#FFFFFF",
-        tooltipBg: "#FFFFFF",
-        // Lighter than the dark scrim by as much as it is paler: a modal still
-        // has to sink the page behind it, but 66% of near-black over a white
-        // interface reads as the lights going out.
-        scrim:     Qt.rgba(0.102, 0.114, 0.145, 0.42),
-
-        accentInk:  "#FFFFFF",
-        warningInk: "#FFFFFF",
-
-        // Already deep, already carrying white — see the dark-mode note.
-        dangerBed:    "#C62222",
-        dangerBedInk: "#FFFFFF",
-
-        ambientBrightness: 0.30,
-        ambientSaturation: 0.42
-    })
-
-    readonly property var tones: Appearance.isLight ? _lightTones : _darkTones
-
-    readonly property color bg:       tones.bg
-    readonly property color surface:  tones.surface
-    readonly property color card:     tones.card
-    readonly property color raised:   tones.raised
-    readonly property color sunken:   tones.sunken
-
-    readonly property color text:     tones.text
-    readonly property color dim:      tones.dim
-    readonly property color faint:    tones.faint
-
-    readonly property color danger:   tones.danger
-    readonly property color positive: tones.positive
-    readonly property color warning:  tones.warning
-
-    readonly property color line:     tones.line
-    readonly property color lineSoft: tones.lineSoft
-    readonly property color lineHard: tones.lineHard
-
-    readonly property color barBg:     tones.barBg
-    readonly property color panelBg:   tones.panelBg
-    readonly property color menuBg:    tones.menuBg
-    readonly property color dialogBg:  tones.dialogBg
-    readonly property color toastBg:   tones.toastBg
-    readonly property color tooltipBg: tones.tooltipBg
-    readonly property color scrim:     tones.scrim
-
-    readonly property color accentInk:  tones.accentInk
-    readonly property color warningInk: tones.warningInk
-    readonly property color dangerBed:    tones.dangerBed
-    readonly property color dangerBedInk: tones.dangerBedInk
-
-    readonly property real ambientBrightness: tones.ambientBrightness
-    readonly property real ambientSaturation: tones.ambientSaturation
-
-    // Album art is arbitrary imagery, so what is drawn on top of it cannot
-    // follow the interface's tones: a wash over a cover has to darken it and
-    // the glyph on that wash has to stay white in either mode.
-    readonly property color imageScrim: Qt.rgba(0, 0, 0, 0.55)
-    readonly property color imageInk:    "#FFFFFF"
-
-    // The close button's hover state, which belongs to the shell's conventions
-    // rather than to this palette: the same red under either mode, like every
-    // other window on the desktop.
-    readonly property color closeHover:   "#C0392B"
-    readonly property color closeHoverInk: "#FFFFFF"
-
-    // Typed parameters, so a colour written as a string literal at the call
-    // site is converted rather than read for `.r` it does not have.
-    function alpha(c: color, a: real): color { return Qt.rgba(c.r, c.g, c.b, a) }
-
-    readonly property color accentGlow: alpha(accent, 0.16)
-    readonly property color accentSoft: alpha(accent, 0.10)
-
-    // The unfilled part of a seek bar, slider or level.
-    readonly property color groove: alpha(text, 0.13)
-    // Between a sidebar and the page. Softer over solid panels, which already
-    // differ from the page, than over the artwork.
-    readonly property color panelLine: Appearance.ambient ? line : lineSoft
-
-    // -------------------------------------------------------------- geometry
-
-    readonly property int radiusSm: 6
-    readonly property int radius:   10
-    readonly property int radiusLg: 16
-    readonly property int radiusXl: 22
-
-    readonly property int gapXs: 4
-    readonly property int gapSm: 8
-    readonly property int gap:   14
-    readonly property int gapLg: 22
-    readonly property int gapXl: 34
-
-    readonly property int rowHeight:     58
-    readonly property int navWidth:      74
-    readonly property int playerHeight:  86
-    readonly property int titleBarHeight: 64
-
-    // Standard controls. Quilt's controls read the same values through
-    // components/docking/NocturneSpec.qml, so the two sets line up.
-    readonly property int controlHeight: 36
-    readonly property int focusWidth:     2
-    readonly property int switchWidth:   46
-    readonly property int switchHeight:  26
-    readonly property int checkSize:     18
-    readonly property int grooveHeight:   4
-    readonly property int thumbSize:     12
-    readonly property int tooltipDelay: 480
-
-    // ------------------------------------------------------------ typography
-
-    // Barlow ships inside the bundle, in Nocturne/fonts, so the interface
-    // looks the same whether or not the font is installed. Every style there
-    // is loaded, and all of them register as the one family "Barlow", so
-    // `font.weight` and `font.italic` pick the matching file instead of
-    // faking it. All eighteen cost about a millisecond more than the four
-    // weights in use. A bundled file loads synchronously, so the family exists
-    // before anything reads the names below. Monospace text stays on
-    // "Consolas": Barlow has no monospace cut.
-    readonly property Instantiator _barlow: Instantiator {
-        model: ["Thin", "ThinItalic", "ExtraLight", "ExtraLightItalic", "Light", "LightItalic",
-                "Regular", "Italic", "Medium", "MediumItalic", "SemiBold", "SemiBoldItalic",
-                "Bold", "BoldItalic", "ExtraBold", "ExtraBoldItalic", "Black", "BlackItalic"]
-        delegate: FontLoader {
-            required property string modelData
-            source: Qt.resolvedUrl("fonts/Barlow-" + modelData + ".ttf")
-        }
-    }
-
-    readonly property string fontFamily: "Barlow"
-    readonly property string displayFamily: "Barlow"
-
-    readonly property int fzMicro: 10
-    readonly property int fzTiny:  11
-    readonly property int fzSmall: 12
-    readonly property int fzBody:  13
-    readonly property int fzMed:   15
-    readonly property int fzLarge: 19
-    readonly property int fzTitle: 27
-    readonly property int fzHero:  40
-
-    // --------------------------------------------------------------- motion
-
-    readonly property int fast:   120
-    readonly property int normal: 190
-    readonly property int slow:   340
-    readonly property int easing: Easing.OutCubic
+    readonly property color panelLine: _t.look.panelDivider.rest.fill
+    readonly property int radiusLg: _t.look.radiusLg
+    readonly property int radiusXl: _t.look.radiusXl
+    readonly property int rowHeight: _t.look.rowHeight
+    readonly property int navWidth: _t.look.navWidth
+    readonly property int playerHeight: _t.look.playerHeight
+    readonly property int tooltipDelay: S.Theme.toolTipDelay
+    readonly property int fzMicro: _t.look.textStyles.micro.size
+    readonly property int fzMed: _t.look.textStyles.subheading.size
+    readonly property int fzLarge: _t.look.textStyles.heading.size
+    readonly property int fzTitle: _t.look.textStyles.pageTitle.size
+    readonly property int fzHero: _t.look.textStyles.hero.size
 }

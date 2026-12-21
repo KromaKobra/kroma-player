@@ -401,13 +401,13 @@ def qml_settings(qt_app):
 # renames it; nothing else in this file names it.
 GUI = REPO_ROOT / "gui" / "nocturne"
 
-# Reading QuiltBridge creates it, and it sets Nocturne as Quilt's theme. The
+# Reading Appearance creates it, and it sets Nocturne as Quilt's theme. The
 # engine keeps a singleton until it is destroyed itself, so the theme outlives
 # the object that read it and every window loaded afterwards, as it does in the
 # application.
 _THEME = b"""import QtQuick
-import "components/docking"
-QtObject { readonly property QtObject bridge: QuiltBridge }
+import App
+QtObject { readonly property QtObject appearance: Appearance }
 """
 
 

@@ -410,14 +410,14 @@ so opening Settings no longer probes audio devices nobody asked about.
 main.qml              Window, navigation, view switching, shortcuts, session
 gui.json              Package manifest
 Nocturne/             QML module — design tokens and primitives; looks only
-  Theme.qml, Icons.qml  active design tokens and SVG icons during migration
+  Theme.qml, Icons.qml  compatibility names and legacy SVG icons
   Accents.qml           six accent presets shared by both themes
-  Nocturne.qml          two-mode Quilt spec under parity testing
+  Nocturne.qml          active two-mode Quilt theme spec
   NocturneLook.qml      part index and text styles
   look/, fonts/         part styles, painters and bundled Barlow family
   Icon, IconButton, Pill, NocturneTooltip, EdgeScrollBar
 App/                  QML module — the app's own singletons and helpers
-  Appearance.qml        the listener's look choices: mode, accent, artwork, ambient,
+  Appearance.qml        owns the Quilt specs and the choices for mode, accent, artwork, ambient,
                         reduced motion
   ViewPrefs.qml         sort orders, tile sizes, grid or list, compact rows
   Session.qml           last page, settings tab, library face

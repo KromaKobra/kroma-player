@@ -1,8 +1,10 @@
 # Nocturne's theme for Quilt
 
-How Quilt's panels and controls come to look like Nocturne, how to use that in a window, and how to check it. The [optional docked window](shell/README.md) uses the same theme as the preview.
+How Quilt's panels and controls come to look like Nocturne, how to use that in a window, and how to check it. The [docked window](shell/README.md) uses the same theme as the preview.
 
-**Prerequisites:** the native modules are built ([native.md](native.md)), and you know that Nocturne's colours, sizes and timings all live in one file, [Theme.qml](../../gui/nocturne/Nocturne/Theme.qml).
+Install the [native modules](native.md) before launching the GUI. The
+[Nocturne module guide](../../gui/nocturne/Nocturne/README.md) lists where
+to change each part of the theme.
 
 ## Try it
 
@@ -23,38 +25,43 @@ Offscreen captures use Qt's software renderer, which leaves Quilt's icons, knobs
 
 | File | What it holds |
 |---|---|
-| [NocturneSpec.qml](../../gui/nocturne/components/docking/NocturneSpec.qml) | Nocturne's colours, type, sizes and timings, under the names Quilt uses. Every value is a binding to `Theme`. |
-| [NocturneLook.qml](../../gui/nocturne/components/docking/NocturneLook.qml) | How each part is drawn in each state: tabs, dividers, buttons, fields and so on. Comments name the Nocturne component each one copies. |
-| [QuiltBridge.qml](../../gui/nocturne/components/docking/QuiltBridge.qml) | Hands the theme to Quilt, with reduced motion and the tooltip delay. |
+| [Nocturne.qml](../../gui/nocturne/Nocturne/Nocturne.qml) | Quilt spec with both palettes, type, icons, fonts, sizes and timing. |
+| [NocturneLook.qml](../../gui/nocturne/Nocturne/NocturneLook.qml) | Text styles and an index of the part styles in `look/`. |
+| [Appearance.qml](../../gui/nocturne/App/Appearance.qml) | Creates the page, shell and sidebar specs and binds Quilt to the listener's choices. |
+| [Theme.qml](../../gui/nocturne/Nocturne/Theme.qml) | Maps legacy names to the active Quilt instance for components still using them. |
 | [QuiltPreview.qml](../../gui/nocturne/previews/QuiltPreview.qml) | The preview window. `main.qml` never loads it. |
 | [QuiltShowcase.qml](../../gui/nocturne/previews/QuiltShowcase.qml) | Every Quilt control in one window. `tests/test_quilt_showcase.py` fails when Quilt gains a control the showcase leaves out. |
 
-Sizes that used to be typed into several controls (the 36-pixel control height, the switch, tick box and slider sizes, the slider groove colour, the line beside a sidebar) are now in `Theme.qml`. Nocturne's controls and Quilt's read the same ones.
+The window still draws the artwork during Phase 4. Both the page and sidebar
+specs keep the dock canvas transparent so it shows through. The shell spec
+provides the window canvas painter for Phase 5.
 
 ## Use it in a window
 
 ```qml
-import Nocturne
+import App
 import Quilt as Q
 import Quilt.Style as S
-import "components/docking"
 
 Q.DockArea {
-    S.ThemeScope.spec: QuiltBridge.page
+    S.ThemeScope.spec: Appearance.page
     Q.DockPanel { panelId: "main" }
-    Q.DockPanel { panelId: "details"; S.ThemeScope.spec: QuiltBridge.sidebar }
+    Q.DockPanel { panelId: "details"; S.ThemeScope.spec: Appearance.sidebar }
 }
 ```
 
 - **Import Quilt under a name.** Both sides have a `Theme`, an `Icon`, a menu and a tooltip. Here, plain `Theme` is always Nocturne's and `S.Theme` is Quilt's.
 - **`page` is clear; `sidebar` is tinted.** A `page` panel draws no background, so the artwork backdrop shows through. A `sidebar` panel draws the same translucent material as Nocturne's sidebars, behind its tabs too. With Ambient off, that material is solid.
-- **Change a colour in `Theme.qml`, never here.** Values travel one way, from `Theme` to Quilt. Nothing writes `S.Theme` except `QuiltBridge`, and Quilt stores no preference.
+- **Edit colours in the palettes or presets.** Only `Appearance` binds `S.Theme`. The legacy names follow Quilt automatically.
 
 ## Two rules that prevent real bugs
 
-**The theme must outlive every window that uses it.** Quilt's controls still read their theme while they are being destroyed. When the theme was declared inside the window, closing the window crashed the program. `QuiltBridge` is a singleton (one shared object, kept until the QML engine is gone) for that reason.
+**The theme must outlive every window that uses it.** Quilt's controls still read their theme while they are being destroyed. When the theme was declared inside the window, closing the window crashed the program. `Appearance` is a singleton (one shared object, kept until the QML engine is gone) for that reason.
 
-**Write the palette inline.** In `NocturneSpec`, `light: S.Colors { … }` is there as soon as the spec is created. A reference such as `light: someId` is filled in later, and Quilt can ask for the palette first. It then keeps an empty one, and the panel's text stays black. The spec fills in only `light`, because `Theme` has already chosen the colours for the current mode.
+**Write both palettes inline.** Declare `light: NocturneLight { … }` and
+`dark: NocturneDark { … }` directly in the spec. A reference such as
+`light: someId` is filled in later. Quilt can ask for the palette before
+then and keep an empty one, leaving the panel's text black.
 
 ## What differs from Nocturne on purpose
 
@@ -76,6 +83,7 @@ Dock tabs cannot be reached from the keyboard. That is Quilt's behaviour rather 
 ## Checks
 
 ```sh
+python scripts/test-gui tests/test_theme_parity.py tests/test_quilt_theme.py
 python -m pytest -q tests/test_quilt_theme.py
 ```
 

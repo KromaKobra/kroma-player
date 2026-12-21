@@ -201,7 +201,7 @@ Values travel one way: from settings through `Appearance` into the spec, and fro
 |---|---|
 | `gui/nocturne/Nocturne/Theme.qml` | 494 lines doing four jobs: colours for both modes; sizes, type and motion; 25 preferences and 3 session values, most of which have nothing to do with looks; and the mode and accent logic |
 | Reads of `Theme.` | About 2,770, in 125 of the 160 QML files |
-| The Quilt theme | `gui/nocturne/components/docking/NocturneSpec.qml` and `NocturneLook.qml` copy Theme's values into Quilt's roles. Only the dock and Quilt's controls draw with it |
+| The Quilt theme | The original docking files `NocturneSpec.qml` and `NocturneLook.qml` copied Theme’s values into Quilt’s roles. Only the dock and Quilt's controls draw with it |
 | The window | A plain `Window` with its own title bar (`gui/nocturne/components/shell/TitleBar.qml`), resize grips and backdrop. When Quilt fails to import, `gui/nocturne/main.qml` falls back to a second, hand-built shell, `gui/nocturne/components/shell/FixedShell.qml` |
 | Icons | 68 glyphs in `gui/nocturne/Nocturne/Icons.qml`, SVG on a 24-unit grid with paths, circles, ellipses, rectangles and fills, drawn as images. Quilt's `Icon` draws one stroked path on a 12-unit grid |
 | Colour arithmetic in components | 137 `Theme.alpha` calls with about 40 different opacities, most of them hover and pressed colours worked out where they are used |
@@ -446,8 +446,8 @@ Built inside the `Nocturne` module, beside `Theme.qml`. Nothing reads it yet exc
 2. `Nocturne/NocturneDark.qml` and `Nocturne/NocturneLight.qml`: every value from `_darkTones` and `_lightTones`, under the new names. These files, `NocturneColors.qml` and `Accents.qml` are the only places a colour literal may appear.
 3. `Nocturne/Accents.qml`, a singleton: the six presets in today's shape, `{ label, a, b, la, lb }`. That is the shape `artworkPaletteVM` already produces, so a cover's pair and a preset are interchangeable.
 4. `Nocturne/Icons.js`: the glyphs from `gui/nocturne/Nocturne/Icons.qml`, renamed as in the name map, with the `filled` list written onto the shapes. The SVG markup itself moves unchanged.
-5. `Nocturne/fonts/`: move the Barlow files and their licence from `gui/nocturne/assets/fonts/barlow`, and update the two places that load them: `Theme.qml`'s font loaders, until phase 4, and `app/vault/vault_setup.py`, for the vault setup window.
-6. `Nocturne/NocturneLook.qml` and `Nocturne/look/`: build the index from `gui/nocturne/components/docking/NocturneLook.qml`, giving each part style its own file. Build the painter of a `sidebar` kind from `gui/nocturne/components/shell/SidebarSurface.qml`, and the painter of the `canvas` kind, `AmbientCanvas.qml`, from `gui/nocturne/components/artwork/AmbientBackdrop.qml`, reading the Look's `artwork` and `ambient`. These are copies: the old files keep drawing until phases 4 and 5 delete them. Replace every `Theme.` read in them with `look.palette`, `look.tokens`, `look.type` or `look.metrics`. Add the first text styles:
+5. `Nocturne/fonts/`: move the Barlow files and their licence from the old assets directory. Update the font loaders in `Theme.qml` until Phase 4, the vault setup window in `app/vault/vault_setup.py` and its packaging paths in `kroma-player.spec`.
+6. `Nocturne/NocturneLook.qml` and `Nocturne/look/`: build the index from the original docking module’s `NocturneLook.qml`, giving each part style its own file. Build the painter of a `sidebar` kind from `gui/nocturne/components/shell/SidebarSurface.qml`, and the painter of the `canvas` kind, `AmbientCanvas.qml`, from `gui/nocturne/components/artwork/AmbientBackdrop.qml`, reading the Look's `artwork` and `ambient`. These are copies: the old files keep drawing until phases 4 and 5 delete them. Replace every `Theme.` read in them with `look.palette`, `look.tokens`, `look.type` or `look.metrics`. Add the first text styles:
 
    | Style | Size | Colour | Weight | Replaces |
    |---|---|---|---|---|
@@ -507,7 +507,7 @@ Built inside the `Nocturne` module, beside `Theme.qml`. Nothing reads it yet exc
 After this phase there is one source of values. Everything later is about the GUI reading it directly.
 
 1. `Appearance` creates the `page`, `shell` and `sidebar` specs from `Nocturne`, passing the accent pair (the cover's when `followArtwork` is on and there is one, otherwise the chosen preset's), the cover's URL and `ambient`. It binds `S.Theme.spec`, `S.Theme.dark`, `S.Theme.reduceMotion` and `S.Theme.toolTipDelay`. Everything `QuiltBridge.qml` did now lives here.
-2. Delete `gui/nocturne/components/docking/QuiltBridge.qml`, `NocturneSpec.qml` and `NocturneLook.qml`, and update that folder's `qmldir`. Point `DockShell.qml`, `BrowsePanel.qml` and the previews at `Appearance.page` and `Appearance.sidebar`.
+2. Remove `QuiltBridge.qml`, `NocturneSpec.qml` and `NocturneLook.qml` from `gui/nocturne/components/docking/` along with the now empty `qmldir`. Point `DockShell.qml` and the previews at `Appearance.page` and use `Appearance.sidebar` for tinted panels. `BrowsePanel.qml` inherits the dock’s page theme.
 3. Turn `Theme.qml` into a read-only facade over `S.Theme.instance`. It holds no values, only the name map read backwards: `readonly property color dim: _t.palette.textSecondary`, `readonly property color card: _t.tokens.card`, and so on. The 2,770 reads keep working unchanged.
 4. Move the allowed place for colour literals in `test_the_theme_holds_no_colours_of_its_own` (in `tests/test_quilt_theme.py`) to the four colour files, and forbid them everywhere else in the GUI, with `AppearanceTab.qml` exempt until phase 6.
 

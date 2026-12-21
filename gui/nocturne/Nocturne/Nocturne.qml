@@ -10,6 +10,7 @@ S.ThemeSpec {
     property var accent: Accents.presets.aurora
     property url artwork
     property bool ambient: true
+    property bool drawCanvas: true
     property bool sidebar: false
     property bool windowDividers: false
 
@@ -88,6 +89,7 @@ S.ThemeSpec {
         NocturneLook {
             artwork: spec.artwork
             ambient: spec.ambient
+            drawCanvas: spec.drawCanvas
             sidebar: spec.sidebar
             windowDividers: spec.windowDividers
         }

@@ -19,7 +19,7 @@ import "../shell"
 Q.DockArea {
     id: dock
     objectName: "nocturneDock"
-    S.ThemeScope.spec: QuiltBridge.page
+    S.ThemeScope.spec: Appearance.page
     readonly property bool windowsEnabled: !!dock.Window.window && dock.Window.window.quiltWindows
     allowPopOut: windowsEnabled
     windowClosePolicy: Q.Dock.ReturnPanels

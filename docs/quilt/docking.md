@@ -19,7 +19,7 @@ For a headless check, run `python scripts/preview-quilt --dock --capture /tmp/kr
 
 ## Division of responsibility
 
-[DockPreview.qml](../../gui/nocturne/previews/DockPreview.qml) uses the phase 03 QuiltBridge singleton for the two materials. The toolbar and footer sit outside the dock. The public host contract remains API 18.
+[DockPreview.qml](../../gui/nocturne/previews/DockPreview.qml) uses the App module’s Appearance singleton for the two materials. The toolbar and footer sit outside the dock. The public host contract remains API 18.
 
 - In the default row, Nocturne's existing SidebarResizeHandle drives each side panel's equal minimum and maximum widths. Quilt lays out the remaining space. The rail starts at 240 px, expands between 200 and 360, and collapses to 64 at a raw width of 140. Details start closed, remember 320, expand between 240 and 520, and close at 156. Both reopen after 64 px of travel. A toggle restores the remembered size. A completed opening drag sets a new preferred size. At 940 px the centre reserves 380, leaving 320 and 240 when the rail is pulled to its limit.
 - The right grip stays reachable at zero width. Details leave the layout after the spring settles, allowing a drag to reverse. Reduced motion skips the spring. Quilt layout interpolation is off in the fixture. Quilt supplies the idle divider, with one column at each seam in the 1× software capture. The sidebar handles add drag and hover feedback only.

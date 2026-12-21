@@ -11,5 +11,10 @@ S.PartStyle {
     rest.fill: "transparent"
     property bool useSidebar: look.sidebar
     painter: useSidebar ? sidebarMaterial : null
-    readonly property Component sidebarMaterial: SidebarSurface { look: style.look; z: -1 }
+    readonly property Component sidebarMaterial: SidebarSurface {
+        z: -1
+        ambient: style.look.ambient
+        panelFill: style.look.tokens.panelFill
+        ink: style.look.palette.text
+    }
 }

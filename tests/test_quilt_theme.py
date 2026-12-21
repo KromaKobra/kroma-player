@@ -230,11 +230,17 @@ def test_preview_scales_and_closes_cleanly(tmp_path, scale):
 
 
 def test_the_theme_holds_no_colours_of_its_own():
-    """Theme.qml stays the one place a colour is written down, and Quilt stores no preference."""
-    files = [*(ROOT / "gui/nocturne/components/docking").glob("*.qml"), ROOT / "gui/nocturne/previews/QuiltPreview.qml",
-             ROOT / "gui/nocturne/previews/QuiltShowcase.qml"]
-    assert {"NocturneSpec.qml", "NocturneLook.qml", "QuiltBridge.qml",
-            "QuiltPreview.qml", "QuiltShowcase.qml", "DockShell.qml"} <= {path.name for path in files}
-    for path in files:
+    """Keep colour definitions in the palettes and presets during migration."""
+    gui = ROOT / "gui/nocturne"
+    allowed = {gui / "Nocturne" / name for name in (
+        "NocturneDark.qml", "NocturneLight.qml", "NocturneColors.qml", "Accents.qml"
+    )}
+    assert all(path.is_file() for path in allowed)
+    allowed.add(gui / "views/settings/tabs/AppearanceTab.qml")  # mode thumbnails until Phase 6
+    for path in gui.rglob("*"):
+        if path.suffix not in {".qml", ".js", ".mjs"}:
+            continue
         source = re.sub(r"//.*", "", path.read_text(encoding="utf-8"))
-        assert not re.search(r'"#[0-9a-fA-F]{3,8}"|Qt\.rgba|autoSaveKey', source), path.name
+        if path not in allowed:
+            assert not re.search(r"""["']#[0-9a-fA-F]{3,8}["']|Qt\.rgba\s*\(""", source), path
+        assert "autoSaveKey" not in source, path

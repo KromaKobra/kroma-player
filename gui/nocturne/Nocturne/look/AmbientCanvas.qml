@@ -1,6 +1,5 @@
 import QtQuick
 import QtQuick.Effects
-import Quilt.Style as S
 
 // The signature of this interface: the playing track's artwork, blurred to a
 // wash of colour behind the whole window, cross-fading whenever the track
@@ -16,9 +15,12 @@ import Quilt.Style as S
 Item {
     id: root
 
-    required property S.Look look
-    readonly property string urlString: look.artwork.toString()
-    readonly property real intensity: look.ambient ? 1 : 0
+    required property string urlString
+    required property real intensity
+    required property real saturation
+    required property real brightness
+    required property color canvas
+    readonly property int fadeDuration: parent?.theme.motion.durationSlow ?? 0
 
     // Two layers so a track change cross-fades instead of popping.
     property string _frontUrl: ""
@@ -74,10 +76,10 @@ Item {
         blur: 1.0
         blurMax: 64
         blurMultiplier: 2.0
-        saturation: look.tokens.ambientSaturation
-        brightness: look.tokens.ambientBrightness
+        saturation: root.saturation
+        brightness: root.brightness
         opacity: root._frontActive && root._frontUrl !== "" ? root.intensity : 0
-        Behavior on opacity { NumberAnimation { duration: root.parent.theme.motion.durationSlow } }
+        Behavior on opacity { NumberAnimation { duration: root.fadeDuration } }
     }
 
     MultiEffect {
@@ -88,10 +90,10 @@ Item {
         blur: 1.0
         blurMax: 64
         blurMultiplier: 2.0
-        saturation: look.tokens.ambientSaturation
-        brightness: look.tokens.ambientBrightness
+        saturation: root.saturation
+        brightness: root.brightness
         opacity: !root._frontActive && root._backUrl !== "" ? root.intensity : 0
-        Behavior on opacity { NumberAnimation { duration: root.parent.theme.motion.durationSlow } }
+        Behavior on opacity { NumberAnimation { duration: root.fadeDuration } }
     }
 
     // Scrims: keep text legible no matter how bright the artwork is, and sink
@@ -99,9 +101,9 @@ Item {
     Rectangle {
         anchors.fill: parent
         gradient: Gradient {
-            GradientStop { position: 0.0; color: look.alpha(look.palette.canvas, 0.58) }
-            GradientStop { position: 0.55; color: look.alpha(look.palette.canvas, 0.80) }
-            GradientStop { position: 1.0; color: look.alpha(look.palette.canvas, 0.96) }
+            GradientStop { position: 0.0; color: Qt.alpha(root.canvas, 0.58) }
+            GradientStop { position: 0.55; color: Qt.alpha(root.canvas, 0.80) }
+            GradientStop { position: 1.0; color: Qt.alpha(root.canvas, 0.96) }
         }
     }
 }

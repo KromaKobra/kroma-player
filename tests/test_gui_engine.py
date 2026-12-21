@@ -6,6 +6,7 @@ on its own would get none, and nothing would fail: the component loads without a
 warning and draws in the wrong colours. So the helper sets Nocturne's theme
 before it loads anything, and these tests hold it to that.
 """
+import shiboken6
 from PySide6.QtCore import QUrl
 from PySide6.QtQml import QQmlApplicationEngine, QQmlComponent
 
@@ -17,7 +18,9 @@ PROBE = b"""import QtQuick
 import Nocturne
 import Quilt.Controls as C
 Item {
-    readonly property color nocturne: Theme.text
+    // Reading Theme.text would install Appearance and invalidate the unthemed case.
+    Nocturne { id: reference }
+    readonly property color nocturne: (label.theme.dark ? reference.dark : reference.light).text
     readonly property color drawn: label.color
     C.Label { id: label; text: "On its own" }
 }
@@ -40,7 +43,7 @@ def test_a_component_on_its_own_gets_nocturnes_text_colour(qt_app):
     item, component, warnings = load(engine)
     assert item.property("drawn") == item.property("nocturne")
     assert not warnings
-    del item, component
+    shiboken6.delete(item)
 
 
 def test_without_a_theme_nothing_fails_and_the_colour_is_wrong(qt_app):
@@ -51,4 +54,4 @@ def test_without_a_theme_nothing_fails_and_the_colour_is_wrong(qt_app):
     item, component, warnings = load(engine)
     assert item.property("drawn") != item.property("nocturne")
     assert not warnings
-    del item, component
+    shiboken6.delete(item)

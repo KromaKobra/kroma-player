@@ -1,4 +1,4 @@
-"""Keep the new Quilt spec in step with the active theme until the migration ends."""
+"""Check the compatibility names against the installed Quilt theme."""
 import re
 
 import pytest
@@ -17,17 +17,22 @@ import Nocturne
 import Quilt.Style as S
 
 Item {
-    Nocturne {
-        id: spec
-        ambient: Appearance.ambient
-        accent: Appearance.followArtwork && Appearance.artworkPalette.a
-            ? Appearance.artworkPalette : Accents.presets[Appearance.accent]
+    readonly property Nocturne spec: Appearance.page
+    readonly property S.ThemeInstance current: S.Theme.instance
+    S.Part {
+        id: canvas
+        S.ThemeScope.spec: Appearance.shell
+        kind: S.Part.Canvas
+        width: 100
+        height: 100
     }
-    S.ThemeScope.spec: spec
-    S.ThemeScope.dark: !Appearance.isLight
-    readonly property S.ThemeInstance current: S.ThemeScope.instance
-    S.Part { id: canvas; kind: S.Part.Canvas; width: 100; height: 100 }
-    S.Part { id: sidebar; name: "sidebar"; width: 100; height: 100 }
+    S.Part {
+        id: sidebar
+        S.ThemeScope.spec: Appearance.sidebar
+        kind: S.Part.Panel
+        width: 100
+        height: 100
+    }
 
     function select(mode: string, key: string, ambient: bool) {
         Appearance.themeMode = mode
@@ -36,7 +41,12 @@ Item {
         Appearance.artworkPalette = key === "cover"
             ? { a: "#deb887", b: "#fafad2", la: "#654321", lb: "#123456" } : {}
         Appearance.followArtwork = true
-        spec.artwork = key === "cover" ? Qt.resolvedUrl("assets/icon.png") : ""
+        Appearance.artwork = key === "cover" ? Qt.resolvedUrl("assets/icon.png") : ""
+    }
+
+    function durations(reduced: bool): string {
+        Appearance.reducedMotion = reduced
+        return [Theme.fast, Theme.normal, Theme.slow, canvas.children[0].fadeDuration].join(",")
     }
 
     function compare(): string {
@@ -51,12 +61,25 @@ Item {
         function compareGroup(group, pairs) {
             for (const pair of pairs.split(" ")) {
                 const names = pair.split(":")
-                check(pair, group[names[1] || names[0]], Theme[names[0]])
+                check(pair, Theme[names[0]], group[names[1] || names[0]])
             }
         }
         check("mode", p.dark, !Appearance.isLight)
-        check("canvas painter", canvas.children[0].look, t.look)
-        check("sidebar painter", sidebar.children[0].look, t.look)
+        check("installed", t.spec, Appearance.page)
+        check("shell painter", canvas.children[0].canvas, canvas.theme.palette.canvas)
+        check("sidebar painter", sidebar.children[0].panelFill, sidebar.theme.tokens.panelFill)
+        const pair = Appearance.artworkPalette.a ? Appearance.artworkPalette : Accents.presets[Appearance.accent]
+        for (const scope of [t, canvas.theme, sidebar.theme]) {
+            check("dark", scope.dark, !Appearance.isLight)
+            check("ambient", scope.look.ambient, Appearance.ambient)
+            check("cover", scope.look.artwork.toString(), Appearance.artwork.toString())
+            check("accent", scope.palette.accent.toString(), (scope.dark ? pair.a : pair.la).toLowerCase())
+            check("accent2", scope.palette.accent2.toString(), (scope.dark ? pair.b : pair.lb).toLowerCase())
+        }
+        check("page canvas", t.look.canvas.rest.fill.a, 0)
+        check("tooltip", Theme.tooltipDelay, S.Theme.toolTipDelay)
+        check("delay", S.Theme.toolTipDelay, 480)
+        compareGroup(t.look, "radiusLg radiusXl rowHeight navWidth playerHeight")
         check("ambient", canvas.children[0].intensity, Appearance.ambient ? 1 : 0)
         check("artwork", canvas.children[0].urlString, spec.artwork.toString())
         check("grid", t.type.iconGrid, 24)
@@ -69,7 +92,7 @@ Item {
         compareGroup(t.tokens, "card lineSoft:borderSoft lineHard:borderStrong barBg:playerBar panelBg:panelFill "
             + "dialogBg:dialog toastBg:toast tooltipBg:toolTip warningInk dangerBed:removeBed "
             + "dangerBedInk:removeBedInk imageScrim imageInk accentGlow ambientBrightness ambientSaturation")
-        check("panelLine", t.look.panelDivider.rest.fill, Theme.panelLine)
+        check("panelLine", Theme.panelLine, Appearance.ambient ? p.border : t.tokens.borderSoft)
         check("alpha", t.alpha(p.text, 0.35), Theme.alpha(Theme.text, 0.35))
         check("textSelection", p.textSelection, Theme.alpha(Theme.accent, 0.45))
         check("rowHover", p.rowHover, Theme.alpha(Theme.text, 0.05))
@@ -82,7 +105,7 @@ Item {
             ["body", Theme.fzBody, p.text], ["bodyStrong", Theme.fzBody, p.text, Font.DemiBold],
             ["secondary", Theme.fzBody, p.textSecondary], ["tertiary", Theme.fzBody, p.textTertiary],
             ["small", Theme.fzSmall, p.text], ["caption", Theme.fzSmall, p.textSecondary],
-            ["meta", Theme.fzSmall, p.textTertiary], ["fine", Theme.fzTiny, p.textTertiary],
+            ["micro", Theme.fzMicro, p.textTertiary], ["meta", Theme.fzSmall, p.textTertiary], ["fine", Theme.fzTiny, p.textTertiary],
             ["title", Theme.fzTiny, p.textTertiary, Font.DemiBold],
             ["subheading", Theme.fzMed, p.text, Font.DemiBold], ["heading", Theme.fzLarge, p.text, Font.DemiBold],
             ["pageTitle", Theme.fzTitle, p.text, Font.DemiBold], ["hero", Theme.fzHero, p.text, Font.Bold],
@@ -138,7 +161,14 @@ def test_theme_parity(theme):
                 theme.select(mode, key, ambient)
                 # Quilt retires the previous mode’s painters with deleteLater().
                 QCoreApplication.sendPostedEvents(None, QEvent.DeferredDelete)
-                assert theme.compare() == "", (mode, key, ambient, theme.compare())
+                mismatch = theme.compare()
+                assert not mismatch, (mode, key, ambient, mismatch)
+
+
+def test_motion_follows_quilt(theme):
+    assert theme.durations(False) == "120,190,340,340"
+    assert theme.durations(True) == "0,0,0,0"
+    assert theme.durations(False) == "120,190,340,340"
 
 
 def test_fonts(theme):

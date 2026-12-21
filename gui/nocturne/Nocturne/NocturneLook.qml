@@ -9,8 +9,16 @@ S.Look {
 
     property url artwork
     property bool ambient: true
+    property bool drawCanvas: true
     property bool sidebar: false
     property bool windowDividers: false
+
+    // Local dimensions until the owning parts and components migrate.
+    readonly property int radiusLg: 16
+    readonly property int radiusXl: 22
+    readonly property int rowHeight: 58
+    readonly property int navWidth: 74
+    readonly property int playerHeight: 86
 
     // Quilt parts
     canvas: Parts.CanvasStyle { look: themeLook }
@@ -51,6 +59,7 @@ S.Look {
     S.TextStyle { name: "small"; size: themeLook.type.fontSizeSmall; color: themeLook.palette.text; weight: Font.Normal }
     S.TextStyle { name: "caption"; size: themeLook.type.fontSizeSmall; color: themeLook.palette.textSecondary; weight: Font.Normal }
     S.TextStyle { name: "meta"; size: themeLook.type.fontSizeSmall; color: themeLook.palette.textTertiary; weight: Font.Normal }
+    S.TextStyle { name: "micro"; size: 10; color: themeLook.palette.textTertiary; weight: Font.Normal }
     S.TextStyle { name: "fine"; size: 11; color: themeLook.palette.textTertiary; weight: Font.Normal }
     S.TextStyle { name: "title"; size: themeLook.type.fontSizeTitle; color: themeLook.palette.textTertiary; weight: Font.DemiBold; letterSpacing: themeLook.type.titleLetterSpacing }
     S.TextStyle { name: "subheading"; size: 15; color: themeLook.palette.text; weight: Font.DemiBold }

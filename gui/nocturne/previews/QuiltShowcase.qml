@@ -9,7 +9,6 @@ import Quilt.Controls as C
 import Quilt.Style as S
 import "../components/artwork"
 import "../components/controls"
-import "../components/docking"
 import "../components/playback"
 
 // Every Quilt control in Nocturne's theme, in one window, arranged the way an
@@ -144,6 +143,13 @@ Window {
         }
     }
 
+    Binding {
+        target: Appearance
+        property: "artwork"
+        readonly property string hash: window.covers[window.cover] || ""
+        value: hash ? "image://cover/" + hash : ""
+    }
+
     AmbientBackdrop {
         anchors.fill: parent
         hash: window.covers[window.cover] || ""
@@ -154,8 +160,10 @@ Window {
 
     C.TitleBar {
         id: titleBar
+        // This framed preview has a single menu row below the native title bar.
+        height: Theme.controlHeight
         anchors { left: parent.left; right: parent.right; top: parent.top }
-        S.ThemeScope.spec: QuiltBridge.page
+        S.ThemeScope.spec: Appearance.page
         title: "Showcase"
 
         trailing: [
@@ -265,7 +273,7 @@ Window {
         objectName: "dock"
         anchors { left: parent.left; right: parent.right; top: titleBar.bottom; bottom: player.top }
         allowPopOut: false
-        S.ThemeScope.spec: QuiltBridge.page
+        S.ThemeScope.spec: Appearance.page
 
         defaultLayout: ({
             row: [
@@ -286,7 +294,7 @@ Window {
             title: "Appearance"
             minimumWidth: 220
             closable: false
-            S.ThemeScope.spec: QuiltBridge.sidebar
+            S.ThemeScope.spec: Appearance.sidebar
 
             Column {
                 x: Theme.gapLg
@@ -348,7 +356,7 @@ Window {
             panelId: "library"
             title: "Library"
             closable: false
-            S.ThemeScope.spec: QuiltBridge.sidebar
+            S.ThemeScope.spec: Appearance.sidebar
 
             Column {
                 id: library
@@ -804,7 +812,7 @@ Window {
             id: queuePanel
             panelId: "queue"
             title: "Queue"
-            S.ThemeScope.spec: QuiltBridge.sidebar
+            S.ThemeScope.spec: Appearance.sidebar
 
             ListView {
                 id: queueList
@@ -875,7 +883,7 @@ Window {
             panelId: "inspector"
             title: "Inspector"
             minimumWidth: 280
-            S.ThemeScope.spec: QuiltBridge.sidebar
+            S.ThemeScope.spec: Appearance.sidebar
 
             C.Inspector {
                 id: inspector

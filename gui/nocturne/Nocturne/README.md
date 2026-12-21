@@ -1,8 +1,9 @@
 # Nocturne for Quilt
 
-During Phase 3 the app still uses `Theme.qml`, `Icons.qml` and the bridge in
-`components/docking/`. The parity test creates the new spec in its own
-`ThemeScope` alongside them. Keep both versions in sync until Phase 4.
+The app and its previews use `Nocturne.qml`. The `Appearance` singleton
+in `App/` owns the specs and installs the page theme on Quilt. Existing
+components still use `Theme.qml`, a read-only map from the old names to
+Quilt's active theme, and `Icons.qml` for legacy SVG images.
 
 | To change | Edit |
 | --- | --- |

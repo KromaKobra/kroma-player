@@ -6,7 +6,6 @@ import App
 import Quilt as Q
 import Quilt.Style as S
 import Quilt.Controls as C
-import "../components/docking"
 import "../components/shell"
 
 // Development fixture. The real router, player and session stay in main.qml.
@@ -128,7 +127,7 @@ Window {
     Q.DockArea {
         id: dock
         objectName: "dock"
-        S.ThemeScope.spec: QuiltBridge.page
+        S.ThemeScope.spec: Appearance.page
         anchors.fill: parent
         anchors.topMargin: Theme.titleBarHeight
         anchors.bottomMargin: Theme.playerHeight
@@ -145,7 +144,7 @@ Window {
             panelId: "nav"
             title: "Navigation"
             area: Q.Dock.Left
-            S.ThemeScope.spec: QuiltBridge.sidebar
+            S.ThemeScope.spec: Appearance.sidebar
             minimumWidth: root.standard ? leftEdge.displayedWidth : 120
             maximumWidth: root.standard ? minimumWidth : Infinity
         }
@@ -160,7 +159,7 @@ Window {
             title: "Details"
             area: Q.Dock.Right
             openOnStart: false
-            S.ThemeScope.spec: QuiltBridge.sidebar
+            S.ThemeScope.spec: Appearance.sidebar
             minimumWidth: root.standard ? rightEdge.displayedWidth : 120
             maximumWidth: root.standard ? minimumWidth : Infinity
         }
