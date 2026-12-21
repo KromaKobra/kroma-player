@@ -219,10 +219,10 @@ Window {
                 id: accentMenu
                 title: "Accent"
                 Instantiator {
-                    model: Theme.accentKeys
+                    model: Accents.keys
                     delegate: S.Action {
                         required property string modelData
-                        text: Theme.accentTable[modelData].label
+                        text: Accents.presets[modelData].label
                         checkable: true
                         checked: Appearance.accent === modelData
                         onTriggered: Appearance.setAccent(modelData)
@@ -307,7 +307,7 @@ Window {
                 C.ComboBox {
                     objectName: "accent"
                     width: parent.width
-                    model: Theme.accentKeys.map(key => ({ text: Theme.accentTable[key].label, value: key }))
+                    model: Accents.keys.map(key => ({ text: Accents.presets[key].label, value: key }))
                     value: Appearance.accent
                     onEdited: key => Appearance.setAccent(key)
                 }
@@ -651,7 +651,7 @@ Window {
                     C.ColorField {
                         Layout.preferredWidth: 280
                         value: track.tint
-                        swatches: Theme.accentKeys.map(key => Appearance.accentOf(key))
+                        swatches: Accents.keys.map(key => Appearance.accentOf(key))
                         onEdited: colour => track.tint = colour
                     }
                     Name { text: "Date" }
@@ -963,7 +963,7 @@ Window {
                         label: "Tint"
                         C.ColorField {
                             value: track.tint
-                            swatches: Theme.accentKeys.map(key => Appearance.accentOf(key))
+                            swatches: Accents.keys.map(key => Appearance.accentOf(key))
                             onEdited: colour => track.tint = colour
                         }
                     }

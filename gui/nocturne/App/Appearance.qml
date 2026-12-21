@@ -96,7 +96,7 @@ QtObject {
     property var artworkPalette: ({})
 
     function setAccent(key) {
-        if (Theme.accentTable[key] !== undefined)
+        if (Accents.presets[key] !== undefined)
             accent = key
     }
 
@@ -104,12 +104,12 @@ QtObject {
     // swatches in Settings — so a preview shows the pair that would actually
     // be used rather than the dark one in every mode.
     function accentOf(key) {
-        var preset = Theme.accentTable[key] || Theme.accentTable["aurora"]
+        var preset = Accents.presets[key] || Accents.presets["aurora"]
         return isLight ? preset.la : preset.a
     }
 
     function accentAltOf(key) {
-        var preset = Theme.accentTable[key] || Theme.accentTable["aurora"]
+        var preset = Accents.presets[key] || Accents.presets["aurora"]
         return isLight ? preset.lb : preset.b
     }
 }

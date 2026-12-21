@@ -63,7 +63,7 @@ def font_dir() -> Path:
     """
     meipass = getattr(sys, "_MEIPASS", None)
     root = Path(meipass) if meipass else Path(__file__).resolve().parents[2]
-    return root / "gui" / "nocturne" / "assets" / "fonts" / "barlow"
+    return root / "gui" / "nocturne" / "Nocturne" / "fonts"
 
 
 def _load_fonts() -> list[int]:

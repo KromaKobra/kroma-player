@@ -83,4 +83,4 @@ Bug reports and pull requests are welcome. [CONTRIBUTING.md](CONTRIBUTING.md) sh
 
 ## License
 
-Kroma Player's code is open source under the [MIT License](LICENSE). The downloads also include libraries with their own licenses, such as [mutagen](https://github.com/quodlibet/mutagen) (GPL) and [Qt](https://www.qt.io/licensing/open-source-lgpl-obligations) (LGPL), and the [Barlow](https://github.com/jpt/barlow) font ([SIL Open Font License](gui/nocturne/assets/fonts/barlow/OFL.txt)).
+Kroma Player's code is open source under the [MIT License](LICENSE). The downloads also include libraries with their own licenses, such as [mutagen](https://github.com/quodlibet/mutagen) (GPL) and [Qt](https://www.qt.io/licensing/open-source-lgpl-obligations) (LGPL), and the [Barlow](https://github.com/jpt/barlow) font ([SIL Open Font License](gui/nocturne/Nocturne/fonts/OFL.txt)).

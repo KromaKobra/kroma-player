@@ -95,12 +95,12 @@ SettingsPane {
                 width: parent.width
                 spacing: 10
                 Repeater {
-                    model: Theme.accentKeys
+                    model: Accents.keys
                     delegate: Button {
                         id: swatch
                         required property string modelData
                         width: 66; height: 66
-                        Accessible.name: Theme.accentTable[modelData].label
+                        Accessible.name: Accents.presets[modelData].label
                         Accessible.role: Accessible.RadioButton
                         Accessible.checked: Appearance.accent === modelData
                         onClicked: Appearance.setAccent(modelData)
@@ -121,7 +121,7 @@ SettingsPane {
                                 }
                                 Text { anchors.centerIn: parent; text: Appearance.accent === swatch.modelData ? "✓" : ""; color: Theme.accentInk; font.family: Theme.fontFamily }
                             }
-                            Text { anchors.horizontalCenter: parent.horizontalCenter; text: Theme.accentTable[swatch.modelData].label; color: Theme.text; font.family: Theme.fontFamily; font.pixelSize: Theme.fzTiny }
+                            Text { anchors.horizontalCenter: parent.horizontalCenter; text: Accents.presets[swatch.modelData].label; color: Theme.text; font.family: Theme.fontFamily; font.pixelSize: Theme.fzTiny }
                         }
                     }
                 }

@@ -8,3 +8,10 @@ IconButton       1.0 IconButton.qml
 NocturneTooltip  1.0 NocturneTooltip.qml
 Pill             1.0 Pill.qml
 EdgeScrollBar    1.0 EdgeScrollBar.qml
+
+singleton Accents 1.0 Accents.qml
+Nocturne 1.0 Nocturne.qml
+internal NocturneColors NocturneColors.qml
+internal NocturneDark NocturneDark.qml
+internal NocturneLight NocturneLight.qml
+internal NocturneLook NocturneLook.qml

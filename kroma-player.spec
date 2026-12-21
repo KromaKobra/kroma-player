@@ -136,7 +136,7 @@ a = Analysis(
         # finds them frozen or from source. OFL.txt is the font's licence,
         # which has to travel with it.
         *[
-            (f"gui/nocturne/assets/fonts/barlow/{name}", "gui/nocturne/assets/fonts/barlow")
+            (f"gui/nocturne/Nocturne/fonts/{name}", "gui/nocturne/Nocturne/fonts")
             for name in ("Barlow-Regular.ttf", "Barlow-Bold.ttf", "OFL.txt")
         ],
         *certifi_datas,

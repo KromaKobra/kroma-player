@@ -115,10 +115,10 @@ Window {
                     width: parent.width
                     spacing: Theme.gapXs
                     Repeater {
-                        model: Theme.accentKeys
+                        model: Accents.keys
                         delegate: C.Button {
                             required property string modelData
-                            text: Theme.accentTable[modelData].label
+                            text: Accents.presets[modelData].label
                             checkable: true
                             checked: Appearance.accent === modelData
                             onClicked: Appearance.setAccent(modelData)

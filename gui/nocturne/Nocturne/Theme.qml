@@ -3,42 +3,17 @@ pragma Singleton
 import QtQuick
 import App
 
-// Design tokens for Nocturne. One place for every colour, radius, and duration
-// so the whole interface stays coherent.
-//
-// Every colour comes in two values, one per mode, and the interface reads only
-// the resolved token — nothing outside this file knows which mode is on. That
-// is the rule that keeps light mode working: a hex literal anywhere else is a
-// colour that cannot follow the switch, so there are none.
-//
-// Looks only. What the listener chose — the mode, the accent, following the
-// artwork, ambient, reduced motion — lives in App/Appearance.qml, and this file
-// reads it to pick its tones.
+// Active tokens while Nocturne.qml is tested alongside the docking theme.
+// Appearance supplies the listener's choices and Accents holds the presets.
 QtObject {
     id: root
 
     // ---------------------------------------------------------------- accents
 
-    // `a`/`b` are the pair a dark interface runs on; `la`/`lb` are the same two
-    // hues taken deeper, because the bright originals are chosen to glow
-    // against near-black and turn illegible the moment the page behind them is
-    // white. Both pairs are used the same way — fill, hairline, and label — so
-    // each has to carry text contrast on its own background, not just look like
-    // the right colour.
-    readonly property var accentTable: ({
-        "aurora":  { label: "Aurora",  a: "#7C6CFF", b: "#22D3EE", la: "#5A45E0", lb: "#0E8FA8" },
-        "ember":   { label: "Ember",   a: "#FF7A45", b: "#FFC061", la: "#D2451A", lb: "#A8680C" },
-        "bloom":   { label: "Bloom",   a: "#FF5C8A", b: "#C86DD7", la: "#D62C63", lb: "#8E3FB0" },
-        "verdant": { label: "Verdant", a: "#34D399", b: "#A3E635", la: "#0F8A5F", lb: "#4F7A12" },
-        "ice":     { label: "Ice",     a: "#60A5FA", b: "#A78BFA", la: "#2563EB", lb: "#6D45D9" },
-        "gold":    { label: "Gold",    a: "#E0B252", b: "#F5DCA4", la: "#96690F", lb: "#8A6B2E" }
-    })
-
-    readonly property var accentKeys: ["aurora", "ember", "bloom", "verdant", "ice", "gold"]
     // The cover's pair when following the artwork and there is one, otherwise
     // the chosen preset's.
     readonly property var _acc: Appearance.followArtwork && Appearance.artworkPalette.a
-        ? Appearance.artworkPalette : (accentTable[Appearance.accent] || accentTable["aurora"])
+        ? Appearance.artworkPalette : (Accents.presets[Appearance.accent] || Accents.presets["aurora"])
 
     readonly property color accent:    Appearance.isLight ? _acc.la : _acc.a
     readonly property color accentAlt: Appearance.isLight ? _acc.lb : _acc.b
@@ -243,7 +218,7 @@ QtObject {
 
     // ------------------------------------------------------------ typography
 
-    // Barlow ships inside the bundle, in assets/fonts/barlow, so the interface
+    // Barlow ships inside the bundle, in Nocturne/fonts, so the interface
     // looks the same whether or not the font is installed. Every style there
     // is loaded, and all of them register as the one family "Barlow", so
     // `font.weight` and `font.italic` pick the matching file instead of
@@ -257,7 +232,7 @@ QtObject {
                 "Bold", "BoldItalic", "ExtraBold", "ExtraBoldItalic", "Black", "BlackItalic"]
         delegate: FontLoader {
             required property string modelData
-            source: Qt.resolvedUrl("../assets/fonts/barlow/Barlow-" + modelData + ".ttf")
+            source: Qt.resolvedUrl("fonts/Barlow-" + modelData + ".ttf")
         }
     }
 
