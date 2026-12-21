@@ -7,8 +7,8 @@ import Kroma.Settings 1.0
 // or list, compact rows, and whether the album page repeats its sleeve.
 //
 // Kept in settings.json, so it survives a lost session and travels in a
-// backup. The keys and defaults are the ones Theme.qml used, so an existing
-// install opens unchanged.
+// backup. The keys and defaults are the ones the GUI has always stored, so an
+// existing install opens unchanged.
 //
 // Real properties rather than reads of `SettingsStore.value()` where they are
 // used: `value()` is a method, not a notifying property, so a binding to it

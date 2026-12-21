@@ -366,12 +366,13 @@ def qt_app():
 def qml_settings(qt_app):
     """The ``Kroma.Settings`` singleton every QML test resolves against.
 
-    Nocturne's ``Theme.qml`` is a ``pragma Singleton`` and reads its preferences
-    through ``Kroma.Settings``, so any test that builds a Nocturne component
-    needs the type registered before an engine resolves it. Without it the
+    The ``App`` module's ``Appearance``, ``ViewPrefs`` and ``Session`` are
+    ``pragma Singleton`` and read their values through ``Kroma.Settings``, so
+    any test that builds a GUI component needs the type registered before an
+    engine resolves it. Without it the
     failure is a load error naming a missing module, not a missing value — and
     QML caches a compiled type by URL for the whole process, so the first engine
-    that fails to resolve ``Theme.qml`` poisons every engine built afterwards.
+    that fails to resolve ``Appearance`` poisons every engine built afterwards.
     Hence autouse: one test that forgot to ask would take the rest of the QML
     suite with it.
 

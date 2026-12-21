@@ -18,7 +18,8 @@ PROBE = b"""import QtQuick
 import Nocturne
 import Quilt.Controls as C
 Item {
-    // Reading Theme.text would install Appearance and invalidate the unthemed case.
+    // Its own spec, not Appearance: reading Appearance would install the theme
+    // and invalidate the unthemed case.
     Nocturne { id: reference }
     readonly property color nocturne: (label.theme.dark ? reference.dark : reference.light).text
     readonly property color drawn: label.color

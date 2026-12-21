@@ -661,20 +661,21 @@ def test_the_cell_offers_a_button_exactly_when_the_backend_accepts_one(
     source.write_text(
         f"""
         import QtQuick
-        import Nocturne
+        import Quilt.Style as S
         import "{components}/tracks"
 
         Item {{
         {cells}
 
-            // A glyph name Icons does not know renders as nothing at all, with
-            // no warning — so the names are checked against the set rather than
-            // merely for being non-empty.
+            // A glyph name the theme does not know renders as nothing at all,
+            // with no warning — so the names are checked against the set rather
+            // than merely for being non-empty.
+            S.Icon {{ id: glyphs; theme: S.ThemeScope.instance; visible: false }}
             property var unknownIcons: {{
                 var missing = [];
                 for (var i = 0; i < {len(ALL_STATES)}; i++) {{
                     var c = this["cell" + i];
-                    if (c && !Icons.has(c.stateIcon))
+                    if (c && glyphs.names.indexOf(c.stateIcon) < 0)
                         missing.push(c.importState + ":" + c.stateIcon);
                 }}
                 return missing;
@@ -766,7 +767,6 @@ def test_the_list_scrolls_so_the_new_rows_read_as_the_top(qt_app, vm, tmp_path):
         f"""
         import QtQuick
         import QtQuick.Window
-        import Nocturne
         import "{components}/tracks"
 
         Window {{

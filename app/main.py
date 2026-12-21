@@ -131,7 +131,7 @@ def _build_settings_singleton(engine) -> SettingsViewModel:
     that matters, since the store is what holds the values and writes the files.
     Qt refuses to let a single registered *instance* be reached from two engines,
     and the second engine to try does not get a warning it can act on: it gets a
-    ``Theme.qml`` whose singleton has no methods.
+    ``Kroma.Settings`` with no methods, and ``Appearance`` reads nothing.
 
     Parented to the engine so it is freed with it, rather than accumulating for
     the life of the process.
@@ -160,7 +160,7 @@ def register_settings_singleton(view_model: SettingsViewModel) -> None:
     The registration itself happens once per process, and that guard is
     load-bearing rather than tidy: Qt caches each compiled QML file against the
     type ids current when it was compiled, so a second registration invalidates
-    every unit compiled before it — the next engine then reports ``Theme.qml``
+    every unit compiled before it — the next engine then reports ``Appearance``
     as unavailable and loads no window at all. Calling this again re-points the
     factory, which is what a second engine in one process needs.
     """

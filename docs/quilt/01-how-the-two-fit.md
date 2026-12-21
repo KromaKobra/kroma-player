@@ -8,44 +8,50 @@ Read this before changing anything: it is the model the other documents assume.
 
 ## Who owns what
 
-Quilt solves exactly one problem for Nocturne — *where the panels go* — and
-nothing else. Drawing the music, talking to the view models, routing between
-pages and every pixel inside a panel stay Nocturne's.
+Quilt started as the answer to one question, *where the panels go*. Since the
+[theme migration](theme-migration.md) the GUI is a Quilt application: Quilt
+owns the window, the dock and every standard control, and Nocturne is the Quilt
+theme it wears. Drawing the music, talking to the view models and routing
+between pages are still Kroma's.
 
-| Concern | Owner after the change | Notes |
+| Concern | Owner | Notes |
 |---|---|---|
-| Panel arrangement: split, tab, resize, maximize, pop out | **Quilt** (`DockArea`, `DockPanel`) | Replaces the anchors in `gui/nocturne/main.qml` |
+| The window and its title bar | **Quilt** (`C.ApplicationWindow`, `C.TitleBar`) | `gui/nocturne/main.qml`; the native frame repair stays in `app/gui/native_window.py` |
+| Panel arrangement: split, tab, resize, maximize, pop out | **Quilt** (`DockArea`, `DockPanel`) | Kroma's dock shell is `components/docking/DockShell.qml` |
 | The split lines between panels, and their limits | **Quilt** (`SplitHandles`, `LayoutTree.js`) | The navigation rail stays outside the dock and uses `gui/nocturne/components/controls/ElasticResizeHandle.qml` |
-| Saving and restoring the arrangement | **Quilt** produces/consumes the JSON; **Nocturne** stores it through `settingsVM` | See [5](05-layouts-and-windows.md#saving-the-layout) |
-| Panel chrome: tab strip, drop preview, split-line highlight | **Quilt** draws it; **Nocturne** decides how it looks | Through Quilt's `Theme`, a `DockStyle` and painters — see [4](04-your-look-on-top.md) |
-| Window chrome: title bar, resize grips, player bar | **Nocturne** | Unchanged and outside the `DockArea` |
-| Which page is showing, history, tabs-inside-tabs, editors | **Nocturne** (`navigate()`, `selectTab()`, `NavigationHistory`) | Unchanged |
-| Everything a view draws, every view model it talks to | **Nocturne** | Unchanged |
-| Colours, fonts, accents, light/dark, reduced motion | **Nocturne** (`gui/nocturne/Nocturne/Theme.qml`) | Quilt's `Theme` is bound to it, one way |
+| Saving and restoring the arrangement | **Quilt** produces/consumes the JSON; **Kroma** stores it through `settingsVM` | See [5](05-layouts-and-windows.md#saving-the-layout) |
+| Buttons, fields, menus, tooltips, scroll bars, icons | **Quilt** (`Quilt.Controls`, `Quilt.Style`) | Kroma has no controls of its own that duplicate them |
+| Colours, fonts, sizes, timings, glyphs, how each kind of part looks | **Nocturne**, a Quilt theme (`gui/nocturne/Nocturne/`) | Its [guide](../../gui/nocturne/Nocturne/README.md) says where to change what |
+| The listener's choices: mode, accent, following the artwork, ambient, reduced motion | **Kroma** (`gui/nocturne/App/Appearance.qml`) | Hands Nocturne to Quilt's `S.Theme`, one way |
+| The player bar | **Kroma** (`components/playback/PlayerBar.qml`) | The window's footer, outside the `DockArea` |
+| Which page is showing, history, tabs-inside-tabs, editors | **Kroma** (`RouteScope`, `LiveRoutes`, `NavigationHistory`) | |
+| Everything a view draws, every view model it talks to | **Kroma** | Built from Quilt's controls and parts, in Quilt's roles |
 
-The rule that keeps this clean: **Quilt never imports Nocturne, and Nocturne's
-views never import Quilt.** Only the shell — `main.qml` plus two or three small
-files under `components/shell/` — sees both.
+The rule that keeps this clean: **Quilt never imports Nocturne, and Kroma's
+components never import Nocturne either.** Components read Quilt's roles
+through `S.ThemeScope.instance` and name a kind of part or a text style for
+anything only Nocturne draws. Only `App/Appearance.qml` imports the theme, so
+the GUI loads under any other Quilt theme; `tests/test_theme_guards.py` checks
+it under Soft and Bauhaus.
 
 ```mermaid
 flowchart TB
   subgraph pkg["gui/nocturne (one .kpi)"]
-    main["main.qml<br/><i>window, router, shell</i>"]
-    bridge["components/shell/QuiltTheme.qml<br/><i>Nocturne tokens → Quilt tokens</i>"]
-    views["views/ and components/<br/><i>unchanged</i>"]
-    noct["Nocturne/<br/><i>Theme, Icons, …</i>"]
-    subgraph quilt["Quilt/ (vendored)"]
-      dock["Quilt<br/><i>DockArea, DockPanel</i>"]
-      style["Quilt.Style<br/><i>Theme, ThemeSpec, painters</i>"]
-    end
+    main["main.qml<br/><i>C.ApplicationWindow, dock shell, player bar</i>"]
+    appearance["App/Appearance<br/><i>the listener's choices</i>"]
+    views["views/ and components/<br/><i>read S.ThemeScope.instance</i>"]
+    noct["Nocturne/<br/><i>the Quilt theme</i>"]
+  end
+  subgraph quilt["Quilt (native modules)"]
+    dock["Quilt<br/><i>DockArea, DockPanel</i>"]
+    style["Quilt.Style, Quilt.Controls<br/><i>Theme, parts, controls, icons</i>"]
   end
   main --> dock
   main --> views
-  main --> bridge
-  bridge --> style
-  bridge --> noct
+  appearance --> noct
+  appearance --> style
+  views --> style
   dock --> style
-  views --> noct
 ```
 
 ---
@@ -76,9 +82,9 @@ change how you write Nocturne's shell.
    to move it. There is no headerless mode today — see
    [4](04-your-look-on-top.md#the-tab-strip-question).
 5. **There is one `Theme` per application.** `Quilt.Style`'s `Theme` is a
-   singleton separate from Nocturne's `Theme` singleton. Quilt's docking reads
-   only Quilt's; making it look like Nocturne means feeding Nocturne's values
-   into it (see [4](04-your-look-on-top.md)).
+   singleton, and Nocturne is the spec it is given. A subtree can wear another
+   spec with `S.ThemeScope.spec`, which is how the sidebars get their tinted
+   material (see [theme.md](theme.md)).
 
 ---
 

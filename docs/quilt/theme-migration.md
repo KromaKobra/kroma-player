@@ -6,7 +6,7 @@ Read this if you are rebuilding Kroma Player's interface on the Quilt framework:
 
 **Reviewed against:** kroma-player `c8b4467` (`unstable`) and Quilt `v1.1.0-dev.1` (`a5d9deb`). As elsewhere in this folder, a path starting `quilt/` is in the Quilt repository. Paths starting `Nocturne/`, `App/` or `components/` are relative to the GUI package, `gui/nocturne/` until phase 8 renames it. Files this plan creates do not exist yet.
 
-Today `gui/nocturne` is a hand-built QML interface: its own window and title bar, its own buttons, menus and icons, and a token singleton, `gui/nocturne/Nocturne/Theme.qml`. Quilt only draws the dock. After this plan, the GUI is a Quilt application and Nocturne is one Quilt theme, shaped like the themes Quilt ships. That reverses several decisions in the [folder README](README.md) and [01](01-how-the-two-fit.md): Nocturne's `Theme` is no longer the source of truth, Nocturne's views import Quilt, and Quilt is no longer optional.
+Today `gui/nocturne` is a hand-built QML interface: its own window and title bar, its own buttons, menus and icons, and a token singleton, `Nocturne/Theme.qml`. Quilt only draws the dock. After this plan, the GUI is a Quilt application and Nocturne is one Quilt theme, shaped like the themes Quilt ships. That reverses several decisions in the [folder README](README.md) and [01](01-how-the-two-fit.md): Nocturne's `Theme` is no longer the source of truth, Nocturne's views import Quilt, and Quilt is no longer optional.
 
 ---
 
@@ -199,11 +199,11 @@ Values travel one way: from settings through `Appearance` into the spec, and fro
 
 | | Today |
 |---|---|
-| `gui/nocturne/Nocturne/Theme.qml` | 494 lines doing four jobs: colours for both modes; sizes, type and motion; 25 preferences and 3 session values, most of which have nothing to do with looks; and the mode and accent logic |
+| `Nocturne/Theme.qml` | 494 lines doing four jobs: colours for both modes; sizes, type and motion; 25 preferences and 3 session values, most of which have nothing to do with looks; and the mode and accent logic |
 | Reads of `Theme.` | About 2,770, in 125 of the 160 QML files |
 | The Quilt theme | The original docking files `NocturneSpec.qml` and `NocturneLook.qml` copied Theme’s values into Quilt’s roles. Only the dock and Quilt's controls draw with it |
 | The window | A plain `Window` with its own title bar (`components/shell/TitleBar.qml`), resize grips and backdrop. When Quilt fails to import, `gui/nocturne/main.qml` falls back to a second, hand-built shell, `components/shell/FixedShell.qml` |
-| Icons | 68 glyphs in `gui/nocturne/Nocturne/Icons.qml`, SVG on a 24-unit grid with paths, circles, ellipses, rectangles and fills, drawn as images. Quilt's `Icon` draws one stroked path on a 12-unit grid |
+| Icons | 68 glyphs in `Nocturne/Icons.qml`, SVG on a 24-unit grid with paths, circles, ellipses, rectangles and fills, drawn as images. Quilt's `Icon` draws one stroked path on a 12-unit grid |
 | Colour arithmetic in components | 137 `Theme.alpha` calls with about 40 different opacities, most of them hover and pressed colours worked out where they are used |
 | Text | 304 `Text` elements set family, size, colour and weight by hand, in 48 combinations. Ten combinations account for 174 of them; most of the rest take their colour from a state |
 | Nocturne's own controls | `AppButton` (117 uses), `MenuRow` (83), `IconButton` (35), `ToggleSwitch` (17), `NocturneTooltip` (16), `NocturneMenu` (15), `NocturneField` (13), drawn beside Quilt's equivalents |
@@ -445,7 +445,7 @@ Built inside the `Nocturne` module, beside `Theme.qml`. Nothing reads it yet exc
 1. `Nocturne/NocturneColors.qml`, an `S.Colors` subclass. It declares each Nocturne-only role with a one-line comment saying what it is for. It also works out the derived roles once, for both modes: `selection`, `textSelection`, `rowHover`, `accentGlow`, `controlFill`, and `driven` from `accent2`. It sets `imageScrim` and `imageInk`, which do not change with the mode.
 2. `Nocturne/NocturneDark.qml` and `Nocturne/NocturneLight.qml`: every value from `_darkTones` and `_lightTones`, under the new names. These files, `NocturneColors.qml` and `Accents.qml` are the only places a colour literal may appear.
 3. `Nocturne/Accents.qml`, a singleton: the six presets in today's shape, `{ label, a, b, la, lb }`. That is the shape `artworkPaletteVM` already produces, so a cover's pair and a preset are interchangeable.
-4. `Nocturne/Icons.js`: the glyphs from `gui/nocturne/Nocturne/Icons.qml`, renamed as in the name map, with the `filled` list written onto the shapes. The SVG markup itself moves unchanged.
+4. `Nocturne/Icons.js`: the glyphs from `Nocturne/Icons.qml`, renamed as in the name map, with the `filled` list written onto the shapes. The SVG markup itself moves unchanged.
 5. `Nocturne/fonts/`: move the Barlow files and their licence from the old assets directory. Update the font loaders in `Theme.qml` until Phase 4, the vault setup window in `app/vault/vault_setup.py` and its packaging paths in `kroma-player.spec`.
 6. `Nocturne/NocturneLook.qml` and `Nocturne/look/`: build the index from the original docking module’s `NocturneLook.qml`, giving each part style its own file. Build the painter of a `sidebar` kind from `components/shell/SidebarSurface.qml`, and the painter of the `canvas` kind, `AmbientCanvas.qml`, from `components/artwork/AmbientBackdrop.qml`, reading the Look's `artwork` and `ambient`. These are copies: the old files keep drawing until phases 4 and 5 delete them. Replace every `Theme.` read in them with `look.palette`, `look.tokens`, `look.type` or `look.metrics`. Add the first text styles:
 
@@ -564,7 +564,7 @@ One area per commit, each converted with [the recipe below](#converting-one-file
 
 ### Phase 7: retire the old QML
 
-1. Delete `gui/nocturne/Nocturne/Theme.qml`, `Icon.qml`, `Icons.qml`, `IconButton.qml`, `Pill.qml`, `NocturneTooltip.qml` and `EdgeScrollBar.qml`, and the wrappers from 6.1 once nothing calls them. `Nocturne/` now holds only the theme.
+1. Delete `Nocturne/Theme.qml`, `Icon.qml`, `Icons.qml`, `IconButton.qml`, `Pill.qml`, `NocturneTooltip.qml` and `EdgeScrollBar.qml`, and the wrappers from 6.1 once nothing calls them. `Nocturne/` now holds only the theme.
 2. Delete the parity test; with one source there is nothing left to compare.
 3. Add the guards (below), including loading the GUI under `Quilt.Themes.Soft` and `Quilt.Themes.Bauhaus`, which Kroma's Quilt runtime already includes.
 4. Move "Where to change what" into `Nocturne/README.md`, with a short note on adding a kind, a text style, a colour and an icon.

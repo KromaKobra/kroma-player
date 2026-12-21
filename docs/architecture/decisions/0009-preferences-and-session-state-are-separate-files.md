@@ -4,7 +4,7 @@
 **Affects:** `app/session.py`, `app/settings/document.py`, `app/settings/file.py`,
 `app/settings/store.py`, `app/viewmodels/settings_view_model.py`,
 `app/viewmodels/gui_view_model.py`, `app/bootstrap.py`, `app/main.py`,
-`app/gui/installer.py`, `app/backup/layout.py`, `gui/nocturne/Nocturne/Theme.qml`
+`app/gui/installer.py`, `app/backup/layout.py`, and Nocturne's `Theme.qml` (since replaced by `gui/nocturne/App/Appearance.qml`, `ViewPrefs.qml` and `Session.qml`)
 
 ## Context
 

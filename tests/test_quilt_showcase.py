@@ -8,11 +8,16 @@ import re
 import subprocess
 import sys
 
+from PySide6.QtCore import QObject
 from PySide6.QtGui import QImage
+from PySide6.QtTest import QTest
 import pytest
+import shiboken6
 
 from app.gui.quilt import runtime_root
-from test_quilt_theme import SCRIPT, needs_quilt, problems
+from test_gui_bundle import rcc  # noqa: F401
+from test_quilt_theme import SCRIPT, load_script, needs_quilt, problems
+from test_theme_guards import declared, glyph_names
 
 ROOT = Path(__file__).resolve().parents[1]
 SHOWCASE = ROOT / "gui" / "nocturne" / "previews" / "QuiltShowcase.qml"
@@ -57,6 +62,30 @@ def test_showcase_loads_themed_and_closes_cleanly(tmp_path):
     assert problems(ran.stderr.splitlines()) == []
     shots = sorted(path.name for path in tmp_path.glob("*.png"))
     assert shots == sorted(f"{mode}-{page}.png" for mode in ("dark", "light")
-                           for page in ("controls", "fields", "tokens", "icons", "lists"))
+                           for page in ("controls", "fields", "tokens", "kinds", "icons", "lists"))
     image = QImage(str(tmp_path / "dark-controls.png"))
     assert (image.width(), image.height()) == (1440, 900)
+
+
+@needs_quilt
+def test_the_showcase_shows_every_kind_text_style_and_icon(qt_app, rcc, tmp_path):  # noqa: F811
+    """Whatever NocturneLook.qml declares and Icons.js draws has a place in the showcase."""
+    script = load_script()
+    engine, window = script.build_engine(tmp_path, showcase=True)
+    dock = window.findChild(QObject, "dock")
+    for panel in ("tokens", "kinds", "icons"):
+        dock.openPanel(panel)
+    QTest.qWait(100)
+    # Through the visual tree: a Repeater's delegates are not the window's QObject children.
+    shown, items = set(), [window.contentItem()]
+    while items:
+        item = items.pop()
+        shown.add(item.objectName())
+        items.extend(item.childItems())
+    parts, styles = declared()
+    missing = ({f"kind-{name}" for name in parts} | {f"textStyle-{name}" for name in styles}
+               | {f"icon-{name}" for name in glyph_names()}) - shown
+    assert missing == set()
+    window.close()
+    del window
+    shiboken6.delete(engine)

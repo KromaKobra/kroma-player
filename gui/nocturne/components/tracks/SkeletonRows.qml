@@ -47,8 +47,8 @@ Item {
 
     // One full brighten-and-dim. Slow on purpose: this is a thing to notice and
     // then stop noticing, and anything faster reads as urgency the wait does not
-    // have. Raw milliseconds because the Theme durations are transition lengths
-    // — `slow` is 340ms, a third of one half-cycle here.
+    // have. Raw milliseconds because the theme's durations are transition lengths
+    // — `durationSlow` is 340ms, a third of one half-cycle here.
     property int period: 1800
 
     // 0 to 1, and the only thing the bars read.

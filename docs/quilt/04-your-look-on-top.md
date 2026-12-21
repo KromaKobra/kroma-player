@@ -32,7 +32,7 @@ between panels (`components/shell/PanelDividers.qml`).
 ## One source of truth
 
 There are two `Theme` singletons in the package: Nocturne's
-(`gui/nocturne/Nocturne/Theme.qml`, the truth for every colour, size and
+(`Theme.qml`, since deleted; it was the truth for every colour, size and
 duration), and Quilt's (`QS.Theme`, which docking reads). The rule:
 
 > **Nocturne's `Theme` is never written from Quilt's side. Quilt's `Theme` is

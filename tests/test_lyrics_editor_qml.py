@@ -30,7 +30,6 @@ if str(REPO_ROOT) not in sys.path:
 
 HARNESS = """
 import QtQuick
-import Nocturne
 import "components/playback"
 
 Window {

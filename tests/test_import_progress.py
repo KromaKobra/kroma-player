@@ -213,7 +213,6 @@ def test_the_status_cell_follows_the_queue(qt_app, vm, tmp_path):
     source.write_text(
         """
         import QtQuick
-        import Nocturne
         import "file:///%s"
 
         Item {

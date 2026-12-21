@@ -235,7 +235,6 @@ def test_the_live_track_list_pools_its_rows(qt_app, backend):
 
     harness = """
     import QtQuick
-    import Nocturne
     import "components/tracks"
 
     Item {

@@ -39,7 +39,6 @@ from conftest import gui_engine
 # resolved against that rather than against the GUI package.
 HARNESS = """
 import QtQuick
-import Nocturne
 import "%s"
 
 Item {
@@ -121,7 +120,7 @@ def build(qt_app, tmp_path):
 def _settle(qt_app, ms=340):
     """Let the window render, which is what runs the layout and the animations.
 
-    Longer than `Theme.normal`, so a width that is still animating has landed by
+    Longer than the theme's `motion.duration`, so a width that is still animating has landed by
     the time anything reads it, and short of the tooltip's own delay, so nothing
     here has to wait on a popup it is not testing.
     """

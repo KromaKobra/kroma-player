@@ -103,7 +103,7 @@ def _pump_until(app, predicate, timeout: float = 3.0) -> bool:
     """Run the event loop until *predicate* holds.
 
     Needed for anything behind a `Behavior`: the opacity of a disabled button
-    animates over `Theme.fast`, so the value one `processEvents` after the
+    animates over `motion.durationFast`, so the value one `processEvents` after the
     change is still the old one on its way down.
     """
     deadline = time.monotonic() + timeout

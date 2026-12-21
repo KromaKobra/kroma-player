@@ -22,7 +22,6 @@ def controls(qt_app):
     engine.warnings.connect(lambda errors: warnings.extend(e.toString() for e in errors))
     engine.loadData(b'''
 import QtQuick
-import Nocturne
 import "components/settings"
 Window {
     id: window

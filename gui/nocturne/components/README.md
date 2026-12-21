@@ -2,8 +2,8 @@
 
 Reusable QML lives in folders named for its responsibility. Complete pages live
 in `../views/`, grouped by feature. `../main.qml` composes the window, shell,
-and destinations. The `../Nocturne/` module owns the theme, icons and its
-existing public primitives. The `../App/` module owns the listener's choices
+and destinations. The `../Nocturne/` module is the Quilt theme and nothing
+else; see [its guide](../Nocturne/README.md). The `../App/` module owns the listener's choices
 (`Appearance`, `ViewPrefs`, `Session`), formatting, selection, clipboard and
 input helpers.
 
@@ -11,7 +11,7 @@ input helpers.
 | --- | --- |
 | `artwork/` | `CoverArt`, `CornerMask` |
 | `chips/` | `EntityChips`, artist/album pickers, `ChipStack`, `ContributorChips` |
-| `controls/` | `ElasticResizeHandle`, general buttons, fields, menus, labels, `ViewHeader`, `Toast` |
+| `controls/` | `ElasticResizeHandle`, `CheckRow`, `InfoRow`, `EmptyGlyph`, menu items (`ActionMenuItem`, `PanelMenuRow`, `PinMenuRow`), `ViewHeader`, `Toast` |
 | `docking/` | The Quilt shell: `DockShell` (placement, undo, session), `PanelChrome` (a view's heading), `BrowsePanel`, `WorkspaceStore` (named workspaces), and `Workspace.js` (what a saved layout may hold, and the built-in ones) |
 | `dialogs/` | Shared prompts and playlist, backup, export, consent, update dialogs, `WorkspacesDialog` |
 | `editing/` | Metadata field/slider rows, external IDs, album split/unify dialogs |
@@ -28,7 +28,14 @@ metadata editing belongs in `editing/`; a generally reusable confirmation belong
 in `dialogs/`. Shared collection geometry belongs in `library/`, while track
 selection, row gestures, and column arithmetic belong in `tracks/`.
 
-Import `Nocturne` for the theme and `App` for the app's singletons and helpers. Types in the same directory resolve
+Import Quilt under a name: `Quilt.Style as S` for the theme, parts and icons,
+and `Quilt.Controls as C` for buttons, fields, labels and the rest. Import `App`
+for the app's singletons and helpers. Never import `Nocturne`: a component
+takes `readonly property S.ThemeInstance theme: S.ThemeScope.instance`, reads
+Quilt's roles (`theme.palette`, `theme.type`, `theme.metrics`, `theme.motion`),
+draws a surface with states as an `S.Part` with a `name` and a `kind`, and
+writes text as a `C.Label` with a `textStyle`. `tests/test_theme_guards.py`
+holds these rules. Types in the same directory resolve
 automatically; import other component directories explicitly when using their
 types. For example, `tracks/TrackTable.qml` imports `../artwork` for cover art
 and `../library` for shared collection layouts. Views import the component groups

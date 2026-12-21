@@ -6,8 +6,8 @@ import Kroma.Settings 1.0
 // Where the listener was: the page, the Settings tab and the Library's face.
 //
 // Kept in session.json, so deleting it resets the app to a fresh-looking launch
-// without touching a single preference. The keys and defaults are the ones
-// Theme.qml used. See ViewPrefs.qml for why these are real properties.
+// without touching a single preference. The keys and defaults are the ones the
+// GUI has always stored. See ViewPrefs.qml for why these are real properties.
 QtObject {
     id: root
 

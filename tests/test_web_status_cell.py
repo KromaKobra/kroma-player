@@ -41,7 +41,7 @@ def _cell(qt_app, tmp_path, *, track_id, uid=7):
     source.write_text(
         """
         import QtQuick
-        import Nocturne
+        import Quilt.Style as S
         import "file:///%s"
 
         Item {
@@ -49,7 +49,7 @@ def _cell(qt_app, tmp_path, *, track_id, uid=7):
             property alias tint: cell.stateColor
             property alias tip: cell.stateTooltip
             property alias done: cell.inLibrary
-            property color positive: Theme.positive
+            property color positive: S.Theme.palette.success
             TrackStatusCell {
                 id: cell
                 statusMode: "source"

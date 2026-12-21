@@ -122,12 +122,12 @@ def test_directions_come_from_the_catalog(catalog):
 
 HARNESS = """
 import QtQuick
-import Nocturne
+import Quilt.Style as S
 
 Window {
     id: window
     width: 1300; height: 80; visible: true
-    color: Theme.bg
+    color: S.Theme.palette.canvas
 
     property var requests: []
     property string field: ""
@@ -156,7 +156,7 @@ Window {
         }
     }
 
-    Component.onCompleted: layout.setBudget(width - 2 * header.sideMargin, Theme.gap)
+    Component.onCompleted: layout.setBudget(width - 2 * header.sideMargin, S.Theme.metrics.spacing)
 }
 """
 

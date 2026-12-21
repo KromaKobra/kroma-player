@@ -47,15 +47,15 @@ STORED = {
 STORED_SESSION = {"navIndex": 4, "settingsTab": 2, "libraryMode": 1}
 
 HOLDER = b"""import QtQuick
-import Nocturne
 import App
+import Quilt.Style as S
 QtObject {
     property QtObject appearance: Appearance
     property QtObject viewPrefs: ViewPrefs
     property QtObject session: Session
-    property color bg: Theme.bg
-    property color accent: Theme.accent
-    property color panelLine: Theme.panelLine
+    property color bg: S.Theme.palette.canvas
+    property color accent: S.Theme.palette.accent
+    property color panelLine: S.Theme.instance.look.panelDivider.rest.fill
 }
 """
 
@@ -149,7 +149,7 @@ def test_a_change_is_kept_under_its_key_in_its_file(store, load, singleton, key,
 
 
 def test_theme_draws_with_the_listeners_choices(store, load):
-    """Theme holds looks only, and picks its tones from Appearance."""
+    """The theme holds looks only, and picks its tones from Appearance."""
     load, _ = load
     holder = load()
     appearance = holder.property("appearance")

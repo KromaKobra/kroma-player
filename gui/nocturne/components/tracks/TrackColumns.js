@@ -15,7 +15,7 @@
  *
  * A `.pragma library` file is shared, stateless, and cannot see QML singletons.
  * That is why there are no colours here and no `Fmt` calls: `renderer` names a
- * format that TrackTable's delegate applies, and Theme does the colouring.
+ * format that TrackTable's delegate applies, and the theme does the colouring.
  */
 
 // Geometry shared with TrackTable.qml and TrackColumnHeader.qml. The row and

@@ -1050,7 +1050,7 @@ def test_shutdown_puts_the_queue_in_the_session_and_the_volume_in_the_settings(r
 
 
 def test_the_settings_singleton_is_registered_over_the_same_store(qt_app, registry):
-    """`Kroma.Settings` is what lets Theme.qml persist without its own file.
+    """`Kroma.Settings` is what lets the App singletons persist without a file of their own.
 
     A view model of its own, because Qt will not let one registered instance be
     reached from two engines — but over the *store* the rest of the app uses,

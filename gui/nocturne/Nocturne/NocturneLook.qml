@@ -13,12 +13,10 @@ S.Look {
     property bool sidebar: false
     property bool windowDividers: false
 
-    // Local dimensions until the owning parts and components migrate.
+    // The larger radii, for the styles in look/ that draw cards, tiles,
+    // dialogs and artwork. Quilt has no role for them.
     readonly property int radiusLg: 16
     readonly property int radiusXl: 22
-    readonly property int rowHeight: 58
-    readonly property int navWidth: 74
-    readonly property int playerHeight: 86
 
     // Quilt parts
     canvas: Parts.CanvasStyle { look: themeLook }

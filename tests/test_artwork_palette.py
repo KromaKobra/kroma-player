@@ -88,10 +88,10 @@ def test_worker_delivers_palette_and_theme_toggle_restores_preset(qt_app, tmp_pa
     component = QQmlComponent(engine)
     component.setData(b'''
         import QtQuick
-        import Nocturne
         import App
+        import Quilt.Style as S
         QtObject {
-            property color accent: Theme.accent
+            property color accent: S.Theme.palette.accent
             property var prefs: Appearance
             property Binding bridge: Binding {
                 target: Appearance

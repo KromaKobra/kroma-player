@@ -84,7 +84,6 @@ def _build(qt_app, *, height=600, width=800, active=False, row_height=58,
 
     harness = f"""
     import QtQuick
-    import Nocturne
     import "components/tracks"
 
     Item {{
@@ -162,7 +161,7 @@ def test_a_bar_sits_exactly_where_a_row_card_will(qt_app):
     """The figures are TrackTable's, not this component's.
 
     A row's drawn card is inset from the list edge by `sideMargin - 8`, and its
-    backdrop takes a pixel off the top and bottom at `Theme.radius`. A bar that
+    backdrop takes a pixel off the top and bottom at `metrics.radius`. A bar that
     used its own numbers would be a placeholder the rows do not land on, and the
     arrival would read as a jump rather than a fill.
     """
@@ -310,7 +309,7 @@ def test_the_bars_stay_quieter_than_the_progress_bar(qt_app):
 def test_the_bars_are_a_tint_and_not_a_colour(qt_app):
     """Alpha over the theme's own text colour, never a literal grey.
 
-    Theme.qml's standing rule. A hex literal here would be one colour in both
+    The theme's standing rule. A hex literal here would be one colour in both
     themes, and invisible in one of them — so the bar has to be transparent, and
     the same hue the text is.
     """

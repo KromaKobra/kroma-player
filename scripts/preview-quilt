@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Show Nocturne's controls beside Quilt's in the Nocturne theme.
+"""Show Quilt's controls in the Nocturne theme.
 
     python scripts/preview-quilt                  # a window to try
     python scripts/preview-quilt --capture DIR    # PNGs of each theme and state, then exit
@@ -20,7 +20,7 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 
 HUES = (18, 140, 265)
-COMPARED = ("button", "primary", "icon", "field", "choice", "segments", "switch", "check", "slider")
+SAMPLES = ("button", "primary", "icon", "field", "choice", "segments", "switch", "check", "slider")
 
 
 def cover(hue):
@@ -166,41 +166,39 @@ def enter_state(window, item, state):
 
 
 def state_sheet(window):
-    """Each compared control by each state, Nocturne's on the left of a cell."""
-    from PySide6.QtCore import QPointF, QRectF, Qt
+    """Each sample control by each state."""
+    from PySide6.QtCore import QPointF, QRectF
     from PySide6.QtGui import QColor, QImage, QPainter
     from PySide6.QtQuick import QQuickItem
     from PySide6.QtTest import QTest
 
     states = ("rest", "hover", "pressed", "focus")
-    width, height, side, head = 500, 52, 80, 28
+    width, height, side, head = 250, 52, 80, 28
     ratio = window.effectiveDevicePixelRatio()
-    sheet = QImage(int((side + len(states) * width) * ratio), int((head + len(COMPARED) * height) * ratio),
+    sheet = QImage(int((side + len(states) * width) * ratio), int((head + len(SAMPLES) * height) * ratio),
                    QImage.Format.Format_RGB32)
     sheet.setDevicePixelRatio(ratio)
     sheet.fill(window.property("color"))
     painter = QPainter(sheet)
     painter.setPen(QColor("#888888"))
     for column, state in enumerate(states):
-        painter.drawText(QPointF(side + column * width, 18), f"{state}: Nocturne, Quilt")
+        painter.drawText(QPointF(side + column * width, 18), state)
     QTest.qWait(250)
     resting = window.grabWindow()
-    for row, name in enumerate(COMPARED):
+    for row, name in enumerate(SAMPLES):
         top = head + row * height
         painter.drawText(QPointF(8, top + 30), name)
-        pair = window.findChild(QQuickItem, name)
+        item = window.findChild(QQuickItem, name).property("control")
         for column, state in enumerate(states):
-            for half, kit in enumerate(("nocturne", "quilt")):
-                item = pair.property(kit)
-                shot = resting
-                if state != "rest":
-                    undo = enter_state(window, item, state)
-                    QTest.qWait(180)
-                    shot = window.grabWindow()
-                    undo()
-                rect = scene_rect(item).adjusted(-6, -6, 6, 6)
-                cell = QRectF(side + column * width + half * width / 2, top, rect.width(), rect.height())
-                painter.drawImage(cell, shot, QRectF(rect.topLeft() * ratio, rect.size() * ratio))
+            shot = resting
+            if state != "rest":
+                undo = enter_state(window, item, state)
+                QTest.qWait(180)
+                shot = window.grabWindow()
+                undo()
+            rect = scene_rect(item).adjusted(-6, -6, 6, 6)
+            cell = QRectF(side + column * width, top, rect.width(), rect.height())
+            painter.drawImage(cell, shot, QRectF(rect.topLeft() * ratio, rect.size() * ratio))
     painter.end()
     return sheet
 
@@ -271,7 +269,7 @@ def capture_showcase(engine, window, out, only):
         prefs.setProperty("reducedMotion", plain)
         # Each shot raises these panels in their tab groups; "lists" shows the other tabs.
         for page, panels in (("controls", ("appearance", "controls")), ("fields", ("fields",)),
-                             ("tokens", ("tokens",)), ("icons", ("icons",)), ("lists", ("library", "queue"))):
+                             ("tokens", ("tokens",)), ("kinds", ("kinds",)), ("icons", ("icons",)), ("lists", ("library", "queue"))):
             shot = f"{name}-{page}"
             if only and shot not in only and name not in only:
                 continue

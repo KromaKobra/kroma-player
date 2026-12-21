@@ -35,7 +35,6 @@ def wall(qt_app, tmp_path):
     harness = tmp_path / "ReflowHarness.qml"
     harness.write_text(f'''
 import QtQuick
-import Nocturne
 import App
 import "{(directory / 'components' / 'library').as_uri()}"
 Window {{

@@ -1,24 +1,21 @@
 pragma ComponentBehavior: Bound
 
 import QtQuick
-import Nocturne
 import QtQuick.Layouts
 import App
 import Quilt as Q
 import Quilt.Controls as C
 import Quilt.Style as S
-import "../components/artwork"
-import "../components/controls"
-import "../components/library"
 import "../components/playback"
 import "../components/settings"
 
-// Nocturne's controls beside Quilt's in Nocturne's theme, inside real dock
-// groups. Development only: main.qml never loads it. Run it with
-// scripts/preview-quilt, which keeps its settings in memory.
+// Quilt's standard controls in Nocturne's theme, inside real dock groups, with
+// the appearance settings beside them to change live. Development only:
+// main.qml never loads it. Run it with scripts/preview-quilt, which keeps its
+// settings in memory.
 //
-// Each row of the comparison is named, with its two controls in `nocturne` and
-// `quilt`, which is how tests/test_quilt_theme.py finds them.
+// Each sample is named, with its control in `control`, which is how
+// tests/test_quilt_theme.py finds it.
 Window {
     id: window
     readonly property S.ThemeInstance theme: S.ThemeScope.instance
@@ -65,22 +62,16 @@ Window {
         textStyle: "caption"
     }
 
-    // One control, twice.
-    component Pair: RowLayout {
-        id: pair
+    // One control, with its name beside it.
+    component Sample: RowLayout {
+        id: sample
         property string label: ""
-        property Item nocturne: null
-        property Item quilt: null
+        property Item control: null
         spacing: theme.metrics.spacingLarge
-        Caption { text: pair.label; Layout.preferredWidth: 78 }
+        Caption { text: sample.label; Layout.preferredWidth: 78 }
         Item {
-            data: [pair.nocturne]
-            implicitHeight: pair.nocturne ? pair.nocturne.height : 0
-            Layout.preferredWidth: 220
-        }
-        Item {
-            data: [pair.quilt]
-            implicitHeight: pair.quilt ? pair.quilt.height : 0
+            data: [sample.control]
+            implicitHeight: sample.control ? sample.control.height : 0
             Layout.preferredWidth: 220
         }
     }
@@ -110,11 +101,12 @@ Window {
                 width: parent.width - 2 * x
                 spacing: theme.metrics.spacingSmall
 
-                Pill {
-                    objectName: "modePill"
-                    model: Appearance.modeLabels
-                    value: model[Appearance.modeKeys.indexOf(Appearance.themeMode)]
-                    onEdited: value => Appearance.setMode(Appearance.modeKeys[model.indexOf(value)])
+                C.SegmentedButton {
+                    objectName: "mode"
+                    width: parent.width
+                    model: Appearance.modeKeys.map((key, i) => ({ text: Appearance.modeLabels[i], value: key }))
+                    value: Appearance.themeMode
+                    onEdited: key => Appearance.setMode(key)
                 }
                 Flow {
                     width: parent.width
@@ -162,53 +154,40 @@ Window {
                 y: theme.metrics.spacingLarge
                 spacing: theme.metrics.spacing
 
-                RowLayout {
-                    spacing: theme.metrics.spacingLarge
-                    SectionLabel { Layout.preferredWidth: 78 }
-                    SectionLabel { text: "NOCTURNE"; Layout.preferredWidth: 220 }
-                    SectionLabel { text: "QUILT"; Layout.preferredWidth: 220 }
-                }
-                Pair {
+                Sample {
                     objectName: "button"
                     label: "Button"
-                    nocturne: SettingButton { text: "Rescan" }
-                    quilt: C.Button { text: "Rescan"; font.pixelSize: theme.type.fontSizeSmall }
+                    control: C.Button { text: "Rescan"; font.pixelSize: theme.type.fontSizeSmall }
                 }
-                Pair {
+                Sample {
                     objectName: "primary"
                     label: "Main action"
-                    nocturne: AppButton { text: "Import"; variant: "filled" }
-                    quilt: C.Button { text: "Import"; primary: true; font.weight: Font.DemiBold; horizontalPadding: 16 }
+                    control: C.Button { text: "Import"; primary: true; font.weight: Font.DemiBold; horizontalPadding: 16 }
                 }
-                Pair {
+                Sample {
                     objectName: "disabled"
                     label: "Disabled"
-                    nocturne: AppButton { text: "Import"; variant: "filled"; enabledAction: false }
-                    quilt: C.Button { text: "Import"; primary: true; enabled: false; font.weight: Font.DemiBold; horizontalPadding: 16 }
+                    control: C.Button { text: "Import"; primary: true; enabled: false; font.weight: Font.DemiBold; horizontalPadding: 16 }
                 }
-                Pair {
+                Sample {
                     objectName: "icon"
                     label: "Icon"
-                    nocturne: IconButton { iconName: "settings" }
-                    quilt: C.IconButton { iconName: "settings"; tip: "Settings" }
+                    control: C.IconButton { iconName: "settings"; tip: "Settings" }
                 }
-                Pair {
+                Sample {
                     objectName: "field"
                     label: "Text"
-                    nocturne: NocturneField { width: 220; height: theme.metrics.controlHeight; placeholder: "Title" }
-                    quilt: C.TextField { width: 220; placeholderText: "Title" }
+                    control: C.TextField { width: 220; placeholderText: "Title" }
                 }
-                Pair {
+                Sample {
                     objectName: "choice"
                     label: "Choice"
-                    nocturne: ChoiceSetting { width: 220; controlWidth: 220; height: theme.metrics.controlHeight; stacked: false; options: ["Opus", "FLAC", "MP3"]; currentIndex: 0 }
-                    quilt: C.ComboBox { width: 220; model: ["Opus", "FLAC", "MP3"]; currentIndex: 0; font.pixelSize: theme.type.fontSizeSmall }
+                    control: C.ComboBox { width: 220; model: ["Opus", "FLAC", "MP3"]; currentIndex: 0; font.pixelSize: theme.type.fontSizeSmall }
                 }
-                Pair {
+                Sample {
                     objectName: "segments"
                     label: "Segments"
-                    nocturne: Pill { options: ["Queue", "History"] }
-                    quilt: C.SegmentedButton {
+                    control: C.SegmentedButton {
                         property string shown: "Queue"
                         model: ["Queue", "History"]
                         font.pixelSize: theme.type.fontSizeSmall
@@ -216,43 +195,25 @@ Window {
                         onEdited: value => shown = value
                     }
                 }
-                Pair {
+                Sample {
                     objectName: "switch"
                     label: "Switch"
-                    nocturne: ToggleSwitch {
-                        width: 220
-                        height: theme.metrics.controlHeight
-                        label: "Normalise"
-                        onToggled: value => checked = value
-                    }
-                    quilt: C.Switch { text: "Normalise"; onEdited: value => checked = value }
+                    control: C.Switch { text: "Normalise"; onEdited: value => checked = value }
                 }
-                Pair {
+                Sample {
                     objectName: "check"
                     label: "Check"
-                    nocturne: CheckRow { width: 220; label: "Lyrics"; onToggled: value => checked = value }
-                    quilt: C.CheckBox { text: "Lyrics"; checked: true; onEdited: value => checked = value }
+                    control: C.CheckBox { text: "Lyrics"; checked: true; onEdited: value => checked = value }
                 }
-                Pair {
+                Sample {
                     objectName: "slider"
                     label: "Slider"
-                    nocturne: TileSizeSlider { viewportWidth: 1000; sliderWidth: 160; onSizeRequested: size => tileSize = size }
-                    quilt: C.Slider { width: 160; value: 0.4; onEdited: next => value = next }
+                    control: C.Slider { width: 160; value: 0.4; onEdited: next => value = next }
                 }
-                Pair {
+                Sample {
                     objectName: "menu"
                     label: "Menu"
-                    nocturne: SettingButton {
-                        text: "Open"
-                        onClicked: nocturneMenu.popup(this, 0, height + 4)
-                        NocturneMenu {
-                            id: nocturneMenu
-                            MenuRow { text: "Play next" }
-                            MenuRow { text: "Edit track"; shortcutHint: "E" }
-                            MenuRow { text: "Unavailable"; enabled: false }
-                        }
-                    }
-                    quilt: C.Button {
+                    control: C.Button {
                         text: "Open"
                         font.pixelSize: theme.type.fontSizeSmall
                         onClicked: quiltMenu.popup(this, 0, height + 4)

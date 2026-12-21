@@ -25,7 +25,6 @@ def scrolling(qt_app, request):
     qml = '''
 import QtQuick
 import QtQuick.Controls
-import Nocturne
 import "components/library"
 import "components/tracks"
 Window {

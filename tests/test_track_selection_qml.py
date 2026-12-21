@@ -77,7 +77,6 @@ def table(qt_app, tmp_path):
     harness = tmp_path / "SelectionHarness.qml"
     harness.write_text(f'''
 import QtQuick
-import Nocturne
 import "{(directory / 'components' / 'tracks').as_uri()}"
 Window {{
     width: 900; height: 300; visible: true

@@ -77,7 +77,7 @@ Item {
     // The resting shape, and the one place the stack's proportions live. A chip
     // at rest is a circle: `collapsedWidth` equals `chipHeight`, and the 3px of
     // fill plus the 1px border ringing the 24px avatar is what makes one face
-    // legible on top of the next. No new Theme token — the ring is the chip's
+    // legible on top of the next. No new theme colour — the ring is the chip's
     // own body.
     //
     // The ring is the number written down and the face is what is left over,

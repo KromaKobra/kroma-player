@@ -196,11 +196,12 @@ def test_the_marks_colour_and_glyph_exist(qt_app, tmp_path):
     source.write_text(
         """
         import QtQuick
-        import Nocturne
+        import Quilt.Style as S
 
         Item {
-            property color warning: Theme.warning
-            property string glyph: Icons.svg("warning", "#000000", 2.8)
+            property color warning: S.Theme.palette.warning
+            S.Icon { id: glyph; theme: S.ThemeScope.instance; visible: false; name: "warning" }
+            property bool known: glyph.names.indexOf("warning") >= 0
         }
         """,
         encoding="utf-8",
@@ -212,8 +213,6 @@ def test_the_marks_colour_and_glyph_exist(qt_app, tmp_path):
     assert roots, "probe failed to load"
 
     assert roots[0].property("warning").name() == "#fbbf24"
-    glyph = roots[0].property("glyph")
-    assert glyph.startswith("data:image/svg+xml"), glyph[:40]
-    assert "%3Cpath" in glyph or "<path" in glyph, "the warning glyph draws nothing"
+    assert roots[0].property("known") is True, "the theme has no warning glyph"
 
     del engine

@@ -6,8 +6,8 @@ import sys
 # Which Quilt is pinned lives in packaging/quilt/quilt.lock.json; scripts/fetch-quilt
 # installs it into runtime_root(), scripts/build-quilt builds one there from source.
 
-# Nocturne's controls beside Quilt's, inside Nocturne's own bundle. No launch
-# loads it: scripts/preview-quilt, the smoke test and the theme tests do.
+# Quilt's standard controls in Nocturne's theme, inside Nocturne's own bundle. No
+# launch loads it: scripts/preview-quilt, the smoke test and the theme tests do.
 PREVIEW_ENTRY = "previews/QuiltPreview.qml"
 # Every Quilt control in Nocturne's theme, in one window: scripts/preview-quilt --showcase.
 SHOWCASE_ENTRY = "previews/QuiltShowcase.qml"

@@ -96,7 +96,6 @@ def isolated_rail(qt_app):
 
     qml = """
 import QtQuick
-import Nocturne
 import "components/shell"
 
 Window {

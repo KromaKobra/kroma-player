@@ -30,6 +30,11 @@ Window {
     readonly property S.Part largeArtworkShape: S.Part { name: "largeArtwork"; kind: S.Part.Item; theme: S.ThemeScope.instance; showFace: false }
     readonly property S.Part artworkShape: S.Part { name: "artwork"; kind: S.Part.Item; theme: S.ThemeScope.instance; showFace: false }
 
+    // Every named kind and text style the theme declares, in the order its
+    // Look lists them. Read from the Look, so a new one shows up here by itself.
+    readonly property var kindNames: theme.look.data.filter(style => style.name && style.rest !== undefined).map(style => style.name)
+    readonly property var textStyleNames: theme.look.data.filter(style => style.name && style.rest === undefined).map(style => style.name)
+
     // Stand-ins for a playing track: covers to take the backdrop from, and the
     // palettes extracted from them, in the shape of artworkPaletteVM.palette.
     property var covers: []
@@ -109,7 +114,7 @@ Window {
         default property alias content: flow.data
         width: parent ? parent.width : 0
         spacing: theme.metrics.spacing
-        SectionLabel { id: heading }
+        C.Label { id: heading; textStyle: "title" }
         Flow {
             id: flow
             width: group.width
@@ -194,7 +199,7 @@ Window {
             // One checkable item per panel, ticked while the panel is open.
             Instantiator {
                 model: [appearancePanel, libraryPanel, controlsPanel, fieldsPanel, tokensPanel,
-                        iconsPanel, queuePanel, inspectorPanel]
+                        kindsPanel, iconsPanel, queuePanel, inspectorPanel]
                 delegate: S.Action {
                     required property Q.DockPanel modelData
                     text: modelData.title
@@ -282,7 +287,7 @@ Window {
             row: [
                 { tabs: ["appearance", "library"], current: "appearance", size: 0.18 },
                 { column: [
-                    { tabs: ["controls", "fields", "tokens", "icons"], current: "controls" },
+                    { tabs: ["controls", "fields", "tokens", "kinds", "icons"], current: "controls" },
                     { tabs: ["queue"], size: 0.24 }
                 ], size: 0.57 },
                 { tabs: ["inspector"], size: 0.25 }
@@ -305,7 +310,7 @@ Window {
                 width: parent.width - 2 * x
                 spacing: theme.metrics.spacingSmall
 
-                SectionLabel { text: "MODE" }
+                C.Label { text: "MODE"; textStyle: "title" }
                 C.SegmentedButton {
                     objectName: "mode"
                     width: parent.width
@@ -314,7 +319,7 @@ Window {
                     onEdited: key => Appearance.setMode(key)
                 }
 
-                SectionLabel { text: "ACCENT"; topPadding: theme.metrics.spacing }
+                C.Label { text: "ACCENT"; textStyle: "title"; topPadding: theme.metrics.spacing }
                 C.ComboBox {
                     objectName: "accent"
                     width: parent.width
@@ -323,7 +328,7 @@ Window {
                     onEdited: key => Appearance.setAccent(key)
                 }
 
-                SectionLabel { text: "BACKDROP"; topPadding: theme.metrics.spacing }
+                C.Label { text: "BACKDROP"; textStyle: "title"; topPadding: theme.metrics.spacing }
                 C.Button {
                     text: window.cover < 0 ? "Play a cover" : "Cover " + (window.cover + 1) + " of " + window.palettes.length
                     iconName: "play"
@@ -677,8 +682,8 @@ Window {
 
         // --------------------------------------------------- centre: tokens
 
-        // What the theme hands Quilt: the palette's roles, Nocturne's type
-        // sizes and its corner radii.
+        // What the theme hands Quilt: the palette's roles, the text styles and
+        // the corner radii.
         Q.DockPanel {
             id: tokensPanel
             panelId: "tokens"
@@ -686,12 +691,12 @@ Window {
 
             Page {
                 Group {
-                    title: "QUILT PALETTE, FROM THEME.QML"
+                    title: "QUILT PALETTE"
                     Repeater {
                         model: ["canvas", "surface", "raised", "control", "controlHover", "controlFill", "border",
                                 "well", "text", "textSecondary", "textTertiary", "accent", "accent2", "accentInk",
-                                "driven", "error", "warning", "danger", "dangerInk", "selection", "textSelection",
-                                "rowHover"]
+                                "driven", "error", "warning", "success", "danger", "dangerInk", "selection",
+                                "textSelection", "rowHover", "scrim"]
                         delegate: Column {
                             id: swatch
                             required property string modelData
@@ -716,32 +721,26 @@ Window {
                 }
 
                 Group {
-                    title: "TYPE"
+                    title: "TEXT STYLES"
                     Column {
                         spacing: theme.metrics.spacingSmall
                         Repeater {
-                            model: [["fzHero", theme.look.textStyles.hero?.size ?? theme.type.fontSize, theme.type.fontFamilyTitle, "Night Ferries"],
-                                    ["fzTitle", theme.look.textStyles.pageTitle?.size ?? theme.type.fontSize, theme.type.fontFamilyTitle, "The Lanterns"],
-                                    ["fzLarge", theme.look.textStyles.heading?.size ?? theme.type.fontSize, theme.type.fontFamily, "Albums"],
-                                    ["fzMed", theme.look.textStyles.subheading?.size ?? theme.type.fontSize, theme.type.fontFamily, "Glass Harbour"],
-                                    ["fzBody", theme.type.fontSize, theme.type.fontFamily, "Recorded on the last ferry out"],
-                                    ["fzSmall", theme.type.fontSizeSmall, theme.type.fontFamily, "12 tracks · 48 minutes"],
-                                    ["fzTiny", theme.look.textStyles.fine?.size ?? theme.type.fontSize, theme.type.fontFamily, "SECTION HEADING"],
-                                    ["fzMicro", theme.look.textStyles.micro?.size ?? theme.type.fontSize, theme.type.fontFamily, "FLAC · 44.1 kHz"]]
+                            model: window.textStyleNames
                             delegate: Row {
                                 id: sample
-                                required property var modelData
+                                required property string modelData
+                                readonly property S.TextStyle style: theme.look.textStyles[modelData]
+                                objectName: "textStyle-" + modelData
                                 spacing: theme.metrics.spacingLarge
                                 Caption {
                                     width: 110
                                     anchors.baseline: shown.baseline
-                                    text: sample.modelData[0] + " · " + sample.modelData[1]
+                                    text: sample.modelData + " · " + sample.style.size
                                 }
                                 C.Label {
                                     id: shown
-                                    text: sample.modelData[3]
-                                    font.family: sample.modelData[2]
-                                    font.pixelSize: sample.modelData[1]
+                                    text: "Recorded on the last ferry out"
+                                    textStyle: sample.modelData
                                 }
                             }
                         }
@@ -771,6 +770,54 @@ Window {
             }
         }
 
+        // ---------------------------------------------------- centre: kinds
+
+        // Each of Nocturne's named kinds at rest, hovered, pressed and checked,
+        // with its ink on it.
+        Q.DockPanel {
+            id: kindsPanel
+            panelId: "kinds"
+            title: "Kinds"
+
+            Page {
+                Group {
+                    title: "NOCTURNE'S KINDS: REST, HOVERED, PRESSED, CHECKED"
+                    Repeater {
+                        model: window.kindNames
+                        delegate: Column {
+                            id: entry
+                            required property string modelData
+                            objectName: "kind-" + modelData
+                            spacing: theme.metrics.spacingTiny
+                            Row {
+                                spacing: theme.metrics.spacingTiny
+                                Repeater {
+                                    model: ["rest", "hovered", "pressed", "checked"]
+                                    delegate: S.Part {
+                                        id: face
+                                        required property string modelData
+                                        width: 44
+                                        height: 30
+                                        name: entry.modelData
+                                        kind: S.Part.Button
+                                        hovered: modelData === "hovered"
+                                        pressed: modelData === "pressed"
+                                        checked: modelData === "checked"
+                                        C.Label {
+                                            anchors.centerIn: parent
+                                            text: "Aa"
+                                            color: face.ink
+                                        }
+                                    }
+                                }
+                            }
+                            Caption { text: entry.modelData }
+                        }
+                    }
+                }
+            }
+        }
+
         // ---------------------------------------------------- centre: icons
 
         Q.DockPanel {
@@ -788,6 +835,7 @@ Window {
                         delegate: Column {
                             id: glyph
                             required property string modelData
+                            objectName: "icon-" + modelData
                             width: 84
                             spacing: theme.metrics.spacingTiny
                             S.Icon {

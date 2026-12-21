@@ -1,58 +1,95 @@
-# Nocturne's theme for Quilt
+# The Nocturne theme
 
-How Quilt's panels and controls come to look like Nocturne, how to use that in a window, and how to check it. The [docked window](shell/README.md) uses the same theme as the preview.
+Kroma's GUI is a Quilt application, and Nocturne is the Quilt theme it wears. This guide covers how the theme is put together, how a component uses it, and how to check it. To change a colour, a size or the look of one kind of part, go straight to the [Nocturne module guide](../../gui/nocturne/Nocturne/README.md): it says which file to open for each, and how to add a kind, a text style, a colour or an icon.
 
-Install the [native modules](native.md) before launching the GUI. The
-[Nocturne module guide](../../gui/nocturne/Nocturne/README.md) lists where
-to change each part of the theme.
+Install the [native modules](native.md) before launching the GUI. [The theme migration](theme-migration.md) records how the GUI got here.
 
 ## Try it
 
 ```sh
 python scripts/fetch-quilt                          # once
-python scripts/preview-quilt                        # a window to try
-python scripts/preview-quilt --capture /tmp/quilt   # pictures of every theme and state, no window
-python scripts/preview-quilt --showcase             # every Quilt control, laid out as an application
+python scripts/preview-quilt                        # Quilt's controls, with the appearance settings beside them
+python scripts/preview-quilt --capture /tmp/quilt   # pictures of each appearance and state, no window
+python scripts/preview-quilt --showcase             # every control, kind, text style and icon
 ```
 
-The preview shows each Nocturne control beside the Quilt control themed after it, inside real dock panels. The Appearance panel changes mode, accent, artwork, backdrop and motion live. Settings are kept in memory, so neither your vault nor your Nocturne preferences are read or written.
+The preview shows Quilt's standard controls in Nocturne's theme inside real dock panels, with Nocturne's seek bar, volume and meter. Its Appearance panel changes mode, accent, artwork, backdrop and motion live. Settings are kept in memory, so neither your vault nor your preferences are read or written.
 
-The showcase puts every public Quilt control in one window, the way an application would use them: a title bar with menus, two sidebars, pages of controls and fields, the palette and type sizes, Quilt's icons, a queue and a property inspector. The player bar across the bottom is Nocturne's own `PlayerBar`, as in the application, playing a stand-in track: its transport is not made of Quilt controls. The Theme menu changes the appearance live. `--showcase --capture DIR` saves each page in each appearance.
+The showcase lays out every public Quilt control the way an application would use them: a title bar with menus, two sidebars, pages of controls and fields, the palette, the text styles and corners, every named kind in four states, every icon, a queue and a property inspector. The player bar across the bottom is Kroma's own `PlayerBar`, playing a stand-in track. The Theme menu changes the appearance live. `--showcase --capture DIR` saves each page in each appearance.
 
-Offscreen captures use Qt's software renderer, which leaves Quilt's icons, knobs and spinners unclipped and sometimes where they were first laid out. A real window does not. For faithful pictures, capture in a virtual desktop, for example `kwin_wayland --virtual --socket NAME` and then `--platform wayland` with `WAYLAND_DISPLAY=NAME`. `sh tests/capture-reference.sh DIR` does that for the showcase and the application window together: it takes the reference pictures that [the theme migration](theme-migration.md) compares each phase against.
+Offscreen captures use Qt's software renderer, which leaves Quilt's icons, knobs and spinners unclipped and sometimes where they were first laid out. A real window does not. For faithful pictures, capture in a virtual desktop, for example `kwin_wayland --virtual --socket NAME` and then `--platform wayland` with `WAYLAND_DISPLAY=NAME`. `sh tests/capture-reference.sh DIR` does that for the showcase and the application window together.
 
-## The files
+## How it is put together
+
+The theme lives in `gui/nocturne/Nocturne/`, laid out like the themes Quilt ships (`quilt/themes/Soft`).
 
 | File | What it holds |
 |---|---|
-| [Nocturne.qml](../../gui/nocturne/Nocturne/Nocturne.qml) | Quilt spec with both palettes, type, icons, fonts, sizes and timing. |
-| [NocturneLook.qml](../../gui/nocturne/Nocturne/NocturneLook.qml) | Text styles and an index of the part styles in `look/`. |
-| [Appearance.qml](../../gui/nocturne/App/Appearance.qml) | Creates the page, shell and sidebar specs and binds Quilt to the listener's choices. |
-| [Theme.qml](../../gui/nocturne/Nocturne/Theme.qml) | Maps legacy names to the active Quilt instance for components still using them. |
-| [QuiltPreview.qml](../../gui/nocturne/previews/QuiltPreview.qml) | The preview window. `main.qml` never loads it. |
-| [QuiltShowcase.qml](../../gui/nocturne/previews/QuiltShowcase.qml) | Every Quilt control in one window. `tests/test_quilt_showcase.py` fails when Quilt gains a control the showcase leaves out. |
+| [Nocturne.qml](../../gui/nocturne/Nocturne/Nocturne.qml) | The `ThemeSpec`: both palettes, type, sizes, timings, fonts, glyphs, and which Look draws the parts. |
+| [NocturneDark.qml](../../gui/nocturne/Nocturne/NocturneDark.qml), [NocturneLight.qml](../../gui/nocturne/Nocturne/NocturneLight.qml) | Every colour in each mode. |
+| [NocturneColors.qml](../../gui/nocturne/Nocturne/NocturneColors.qml) | What both palettes share: the colours worked out from others, and the ones only Nocturne's Look uses (`look.tokens`). |
+| [Accents.qml](../../gui/nocturne/Nocturne/Accents.qml) | The six accent presets, each as a pair for dark and a pair for light. |
+| [NocturneLook.qml](../../gui/nocturne/Nocturne/NocturneLook.qml) | The index: which style file draws each of Quilt's kinds and each of Nocturne's named kinds, and the text styles. |
+| [look/](../../gui/nocturne/Nocturne/look/) | One `S.PartStyle` per kind, and the painters for the ambient backdrop and the sidebars' material. |
+| [Icons.js](../../gui/nocturne/Nocturne/Icons.js) | Every glyph, as SVG markup on a 24-unit grid. |
+| [Appearance.qml](../../gui/nocturne/App/Appearance.qml) | Not part of the theme: the listener's choices. It makes the specs and binds Quilt to them. |
+| [QuiltPreview.qml](../../gui/nocturne/previews/QuiltPreview.qml), [QuiltShowcase.qml](../../gui/nocturne/previews/QuiltShowcase.qml) | The two development windows above. `main.qml` loads neither. |
 
-The window still draws the artwork during Phase 4. Both the page and sidebar
-specs keep the dock canvas transparent so it shows through. The shell spec
-provides the window canvas painter for Phase 5.
+`Appearance` makes three specs from `Nocturne.qml` and keeps them for the life of the engine:
 
-## Use it in a window
+- **`page`** is installed as `S.Theme.spec`, the theme everything reads unless told otherwise. It draws no canvas, so the artwork backdrop shows through the dock.
+- **`shell`** is the window's own: `main.qml` sets it with `S.ThemeScope.spec`. Its canvas paints the ambient backdrop, and it draws the lines between the window's regions.
+- **`sidebar`** is for panels at the window's sides. It draws the translucent sidebar material, behind their tabs too. With Ambient off, the material is solid.
+
+Values travel one way: from the settings through `Appearance` into the specs, and from the specs into every component and control. Only the settings page writes to `Appearance`.
+
+## Use it in a component
 
 ```qml
-import App
-import Quilt as Q
+import QtQuick
+import Quilt.Controls as C
 import Quilt.Style as S
 
-Q.DockArea {
-    S.ThemeScope.spec: Appearance.page
-    Q.DockPanel { panelId: "main" }
-    Q.DockPanel { panelId: "details"; S.ThemeScope.spec: Appearance.sidebar }
+// A pinned item in a list.
+Item {
+    id: root
+    readonly property S.ThemeInstance theme: S.ThemeScope.instance
+    property string title
+    property string detail
+
+    implicitHeight: theme.metrics.controlHeight + theme.metrics.spacingSmall
+
+    S.Part {
+        id: face
+        anchors.fill: parent
+        name: "listRow"            // Nocturne draws it with look/ListRowStyle.qml;
+        kind: S.Part.Item          // another theme, as a list item
+        theme: root.theme
+        hovered: area.containsMouse
+    }
+    Row {
+        anchors.verticalCenter: parent.verticalCenter
+        x: theme.metrics.spacing
+        spacing: theme.metrics.spacingSmall
+        S.Icon { theme: root.theme; name: "pin"; color: face.ink }
+        C.Label { text: root.title; textStyle: "body"; color: face.ink }
+        C.Label { text: root.detail; textStyle: "meta" }
+    }
+    MouseArea { id: area; anchors.fill: parent; hoverEnabled: true }
 }
 ```
 
-- **Import Quilt under a name.** Both sides have a `Theme`, an `Icon`, a menu and a tooltip. Here, plain `Theme` is always Nocturne's and `S.Theme` is Quilt's.
-- **`page` is clear; `sidebar` is tinted.** A `page` panel draws no background, so the artwork backdrop shows through. A `sidebar` panel draws the same translucent material as Nocturne's sidebars, behind its tabs too. With Ambient off, that material is solid.
-- **Edit colours in the palettes or presets.** Only `Appearance` binds `S.Theme`. The legacy names follow Quilt automatically.
+- **Import Quilt under a name.** Quilt has a `Theme`, an `Icon`, a `Menu` and a `ToolTip`, and so does Qt.
+- **Read Quilt's roles, never Nocturne's.** `theme.palette`, `theme.type`, `theme.metrics` and `theme.motion`. A colour only Nocturne has is drawn inside the theme, by a named kind or text style.
+- **A surface with states is an `S.Part`** with a `name` and a `kind`. Hover and pressed colours belong in its style, not in the component. The content takes `ink` and `squish` from the part.
+- **Text is a `C.Label` with a `textStyle`.** Never set the family or size by hand.
+- **Durations come from `theme.motion`**, which is 0 under reduced motion. Movement that is not a duration reads `S.Theme.reduceMotion`.
+- **A true one-off colour** may stay as `theme.alpha(theme.palette.<role>, …)`, with a comment saying what it is.
+- **Inside the window, the theme is in place before anything draws.** A test that loads a component on its own builds its engine with `gui_engine` in `tests/conftest.py`, which installs it the same way.
+
+## Under another theme
+
+Every named kind and text style falls back to Quilt's own when the theme does not declare it: a `listRow` is drawn as the theme's list item, a `hint` as its body text. So the GUI loads and works under Quilt's Soft and Bauhaus themes, and looks like a Soft or Bauhaus application. If it does not, a component depends on Nocturne, and the component is what needs fixing. `tests/test_theme_guards.py` loads the whole window under both, with every page and every settings tab shown, and fails on any warning.
 
 ## Two rules that prevent real bugs
 
@@ -65,38 +102,37 @@ then and keep an empty one, leaving the panel's text black.
 
 ## What differs from Nocturne on purpose
 
+The GUI used to draw its own buttons, fields, menus and switches. Where Quilt's controls differ from those, the difference was kept on purpose, and it shows up against pictures taken before the change.
+
 | Part | Difference |
 |---|---|
-| Keyboard focus | Quilt's main button, icon button, segments and tick box can be reached with Tab and show it. Nocturne's `AppButton`, `IconButton`, `Pill` and `CheckRow` cannot be today. |
-| Text field, focused | A full 2-pixel accent edge, where `NocturneField` has a faint 1-pixel one. Quilt's dropdowns share this part and have no text cursor to show the focus. |
-| Disabled | Quilt fades its buttons to 50%, Nocturne's `AppButton` to 40%. Quilt sets this in the control, not the theme. |
-| Icon button | Quilt's icon is smaller. Keep Nocturne's `IconButton` where the icon is the point. |
-| Dropdown, held down | Quilt's has no pressed state. |
+| Keyboard focus | Buttons, icon buttons, segments, tick boxes and swatches can be reached with Tab and show a focus ring. The old controls could not. |
+| Text field, focused | A full 2-pixel accent edge, where the old field had a faint 1-pixel one. Quilt's dropdowns share this part. |
+| Disabled | Quilt fades its controls to 50%, where the old buttons faded to 40%. Quilt sets this in the control, not the theme. |
+| Dropdown, held down | No pressed state. |
 | Segments, switch thumb, menu rows | 36 pixels high instead of 32, 18 pixels across instead of 20, and 38 high instead of 34. |
 | Edges | Quilt paints a control's translucent edge over its fill, so it is a shade darker or lighter. |
-| Line beside a sidebar | Slightly dimmer in dark mode (25, 26, 30 against 29, 31, 37 in the phase 01 picture). Quilt draws it over the page, Nocturne over the sidebar. |
-
-`SeekBar`, `VolumeControl`, artwork and track selection stay Nocturne's own. Parts that only property inspectors use (knobs, collapsible sections, number steppers) take Quilt's defaults.
-
-Dock tabs cannot be reached from the keyboard. That is Quilt's behaviour rather than the theme's, and belongs to phase 04.
+| Hover | A part changes state at once. Rows and chips that used to fade in over 120 ms no longer do. |
+| Line beside a sidebar | Slightly dimmer in dark mode. Quilt draws it over the page, where it used to be drawn over the sidebar. |
 
 ## Checks
 
 ```sh
-python scripts/test-gui tests/test_theme_parity.py tests/test_quilt_theme.py
-python -m pytest -q tests/test_quilt_theme.py
+python scripts/test-gui tests/test_theme_guards.py tests/test_quilt_theme.py tests/test_quilt_showcase.py
 ```
 
-The tests run the compiled preview. They cover the theme being in place before the first frame, colours matching Nocturne's in seven appearances, live changes keeping every panel and control, panels letting the backdrop through, the focus, hover and pressed states, reduced motion, 100%, 150% and 200% scale, and a clean exit. They are skipped when Quilt is not built. `scripts/smoke-quilt` also loads the preview, as the `quilt_theme` stage, so a packaged build checks it too.
+- `test_theme_guards.py` holds the rules: colour literals only in the four colour files, no component importing `Nocturne` or reading `tokens`, no plain `Text` or hand-set font size, every kind, text style and icon name used in the GUI declared, the timings and fonts, and the whole GUI loading under Soft and Bauhaus.
+- `test_quilt_theme.py` runs the compiled preview. It covers the theme being in place before the first frame, following seven appearances, live changes keeping every panel and control, panels letting the backdrop through, the focus, hover and pressed states, reduced motion, 100%, 150% and 200% scale, and a clean exit.
+- `test_quilt_showcase.py` fails when Quilt gains a control, or Nocturne a kind, text style or icon, that the showcase leaves out.
 
-Pictures from a real graphics card (Vulkan, AMD Radeon RX 7700 XT, Qt 6.12.1), with Nocturne on the left of each pair:
+They need the native modules, and the preview tests are skipped without them. `scripts/smoke-quilt` also loads the preview, as the `quilt_theme` stage, so a packaged build checks it too.
+
+Pictures from a real graphics card (Vulkan, AMD Radeon RX 7700 XT, Qt 6.12.1), taken in phase 3 of the migration, with Nocturne's old controls on the left of each pair:
 
 - States: [dark](theme/states-dark.png), [light](theme/states-light.png)
 - Following a cover: [dark](theme/artwork-dark.png), [light](theme/artwork-light.png)
 
-They came from the preview running in an invisible desktop, with no window shown. `--platform wayland` captures on whichever desktop `WAYLAND_DISPLAY` names.
-
-A live change was timed in the preview, software rendering, 30 changes each. The times include Nocturne's own controls in the same window and leave out drawing the next frame.
+A live change was timed in the preview at the same point, with software rendering, 30 changes each. The times include the old controls in the same window and leave out drawing the next frame.
 
 | Change | Median | Slowest |
 |---|---|---|

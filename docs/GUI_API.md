@@ -1525,7 +1525,8 @@ row out from under the cursor.
 
 A single-line text field will take a multi-line paste and render it as one
 unreadable run, so intercept the paste yourself and ask `splitPastedLines` where
-it breaks. `nocturne` does this with `forwardMultilinePaste` on `NocturneField`.
+it breaks. `nocturne` does this in `LyricsPane.qml`: each row's field takes the paste key
+itself when the clipboard holds more than one line.
 
 `parseTimes` is the fourth for editors that *draw* the timings rather than only
 listing them — a timeline that lays each line out as tall as it is long needs

@@ -31,7 +31,6 @@ from conftest import gui_engine
 # resolved against that rather than against the GUI package.
 HARNESS = """
 import QtQuick
-import Nocturne
 import "%s"
 
 Item {

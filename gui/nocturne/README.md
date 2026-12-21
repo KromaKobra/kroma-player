@@ -366,7 +366,7 @@ the two numbers and cannot get out of step with itself, including for a tab
 restored from `session.json` rather than clicked.
 
 The travel is one page margin, not one page width. A full-width slide at
-`Theme.normal` is around five thousand pixels a second, which reads as a flinch
+the theme's `motion.duration` is around five thousand pixels a second, which reads as a flinch
 rather than a movement, and takes the direction — the only thing the gesture has
 to say — down with it. A short offset under a fade is what the eye reads it
 from. The fade itself is symmetric and unshaped, the same bare `duration` the
@@ -388,13 +388,14 @@ so opening Settings no longer probes audio devices nobody asked about.
 ```
 main.qml              Window, navigation, view switching, shortcuts, session
 gui.json              Package manifest
-Nocturne/             QML module — design tokens and primitives; looks only
-  Theme.qml, Icons.qml  compatibility names and legacy SVG icons
-  Accents.qml           six accent presets shared by both themes
-  Nocturne.qml          active two-mode Quilt theme spec
-  NocturneLook.qml      part index and text styles
+Nocturne/             QML module — the Quilt theme and nothing else; see Nocturne/README.md
+  Nocturne.qml          the ThemeSpec: type, sizes, timings, palettes, look, fonts, icons
+  NocturneLook.qml      which style draws each kind of part; the text styles
+  NocturneColors.qml    colours only Nocturne's Look uses
+  NocturneDark.qml, NocturneLight.qml  each mode's colours
+  Accents.qml           six accent presets, in both modes
+  Icons.js              every glyph, as SVG markup on a 24-unit grid
   look/, fonts/         part styles, painters and bundled Barlow family
-  Icon, IconButton, Pill, NocturneTooltip, EdgeScrollBar
 App/                  QML module — the app's own singletons and helpers
   Appearance.qml        owns the Quilt specs and the choices for mode, accent, artwork, ambient,
                         reduced motion
@@ -410,7 +411,8 @@ App/                  QML module — the app's own singletons and helpers
 components/           Reusable pieces, grouped by responsibility
   artwork/              covers, shared corner masks, ambient background
   chips/                artist/album pickers and contributor chip stacks
-  controls/             buttons, fields, menus, labels, headers, toast
+  controls/             tick rows, info rows, menu items, page headers, toast,
+                        empty-page glyph
   docking/              the Quilt shell, its headings, saved layouts, browse panels
                         and theme, see docs/quilt/shell/README.md
   dialogs/              shared prompts, playlists, backup/export, consent, updates
@@ -423,8 +425,10 @@ components/           Reusable pieces, grouped by responsibility
   settings/             searchable controls, pane, tab bar, vault move guide
   shell/                commands and routing, pages, title bar tools, navigation
   tracks/               TrackTable, rows, columns, skeletons, TrackColumns.js
-previews/             development windows; scripts/preview-quilt opens QuiltPreview,
-                      and with --showcase, QuiltShowcase (every Quilt control)
+previews/             development windows; scripts/preview-quilt opens QuiltPreview
+                      (Quilt's controls with live appearance settings), and with
+                      --showcase, QuiltShowcase (every control, kind, text style
+                      and icon)
 views/                Complete destinations, grouped by feature
   editing/              AlbumEditView, ArtistEditView, TrackEditView
   importing/            ImportView
@@ -483,8 +487,9 @@ Import used to live inside the Library page, swapping that page's track list out
 from under it whenever a run was in flight. It is its own destination now, so
 neither feature has to make room for the other.
 
-Icons are generated at runtime from path data in `Icons.qml`; sidebar paths are
-copied from the concept and every glyph inherits its colour from the theme.
+Icons are the theme's: SVG markup in `Nocturne/Icons.js`, drawn by Quilt's
+`S.Icon`. Sidebar paths are copied from the concept, and every glyph takes its
+colour from the theme.
 
 ## Import states
 
@@ -591,8 +596,8 @@ playing". Four gestures do it:
   ListView's `contentItem` because a Flickable takes for itself any press its
   content did not want.
 - **Escape**, handled on the focus scope in `RouteScope.qml` alongside the
-  transport keys. A focused `NocturneField` clears its own text first and only
-  passes Escape on once it is already empty.
+  transport keys. A focused `C.TextField` takes Escape first to undo an edit
+  it has not committed, and passes it on when there is nothing to undo.
 - **Pressing the ambient background.** A catcher behind the whole window picks
   up every press that nothing in front of it claimed. Buttons, scroll bars and
   track rows take their own presses; the title bar, the transport and the

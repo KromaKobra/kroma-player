@@ -73,9 +73,10 @@ with in one place.
 | Decision | Why | Where |
 |---|---|---|
 | Vendor `Quilt/` (docking + `Style/` only) inside the package | A GUI package must be self-contained; the bundle's root is already on the import path | [2](02-vendoring-quilt.md) |
-| Always import Quilt **qualified** (`import Quilt as Q`) | `import Quilt` re-exports a `Theme`, `Icon`, `Menu` and `ToolTip` that collide with Nocturne's and Qt's | [2](02-vendoring-quilt.md#name-collisions) |
+| Always import Quilt **qualified** (`import Quilt as Q`, `Quilt.Style as S`, `Quilt.Controls as C`) | Quilt has a `Theme`, `Icon`, `Menu` and `ToolTip` whose names collide with Qt's | [2](02-vendoring-quilt.md#name-collisions) |
 | Title bar and player bar stay outside the dock | They are window chrome, not content; the title bar is the frameless drag region | [1](01-how-the-two-fit.md#what-becomes-a-panel) |
 | The whole view stack is **one** panel at first | `navigate()` and its history, tabs and editors keep working untouched | [1](01-how-the-two-fit.md#why-the-router-stays) |
-| Nocturne's `Theme` stays the source of truth; Quilt's follows it | One place to change a colour; accents and artwork-following keep working | [4](04-your-look-on-top.md) |
+| Nocturne is a Quilt theme, and nothing else; Quilt's `S.Theme` is the only theme components read | One place to change a colour, the theme; the GUI still works under any other Quilt theme | [theme-migration.md](theme-migration.md), [theme.md](theme.md) |
+| The listener's look choices live in `App/Appearance.qml`, which hands the theme to Quilt | A choice is not a colour; accents and artwork-following keep working | [theme.md](theme.md) |
 | Layouts persist through `settingsVM.setSessionValue`, never Quilt's `autoSaveKey` | [ADR 0009](../architecture/decisions/0009-preferences-and-session-state-are-separate-files.md): a GUI keeps no settings of its own | [5](05-layouts-and-windows.md#saving-the-layout) |
 | Pop-outs ship disabled in the first phase | They are the only part that touches the window manager and the Windows frameless repair | [6](06-rollout-and-testing.md) |

@@ -19,12 +19,12 @@ def header(qt_app):
     engine.warnings.connect(lambda errors: warnings.extend(e.toString() for e in errors))
     engine.loadData(b'''
 import QtQuick
-import Nocturne
+import Quilt.Style as S
 import "components/library"
 Window {
     id: window
     width: 900; height: 240; visible: true
-    color: Theme.bg
+    color: S.Theme.palette.canvas
     property int playRequests: 0
     property int shuffleRequests: 0
     property int optionsRequests: 0
