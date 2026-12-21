@@ -22,6 +22,7 @@ import QtQuick.Controls
 import Nocturne
 import "components/library"
 import "components/shell"
+import "components/controls"
 Window {
     id: probe
     width: 1000; height: 400; visible: true
@@ -51,17 +52,20 @@ Window {
             ScrollBar.vertical: EdgeScrollBar {}
         }
     }
-    SidebarResizeHandle {
+    ElasticResizeHandle {
         id: handle; objectName: "handle"
         x: panel.x - width / 2; height: parent.height
         expandedWidth: 260; minimumExpandedWidth: 240
         maximumWidth: 520; rightSidebar: true; reducedMotion: true
         onResizeCommitted: probe.commits += 1
     }
-    ResizeGrips {
-        targetWindow: QtObject {
-            property int visibility: Window.Windowed
-            function startSystemResize(edges) { probe.windowResizes += 1 }
+    flags: Qt.Window | Qt.FramelessWindowHint
+    PlayerMenuBar { width: parent.width; height: 0 }
+    Component.onCompleted: {
+        for (const frame of probe.contentItem.children) {
+            if (frame.objectName !== "resizeFrame") continue
+            for (const grip of frame.children)
+                if (grip.edges !== undefined) grip.pressedChanged.connect(() => { if (grip.pressed) probe.windowResizes++ })
         }
     }
 }

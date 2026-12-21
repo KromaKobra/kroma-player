@@ -5,7 +5,7 @@ import App
 import Quilt.Style as S
 
 // Compatibility names for views still importing Nocturne. Reading Appearance
-// installs the app theme even when the fixed shell loads before any dock.
+// installs the app theme for standalone components too.
 QtObject {
     readonly property S.ThemeInstance _t: Appearance.page && S.Theme.instance
 

@@ -65,6 +65,8 @@ def gui(qt_app, tmp_path_factory):
     assert roots, "the GUI failed to load"
     qt_app.processEvents()
 
+    roots[0].go(8)
+    _settle(qt_app)
     yield roots[0], qt_app, registry
 
     del engine

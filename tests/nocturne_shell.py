@@ -1,6 +1,4 @@
-"""Run the same real-window fixtures against either Nocturne layout."""
-import os
-
+"""Load the Quilt window for real-window tests."""
 from PySide6.QtCore import QEventLoop, QTimer, QUrl
 from PySide6.QtQuick import QQuickItem
 
@@ -8,15 +6,11 @@ from conftest import GUI, gui_engine
 
 
 def load_window(engine, directory=GUI):
-    """Load the GUI's main window into *engine*, in the fixed shell unless
-    KROMA_TEST_QUILT_SHELL=1 asks for Quilt's."""
-    candidate = os.environ.get("KROMA_TEST_QUILT_SHELL") == "1"
     gui_engine(engine, directory)
-    engine.setInitialProperties({"quiltShell": candidate})
     engine.load(QUrl.fromLocalFile(str(directory / "main.qml")))
     if engine.rootObjects():
         dock = engine.rootObjects()[0].findChild(QQuickItem, "nocturneDock")
-        assert (dock is not None) == candidate, "wrong shell loaded, check scripts/fetch-quilt"
+        assert dock is not None, "wrong shell loaded, check scripts/fetch-quilt"
 
 
 def wait(milliseconds):

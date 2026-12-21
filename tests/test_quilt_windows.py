@@ -19,7 +19,7 @@ pytestmark = pytest.mark.skipif(
 
 @pytest.fixture
 def floating(backend, compiled):  # noqa: F811
-    compiled[0].setInitialProperties({"quiltShell": True, "quiltWindows": True})
+    compiled[0].setInitialProperties({"quiltWindows": True})
     shell = Shell(backend, compiled)
     shell.store.save(1, LYRICS, "manual", write_tag=False)
     shell.play(1)
@@ -156,7 +156,7 @@ def test_cancel_and_recover_without_flag(floating, backend, compiled):  # noqa: 
     shell.window.close()
     settle()
     shiboken6.delete(shell.window)
-    compiled[0].setInitialProperties({"quiltShell": True, "quiltWindows": False})
+    compiled[0].setInitialProperties({"quiltWindows": False})
     again = Shell(backend, compiled)
     assert again.panel("lyrics").property("isOpen")
     again.dock.openPanel("lyrics")

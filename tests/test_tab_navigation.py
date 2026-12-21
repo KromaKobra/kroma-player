@@ -1,19 +1,4 @@
-"""Pages opened inside a tab, and how you get back out of them.
-
-Every rail entry is a tab. An artist, an album, a track editor or a playlist
-opens *inside* the tab it belongs to — Artists, Albums, Songs, Playlists —
-wherever it was asked for from, and the rail lights that tab rather than
-growing an entry of its own. The back arrow on such a page goes up one level in
-the same tab; the title bar's history is how you return to anything else.
-
-So the rules these tests hold:
-
-- the rail lists tabs and nothing else;
-- a page lights its tab, and Back goes up one level within it;
-- a tab keeps the page you left it on, and choosing the tab you are already on
-  takes you to its root;
-- a playlist is a history entry like any other page;
-- leaving an editor by its back arrow asks before throwing edits away.
+"""Navigation through the rail, the browsing tab, and its history.
 
 The module-scoped ``gui`` fixture and ``_call`` are shared with other tests.
 """
@@ -25,6 +10,7 @@ from pathlib import Path
 
 import pytest
 from PySide6.QtCore import QObject
+from PySide6.QtQuick import QQuickItem
 
 from test_album_search_rows import _load, backend  # noqa: F401 (fixture)
 
@@ -214,55 +200,38 @@ def test_a_page_opened_from_another_tab_lands_in_its_own(app, opener, view, tab,
     ("openAlbum", "albumView", ALBUMS_MODE),
     ("editTrack", "trackEditView", SONGS_MODE),
 ])
-def test_back_goes_up_to_the_tab_not_to_where_it_was_opened_from(app, opener, page, mode):
+def test_back_returns_to_the_opening_panel(app, opener, page, mode):
     window, qt_app, registry, warnings = app
     model = {"openArtist": 0, "openAlbum": 1, "editTrack": 2}[opener]
     _call(window, qt_app, opener, _ids(registry, _models()[model])[0])
-
     _back(window, qt_app, page)
-
-    assert window.property("viewIndex") == LIBRARY_VIEW_INDEX, (
-        "Back left the tab — history is the way back to the Queue, not the arrow"
-    )
-    assert _item(window, "navRail").property("libraryMode") == mode
+    assert window.property("viewIndex") == QUEUE_VIEW_INDEX
 
 
-@pytest.mark.parametrize("opener,editor,page,parent", [
-    ("editArtist", "artistEditView", "artistView", ARTIST_VIEW_INDEX),
-    ("editAlbum", "albumEditView", "albumView", ALBUM_VIEW_INDEX),
+@pytest.mark.parametrize("open_page,opener,editor,page,parent", [
+    ("openArtist", "editArtist", "artistEditView", "artistView", ARTIST_VIEW_INDEX),
+    ("openAlbum", "editAlbum", "albumEditView", "albumView", ALBUM_VIEW_INDEX),
 ])
-def test_an_editors_back_returns_to_its_entity_page(app, opener, editor, page, parent):
+def test_an_editors_back_returns_to_its_entity_page(app, open_page, opener, editor, page, parent):
     window, qt_app, registry, warnings = app
     model = 0 if opener == "editArtist" else 1
-    _call(window, qt_app, opener, _ids(registry, _models()[model])[0])
-
+    entity = _ids(registry, _models()[model])[0]
+    _call(window, qt_app, open_page, entity)
+    _call(window, qt_app, opener, entity)
     _back(window, qt_app, editor)
     assert window.property("viewIndex") == parent
-
     _back(window, qt_app, page)
-    assert window.property("viewIndex") == LIBRARY_VIEW_INDEX
+    assert window.property("viewIndex") == QUEUE_VIEW_INDEX
 
 
-def test_a_tab_keeps_its_page_and_choosing_it_again_goes_to_its_root(app):
+def test_rail_opens_the_collection_after_visiting_a_record(app):
     window, qt_app, registry, warnings = app
-    artist = _ids(registry, _models()[0])[0]
-    _call(window, qt_app, "openArtist", artist)
-
+    _call(window, qt_app, "openArtist", _ids(registry, _models()[0])[0])
     _choose_tab(window, qt_app, QUEUE_VIEW_INDEX)
     _choose_tab(window, qt_app, LIBRARY_VIEW_INDEX, ARTISTS_MODE)
-    assert window.property("viewIndex") == ARTIST_VIEW_INDEX, (
-        "coming back to Artists lost the artist that was open in it"
-    )
-    assert registry.get_service("artist_edit_view_model").artistId == artist
-
-    _choose_tab(window, qt_app, LIBRARY_VIEW_INDEX, ARTISTS_MODE)
-    assert window.property("viewIndex") == LIBRARY_VIEW_INDEX, (
-        "choosing the tab you are on should go to its root"
-    )
-
-    # Another Library tab keeps its own page, not this one's.
-    _choose_tab(window, qt_app, LIBRARY_VIEW_INDEX, ALBUMS_MODE)
     assert window.property("viewIndex") == LIBRARY_VIEW_INDEX
+    assert _lit_tab(window) == "Artists"
+    _choose_tab(window, qt_app, LIBRARY_VIEW_INDEX, ALBUMS_MODE)
     assert _lit_tab(window) == "Albums"
 
 
@@ -291,13 +260,13 @@ def test_a_playlist_is_a_history_entry(app):
     window, qt_app, registry, warnings = app
     first, second = _playlists(registry, ["First", "Second"])
     page = _item(window, "playlistsView")
-    history = window.findChild(QObject, "navigationHistory")
 
     _call(window, qt_app, "openPlaylist", first)
     _call(window, qt_app, "openPlaylist", second)
     assert page.property("openId") == second
     assert _lit_tab(window) == "Playlists"
 
+    history = _item(window, "contentArea").property("history")
     cursor = history.property("cursor")
     _call(window, qt_app, "visitHistory", cursor - 1)
     assert page.property("openId") == first
@@ -309,20 +278,17 @@ def test_a_playlist_is_a_history_entry(app):
 
     _back(window, qt_app, "playlistsView")
     assert page.property("openId") == -1
-    assert window.property("viewIndex") == PLAYLISTS_VIEW_INDEX
+    assert window.property("viewIndex") == QUEUE_VIEW_INDEX
     assert not warnings, [w.toString() for w in warnings]
 
 
-def test_the_playlists_tab_keeps_its_playlist_and_pops_like_the_others(app):
+def test_the_playlists_rail_entry_opens_the_collection(app):
     window, qt_app, registry, warnings = app
     (only,) = _playlists(registry, ["Only"])
     page = _item(window, "playlistsView")
     _call(window, qt_app, "openPlaylist", only)
 
     _choose_tab(window, qt_app, QUEUE_VIEW_INDEX)
-    _choose_tab(window, qt_app, PLAYLISTS_VIEW_INDEX)
-    assert page.property("openId") == only
-
     _choose_tab(window, qt_app, PLAYLISTS_VIEW_INDEX)
     assert page.property("openId") == -1
 
@@ -331,15 +297,15 @@ def test_a_deleted_playlist_in_history_leaves_the_current_one_open(app):
     window, qt_app, registry, warnings = app
     first, second = _playlists(registry, ["First", "Second"])
     page = _item(window, "playlistsView")
-    history = window.findChild(QObject, "navigationHistory")
     _call(window, qt_app, "openPlaylist", first)
     _call(window, qt_app, "openPlaylist", second)
+    history = _item(window, "contentArea").property("history")
     cursor = history.property("cursor")
 
     registry.get_service("playlists_view_model").deletePlaylist(first)
     _call(window, qt_app, "visitHistory", cursor - 1)
 
-    assert history.property("cursor") == cursor
+    assert history.property("cursor") == cursor - 1
     assert page.property("openId") == second
     assert registry.get_service("playlist_tracks_view_model").playlistId == second
 
@@ -365,17 +331,11 @@ def test_back_on_an_editor_with_unsaved_edits_asks_first(app):
     dialog.close()
     assert artist.isDirty, "keeping the edits lost them"
 
-    # Stepping away to another tab is not leaving them: the tab keeps its editor.
-    _choose_tab(window, qt_app, QUEUE_VIEW_INDEX)
-    _choose_tab(window, qt_app, LIBRARY_VIEW_INDEX, ARTISTS_MODE)
-    assert window.property("viewIndex") == ARTIST_EDIT_VIEW_INDEX
-    assert artist.name == "Unsaved artist"
-
     _back(window, qt_app, "artistEditView")
     dialog.confirmed.emit()
     dialog.close()
     _settle(qt_app)
-    assert window.property("viewIndex") == ARTIST_VIEW_INDEX
+    assert window.property("viewIndex") == QUEUE_VIEW_INDEX
     assert not artist.isDirty and artist.name == original
 
 

@@ -1,15 +1,13 @@
 import QtQuick
 import QtQuick.Controls
-import QtQuick.Window
+import Quilt.Controls as C
 import Nocturne
 import App
 import "../controls"
 
-// The native drag surface sits behind real controls, also over the sidebars.
+// Kroma navigation in the leading slot of Quilt’s title bar.
 Item {
     id: root
-    property var workspace: null
-    property var targetWindow: null
     property real sidebarWidth: 240
     property Item sidebarToggleControl: null
     readonly property bool sidebarHovered: sidebarHover.hovered
@@ -38,24 +36,8 @@ Item {
         root.historyRequested(index)
     }
     Keys.onEscapePressed: root.searchDismissed()
-    function toggleMaximised() {
-        if (!targetWindow || targetWindow.visibility === Window.FullScreen) return
-        if (targetWindow.visibility === Window.Maximized) targetWindow.showNormal()
-        else targetWindow.showMaximized()
-    }
-
-    MouseArea {
-        objectName: "titleBarDragRegion"
-        anchors.fill: parent
-        acceptedButtons: Qt.AllButtons
-        onPressed: function (mouse) {
-            if (mouse.button === Qt.LeftButton && root.targetWindow)
-                root.targetWindow.startSystemMove()
-        }
-        onDoubleClicked: function (mouse) {
-            if (mouse.button === Qt.LeftButton) root.toggleMaximised()
-        }
-    }
+    // Align with the rail across Quilt's leading slot inset.
+    transform: Translate { x: -6 }
 
     // Passive observation spans the sidebar's header without taking presses
     // away from native dragging or the rail's floating collapse control.
@@ -118,59 +100,32 @@ Item {
         }
     }
 
-    // Buttons provide keyboard activation and accessible names. Feedback is
-    // immediate on press; there is no timer or animation on the input path.
-    component ChromeButton: Button {
-        id: button
-        property string glyph: ""
-        property string hint: Accessible.name
-        property bool closing: false
-        implicitWidth: 36; implicitHeight: 36
-        padding: 0
-        hoverEnabled: true
-        opacity: enabled ? 1 : 0.35
-        Accessible.name: text
-        background: Rectangle {
-            radius: 6
-            color: button.closing && (button.hovered || button.down) ? Theme.closeHover
-                : button.down ? Theme.alpha(Theme.text, 0.14)
-                : button.hovered ? Theme.alpha(Theme.text, 0.07) : "transparent"
-            border.width: button.visualFocus ? 1 : 0
-            border.color: Theme.accent
-        }
-        contentItem: Item {
-            Icon {
-                anchors.centerIn: parent
-                name: button.glyph; size: 17
-                color: button.closing && (button.hovered || button.down)
-                    ? Theme.closeHoverInk : Theme.dim
-            }
-        }
-        NocturneTooltip { text: button.hint; visible: button.hovered }
-    }
-
     Row {
         id: navigation
         x: root.sidebarWidth + 16
         anchors.verticalCenter: parent.verticalCenter
         spacing: 4
-        ChromeButton {
+        C.IconButton {
             objectName: "navigationHistoryButton"
-            text: "Navigation history"; glyph: "clock"
+            tip: "Navigation history"; iconName: "clock"
             onClicked: {
                 if (history.opened) history.close()
                 else { root.historyOpened(); history.open() }
             }
         }
-        ChromeButton {
+        C.IconButton {
             objectName: "navigationBackButton"
-            text: root.historyOf ? "Back in " + root.historyOf : "Back"; hint: text + " (Alt+Left)"; glyph: "chevronLeft"
+            text: root.historyOf ? "Back in " + root.historyOf : "Back"
+            tip: text + " (Alt+Left)"
+            iconName: "chevron-left"
             enabled: root.canGoBack
             onClicked: root.backRequested()
         }
-        ChromeButton {
+        C.IconButton {
             objectName: "navigationForwardButton"
-            text: root.historyOf ? "Forward in " + root.historyOf : "Forward"; hint: text + " (Alt+Right)"; glyph: "chevronRight"
+            text: root.historyOf ? "Forward in " + root.historyOf : "Forward"
+            tip: text + " (Alt+Right)"
+            iconName: "chevron-right"
             enabled: root.canGoForward
             onClicked: root.forwardRequested()
         }
@@ -182,57 +137,13 @@ Item {
         x: navigation.x + navigation.width + 20
         anchors.verticalCenter: parent.verticalCenter
         // Reserve a useful native drag strip even at the minimum width.
-        width: Math.max(120, Math.min(480, controls.x - x - 64))
+        width: Math.max(120, Math.min(480, root.width - x - 60))
         height: 36
         iconName: "search"
         accessibleLabel: "Search music"
         placeholder: root.searchPlaceholder
         onEdited: function (text) { root.searchEdited(text) }
         onAccepted: function (text) { root.searchAccepted(text) }
-    }
-
-    // Built the first time it is asked for, and never without a dock.
-    Loader { id: workspaceActions }
-
-    Row {
-        id: controls
-        anchors.right: parent.right
-        anchors.rightMargin: 8
-        anchors.verticalCenter: parent.verticalCenter
-        ChromeButton {
-            id: workspaceButton
-            objectName: "workspacesButton"
-            text: "Workspaces"; glyph: "panel"
-            height: 40
-            hint: root.workspace && root.workspace.workspaceName
-                ? "Workspace: " + root.workspace.workspaceName : "Workspaces"
-            visible: !!root.workspace
-            onClicked: {
-                if (!workspaceActions.item)
-                    workspaceActions.setSource("WorkspaceActions.qml", { workspace: root.workspace })
-                workspaceActions.item.open(workspaceButton)
-            }
-        }
-        ChromeButton {
-            objectName: "windowMinimizeButton"
-            text: "Minimize"; glyph: "winMin"
-            width: 46; height: 40
-            onClicked: if (root.targetWindow) root.targetWindow.showMinimized()
-        }
-        ChromeButton {
-            objectName: "windowMaximizeButton"
-            text: root.targetWindow && root.targetWindow.visibility === Window.Maximized
-                ? "Restore" : "Maximize"
-            glyph: text === "Restore" ? "winRestore" : "winMax"
-            width: 46; height: 40
-            onClicked: root.toggleMaximised()
-        }
-        ChromeButton {
-            objectName: "windowCloseButton"
-            text: "Close"; glyph: "winClose"; closing: true
-            width: 46; height: 40
-            onClicked: if (root.targetWindow) root.targetWindow.close()
-        }
     }
 
     Popup {

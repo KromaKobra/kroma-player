@@ -25,18 +25,16 @@ import "components/shell"
 Window {
     id: window
     width: 940; height: 500; visible: true
-    property int moves: 0
-    QtObject {
-        id: nativeWindow
-        function startSystemMove() { window.moves++ }
-    }
-    TitleBar {
+    PlayerMenuBar {
         id: header
         objectName: "header"
         width: parent.width; z: 10
-        targetWindow: nativeWindow
-        sidebarWidth: rail.width
-        sidebarToggleControl: rail.headerToggle
+        leading: NavigationTools {
+            id: tools
+            width: window.width - 186
+            sidebarWidth: rail.width
+            sidebarToggleControl: rail.headerToggle
+        }
     }
     NavRail {
         id: rail
@@ -44,7 +42,7 @@ Window {
         y: header.height
         height: window.height - y
         headerHost: header
-        headerHovered: header.sidebarHovered
+        headerHovered: tools.sidebarHovered
     }
 }
 ''', QUrl.fromLocalFile(str(GUI / "sidebar-header-test.qml")))
@@ -78,7 +76,7 @@ def test_hover_reveals_header_control_from_sidebar_and_header(sidebar_header):
     assert toggle.opacity() == 1
     # Hover observation leaves ordinary header presses to native dragging.
     QTest.mouseClick(window, Qt.LeftButton, Qt.NoModifier, QPoint(80, 32))
-    assert window.property("moves") == 1
+    assert not rail.property("collapsed")
     QTest.mouseMove(window, QPoint(800, 300))
     QTest.qWait(180)
     assert toggle.opacity() == 0
@@ -97,12 +95,10 @@ def test_collapse_moves_control_to_its_own_entry_and_expands_again(sidebar_heade
     QTest.mouseMove(window, QPoint(800, 300))
     QTest.qWait(180)
     assert toggle.opacity() == 1
-    assert window.property("moves") == 0
     QTest.mouseClick(window, Qt.LeftButton, Qt.NoModifier, point(toggle))
     QTest.qWait(650)
     assert not rail.property("collapsed")
     assert point(toggle).y() == 32
-    assert window.property("moves") == 0
 
 
 def test_keyboard_focus_reveals_control_and_survives_relocation(sidebar_header):

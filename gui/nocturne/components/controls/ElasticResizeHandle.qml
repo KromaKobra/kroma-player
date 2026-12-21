@@ -1,11 +1,12 @@
 import QtQuick
-import Nocturne
-
+import Quilt.Style as S
 import App
+
 // The owner stores only released gestures. Preview state and raw pointer width
 // live here, in one fixed coordinate system for both mirrored edges.
 MouseArea {
     id: root
+    readonly property S.ThemeInstance theme: S.ThemeScope.instance
 
     property real expandedWidth: 240
     property bool collapsed: false
@@ -228,7 +229,7 @@ MouseArea {
         x: root.rightSidebar ? root.width / 2 : root.width / 2 - width
         width: 16 * root.collapseProgress
         height: parent.height
-        color: Theme.accentSoft
+        color: root.theme.palette.selection
         opacity: root.collapseProgress
         visible: opacity > 0
     }
@@ -237,7 +238,7 @@ MouseArea {
         x: root.width / 2 - (root.rightSidebar ? 0 : width)
         width: 1
         height: parent.height
-        color: Theme.accent
+        color: root.theme.palette.accent
         opacity: root.pressed ? 0.65 : root.containsMouse ? 0.3 : 0
     }
 }

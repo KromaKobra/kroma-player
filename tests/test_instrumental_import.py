@@ -352,6 +352,9 @@ def test_the_button_is_on_the_edit_page_and_follows_the_track(qt_app, tmp_path):
     text, enabled = state()
     assert text.startswith("Replace"), f"an existing instrumental is not shown: {text}"
 
+    roots[0].editTrack(track.id)
+    qt_app.processEvents()
+
     def find_item(name):
         # A Repeater's delegates are children of its parent *item*, not QObject
         # children of anything `findChild` walks — so walk the item tree.
@@ -974,6 +977,7 @@ def test_a_file_setting_is_a_path_picker_and_stores_a_path(qt_app, tmp_path, mon
     monkeypatch.setenv("KROMA_PLUGIN_DIR", str(checkout))
 
     engine, window, registry = _load_window(qt_app, tmp_path)
+    window.go(5)
     host = registry.get_service("plugin_host")
     plugins = registry.get_service("plugins_view_model")
     try:

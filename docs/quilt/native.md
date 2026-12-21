@@ -1,6 +1,6 @@
 # Native Quilt modules for Kroma
 
-Nocturne uses the [Quilt dock shell](shell/README.md) by default. Install the native runtime and build the GUI before launching or packaging. A failed dock import falls back to the deprecated fixed shell. Use `python run.py --fixed-shell` for explicit recovery.
+Nocturne requires the [Quilt dock shell](shell/README.md). Install the native runtime and build the GUI before launching or packaging. Use `python run.py --reset-layout` to start with the default workspace if a saved layout causes trouble.
 
 ## Where Quilt comes from
 

@@ -44,8 +44,7 @@ QtObject {
         return at ? content.describe(at.view, at.libraryMode) : null
     }
 
-    // The window's idea of where it is follows the view in use. The recovery
-    // shell starts from what is kept here.
+    // The window's idea of where it is follows the view in use.
     readonly property Connections _following: Connections {
         target: live.dock
         function onInUseChanged() { live.report() }
@@ -146,7 +145,6 @@ QtObject {
     function settle(route, quiet) {
         if (!content.load(route, quiet)) return false
         if (route.view === 3 && route.entityId !== undefined) {
-            pages.playlistsPage.stackDirection = 0
             if (route.entityId > 0) pages.playlistsPage.open(route.entityId)
             else pages.playlistsPage.back()
         }

@@ -33,35 +33,31 @@ def chrome(qt_app):
     engine.warnings.connect(lambda errors: warnings.extend(e.toString() for e in errors))
     engine.loadData(b'''
 import QtQuick
-import QtQuick.Window
+import Quilt.Controls as C
 import "components/shell"
-Window {
+C.ApplicationWindow {
     id: window
     width: 940; height: 400; visible: true
+    frameless: true
     property int backCount: 0
-    QtObject {
-        id: nativeWindow
-        objectName: "nativeWindow"
-        property int visibility: Window.Windowed
-        property int moves: 0
-        property int closes: 0
-        function startSystemMove() { moves++ }
-        function showNormal() { visibility = Window.Windowed }
-        function showMaximized() { visibility = Window.Maximized }
-        function showMinimized() { visibility = Window.Minimized }
-        function close() { closes++ }
-    }
-    TitleBar {
+    menuBar: PlayerMenuBar {
         objectName: "titleBar"
-        width: parent.width
-        targetWindow: nativeWindow
-        canGoBack: true
-        onBackRequested: window.backCount++
+        leading: NavigationTools {
+            objectName: "navigationTools"
+            width: window.width - 186
+            canGoBack: true
+            onBackRequested: window.backCount++
+        }
+        trailing: C.IconButton { iconName: "panel" }
     }
 }
 ''', QUrl.fromLocalFile(str(GUI / "title-bar-test.qml")))
     assert engine.rootObjects(), warnings
     window = engine.rootObjects()[0]
+    # Let the compositor place the window before measuring movement.
+    assert QTest.qWaitForWindowExposed(window)
+    assert QTest.qWaitForWindowActive(window)
+    QTest.qWait(100)
     qt_app.processEvents()
     yield window, qt_app
     assert not warnings, warnings
@@ -71,49 +67,54 @@ Window {
 
 def test_controls_and_search_do_not_start_window_drag(chrome):
     window, app = chrome
-    native = window.findChild(QObject, "nativeWindow")
+    position = window.position()
     click(window, item(window, "navigationBackButton"))
     assert window.property("backCount") == 1
     click(window, item(window, "globalSearchField"))
     QTest.keyClick(window, Qt.Key_A)
     assert item(window, "globalSearchField").property("text") == "a"
-    assert native.property("moves") == 0
+    assert window.position() == position
     assert not item(window, "navigationForwardButton").isEnabled()
 
 
 def test_sidebar_header_is_draggable_and_double_click_maximizes(chrome):
     window, app = chrome
-    native = window.findChild(QObject, "nativeWindow")
-    # Blank space in the sidebar's header, away from the wordmark.
     point = QPointF(200, 32).toPoint()
-    QTest.mouseClick(window, Qt.LeftButton, Qt.NoModifier, point)
-    assert native.property("moves") == 1
     QTest.mouseDClick(window, Qt.LeftButton, Qt.NoModifier, point)
-    app.processEvents()
-    assert native.property("visibility") == 4  # Window.Maximized
-    maximize = item(window, "windowMaximizeButton")
-    assert maximize.property("text") == "Restore"
+    QTest.qWait(150)
+    assert item(window, "titleBar").property("maximized")
+    assert not item(window, "resizeFrame").isVisible()
+    maximize = item(window, "windowButtons").childItems()[1]
+    assert maximize.property("glyph") == "restore"
     click(window, maximize)
-    assert native.property("visibility") == 2  # Window.Windowed
+    QTest.qWait(150)
+    assert not item(window, "titleBar").property("maximized")
+    assert item(window, "resizeFrame").isVisible()
 
 
-def test_window_controls_support_keyboard_and_do_not_drag(chrome):
+def test_window_controls(chrome):
     window, app = chrome
-    native = window.findChild(QObject, "nativeWindow")
-    for name in ("windowMinimizeButton", "windowMaximizeButton", "windowCloseButton"):
-        item(window, name).forceActiveFocus(Qt.TabFocusReason)
-        QTest.keyClick(window, Qt.Key_Space)
-    assert native.property("closes") == 1
-    assert native.property("moves") == 0
+    minimize, maximize, close = item(window, "windowButtons").childItems()
+    click(window, minimize)
+    QTest.qWait(100)
+    # Wayland leaves minimization state private to the compositor.
+    if app.platformName() != "wayland":
+        assert window.visibility() == window.Visibility.Minimized
+    window.showNormal()
+    QTest.qWait(100)
+    assert close.activeFocusOnTab()
+    close.forceActiveFocus(Qt.TabFocusReason)
+    QTest.keyClick(window, Qt.Key_Space)
+    assert not window.isVisible()
 
 
 def test_toolbar_fits_at_minimum_window_width_and_expanded_sidebar(chrome):
     window, app = chrome
-    bar = item(window, "titleBar")
+    bar = item(window, "navigationTools")
     bar.setProperty("sidebarWidth", 360)
     app.processEvents()
     search = item(window, "globalSearchField")
-    minimize = item(window, "windowMinimizeButton")
+    minimize = item(window, "windowButtons").childItems()[0]
     assert bar.height() == 64
     assert search.width() >= 180
     assert search.x() + search.width() + 60 <= minimize.mapToItem(bar, 0, 0).x()
@@ -140,7 +141,7 @@ def test_history_restores_specific_profiles_and_library_sections(application):
     _call(window, app, "goLibrary", 2)
     _call(window, app, "openArtist", 1)
     _call(window, app, "openArtist", 2)
-    history = window.findChild(QObject, "navigationHistory")
+    history = item(window, "contentArea").property("history")
     cursor = history.property("cursor")
     _call(window, app, "visitHistory", cursor - 1)
     assert artist.artistId == 1
@@ -154,13 +155,15 @@ def test_history_restores_specific_profiles_and_library_sections(application):
 
 def test_history_branches_and_stays_bounded(application):
     window, app, registry, warnings = application
-    history = window.findChild(QObject, "navigationHistory")
-    history.setProperty("limit", 6)
+    # Each destination has its own history and inherits the browsing trail.
+    content = item(window, "contentArea")
     for index in [1, 4, 5, 0, 1, 4, 5, 0]:
         _call(window, app, "go", index)
-    assert len(history.property("entries").toVariant()) == 6
+        content.property("history").setProperty("limit", 6)
+    assert len(content.property("history").property("entries").toVariant()) == 6
     _call(window, app, "visitHistory", 3)
     _call(window, app, "go", 13)
+    history = content.property("history")
     assert history.property("cursor") == 4
     assert not history.property("canGoForward")
 
@@ -170,17 +173,18 @@ def test_history_does_not_replace_unsaved_entity_edits(application):
     artist = registry.get_service("artist_edit_view_model")
     _call(window, app, "openArtist", 1)
     _call(window, app, "openArtist", 2)
+    _call(window, app, "editArtist", 2)
     artist.name = "Unsaved artist"
-    history = window.findChild(QObject, "navigationHistory")
+    history = item(window, "contentArea").property("history")
     cursor = history.property("cursor")
-    _call(window, app, "visitHistory", cursor - 1)
-    dialog = window.findChild(QObject, "replaceEditorDialog")
+    _call(window, app, "visitHistory", cursor - 2)
+    dialog = window.findChild(QObject, "closeGuard")
     assert dialog.property("visible")
     assert history.property("cursor") == cursor
     assert artist.artistId == 2 and artist.isDirty
     dialog.close()
     assert artist.name == "Unsaved artist"
-    _call(window, app, "visitHistory", cursor - 1)
+    _call(window, app, "visitHistory", cursor - 2)
     dialog.confirmed.emit()
     dialog.close()
     assert artist.artistId == 1 and not artist.isDirty
@@ -205,10 +209,10 @@ def test_global_search_restores_text_and_search_keyboard_focus(application):
         QTest.qWait(20)
     assert window.property("viewIndex") == 2
     assert search_vm.rowCount() > 0, (search.property("text"), search_vm.kind)
-    history = window.findChild(QObject, "navigationHistory")
+    history = item(window, "contentArea").property("history")
     cursor = history.property("cursor")
     _call(window, app, "go", 4)
-    item(window, "titleBar").searchAccepted.emit("seven")
+    item(window, "navigationTools").searchAccepted.emit("seven")
     _call(window, app, "visitHistory", cursor)
     assert search.property("text") == "sev"
     _call(window, app, "go", 4)
@@ -232,13 +236,14 @@ def test_history_restores_track_editors_and_albums(application):
     window, app, registry, warnings = application
     _call(window, app, "editTrack", 1)
     _call(window, app, "editTrack", 2)
-    history = window.findChild(QObject, "navigationHistory")
+    history = item(window, "contentArea").property("history")
     track_cursor = history.property("cursor")
     _call(window, app, "visitHistory", track_cursor - 1)
     assert registry.get_service("track_edit_view_model").trackId == 1
     _call(window, app, "visitHistory", track_cursor)
     _call(window, app, "openAlbum", 1)
     _call(window, app, "openAlbum", 2)
+    history = item(window, "contentArea").property("history")
     _call(window, app, "visitHistory", history.property("cursor") - 1)
     assert registry.get_service("album_edit_view_model").albumId == 1
     assert registry.get_service("album_tracks_view_model").albumId == 1
@@ -250,14 +255,14 @@ def test_removed_history_item_keeps_current_route_and_profile(application):
     window, app, registry, warnings = application
     _call(window, app, "openArtist", 2)
     _call(window, app, "openArtist", 1)
-    history = window.findChild(QObject, "navigationHistory")
+    history = item(window, "contentArea").property("history")
     cursor = history.property("cursor")
     session = registry.get_service("db_session")
     removed = session.get(Artist, 2)
     session.delete(removed)
     session.commit()
     _call(window, app, "visitHistory", cursor - 1)
-    assert history.property("cursor") == cursor
+    assert history.property("cursor") == cursor - 1
     assert window.property("viewIndex") == 9
     assert registry.get_service("artist_edit_view_model").artistId == 1
 

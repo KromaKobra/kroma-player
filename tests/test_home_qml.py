@@ -192,6 +192,7 @@ def test_clear_button_requires_confirmation(home_gui):
     window, registry, _, warnings = home_gui
     activity = registry.get_service('activity_view_model')
     completed = QSignalSpy(activity.clear_finished)
+    window.go(5)
     button = window.findChild(QObject, 'historyClearButton')
     dialog = window.findChild(QObject, 'clearHistoryDialog')
     button.clicked.emit()

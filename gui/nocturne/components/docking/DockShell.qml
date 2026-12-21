@@ -852,7 +852,7 @@ Q.DockArea {
         const chosen = workspaces.find(id)
         if (!chosen || !settled()) return false
         let next = null
-        // Default keeps the last navigation width, as the fixed shell does.
+        // Default keeps the last navigation width.
         try { next = Workspace.stage(chosen, id === "default" ? windowState.railState() : snapshot()) } catch (_) {}
         return replace(next, "“" + chosen.name + "”")
     }
@@ -941,7 +941,7 @@ Q.DockArea {
         const index = store.sessionValue("navIndex",13)
         return Workspace.migrate(value, Workspace.destination([0,1,2,3,4,5,13].includes(index)?index:13,Session.libraryMode))
     }
-    function initialize(settings,host,nav) {
+    function initialize(settings,host,nav,resetLayout) {
         store = settings
         windowState = host
         navigation = nav
@@ -951,14 +951,14 @@ Q.DockArea {
             store.setSessionValue(unsavedKey,JSON.stringify(recovery))
         let state = null, opened = false
         try {
-            state = readSession(sessionKey)
+            state = resetLayout ? null : readSession(sessionKey)
             if (Workspace.valid(state)) pages.plan(Workspace.anchor(state, roomFor))
             opened = Workspace.valid(state) && apply(state)
         } catch (error) { console.warn("Cannot restore the last layout:", error) }
         if (!opened) {
-            // What could not be read stays as it is until there is a change to save.
-            protectedSession = !!store.sessionValue(sessionKey,"")
-            const first = Workspace.stage(workspaces.find("default"),host.railState())
+            // A skipped or unreadable session stays as it is until there is a change to save.
+            protectedSession = !!resetLayout || !!store.sessionValue(sessionKey,"")
+            const first = Workspace.stage(workspaces.find("default"), resetLayout ? {} : host.railState())
             apply(first)
         }
         ready = true
@@ -985,7 +985,8 @@ Q.DockArea {
         if (previous && !Workspace.unmoved(now, previous)) {
             undoStack = undoStack.slice(1 - undoLimit).concat([Object.assign({}, previous, { moved: moved, after: reached() })])
             if (protectedSession) {
-                store.setSessionValue(sessionKey+".unread",store.sessionValue(sessionKey,""))
+                const skipped = store.sessionValue(sessionKey, "")
+                if (skipped) store.setSessionValue(sessionKey + ".unread", skipped)
                 protectedSession = false
             }
         }
@@ -1042,8 +1043,6 @@ Q.DockArea {
         if (protectedSession) return
         const state = snapshot()
         if (!Workspace.valid(state)) return
-        // Default has the last navigation width, and so does the
-        // recovery shell. Another workspace has sizes of its own.
         if (workspaceId === "default") windowState.saveRail()
         const encoded = JSON.stringify(state)
         if (encoded !== lastSaved) {

@@ -53,10 +53,11 @@ Window {
         value: hash ? "image://cover/" + hash : ""
     }
 
-    AmbientBackdrop {
+    S.Part {
         anchors.fill: parent
-        hash: window.covers[window.cover] || ""
-        intensity: Appearance.ambient ? 1 : 0
+        S.ThemeScope.spec: Appearance.shell
+        kind: S.Part.Canvas
+        color: "transparent"
     }
 
     component Caption: Text {

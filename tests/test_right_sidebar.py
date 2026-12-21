@@ -21,6 +21,7 @@ def sidebar(qt_app):
 import QtQuick
 import QtQuick.Window
 import "components/shell"
+import "components/controls"
 Window {
     id: window
     width: 1000; height: 720; visible: true
@@ -36,7 +37,7 @@ Window {
         visible: width > 0
         color: "#101218"
     }
-    SidebarResizeHandle {
+    ElasticResizeHandle {
         id: handle
         objectName: "handle"
         x: Math.min(panel.x - width / 2, window.width - width)

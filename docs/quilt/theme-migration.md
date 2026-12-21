@@ -202,7 +202,7 @@ Values travel one way: from settings through `Appearance` into the spec, and fro
 | `gui/nocturne/Nocturne/Theme.qml` | 494 lines doing four jobs: colours for both modes; sizes, type and motion; 25 preferences and 3 session values, most of which have nothing to do with looks; and the mode and accent logic |
 | Reads of `Theme.` | About 2,770, in 125 of the 160 QML files |
 | The Quilt theme | The original docking files `NocturneSpec.qml` and `NocturneLook.qml` copied Theme’s values into Quilt’s roles. Only the dock and Quilt's controls draw with it |
-| The window | A plain `Window` with its own title bar (`gui/nocturne/components/shell/TitleBar.qml`), resize grips and backdrop. When Quilt fails to import, `gui/nocturne/main.qml` falls back to a second, hand-built shell, `gui/nocturne/components/shell/FixedShell.qml` |
+| The window | A plain `Window` with its own title bar (`components/shell/TitleBar.qml`), resize grips and backdrop. When Quilt fails to import, `gui/nocturne/main.qml` falls back to a second, hand-built shell, `components/shell/FixedShell.qml` |
 | Icons | 68 glyphs in `gui/nocturne/Nocturne/Icons.qml`, SVG on a 24-unit grid with paths, circles, ellipses, rectangles and fills, drawn as images. Quilt's `Icon` draws one stroked path on a 12-unit grid |
 | Colour arithmetic in components | 137 `Theme.alpha` calls with about 40 different opacities, most of them hover and pressed colours worked out where they are used |
 | Text | 304 `Text` elements set family, size, colour and weight by hand, in 48 combinations. Ten combinations account for 174 of them; most of the rest take their colour from a state |
@@ -447,7 +447,7 @@ Built inside the `Nocturne` module, beside `Theme.qml`. Nothing reads it yet exc
 3. `Nocturne/Accents.qml`, a singleton: the six presets in today's shape, `{ label, a, b, la, lb }`. That is the shape `artworkPaletteVM` already produces, so a cover's pair and a preset are interchangeable.
 4. `Nocturne/Icons.js`: the glyphs from `gui/nocturne/Nocturne/Icons.qml`, renamed as in the name map, with the `filled` list written onto the shapes. The SVG markup itself moves unchanged.
 5. `Nocturne/fonts/`: move the Barlow files and their licence from the old assets directory. Update the font loaders in `Theme.qml` until Phase 4, the vault setup window in `app/vault/vault_setup.py` and its packaging paths in `kroma-player.spec`.
-6. `Nocturne/NocturneLook.qml` and `Nocturne/look/`: build the index from the original docking module’s `NocturneLook.qml`, giving each part style its own file. Build the painter of a `sidebar` kind from `gui/nocturne/components/shell/SidebarSurface.qml`, and the painter of the `canvas` kind, `AmbientCanvas.qml`, from `gui/nocturne/components/artwork/AmbientBackdrop.qml`, reading the Look's `artwork` and `ambient`. These are copies: the old files keep drawing until phases 4 and 5 delete them. Replace every `Theme.` read in them with `look.palette`, `look.tokens`, `look.type` or `look.metrics`. Add the first text styles:
+6. `Nocturne/NocturneLook.qml` and `Nocturne/look/`: build the index from the original docking module’s `NocturneLook.qml`, giving each part style its own file. Build the painter of a `sidebar` kind from `components/shell/SidebarSurface.qml`, and the painter of the `canvas` kind, `AmbientCanvas.qml`, from `components/artwork/AmbientBackdrop.qml`, reading the Look's `artwork` and `ambient`. These are copies: the old files keep drawing until phases 4 and 5 delete them. Replace every `Theme.` read in them with `look.palette`, `look.tokens`, `look.type` or `look.metrics`. Add the first text styles:
 
    | Style | Size | Colour | Weight | Replaces |
    |---|---|---|---|---|
@@ -515,9 +515,11 @@ After this phase there is one source of values. Everything later is about the GU
 
 ### Phase 5: the window and shell become Quilt's
 
+**Implementation note.** `components/shell/PlayerMenuBar.qml` extends Quilt’s title bar to keep keyboard activation and scrollbar priority. The rail lives outside the dock, so it shares `components/controls/ElasticResizeHandle.qml` with the dock preview. Quilt handles the window edges and all splits inside the dock. The phase 1 app pictures used the fixed shell. Expect the workspace button, panel header and Quilt window controls in the new captures.
+
 1. Make the root of `gui/nocturne/main.qml` a `C.ApplicationWindow` with `frameless: true`. Its `menuBar` is a `C.TitleBar`; Kroma's own title bar items, such as the logo and the back and forward buttons, go in its `leading` and `trailing` slots. The player bar goes in the window's `footer`.
 2. The window's background is now the theme's `canvas` part, so the ambient backdrop comes from Nocturne's painter, and under another theme the canvas is plain.
-3. Delete what Quilt and the theme now do: `TitleBar.qml`, `ResizeGrips.qml`, `SidebarResizeHandle.qml` and `SidebarSurface.qml` from `gui/nocturne/components/shell/`, and `gui/nocturne/components/artwork/AmbientBackdrop.qml`, now the theme's painters.
+3. Delete what Quilt and the theme now do: `TitleBar.qml`, `ResizeGrips.qml`, `SidebarResizeHandle.qml` and `SidebarSurface.qml` from `gui/nocturne/components/shell/`, and `components/artwork/AmbientBackdrop.qml`, now the theme's painters.
 4. Delete `FixedShell.qml`, the pieces only it uses, the fallback in `gui/nocturne/main.qml` and the `quiltShell` property. Replace `--fixed-shell` with `--reset-layout`, which opens the default workspace and leaves the saved one alone until the listener changes something. Update `docs/building.md`, `tests/nocturne_shell.py` and `tests/test_quilt_shell.py`.
 5. Check the frameless window still behaves natively. `app/gui/native_window.py` keeps snapping, maximising and minimising working for any GUI that asks for a frameless window, and relies on the title bar moving and resizing through the system. Run `tests/test_native_window.py` and `tests/test_title_bar.py`. Their on-screen runs open windows on the desktop, so ask before running them.
 

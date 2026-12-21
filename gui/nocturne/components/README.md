@@ -9,9 +9,9 @@ input helpers.
 
 | Folder | Contents |
 | --- | --- |
-| `artwork/` | `CoverArt`, `CornerMask`, `AmbientBackdrop` |
+| `artwork/` | `CoverArt`, `CornerMask` |
 | `chips/` | `EntityChips`, artist/album pickers, `ChipStack`, `ContributorChips` |
-| `controls/` | General buttons, fields, menus, labels, `ViewHeader`, `Toast` |
+| `controls/` | `ElasticResizeHandle`, general buttons, fields, menus, labels, `ViewHeader`, `Toast` |
 | `docking/` | The Quilt shell: `DockShell` (placement, undo, session), `PanelChrome` (a view's heading), `BrowsePanel`, `WorkspaceStore` (named workspaces), and `Workspace.js` (what a saved layout may hold, and the built-in ones) |
 | `dialogs/` | Shared prompts and playlist, backup, export, consent, update dialogs, `WorkspacesDialog` |
 | `editing/` | Metadata field/slider rows, external IDs, album split/unify dialogs |
@@ -20,7 +20,7 @@ input helpers.
 | `playback/` | Player bar, seek/volume, `LyricsPane` (reading, editing, retiming), its timeline, `ArtworkPane`, equalizer, focus handle |
 | `search/` | `SearchChip`, `FilterPopup`, `TopMatches`, `SearchMessage`, and `Filters.js` (all filter wording) |
 | `settings/` | Searchable setting controls, page/tab layout, vault move guide |
-| `shell/` | Commands (`RouteScope`), the routers (`LiveRoutes`, `FixedRoutes`), the pages (`PageCatalog`), title bar, navigation/history, sidebars/details, resize handles/grips, `WorkspaceActions` (the workspace menu and its dialogs) |
+| `shell/` | Commands (`RouteScope`), routing (`LiveRoutes`), the pages (`PageCatalog`), title bar tools, navigation/history, sidebars/details, `WorkspaceActions` (the workspace menu and its dialogs) |
 | `tracks/` | Track table/delegates, column layouts/header/catalog, status cell, skeletons |
 
 Keep a component with the feature that owns its behavior. A dialog used only by
@@ -37,7 +37,7 @@ import or forwarding wrapper to maintain.
 
 Keep JavaScript helpers beside their consumers: `tracks/TrackColumns.js` defines
 the column catalog, and `importing/ImportSources.js` defines offered sources.
-Resolve relative assets from the QML file's directory. `shell/TitleBar.qml` uses
+Resolve relative assets from the QML file's directory. `shell/NavigationTools.qml` uses
 `../../assets/icon.png`; image-provider URLs remain independent of file location.
 
 The bundle compiler recursively includes this tree and fingerprints paths as
@@ -50,7 +50,7 @@ the same.
 See [the settings guide](settings/README.md) when adding controls or settings pages.
 
 `controls/PanelMenuRow` offers `Open in new panel` for an artist, album or playlist.
-It hides itself when `BrowsePanels.available` is false, as in the fixed shell. Any
+It hides itself when `BrowsePanels.available` is false. Any
 menu can hold one, because it reaches the dock through that singleton.
 
 `ArtistView`, `AlbumView` and `PlaylistPage` take the record they show as a

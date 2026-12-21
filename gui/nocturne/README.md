@@ -353,29 +353,8 @@ screen. `LiveRoutes` decides which view shows what, `DockShell` where it goes.
 Finishing an editor or a record returns to what it was opened from, or to its
 collection when there is nothing to return to.
 
-**The recovery shell has tabs instead.** The rest of this section is about
-`--fixed-shell`, which shows one page at a time. Every rail entry is a tab, and a
-tab can open pages inside itself: Songs opens a track's editor, Artists an artist
-and then its editor, Albums an album and then its editor, Playlists a playlist.
-Whatever you open lands in the tab it belongs to, wherever you asked for it from.
-`tabPages` in `FixedRoutes.qml` is the whole map.
-
-The arrow at the top-left of such a page goes up one level inside the tab: an
-editor to its artist or album, the artist or album to its wall, a playlist to
-its grid. It never goes back to wherever you came from — that is what the title
-bar's history is for, and a playlist is a history entry like any other page.
-Leaving a tab and coming back finds it on the page you left it on; choosing the
-tab you are already on takes you to its root, the way a tab bar does. Leaving
-an editor by its arrow asks before throwing staged edits away, because there is
-then nothing in the tab to come back to; stepping to another tab keeps them.
-
-Going in and coming out take the same path. A page opened inside the current
-tab comes in from the right while the one beneath it steps left, and Back
-reverses both — `StackSlide`, on the same terms and the same twelve pixels as
-the Settings glide below. Switching tabs has no "deeper" to show, so it stays
-the plain cross-fade. The window says which way a navigation goes before it
-changes the page, so the direction is right on the frame the move starts, and
-a page caught mid-glide retargets from where it is on screen.
+For a fresh layout, launch with `--reset-layout`. Quilt opens the default
+workspace and preserves the previous layout until you change the arrangement.
 
 **Settings glides sideways, but not far.** Its six tabs are laid out left to
 right and the pages move as if they were: the one you are leaving slides off
@@ -442,8 +421,7 @@ components/           Reusable pieces, grouped by responsibility
                         focus handle
   search/               chips, filter popup, top-matches strip, messages, Filters.js
   settings/             searchable controls, pane, tab bar, vault move guide
-  shell/                commands and routers, the pages, title bar, navigation,
-                        window resizing, the recovery row
+  shell/                commands and routing, pages, title bar tools, navigation
   tracks/               TrackTable, rows, columns, skeletons, TrackColumns.js
 previews/             development windows; scripts/preview-quilt opens QuiltPreview,
                       and with --showcase, QuiltShowcase (every Quilt control)
@@ -480,12 +458,12 @@ right edge to resize; releasing below 156px snaps to the icon rail. Expanding
 restores the previous expanded width. Width and collapsed state are saved with
 window session state.
 
-With ambient background enabled, the navigation rail uses `SidebarSurface` to reveal
+With ambient background enabled, the navigation rail uses the theme’s `sidebar` part to reveal
 the window's shared blurred artwork through a translucent tint and subtle
 reflection. The tint follows light and dark mode and deepens toward the player
 bar to keep labels readable. Turning ambient off restores the solid panel fill.
 
-The navigation rail uses `SidebarResizeHandle` for the same frame-synchronized,
+The navigation rail uses `ElasticResizeHandle` for the same frame-synchronized,
 critically damped spring and pointer handling. Retargeting preserves velocity;
 grabbing interrupts at the displayed width and tracks the pointer directly.
 Release hands velocity back to the spring, with a short momentum projection

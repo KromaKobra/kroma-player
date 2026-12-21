@@ -187,7 +187,7 @@ def test_the_menus_open_them(shell):
     assert shell.shown() == [panel] and not shell.item("libraryTable").isVisible()
 
 
-def test_the_fixed_shell_has_nowhere_to_open_one(shell):
+def test_entry_hides_without_a_dock(shell):
     """The row hides itself where there is no dock."""
     entry = next(i for i in shell.window.findChildren(QQuickItem, "openInNewPanel"))
     singleton = shell.engine.singletonInstance("App", "BrowsePanels")

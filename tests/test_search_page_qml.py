@@ -65,10 +65,13 @@ class _Search:
         self.window, self.app, self.warnings, self.source = window, app, warnings, source
         self.vm = registry.get_service("search_view_model")
         self.sources = registry.get_service("track_source_view_model")
-        self.bar = item(window, "titleBar")
+        self.bar = item(window, "navigationTools")
         self.page = item(window, "searchView")
         self.source_page = item(window, "sourceView")
-        self.history = window.findChild(QObject, "navigationHistory")
+
+    @property
+    def history(self):
+        return item(self.window, "contentArea").property("history")
 
     def type(self, text):
         self.bar.searchEdited.emit(text)
@@ -196,7 +199,7 @@ def test_the_source_button_takes_the_search_there_and_typing_brings_it_back(sear
     assert search.sources.rowCount() == 1
     assert search.source.calls == ["seven"]
     # The source's page says whose it is, and how to leave.
-    assert _one(search.source_page, "viewHeaderBack").property("visible")
+    assert _one(search.window.contentItem(), "back-source").property("visible")
 
     # Any typing at all is the library again — there is no mode to be left in.
     search.type("sevens")
@@ -227,7 +230,7 @@ def test_the_arrow_on_a_source_page_returns_to_the_same_library_search(search):
     search.type("seven")
     search.take_to_source()
 
-    click(search.window, _one(search.source_page, "viewHeaderBack"))
+    click(search.window, _one(search.window.contentItem(), "back-source"))
 
     assert search.view() == 2
     assert search.box() == "seven"
@@ -270,7 +273,7 @@ def test_a_failed_source_says_so_and_leaves_the_library_alone(search):
     assert _one(search.source_page, "sourceErrorMessage").property("visible")
     assert "Couldn't reach Fake Music." in search.sources.error
 
-    click(search.window, _one(search.source_page, "viewHeaderBack"))
+    click(search.window, _one(search.window.contentItem(), "back-source"))
     assert search.view() == 2 and search.vm.rowCount() == library_rows
 
 

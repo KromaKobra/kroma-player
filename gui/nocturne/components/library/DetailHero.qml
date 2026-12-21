@@ -1,4 +1,5 @@
 import QtQuick
+import Quilt.Style as S
 import Nocturne
 import App
 import "../artwork"
@@ -92,10 +93,11 @@ Item {
     height: compact ? 150 : 232
     clip: true
 
-    AmbientBackdrop {
+    S.Part {
         anchors.fill: parent
-        hash: root.coverHash
-        intensity: 0.6
+        name: "detailCanvas"
+        kind: S.Part.Canvas
+        readonly property string artwork: root.coverHash ? "image://cover/" + root.coverHash : ""
     }
 
     // Right-click anywhere on the band gets the same menu the overflow button

@@ -184,15 +184,15 @@ def make_header(qt_app):
         import json
 
         harness = TRACKS_DIR / f"__ColumnSortHarness_{len(built)}.qml"
-        harness.write_text(HARNESS % json.dumps(directions))
-        built.append(harness)
+        # Keep the source tree stable while other tests compile the GUI bundle.
+        data = (HARNESS % json.dumps(directions)).encode()
 
         warnings: list[str] = []
         engine = QQmlApplicationEngine()
         gui_engine(engine)
         engine.warnings.connect(lambda errors: warnings.extend(e.toString() for e in errors))
         built.append(engine)
-        engine.load(QUrl.fromLocalFile(str(harness)))
+        engine.loadData(data, QUrl.fromLocalFile(str(harness)))
         assert engine.rootObjects(), warnings
         window = engine.rootObjects()[0]
         QTest.qWaitForWindowExposed(window)
@@ -202,12 +202,9 @@ def make_header(qt_app):
 
     yield build
 
-    for thing in reversed(built):
-        if isinstance(thing, Path):
-            thing.unlink(missing_ok=True)
-        else:
-            for root in thing.rootObjects():
-                root.close()
+    for engine in reversed(built):
+        for root in engine.rootObjects():
+            root.close()
     built.clear()
 
 

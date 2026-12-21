@@ -15,7 +15,7 @@ pages and every pixel inside a panel stay Nocturne's.
 | Concern | Owner after the change | Notes |
 |---|---|---|
 | Panel arrangement: split, tab, resize, maximize, pop out | **Quilt** (`DockArea`, `DockPanel`) | Replaces the anchors in `gui/nocturne/main.qml` |
-| The split lines between panels, and their limits | **Quilt** (`SplitHandles`, `LayoutTree.js`) | Replaces `gui/nocturne/components/shell/SidebarResizeHandle.qml` *for docked sidebars* |
+| The split lines between panels, and their limits | **Quilt** (`SplitHandles`, `LayoutTree.js`) | The navigation rail stays outside the dock and uses `gui/nocturne/components/controls/ElasticResizeHandle.qml` |
 | Saving and restoring the arrangement | **Quilt** produces/consumes the JSON; **Nocturne** stores it through `settingsVM` | See [5](05-layouts-and-windows.md#saving-the-layout) |
 | Panel chrome: tab strip, drop preview, split-line highlight | **Quilt** draws it; **Nocturne** decides how it looks | Through Quilt's `Theme`, a `DockStyle` and painters — see [4](04-your-look-on-top.md) |
 | Window chrome: title bar, resize grips, player bar | **Nocturne** | Unchanged and outside the `DockArea` |
@@ -91,7 +91,7 @@ moving or resizing it is something a user could want; window chrome stays put.
 |---|---|---|---|
 | `TitleBar` | **stays outside** the dock | — | It is the frameless window's drag region (`startSystemMove`), hosts search and history, and must span the window |
 | `PlayerBar` | **stays outside** the dock | — | Transport is always visible and always full width; a movable transport is a different product |
-| `AmbientBackdrop` | **stays behind** the dock | — | The dock is transparent over it, so the blurred artwork still shows through every panel |
+| `AmbientCanvas` | **stays behind** the dock | — | The dock is transparent over it, so the blurred artwork still shows through every panel |
 | `NavRail` | panel `navigation`, `area: Dock.Left` | `tabbable: false`, `movable: false`, `floatable: false`, `closable: false` | Its collapse toggle is re-parented into the title bar (`headerHost`), which assumes the rail is at the left edge. Resizable only |
 | the view stack (`FocusScope` `content`) | panel `main`, centre | `closable: false`, `floatable: false` | The router lives here; see below |
 | `InfoPanel` | panel `details`, `area: Dock.Right` | none in phase 2 | The panel users most want to move, stack under, or put on another monitor |

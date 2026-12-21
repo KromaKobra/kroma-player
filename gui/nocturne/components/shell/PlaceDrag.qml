@@ -6,7 +6,7 @@ import Nocturne
 // else, Escape and losing the pointer all leave things as they were.
 MouseArea {
     id: root
-    // The DockShell, or nothing in the recovery shell.
+    // The DockShell, or null in standalone previews.
     property var dock: null
     // What is being picked up, asked for once it moves. See DockShell.place().
     property var action: null

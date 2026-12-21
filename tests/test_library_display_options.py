@@ -53,7 +53,7 @@ def navigate(window, key):
 
 def open_menu(window, key):
     name = {"song": "songsMoreButton", "playlist": "playlistViewOptionsButton"}.get(
-        key, "libraryCollectionOptionsButton"
+        key, key + "MoreButton"
     )
     button = item(window, name)
     button.forceActiveFocus(Qt.TabFocusReason)
@@ -131,7 +131,7 @@ def test_collection_headers_match_songs_and_fit_narrow_pages(qt_app, backend):
         navigate(window, key)
         heading = item(window, key + "Title")
         summary = item(window, key + "Summary")
-        header = item(window, "playlistHeader" if key == "playlist" else "libraryCollectionHeader")
+        header = item(window, key + "Header")
         assert heading.property("text") == title
         assert heading.property("font") == song_title.property("font")
         assert summary.property("font") == song_summary.property("font")

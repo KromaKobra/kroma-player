@@ -48,7 +48,7 @@ A source page from a plugin comes back with its text but does not send the searc
 
 Start with `python run.py --quilt-windows` to try native Lyrics and Artwork windows. Use the heading control to detach. Closing the secondary window returns its views. Starting without the flag brings them back into the canvas. Native window placement is left to Wayland where applicable. Other panel types remain docked pending desktop checks.
 
-Use `python run.py --fixed-shell` for the deprecated recovery row. A failed Quilt import also selects that row. It reads the older sidebar keys and leaves the live workspace intact.
+Run `python run.py --reset-layout` to start on Home with the default navigation width. Closing the window without rearranging it leaves your previous layout intact. Once you change the arrangement, for example by resizing the rail or adding a panel, the new layout saves normally.
 
 ## Storage and rollback
 

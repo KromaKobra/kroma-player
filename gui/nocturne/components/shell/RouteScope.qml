@@ -5,17 +5,14 @@ import "../docking/Workspace.js" as Workspace
 import "../controls"
 import "../tracks"
 
-// What the window can be asked to do, and the keys it answers. Where a page goes
-// is the router's business: LiveRoutes puts each in a Quilt panel of its own, and
-// FixedRoutes swaps one page for another in the recovery shell. The pages and
-// their models are the same in both.
+// Window commands and shortcuts. LiveRoutes places each page in a Quilt panel.
 FocusScope {
     id: scope
     objectName: "contentArea"
     focus: true
 
     property var workspace
-    readonly property QtObject routes: workspace ? live : fixed
+    readonly property QtObject routes: live
     readonly property var history: routes.history
     readonly property alias search: pages.searchPage
     readonly property int playlistId: pages.playlistsPage?.openId ?? -1
@@ -29,14 +26,9 @@ FocusScope {
     signal replaceRequested(var proceed)
     signal confirmDiscard(var proceed)
 
-    FixedRoutes { id: fixed; content: scope; pages: pages }
     LiveRoutes { id: live; content: scope; pages: pages }
 
-    // The page on screen in the recovery shell, and the one last used in a live
-    // workspace, where setting it goes there. Restores the main collection
-    // destinations or Home (13). Pages opened inside a tab need a loaded entity,
-    // so what is saved is the tab's root, and the work pages need an import
-    // session, so they are not reopened from only a saved index.
+    // The last active view. Setting it asks the dock to navigate.
     property int viewIndex: [13, Workspace.detailsView].includes(Session.navIndex) ? Session.navIndex
         : Math.max(0, Math.min(Session.navIndex, 5))
     onViewIndexChanged: if (workspace?.ready && !_reporting) {
@@ -49,18 +41,11 @@ FocusScope {
         viewIndex = view
         _reporting = false
     }
-    // Which way the navigation in progress goes: +1 deeper into a tab, -1 back
-    // up it, 0 to another tab. Set before the page changes — see StackSlide.
-    property int navDirection: 0
-
-    Component.onCompleted: fixed.history.push(fixed.here())
-
     // ------------------------------------------------------------- the pages
 
     // Where a page is drawn, and whether it is on screen there.
-    function host(key) { return workspace ? workspace.panel(key)?.body || null : pages }
-    function shows(key, view) {
-        if (!workspace) return viewIndex === view
+    function host(key) { return workspace?.panel(key)?.body || null }
+    function shows(key) {
         const body = host(key)
         return !!body && body.visible
     }
@@ -83,14 +68,14 @@ FocusScope {
             if (!pages.trackEditPage.active) Qt.callLater(scope.syncSelection)
         }
     }
-    readonly property bool detailsVisible: shows("details", Workspace.detailsView)
+    readonly property bool detailsVisible: shows("details")
     property bool detailsWasVisible: false
     onDetailsVisibleChanged: Qt.callLater(syncSelection)
     function syncSelection() {
         const opening = detailsVisible && !detailsWasVisible
         detailsWasVisible = detailsVisible
         if (TrackSelection.table || opening) return
-        if (shows("trackEditor", 7)) pages.trackEditPage.reportSelection()
+        if (shows("trackEditor")) pages.trackEditPage.reportSelection()
         else sidebarVM.setSelection([])
     }
 
@@ -176,7 +161,6 @@ FocusScope {
         if (index === 3 || modelOf(index)) route.entityId = entityOf(index)
         if (index === 4) route.libraryMode = Session.libraryMode
         routes.navigate(route, { then: then })
-        if (!workspace && then) then()
     }
     function navigate(route) { routes.navigate(route) }
     function goLibrary(mode) { navigate({ view: 4, libraryMode: mode }) }
@@ -214,14 +198,13 @@ FocusScope {
     // is the point: there is no state of the window in which the same
     // keystrokes search somewhere else.
     function typeSearch(text) {
-        if (workspace) live.search()
-        else go(2)
+        live.search()
         pages.searchPage.editQuery(text)
     }
     function submitSearch(text) {
         // Enter on a source's page, with the text it already answers: nothing
         // was asked, so nothing moves. Only typing leaves it.
-        if (shows("source", 14) && !shows("search", 2) && text.trim() === sourceVM.query.trim()) return
+        if (shows("source") && !shows("search") && text.trim() === sourceVM.query.trim()) return
         typeSearch(text)
         pages.searchPage.submitQuery(text)
     }

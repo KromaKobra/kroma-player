@@ -7,6 +7,7 @@ import Quilt as Q
 import Quilt.Style as S
 import Quilt.Controls as C
 import "../components/shell"
+import "../components/controls"
 
 // Development fixture. The real router, player and session stay in main.qml.
 Window {
@@ -167,7 +168,7 @@ Window {
 
     // The handles supply constraints only. Quilt positions the panels and
     // draws the single shared seam. Keep the closed right grip reachable.
-    SidebarResizeHandle {
+    ElasticResizeHandle {
         id: leftEdge
         objectName: "leftEdge"
         visible: root.standard
@@ -183,7 +184,7 @@ Window {
             root.collapsed = collapse
         }
     }
-    SidebarResizeHandle {
+    ElasticResizeHandle {
         id: rightEdge
         objectName: "rightEdge"
         visible: root.standard

@@ -4,7 +4,6 @@ import Nocturne
 import App
 import "../../components/controls"
 import "../../components/library"
-import "../../components/shell"
 
 // The Playlists tab: the collection, and a playlist opened inside it with its
 // own hero. Which one is up is the window's call, as it is for every tab, so a
@@ -25,8 +24,6 @@ Item {
     // The open playlist, or -1 for the collection. Set through open() and
     // back(), which the window calls from its navigate().
     property int openId: -1
-    // Which way the window's current navigation goes — see StackSlide.
-    property int stackDirection: 0
     readonly property alias table: page.table
 
     function open(playlistId) {
@@ -53,7 +50,6 @@ Item {
         visible: opacity > 0
         opacity: root.openId < 0 ? 1 : 0
         Behavior on opacity { NumberAnimation { duration: Appearance.reducedMotion ? 0 : Theme.normal } }
-        transform: StackSlide { current: root.openId < 0; direction: root.stackDirection }
 
         LibraryHeader {
             id: gridHeader
@@ -125,7 +121,6 @@ Item {
         visible: opacity > 0
         opacity: root.openId >= 0 ? 1 : 0
         Behavior on opacity { NumberAnimation { duration: Appearance.reducedMotion ? 0 : Theme.normal } }
-        transform: StackSlide { current: root.openId >= 0; direction: root.stackDirection }
 
         PlaylistPage {
             id: page

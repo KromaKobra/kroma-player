@@ -3,7 +3,9 @@ import QtQuick.Controls
 import QtQuick.Window
 import Nocturne
 import App
-import "components/artwork"
+import Quilt.Controls as C
+import Quilt.Style as S
+import "components/docking"
 import "components/controls"
 import "components/dialogs"
 import "components/playback"
@@ -14,25 +16,22 @@ import "components/shell"
 // Layout: a frameless window with its own title bar, a navigation rail down the
 // left, a workspace in the middle, and the transport pinned to the bottom.
 // The playing track’s blurred artwork fills the background.
-Window {
+C.ApplicationWindow {
     id: mainWindow
 
-    // Frameless so the title bar can be part of the design. TitleBar and
-    // ResizeGrips restore dragging and resizing.
-    flags: Qt.Window | Qt.FramelessWindowHint
+    frameless: true
+    S.ThemeScope.spec: Appearance.shell
 
     width: settingsVM.sessionValue("window.width", 1280)
     height: settingsVM.sessionValue("window.height", 780)
-    // Quilt is the default. Keep the deprecated row for recovery.
     property bool quiltWindows: Qt.application.arguments.includes("--quilt-windows")
-    property bool quiltShell: !Qt.application.arguments.includes("--fixed-shell")
+    property bool resetLayout: Qt.application.arguments.includes("--reset-layout")
     // Added panels can ask for more than the screen has. They are squeezed
     // then, which beats a window whose far side cannot be reached.
-    minimumWidth: Math.max(940, Math.min(Screen.width, shell.item ? shell.item.minimumRowWidth : 0))
+    minimumWidth: Math.max(940, Math.min(Screen.width, shell.minimumRowWidth))
     minimumHeight: Math.max(600, Math.min(Screen.height, titleBar.height + player.height
-                           + (shell.item ? shell.item.minimumHeight : 0)))
+                           + shell.minimumHeight))
     visible: true
-    color: Theme.bg
     title: "Kroma Player"
 
     Binding {
@@ -49,8 +48,7 @@ Window {
 
     // ------------------------------------------------------------------ state
 
-    readonly property var workspace: quiltShell && shell.status === Loader.Ready ? shell.item : null
-    // The default workspace shares its navigation width with the recovery shell.
+    readonly property alias workspace: shell
     function railState() {
         return { rail: settingsVM.sessionValue("window.sidebarWidth", 240),
                  collapsed: settingsVM.sessionValue("window.sidebarCollapsed", false) }
@@ -109,12 +107,6 @@ Window {
         value: hash ? "image://cover/" + hash : ""
     }
 
-    AmbientBackdrop {
-        anchors.fill: parent
-        hash: playerVM.current_track_cover_hash
-        intensity: Appearance.ambient ? 1.0 : 0.0
-    }
-
     // Pressing the background deselects. Everything the backdrop shows through
     // reads as background, so rather than enumerate those places this sits
     // behind the entire window and picks up whatever nothing in front of it
@@ -129,97 +121,79 @@ Window {
         onClicked: TrackSelection.clear()
     }
 
-    // One material per sidebar, reaching the top of the window. The controls
-    // below start below the toolbar; the toolbar's drag region remains above.
-    SidebarSurface {
+    menuBar: PlayerMenuBar {
+        id: titleBar
+        objectName: "titleBar"
+        leading: NavigationTools {
+            id: tools
+            objectName: "navigationTools"
+            // Reserve Quilt’s three window buttons, slot padding and workspace action.
+            width: titleBar.width - 3 * 44 - 18 - workspaceButton.width
+            height: titleBar.height
+            sidebarWidth: nav.width
+            sidebarToggleControl: nav.headerToggle
+            historyOf: shell.panel(shell.mainViewId)?.title ?? ""
+            canGoBack: content.history.canGoBack
+            canGoForward: content.history.canGoForward
+            historyEntries: content.history.entries
+            historyCursor: content.history.cursor
+            searchPlaceholder: content.search.searchPlaceholder
+            onBackRequested: content.step(-1)
+            onForwardRequested: content.step(1)
+            onHistoryRequested: function (index) { mainWindow.visitHistory(index) }
+            onHistoryOpened: content.routes.remember()
+            onSearchEdited: function (text) { content.typeSearch(text) }
+            onSearchAccepted: function (text) { content.submitSearch(text) }
+            onSearchDismissed: shell.takeKeys()
+        }
+        trailing: C.IconButton {
+            id: workspaceButton
+            objectName: "workspacesButton"
+            iconName: "panel"
+            tip: shell.workspaceName ? "Workspace: " + shell.workspaceName : "Workspaces"
+            onClicked: {
+                if (!workspaceActions.item)
+                    workspaceActions.setSource("components/shell/WorkspaceActions.qml", { workspace: shell })
+                workspaceActions.item.open(workspaceButton)
+            }
+        }
+    }
+    Loader { id: workspaceActions }
+
+    Binding {
+        target: tools
+        property: "searchText"
+        value: content.search.query
+    }
+
+    S.Part {
         objectName: "navigationSurface"
-        anchors.left: parent.left
-        anchors.top: parent.top
-        anchors.bottom: player.top
+        name: "sidebar"
+        kind: S.Part.Panel
+        parent: mainWindow.background
         width: nav.width
+        height: mainWindow.height - player.height
         Rectangle {
             anchors.right: parent.right
             width: 1; height: parent.height
             color: Theme.panelLine
         }
     }
-    // ------------------------------------------------------------------ chrome
-
-    TitleBar {
-        id: titleBar
-        anchors.top: parent.top
-        anchors.left: parent.left
-        anchors.right: parent.right
-        objectName: "titleBar"
-        z: 10
-        targetWindow: mainWindow
-        workspace: mainWindow.workspace
-        sidebarWidth: nav.width
-        sidebarToggleControl: nav.headerToggle
-        historyOf: workspace?.panel(workspace.mainViewId)?.title ?? ""
-        canGoBack: content.history.canGoBack
-        canGoForward: content.history.canGoForward
-        historyEntries: content.history.entries
-        historyCursor: content.history.cursor
-        searchPlaceholder: content.search.searchPlaceholder
-        onBackRequested: content.step(-1)
-        onForwardRequested: content.step(1)
-        onHistoryRequested: function (index) { mainWindow.visitHistory(index) }
-        onHistoryOpened: content.routes.remember()
-        onSearchEdited: function (text) { content.typeSearch(text) }
-        onSearchAccepted: function (text) { content.submitSearch(text) }
-        onSearchDismissed: {
-            if (workspace) workspace.takeKeys()
-            else content.forceActiveFocus()
-        }
-    }
-
-    Binding {
-        target: titleBar
-        property: "searchText"
-        value: content.search.query
-    }
-
-    Item {
-        id: canvas
-        anchors.left: parent.left
-        anchors.right: parent.right
-        anchors.top: titleBar.bottom
-        anchors.bottom: player.top
-    }
-    Loader {
-        id: shell
-        parent: mainWindow.quiltShell ? content : canvas
-        anchors.fill: parent
-        focus: true
-        source: mainWindow.quiltShell ? "components/docking/DockShell.qml" : "components/shell/FixedShell.qml"
-        onLoaded: {
-            if (mainWindow.quiltShell) return
-            item.railWidth = Qt.binding(() => nav.displayedWidth)
-        }
-        onStatusChanged: {
-            if (status === Loader.Error && mainWindow.quiltShell) {
-                console.warn("Cannot load the Quilt shell. Run scripts/build-quilt. Using the fixed shell.")
-                mainWindow.quiltShell = false
-            }
-        }
-    }
 
     NavRail {
         id: nav
         objectName: "navRail"
-        parent: mainWindow.quiltShell ? canvas : shell.item?.navHost || null
-        height: canvas.height
+        height: parent.height
         workspace: mainWindow.workspace
-        resizeHost: canvas
+        resizeHost: mainWindow.contentItem
         onExpandedWidthChanged: if (mainWindow.workspace) mainWindow.workspace.changed()
         onCollapsedChanged: if (mainWindow.workspace) mainWindow.workspace.changed()
-        // The tab, not the page: an artist lights Artists, an editor its tab.
+        // An artist lights Artists and an editor lights its collection.
         currentIndex: content.routes.tab
         libraryMode: Session.libraryMode
         reducedMotion: Appearance.reducedMotion
-        expandedWidth: settingsVM.sessionValue("window.sidebarWidth", 240)
-        collapsed: settingsVM.sessionValue("window.sidebarCollapsed", false)
+        expandedWidth: mainWindow.resetLayout ? 240 : settingsVM.sessionValue("window.sidebarWidth", 240)
+        collapsed: !mainWindow.resetLayout && settingsVM.sessionValue("window.sidebarCollapsed", false)
         maximumWidth: Math.min(360, mainWindow.width - (mainWindow.workspace
             ? mainWindow.workspace.leastWidth : 380))
         onNavigated: function (index) { content.selectTab(index) }
@@ -239,13 +213,14 @@ Window {
         }
         drawSurface: false
         headerHost: titleBar
-        headerHovered: titleBar.sidebarHovered
+        headerHovered: tools.sidebarHovered
     }
 
     // ------------------------------------------------------------------ views
 
     ConfirmDialog {
         id: closeGuard
+        objectName: "closeGuard"
         property var proceed
         title: "Discard unsaved edits?"
         body: "Closing this view will discard your changes."
@@ -255,9 +230,14 @@ Window {
     }
     RouteScope {
         id: content
-        parent: mainWindow.quiltShell ? canvas : shell.item?.mainHost || null
+        DockShell {
+            id: shell
+            anchors.fill: parent
+            focus: true
+            commands: content
+        }
         anchors.fill: parent
-        anchors.leftMargin: mainWindow.quiltShell ? nav.displayedWidth : 0
+        anchors.leftMargin: nav.displayedWidth
         workspace: mainWindow.workspace
         onConfirmDiscard: action => { closeGuard.proceed = action; closeGuard.open() }
         onBackupRequested: thenUpdate => mainWindow.openBackup(thenUpdate)
@@ -269,16 +249,13 @@ Window {
     Binding {
         target: LiveResize
         property: "active"
-        value: nav.moving || (shell.item && shell.item.resizing)
+        value: nav.moving || shell.resizing
     }
 
     // ---------------------------------------------------------------- player
 
-    PlayerBar {
+    footer: PlayerBar {
         id: player
-        anchors.left: parent.left
-        anchors.right: parent.right
-        anchors.bottom: parent.bottom
         onArtworkClicked: mainWindow.go(0)
         onBackingToggled: playerVM.toggleBackingTrack()
         onBackingGenerateRequested:
@@ -300,7 +277,7 @@ Window {
     }
     Shortcut {
         sequence: "Ctrl+F"
-        onActivated: titleBar.focusSearch()
+        onActivated: tools.focusSearch()
     }
     TapHandler {
         acceptedButtons: Qt.BackButton | Qt.ForwardButton
@@ -472,12 +449,6 @@ Window {
         onTriggered: updatesVM.checkOnStartup()
     }
 
-    // ------------------------------------------------------------ window edges
-
-    ResizeGrips {
-        targetWindow: mainWindow
-    }
-
     // ------------------------------------------------------------------ session
 
     Component.onCompleted: {
@@ -485,12 +456,7 @@ Window {
         // engine shares. It does not inherit the control's font, so it gets
         // Nocturne's here, once, for every control that uses it.
         ToolTip.toolTip.font.family = Theme.fontFamily
-        // Loader establishes its own focus scope while it creates the row.
-        // Select the page scope once both the hosts and their children exist.
-        if (workspace) {
-            workspace.commands = content
-            workspace.initialize(settingsVM, mainWindow, nav)
-        }
+        shell.initialize(settingsVM, mainWindow, nav, resetLayout)
         content.focus = true
         if (settingsVM.sessionValue("window.maximized", false))
             showMaximized()
@@ -513,13 +479,12 @@ Window {
         }
     }
     onClosing: function (close) {
-        if (workspace && content.dirty && !quitApproved) {
+        if (content.dirty && !quitApproved) {
             close.accepted = false
             quitGuard.open()
             return
         }
-        if (workspace) workspace.shutdown()
-        else saveRail()
+        shell.shutdown()
         var maximized = visibility === Window.Maximized
         settingsVM.setSessionValue("window.maximized", maximized)
         if (!maximized) {

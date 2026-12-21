@@ -1,6 +1,6 @@
 """Opt-in: what independent browse panels cost. Run explicitly, once per process.
 
-    CAPTURE=out.json KROMA_TEST_QUILT_SHELL=1 QT_QUICK_BACKEND=software \\
+    CAPTURE=out.json QT_QUICK_BACKEND=software \\
         python -m pytest -q tests/nocturne_browse.py
 
 Without the variable, or on a revision that has no browse panels, it measures the

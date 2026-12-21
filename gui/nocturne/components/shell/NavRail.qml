@@ -1,4 +1,5 @@
 import QtQuick
+import Quilt.Style as S
 import QtQuick.Controls
 import Nocturne
 import App
@@ -19,7 +20,7 @@ Item {
     property real maximumWidth: 360
     property bool reducedMotion: false
     property bool drawSurface: true
-    // The DockShell, or nothing in the recovery shell. With one, the entries and
+    // The DockShell, or null in standalone previews. With one, the entries and
     // pins can also be dragged into place. The entry that is lit is the one the
     // browsing tab is at, and what else is on screen has a dot.
     property var workspace
@@ -98,7 +99,7 @@ Item {
     width: displayedWidth
     implicitWidth: targetWidth
 
-    SidebarSurface { anchors.fill: parent; visible: root.drawSurface }
+    S.Part { name: "sidebar"; kind: S.Part.Panel; anchors.fill: parent; visible: root.drawSurface }
     HoverHandler { id: sidebarHover }
     Rectangle {
         visible: root.drawSurface
@@ -449,7 +450,7 @@ Item {
         Rectangle { width: parent.width; height: 1; color: Theme.lineSoft }
         Destination { y: 10; entry: root.settingsItem }
     }
-    SidebarResizeHandle {
+    ElasticResizeHandle {
         id: resizeHandle
         // Keep the grip above both panels, including its outer six pixels.
         parent: root.resizeHost || root

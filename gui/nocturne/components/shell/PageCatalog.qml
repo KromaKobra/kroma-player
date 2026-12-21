@@ -15,7 +15,7 @@ import "../../views/sources"
 import "../../views/settings"
 
 // A single owner for stateful views. Each page has its own visual parent, which
-// is a dock panel's body, or this item in the recovery shell.
+// is a dock panel's body.
 // SizeWhileVisible avoids reflowing inactive pages during a split resize.
 Item {
     id: catalog
@@ -34,7 +34,7 @@ Item {
         id: homePage
         objectName: "homeView"
         parent: content.host("home")
-        active: content.shows("home", 13)
+        active: content.shows("home")
         visible: active
         onSettingsRequested: content.from("home", () => content.openSettings("Playback"))
         onHistoryRequested: content.from("home", () => content.navigate({view: 15}))
@@ -50,15 +50,15 @@ Item {
         id: activityHistoryPage
         objectName: "activityHistoryView"
         parent: content.host("history")
-        active: content.shows("history", 15)
+        active: content.shows("history")
         visible: active
         onBackRequested: content.from("history", () => content.leave(15))
     }
     SizeWhileVisible { target: activityHistoryPage; width: activityHistoryPage.parent?.width ?? 0; height: activityHistoryPage.parent?.height ?? 0 }
 
-    // Built while it is on screen, which is hardly ever. Only live workspaces have it.
+    // Built while it is on screen, which is hardly ever.
     Loader {
-        parent: content.workspace ? content.host("start") : null
+        parent: content.host("start")
         anchors.fill: parent
         active: !!parent && parent.visible
         sourceComponent: StartView {
@@ -71,7 +71,7 @@ Item {
         id: lyrics
         objectName: "lyricsEditor"
         parent: content.host("lyrics")
-        visible: content.shows("lyrics", 0)
+        visible: content.shows("lyrics")
     }
     SizeWhileVisible {
         target: lyrics
@@ -95,10 +95,10 @@ Item {
     QueueView {
         id: queueView
         objectName: "queueView"
-        docked: !!content.workspace
+        docked: true
         columnLayouts: content.columnLayouts
         parent: content.host("queue")
-        active: content.shows("queue", 1)
+        active: content.shows("queue")
         visible: active
         onGenerateBackingRequested: ids => content.from("queue", () => content.generateBackingFor(ids))
         onEditTrackRequested: id => content.from("queue", () => content.editTrack(id))
@@ -109,7 +109,7 @@ Item {
         objectName: "searchView"
         columnLayouts: content.columnLayouts
         parent: content.host("search")
-        active: content.shows("search", 2)
+        active: content.shows("search")
         visible: active
         onEditTrackRequested: function (id) { content.from("search", () => content.editTrack(id)) }
         onOpenArtistRequested: function (id) { content.from("search", () => content.openArtist(id)) }
@@ -135,7 +135,7 @@ Item {
         objectName: "sourceView"
         columnLayouts: content.columnLayouts
         parent: content.host("source")
-        active: content.shows("source", 14)
+        active: content.shows("source")
         visible: active
         onBackRequested: content.from("source", () => content.leave(14))
         onEditTrackRequested: function (id) { content.from("source", () => content.editTrack(id)) }
@@ -150,7 +150,7 @@ Item {
         objectName: "playlistsView"
         columnLayouts: content.columnLayouts
         parent: content.host("playlists")
-        active: content.shows("playlists", 3)
+        active: content.shows("playlists")
         visible: active
         onGenerateBackingRequested: function (ids) {
             content.from("playlists", () => content.generateBackingFor(ids))
@@ -165,7 +165,7 @@ Item {
         id: libraryPage
         columnLayouts: content.columnLayouts
         parent: content.host("songs")
-        active: content.shows("songs", 4)
+        active: content.shows("songs")
         visible: active
         onGenerateBackingRequested: function (ids) {
             content.from("songs", () => content.generateBackingFor(ids))
@@ -180,7 +180,7 @@ Item {
     SettingsView {
         id: settingsView
         parent: content.host("settings")
-        active: content.shows("settings", 5)
+        active: content.shows("settings")
         visible: active
         onBackupRequested: function (thenUpdate) { content.backupRequested(thenUpdate) }
     }
@@ -192,7 +192,7 @@ Item {
     BackingTrackView {
         id: backingPage
         parent: content.host("backing")
-        active: content.shows("backing", 6)
+        active: content.shows("backing")
         visible: active
         onDone: content.from("backing", () => content.leave(6))
         onSettingsRequested: content.from("backing", () => content.openSettings("Plugins"))
@@ -204,7 +204,7 @@ Item {
         id: importPage
         columnLayouts: content.columnLayouts
         parent: content.host("import")
-        active: content.shows("import", 8)
+        active: content.shows("import")
         visible: active
         onDone: content.from("import", () => content.leave(8))
     }
@@ -215,7 +215,7 @@ Item {
         id: trackEditPage
         objectName: "trackEditView"
         parent: content.host("trackEditor")
-        active: content.shows("trackEditor", 7)
+        active: content.shows("trackEditor")
         visible: active
         onDone: content.from("trackEditor", () => content.leaveEditor(7))
         onOpenArtistRequested: function (id) { content.from("trackEditor", () => content.openArtist(id)) }
@@ -230,7 +230,7 @@ Item {
         objectName: "artistView"
         columnLayouts: content.columnLayouts
         parent: content.host("artist")
-        active: content.shows("artist", 9)
+        active: content.shows("artist")
         visible: active
         onDone: content.from("artist", () => content.leave(9))
         onEditArtistRequested: function (id) { content.from("artist", () => content.editArtist(id)) }
@@ -247,7 +247,7 @@ Item {
         objectName: "albumView"
         columnLayouts: content.columnLayouts
         parent: content.host("album")
-        active: content.shows("album", 11)
+        active: content.shows("album")
         visible: active
         onDone: content.from("album", () => content.leave(11))
         onOpenArtistRequested: function (id) { content.from("album", () => content.openArtist(id)) }
@@ -263,7 +263,7 @@ Item {
         id: artistEditPage
         objectName: "artistEditView"
         parent: content.host("artistEditor")
-        active: content.shows("artistEditor", 10)
+        active: content.shows("artistEditor")
         visible: active
         // Up to the artist's page. A split leaves no artist to go back
         // to, so that lands on the Artists wall instead — see leave().
@@ -274,7 +274,7 @@ Item {
         id: albumEditPage
         objectName: "albumEditView"
         parent: content.host("albumEditor")
-        active: content.shows("albumEditor", 12)
+        active: content.shows("albumEditor")
         visible: active
         // Up to the album's page, or the Albums wall if it is gone.
         onDone: content.from("albumEditor", () => content.leaveEditor(12))

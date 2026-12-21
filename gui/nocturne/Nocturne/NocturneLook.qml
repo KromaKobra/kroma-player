@@ -49,6 +49,7 @@ S.Look {
     scrollThumb: Parts.ScrollThumbStyle { look: themeLook }
 
     // Named parts
+    Parts.CanvasStyle { name: "detailCanvas"; look: themeLook; detail: true }
     Parts.PanelStyle { name: "sidebar"; look: themeLook; useSidebar: true }
 
     // Text styles

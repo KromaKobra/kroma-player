@@ -153,7 +153,7 @@ def test_hidden_pages_hold_their_size_while_the_rail_moves(application_gui):
         QTest.qWait(1)
     assert playlists.isVisible()
     assert playlists.width() == pytest.approx(content.width(), abs=0.5)
-    assert playlists.height() == pytest.approx(content.height(), abs=0.5)
+    assert playlists.height() == pytest.approx(playlists.parentItem().height(), abs=0.5)
 
     # Put the rail back for whatever runs next against this window.
     _call(window, qt_app, "goLibrary", 0)

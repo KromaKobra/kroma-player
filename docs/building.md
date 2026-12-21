@@ -44,5 +44,5 @@ Run all three before the tests or PyInstaller.
 ## More
 
 - [Native modules](quilt/native.md): build Quilt yourself, and package the app.
-- [Workspaces](quilt/shell/README.md): panel layouts, the experimental `--quilt-windows` flag, and `--fixed-shell` for recovering from a broken layout.
+- [Workspaces](quilt/shell/README.md): panel layouts, the experimental `--quilt-windows` flag, and `--reset-layout` to open the default layout. The saved layout stays intact until you change the arrangement.
 - [Testing](architecture/cross-cutting/testing.md): how the test suite runs.

@@ -179,8 +179,8 @@ Q.DockArea {
 ### Why everything is transparent
 
 Nocturne's identity is the blurred artwork behind the whole window
-(`AmbientBackdrop`), seen through translucent sidebars
-(`gui/nocturne/components/shell/SidebarSurface.qml`) and directly behind the
+(`AmbientCanvas`), seen through translucent sidebars
+(`gui/nocturne/Nocturne/look/SidebarSurface.qml`) and directly behind the
 page. If any layer Quilt draws were opaque, the backdrop would vanish behind
 it. So:
 

@@ -1,4 +1,4 @@
-"""The candidate shell in a compiled Nocturne bundle over a disposable library."""
+"""The Quilt shell in a compiled Nocturne bundle over a disposable library."""
 import json
 import shutil
 import os
@@ -29,7 +29,7 @@ def compiled(qt_app, backend, rcc, tmp_path, request):  # noqa: F811
     source = bundled_gui_source("nocturne")
     if getattr(request, "param", None) == "missing":
         # Native modules may already be registered by another engine. Give
-        # only the optional shell an unresolvable import in this test copy.
+        # the dock an unresolvable import in this test copy.
         source = shutil.copytree(source, tmp_path / "nocturne")
         dock = source / "components/docking/DockShell.qml"
         dock.write_text(dock.read_text(encoding="utf-8").replace(
@@ -40,7 +40,6 @@ def compiled(qt_app, backend, rcc, tmp_path, request):  # noqa: F811
     backend.get_service("plugins_view_model").dismissNotice()
     backend.get_service("updates_view_model").checkOnLaunch = False
     engine = _build_engine(backend)
-    engine.setInitialProperties({"quiltShell": True})
     warnings = []
     engine.warnings.connect(lambda group: warnings.extend(w.toString() for w in group))
     try:
@@ -51,17 +50,11 @@ def compiled(qt_app, backend, rcc, tmp_path, request):  # noqa: F811
 
 
 @pytest.mark.parametrize("compiled", ["missing"], indirect=True)
-def test_missing_runtime_returns_to_fixed_shell(compiled):
+def test_missing_runtime_prevents_startup(compiled):
     engine, resolved, _, warnings = compiled
-    assert _load_gui(engine, resolved)
-    window, = engine.rootObjects()
-    assert active(window)
-    assert not window.property("quiltShell")
-    assert not window.findChildren(QQuickItem, "nocturneDock")
-    view, = window.findChildren(QQuickItem, "contentArea")
-    assert view.isVisible() and view.width() == window.width() - 240
+    assert not _load_gui(engine, resolved)
+    assert not engine.rootObjects()
     assert any("Quilt" in message for message in warnings)
-    window.close()
 
 
 @pytest.mark.skipif(not (runtime_root() / "Quilt").exists(), reason="run scripts/fetch-quilt")
@@ -255,3 +248,48 @@ def test_stack_drag_keyboard_and_details(compiled):
     assert item("infoPanel").isVisible() and window.property("viewIndex") == 18
     window.close()
     assert not compiled[3]
+
+
+@pytest.mark.parametrize("change", [False, True])
+def test_reset_layout_protects_saved_workspace_until_layout_changes(compiled, change):
+    engine, _, settings, warnings = compiled
+    window, dock = load_workspace(compiled)
+    window.findChild(QQuickItem, "navRail").setProperty("expandedWidth", 310)
+    window.close()
+    shiboken6.delete(window)
+    saved = settings.sessionValue(WORKSPACE, "")
+    assert json.loads(saved)["rail"] == 310
+
+    engine.setInitialProperties({"resetLayout": True})
+    window, dock = load_workspace(compiled)
+    assert dock.saveLayout().toVariant()["main"]["current"] == "home"
+    rail = window.findChild(QQuickItem, "navRail")
+    assert rail.property("expandedWidth") == 240
+    window.goLibrary(0)
+    dock.flush()
+    assert settings.sessionValue(WORKSPACE, "") == saved
+    if change:
+        rail.setProperty("expandedWidth", 280)
+    window.close()
+    current = settings.sessionValue(WORKSPACE, "")
+    if change:
+        assert json.loads(current)["rail"] == 280
+    else:
+        assert current == saved
+    assert not warnings
+
+
+def test_reset_layout_preserves_legacy_rail_without_a_workspace(compiled):
+    engine, _, settings, warnings = compiled
+    settings.setSessionValue("window.sidebarWidth", 300)
+    settings.setSessionValue("window.sidebarCollapsed", True)
+    engine.setInitialProperties({"resetLayout": True})
+    window, dock = load_workspace(compiled)
+    rail = window.findChild(QQuickItem, "navRail")
+    assert rail.property("expandedWidth") == 240
+    assert not rail.property("collapsed")
+    window.close()
+    assert settings.sessionValue("window.sidebarWidth", 0) == 300
+    assert settings.sessionValue("window.sidebarCollapsed", False)
+    assert not settings.sessionValue(WORKSPACE, "")
+    assert not warnings

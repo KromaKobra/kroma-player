@@ -29,30 +29,6 @@ Item {
     // tab, exactly as it does for the artist one.
     signal openAlbumRequested(int albumId)
 
-    // Sidebar collection identity is independent of each display preference.
-    readonly property bool artistsMode: !workspace && Session.libraryMode === 1
-    readonly property bool albumsMode: !workspace && Session.libraryMode === 2
-    // Collection identity is independent of its display layout.
-    readonly property bool collectionMode: artistsMode || albumsMode
-
-    // Sidebar destinations can switch library faces while this page is active.
-    Connections {
-        target: Session
-        function onLibraryModeChanged() {
-            if (root.active && root.artistsMode && artistCollection)
-                artistCollection.refresh()
-            if (root.active && root.albumsMode && albumCollection)
-                albumCollection.refresh()
-        }
-    }
-
-    onActiveChanged: if (active) {
-        if (artistsMode && artistCollection)
-            artistCollection.refresh()
-        if (albumsMode && albumCollection)
-            albumCollection.refresh()
-    }
-
     // ---------------------------------------------------------------- tracks
 
     // What the list is in when nobody has chosen a sort: newest first. Kept
@@ -92,13 +68,12 @@ Item {
         anchors.top: parent.top
         anchors.left: parent.left
         anchors.right: parent.right
-        height: root.collectionMode ? collectionHeader.implicitHeight : songsHeader.implicitHeight
+        height: songsHeader.implicitHeight
 
         SongsHeader {
             id: songsHeader
             objectName: "songsHeader"
             anchors.fill: parent
-            visible: !root.collectionMode
             songCount: libraryTracks.count
             totalDuration: libraryTracks.totalDuration
             onPlayRequested: playerVM.replaceQueueAndPlayEntries(libraryTable.entriesFor(libraryTracks.trackIds()))
@@ -109,29 +84,6 @@ Item {
                                             sortAnchor.width - sortMenu.width,
                                             sortAnchor.height + Theme.gapXs)
             onOptionsRequested: viewOptions.openFor(optionsAnchor)
-        }
-
-        LibraryHeader {
-            id: collectionHeader
-            objectName: "libraryCollectionHeader"
-            anchors.fill: parent
-            visible: root.collectionMode
-            title: root.artistsMode ? "Artists" : "Albums"
-            actionPrefix: root.artistsMode ? "artist" : "album"
-            collectionName: root.artistsMode ? "Artist" : "Album"
-            optionsObjectName: "libraryCollectionOptionsButton"
-            showSort: true
-            summary: root.artistsMode
-                     ? Fmt.count(artistsVM.count, "artist")
-                       + (artistsVM.needsAttentionCount > 0
-                          ? " · " + artistsVM.needsAttentionCount + " need a look" : "")
-                     : Fmt.count(albumsVM.count, "album")
-                       + (albumsVM.needsAttentionCount > 0
-                          ? " · " + albumsVM.needsAttentionCount + " need a look" : "")
-            onSortRequested: root.artistsMode ? artistCollection.openSort(sortAnchor)
-                                             : albumCollection.openSort(sortAnchor)
-            onOptionsRequested: root.artistsMode ? artistCollection.openOptions(optionsAnchor)
-                                                : albumCollection.openOptions(optionsAnchor)
         }
     }
 
@@ -159,16 +111,12 @@ Item {
         // Not just about painting: TrackTable claims TrackSelection on becoming
         // active, so a table left active behind the grid would keep Escape,
         // Delete and the info panel bound to a list nobody can see.
-        active: root.active && !root.collectionMode
+        active: root.active
         columnLayout: root.columnLayouts ? root.columnLayouts.library : null
         emptyText: "Nothing here yet — import some files to get started"
         onGenerateBackingRequested: function (ids) { root.generateBackingRequested(ids) }
         onEditTrackRequested: function (id) { root.editTrackRequested(id) }
         onCopied: toast.show("Copied to clipboard", false)
-
-        opacity: root.collectionMode ? 0 : 1
-        visible: opacity > 0
-        Behavior on opacity { NumberAnimation { duration: Appearance.reducedMotion ? 0 : Theme.normal } }
     }
     SizeWhileVisible { target: libraryTable; width: root.width; height: root.height - header.height }
 
@@ -178,6 +126,8 @@ Item {
     // Their internal layout loader only changes when the presentation changes.
     LibraryHeader {
         id: artistHeader
+        objectName: "artistHeader"
+        title: "Artists"
         parent: root.workspace?.panel("artists")?.body || null
         visible: !!parent
         width: parent?.width ?? 0
@@ -192,12 +142,12 @@ Item {
     LibraryEntityView {
         id: artistCollection
         objectName: "artistCollection"
-        parent: root.workspace ? root.workspace.panel("artists")?.body || null : root
-        y: root.workspace ? artistHeader.height : header.height
-        onActiveChanged: if (active && root.workspace) refresh()
+        parent: root.workspace?.panel("artists")?.body || null
+        y: artistHeader.height
+        onActiveChanged: if (active) refresh()
         anchors.left: parent.left
 
-        active: root.workspace ? !!parent && parent.visible : root.active && root.artistsMode
+        active: !!parent && parent.visible
         columnLayout: root.columnLayouts ? root.columnLayouts.artistCollection : null
         onOpenRequested: function(id, cover) { root.openArtistRequested(id) }
         onEditRequested: function(id) { root.editArtistRequested(id) }
@@ -210,18 +160,15 @@ Item {
         delegate: ArtistDelegate {
             onActivated: root.openArtistRequested(Number(artistId))
         }
-
-        opacity: root.workspace || root.artistsMode ? 1 : 0
-        visible: opacity > 0
-        Behavior on opacity { NumberAnimation { duration: Appearance.reducedMotion ? 0 : Theme.normal } }
     }
-    SizeWhileVisible { target: artistCollection; width: artistCollection.parent?.width ?? 0; height: root.workspace ? (artistCollection.parent?.height ?? 0) - artistHeader.height : root.height - header.height }
+    SizeWhileVisible { target: artistCollection; width: artistCollection.parent?.width ?? 0; height: Math.max(0, (artistCollection.parent?.height ?? 0) - artistHeader.height) }
 
     // ---------------------------------------------------------------- albums
 
-    // Cross-faded like the artist wall, and for the same reasons.
     LibraryHeader {
         id: albumHeader
+        objectName: "albumHeader"
+        title: "Albums"
         parent: root.workspace?.panel("albums")?.body || null
         visible: !!parent
         width: parent?.width ?? 0
@@ -236,12 +183,12 @@ Item {
     LibraryEntityView {
         id: albumCollection
         objectName: "albumCollection"
-        parent: root.workspace ? root.workspace.panel("albums")?.body || null : root
-        y: root.workspace ? albumHeader.height : header.height
-        onActiveChanged: if (active && root.workspace) refresh()
+        parent: root.workspace?.panel("albums")?.body || null
+        y: albumHeader.height
+        onActiveChanged: if (active) refresh()
         anchors.left: parent.left
 
-        active: root.workspace ? !!parent && parent.visible : root.active && root.albumsMode
+        active: !!parent && parent.visible
         columnLayout: root.columnLayouts ? root.columnLayouts.albumCollection : null
         onOpenRequested: function(id, cover) { root.openAlbumRequested(id) }
         onEditRequested: function(id) { root.editAlbumRequested(id) }
@@ -253,12 +200,8 @@ Item {
         delegate: AlbumDelegate {
             onActivated: root.openAlbumRequested(Number(albumId))
         }
-
-        opacity: root.workspace || root.albumsMode ? 1 : 0
-        visible: opacity > 0
-        Behavior on opacity { NumberAnimation { duration: Appearance.reducedMotion ? 0 : Theme.normal } }
     }
-    SizeWhileVisible { target: albumCollection; width: albumCollection.parent?.width ?? 0; height: root.workspace ? (albumCollection.parent?.height ?? 0) - albumHeader.height : root.height - header.height }
+    SizeWhileVisible { target: albumCollection; width: albumCollection.parent?.width ?? 0; height: Math.max(0, (albumCollection.parent?.height ?? 0) - albumHeader.height) }
 
     // --------------------------------------------------------------- dialogs
 

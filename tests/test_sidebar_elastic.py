@@ -21,6 +21,7 @@ def edge(qt_app, request):
 import QtQuick
 import QtQuick.Window
 import "components/shell"
+import "components/controls"
 Window {
     id: window
     width: 1000; height: 720; visible: true
@@ -34,7 +35,7 @@ Window {
         width: handle.displayedWidth; height: parent.height
         x: window.rightEdge ? parent.width - width : 0
     }
-    SidebarResizeHandle {
+    ElasticResizeHandle {
         id: handle
         objectName: "handle"
         x: window.rightEdge ? Math.min(panel.x - width / 2, window.width - width)
