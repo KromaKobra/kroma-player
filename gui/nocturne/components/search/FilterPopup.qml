@@ -1,6 +1,7 @@
 import QtQuick
+import Quilt.Style as S
+import Quilt.Controls as C
 import QtQuick.Controls
-import Nocturne
 import App
 import "../controls"
 import "Filters.js" as Filters
@@ -18,6 +19,7 @@ import "Filters.js" as Filters
 // the only record of what is set. The wording is `Filters.js`'s.
 Popup {
     id: root
+    readonly property S.ThemeInstance theme: S.ThemeScope.instance
 
     // -1 while adding; otherwise the position of the filter being edited.
     property int editIndex: -1
@@ -131,8 +133,8 @@ Popup {
     function _focusEditor() {
         if (!root.fieldDef)
             return
-        if (root.control === "values") finder.forceFocus()
-        else if (!root.valueless && root.control !== "flag") fieldA.forceFocus()
+        if (root.control === "values") finder.forceActiveFocus()
+        else if (!root.valueless && root.control !== "flag") fieldA.forceActiveFocus()
         else editorPane.forceActiveFocus()
     }
 
@@ -239,18 +241,18 @@ Popup {
 
     enter: Transition {
         NumberAnimation { property: "opacity"; from: 0; to: 1
-                          duration: Appearance.reducedMotion ? 0 : Theme.fast }
+                          duration: theme.motion.durationFast }
     }
     exit: Transition {
         NumberAnimation { property: "opacity"; from: 1; to: 0
-                          duration: Appearance.reducedMotion ? 0 : Theme.fast }
+                          duration: theme.motion.durationFast }
     }
 
     background: Rectangle {
-        color: Theme.menuBg
-        radius: Theme.radius
+        color: theme.palette.raised
+        radius: theme.metrics.radius
         border.width: 1
-        border.color: Theme.lineHard
+        border.color: theme.palette.border
     }
 
     onOpened: {
@@ -282,7 +284,7 @@ Popup {
                 boundsBehavior: Flickable.StopAtBounds
                 model: Filters.pickerRows("")
                 highlightMoveDuration: 0
-                ScrollBar.vertical: EdgeScrollBar {}
+                ScrollBar.vertical: PaneScrollBar {}
 
                 function step(by) {
                     var i = currentIndex
@@ -314,9 +316,9 @@ Popup {
                         radius: 7
                         visible: !fieldRow.modelData.header
                         color: fieldHover.containsMouse || fieldRow.current
-                               ? Theme.raised : "transparent"
+                               ? theme.palette.controlHover : "transparent"
                     }
-                    Text {
+                    C.Label {
                         x: fieldRow.modelData.header ? 9 : 11
                         // A heading sits on the floor of its band, close to
                         // the rows it names; a row centres.
@@ -324,21 +326,19 @@ Popup {
                                                      : Math.round((parent.height - height) / 2)
                         text: fieldRow.modelData.header ? fieldRow.modelData.label.toUpperCase()
                                                         : fieldRow.modelData.label
-                        color: fieldRow.modelData.header ? Theme.faint : Theme.text
-                        font.family: Theme.fontFamily
-                        font.pixelSize: fieldRow.modelData.header ? Theme.fzMicro : Theme.fzBody
+                        color: fieldRow.modelData.header ? theme.palette.textTertiary : theme.palette.text
+                        textStyle: fieldRow.modelData.header ? "micro" : "body"
                         font.letterSpacing: fieldRow.modelData.header ? 0.8 : 0
                         font.weight: fieldRow.modelData.header ? Font.DemiBold : Font.Normal
                     }
-                    Text {
+                    C.Label {
                         visible: !fieldRow.modelData.header
                         anchors.right: parent.right
                         anchors.rightMargin: 11
                         anchors.verticalCenter: parent.verticalCenter
                         text: fieldRow.modelData.hint || ""
-                        color: Theme.faint
-                        font.family: Theme.fontFamily
-                        font.pixelSize: Theme.fzTiny
+                        color: theme.palette.textTertiary
+                        textStyle: "fine"
                     }
                     MouseArea {
                         id: fieldHover
@@ -352,16 +352,15 @@ Popup {
             }
 
             Item { width: 1; height: 6 }
-            Rectangle { width: parent.width; height: 1; color: Theme.lineSoft }
-            Text {
+            Rectangle { width: parent.width; height: 1; color: theme.palette.border }
+            C.Label {
                 width: parent.width
                 topPadding: 8
                 bottomPadding: 3
                 leftPadding: 9
                 text: "Tip: type  bpm>120  or  year:2024  in the search box"
-                color: Theme.faint
-                font.family: Theme.fontFamily
-                font.pixelSize: Theme.fzTiny
+                color: theme.palette.textTertiary
+                textStyle: "fine"
             }
         }
 
@@ -381,14 +380,14 @@ Popup {
                 width: parent.width
                 height: 30
 
-                IconButton {
+                C.IconButton {
                     id: backToFields
                     visible: root.editIndex < 0
                     anchors.verticalCenter: parent.verticalCenter
-                    icon: "chevronLeft"
-                    iconSize: 16
-                    diameter: 28
-                    tooltip: "All filters"
+                    iconName: "chevron-left"
+                    implicitWidth: 28
+                    implicitHeight: implicitWidth
+                    tip: "All filters"
                     Accessible.role: Accessible.Button
                     Accessible.name: "Back to all filters"
                     onClicked: {
@@ -396,25 +395,23 @@ Popup {
                         fieldList.forceActiveFocus()
                     }
                 }
-                Text {
+                C.Label {
                     anchors.left: backToFields.visible ? backToFields.right : parent.left
                     anchors.leftMargin: backToFields.visible ? 4 : 6
                     anchors.verticalCenter: parent.verticalCenter
                     text: root.fieldDef ? root.fieldDef.label : ""
-                    color: Theme.text
-                    font.family: Theme.fontFamily
-                    font.pixelSize: Theme.fzMed
+                    color: theme.palette.text
+                    textStyle: "subheading"
                     font.weight: Font.DemiBold
                 }
-                Text {
+                C.Label {
                     visible: root.editIndex >= 0
                     anchors.right: parent.right
                     anchors.rightMargin: 6
                     anchors.verticalCenter: parent.verticalCenter
                     text: "Remove"
-                    color: removeHover.containsMouse ? Theme.danger : Theme.dim
-                    font.family: Theme.fontFamily
-                    font.pixelSize: Theme.fzSmall
+                    color: removeHover.containsMouse ? theme.palette.error : theme.palette.textSecondary
+                    textStyle: "small"
                     Accessible.role: Accessible.Button
                     Accessible.name: "Remove this filter"
                     MouseArea {
@@ -479,19 +476,19 @@ Popup {
                         height: 34
                         Accessible.role: Accessible.Button
                         Accessible.name: modelData.label
-                        Rectangle {
+                        S.Part {
                             anchors.fill: parent
-                            radius: 7
-                            color: flagHover.containsMouse ? Theme.raised : "transparent"
+                            name: "listRow"
+                            kind: S.Part.Item
+                            theme: S.ThemeScope.instance
+                            hovered: flagHover.containsMouse
                         }
-                        Text {
+                        C.Label {
                             anchors.left: parent.left
                             anchors.leftMargin: 11
                             anchors.verticalCenter: parent.verticalCenter
                             text: flagRow.modelData.label
-                            color: Theme.text
-                            font.family: Theme.fontFamily
-                            font.pixelSize: Theme.fzBody
+                            textStyle: "body"
                         }
                         MouseArea {
                             id: flagHover
@@ -511,47 +508,44 @@ Popup {
                 spacing: 8
                 visible: !root.valueless && root.control !== "values" && root.control !== "flag"
 
-                NocturneField {
+                C.TextField {
+                    live: true
                     id: fieldA
                     objectName: "filterValueField"
                     width: root.ranged ? (parent.width - dash.width - 16) / 2
                          : (root.op === "last" ? 84 : parent.width)
                     height: 36
-                    clearable: false
-                    accessibleLabel: root.fieldDef ? root.fieldDef.label : ""
-                    placeholder: root.op === "last" ? "30"
+                    Accessible.name: root.fieldDef ? root.fieldDef.label : ""
+                    placeholderText: root.op === "last" ? "30"
                                : ({ number: "120", date: "2024", time: "3:30",
                                     text: "Text" })[root.control] || ""
                     onEdited: function (text) { root.textA = text; previewTimer.restart() }
                     onAccepted: root.applyIfReady()
                 }
-                Text {
+                C.Label {
                     id: dash
                     visible: root.ranged
                     anchors.verticalCenter: parent.verticalCenter
                     text: "to"
-                    color: Theme.faint
-                    font.family: Theme.fontFamily
-                    font.pixelSize: Theme.fzSmall
+                    textStyle: "meta"
                 }
-                NocturneField {
+                C.TextField {
+                    live: true
                     id: fieldB
                     visible: root.ranged
                     width: fieldA.width
                     height: 36
-                    clearable: false
-                    accessibleLabel: root.fieldDef ? root.fieldDef.label + ", end of range" : ""
-                    placeholder: ({ number: "130", date: "2025", time: "5:00" })[root.control] || ""
+                    Accessible.name: root.fieldDef ? root.fieldDef.label + ", end of range" : ""
+                    placeholderText: ({ number: "130", date: "2025", time: "5:00" })[root.control] || ""
                     onEdited: function (text) { root.textB = text; previewTimer.restart() }
                     onAccepted: root.applyIfReady()
                 }
-                Pill {
+                C.SegmentedButton {
                     visible: root.op === "last"
                     anchors.verticalCenter: parent.verticalCenter
-                    itemPadding: 12
-                    options: root.units
-                    currentIndex: Math.max(0, root.units.indexOf(root.unit))
-                    onSelected: function (index) { root.unit = root.units[index] }
+                    model: root.units
+                    value: root.unit
+                    onEdited: value => root.unit = value
                 }
             }
 
@@ -561,13 +555,14 @@ Popup {
                 spacing: 6
                 visible: root.control === "values" && !root.valueless
 
-                NocturneField {
+                C.TextField {
+                    live: true
                     id: finder
                     objectName: "filterValueFinder"
                     width: parent.width
                     height: 36
-                    iconName: "search"
-                    placeholder: root.fieldDef ? "Find " + Filters.article(root.fieldDef.label) : ""
+                    search: true
+                    placeholderText: root.fieldDef ? "Find " + Filters.article(root.fieldDef.label) : ""
                     onEdited: function (text) { choiceTimer.restart() }
                     onAccepted: root.applyIfReady()
                 }
@@ -581,7 +576,7 @@ Popup {
                     clip: true
                     boundsBehavior: Flickable.StopAtBounds
                     model: root.choices
-                    ScrollBar.vertical: EdgeScrollBar {}
+                    ScrollBar.vertical: PaneScrollBar {}
 
                     delegate: Item {
                         id: choiceRow
@@ -594,10 +589,12 @@ Popup {
                         Accessible.name: modelData.label
                         Accessible.checked: on
 
-                        Rectangle {
+                        S.Part {
                             anchors.fill: parent
-                            radius: 7
-                            color: choiceHover.containsMouse ? Theme.raised : "transparent"
+                            name: "listRow"
+                            kind: S.Part.Item
+                            theme: S.ThemeScope.instance
+                            hovered: choiceHover.containsMouse
                         }
                         Rectangle {
                             id: tick
@@ -607,19 +604,20 @@ Popup {
                             width: 16
                             height: 16
                             radius: 5
-                            color: choiceRow.on ? Theme.accent : "transparent"
+                            color: choiceRow.on ? theme.palette.accent : "transparent"
                             border.width: choiceRow.on ? 0 : 1.5
-                            border.color: Theme.faint
-                            Icon {
+                            border.color: theme.palette.textTertiary
+                            S.Icon {
+                                theme: S.ThemeScope.instance
                                 anchors.centerIn: parent
                                 visible: choiceRow.on
                                 name: "check"
                                 size: 12
-                                strokeWidth: 2.6
-                                color: Theme.accentInk
+                                strokeWidth: 1.3
+                                color: theme.palette.accentInk
                             }
                         }
-                        Text {
+                        C.Label {
                             anchors.left: tick.right
                             anchors.leftMargin: 10
                             anchors.right: tally.left
@@ -627,19 +625,16 @@ Popup {
                             anchors.verticalCenter: parent.verticalCenter
                             text: choiceRow.modelData.label || "Unknown"
                             elide: Text.ElideRight
-                            color: Theme.text
-                            font.family: Theme.fontFamily
-                            font.pixelSize: Theme.fzBody
+                            textStyle: "body"
                         }
-                        Text {
+                        C.Label {
                             id: tally
                             anchors.right: parent.right
                             anchors.rightMargin: 11
                             anchors.verticalCenter: parent.verticalCenter
                             text: choiceRow.modelData.count
-                            color: Theme.faint
-                            font.family: Theme.fontFamily
-                            font.pixelSize: Theme.fzTiny
+                            color: theme.palette.textTertiary
+                            textStyle: "fine"
                         }
                         MouseArea {
                             id: choiceHover
@@ -651,7 +646,7 @@ Popup {
                     }
                 }
 
-                Text {
+                C.Label {
                     width: parent.width
                     visible: choiceList.count === 0
                     topPadding: 8
@@ -661,15 +656,13 @@ Popup {
                     text: finder.text.trim() !== ""
                           ? "Nothing matches “" + finder.text.trim() + "”"
                           : "Nothing in your library has one yet"
-                    color: Theme.faint
-                    font.family: Theme.fontFamily
-                    font.pixelSize: Theme.fzSmall
+                    textStyle: "meta"
                 }
             }
 
             // What this filter would do, said before it is applied — or why it
             // is not one yet.
-            Text {
+            C.Label {
                 objectName: "filterPreviewText"
                 width: parent.width
                 leftPadding: 6
@@ -699,9 +692,8 @@ Popup {
                               + "no " + Filters.noun(root.fieldDef)
                     return line
                 }
-                color: wrong ? Theme.danger : Theme.faint
-                font.family: Theme.fontFamily
-                font.pixelSize: Theme.fzSmall
+                color: wrong ? theme.palette.error : theme.palette.textTertiary
+                textStyle: "small"
             }
 
             Item {
@@ -709,13 +701,13 @@ Popup {
                 height: 36
                 visible: root.control !== "flag"
 
-                AppButton {
+                C.Button {
                     objectName: "filterApplyButton"
                     anchors.right: parent.right
                     height: 34
-                    variant: "filled"
+                    primary: true
                     text: root.editIndex >= 0 ? "Update" : "Add filter"
-                    enabledAction: root.valueless || (!root.blank && root.preview.valid)
+                    enabled: root.valueless || (!root.blank && root.preview.valid)
                     onClicked: root.applyIfReady()
                 }
             }

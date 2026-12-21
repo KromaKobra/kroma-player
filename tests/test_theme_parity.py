@@ -194,6 +194,11 @@ def test_glyphs(theme):
     assert expected.keys() <= set(theme.property("names").toVariant())
 
 
+def results(value):
+    """The quoted names a binding can give: the whole value, or a ternary's branches."""
+    return re.findall(r'''(?:^|[?:])\s*["']([^"']+)["']''', value.strip())
+
+
 def test_declared_names(theme):
     """Quilt silently falls back for unknown names. Check literal uses at source."""
     index = (GUI / "Nocturne/NocturneLook.qml").read_text(encoding="utf-8")
@@ -205,8 +210,16 @@ def test_declared_names(theme):
         source = re.sub(r"//.*", "", path.read_text(encoding="utf-8"))
         for style in re.findall(r'''\btextStyle\s*:\s*["']([^"']+)''', source):
             assert style in styles, (path, style)
-        for kind, name in re.findall(r'''\bS\.(Part|Icon)\s*\{[^{}]*?(?<!\.)\bname\s*:\s*["']([^"']+)''', source):
-            assert name in (parts if kind == "Part" else icons), (path, name)
+        # The whole value, so both names of `name: cond ? "a" : "b"` are checked.
+        for kind, value in re.findall(r'''\b(S\.Part|S\.Icon|EmptyGlyph)\s*\{[^{}]*?(?<!\.)\bname\s*:\s*([^\n;]+)''', source):
+            for name in results(value):
+                assert name in (parts if kind == "S.Part" else icons), (path, name)
+        for value in re.findall(r'''\bstyleName\s*:\s*([^\n;]+)''', source):
+            for name in results(value):
+                assert name in parts, (path, name)
+        for value in re.findall(r'''\biconName\s*:\s*([^\n;]+)''', source):
+            for name in results(value):
+                assert name in icons or name in legacy, (path, name)
         for name in re.findall(r'''(?<!\.)\bIcon\s*\{[^{}]*?(?<!\.)\bname\s*:\s*["']([^"']+)''', source):
             assert name in legacy, (path, name)
         for name in re.findall(r'''\bicon\s*:\s*["']([^"']+)''', source):

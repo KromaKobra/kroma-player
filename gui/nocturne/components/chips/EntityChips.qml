@@ -1,5 +1,6 @@
 import QtQuick
-import Nocturne
+import Quilt.Style as S
+import Quilt.Controls as C
 import App
 import "../artwork"
 import "../controls"
@@ -25,6 +26,7 @@ import "../controls"
 // artist does not.
 Item {
     id: root
+    readonly property S.ThemeInstance theme: S.ThemeScope.instance
 
     // -------------------------------------------------------- what this field is
 
@@ -292,15 +294,13 @@ Item {
 
     // ------------------------------------------------------------------ view
 
-    Text {
+    C.Label {
         anchors.left: parent.left
         anchors.top: parent.top
         anchors.topMargin: 12
-        width: root.labelWidth - Theme.gapSm
+        width: root.labelWidth - theme.metrics.spacingSmall
         text: root.label
-        color: Theme.faint
-        font.family: Theme.fontFamily
-        font.pixelSize: Theme.fzSmall
+        textStyle: "meta"
     }
 
     Column {
@@ -309,7 +309,7 @@ Item {
         anchors.leftMargin: root.labelWidth
         anchors.right: parent.right
         anchors.top: parent.top
-        spacing: Theme.gapSm
+        spacing: theme.metrics.spacingSmall
 
         // The chips themselves. A Flow rather than a Row so a track with six
         // artists wraps instead of eliding them out of existence.
@@ -326,8 +326,8 @@ Item {
             // preview costs nothing to draw.
             move: Transition {
                 NumberAnimation { properties: "x,y"
-                                  duration: Theme.normal
-                                  easing.type: Theme.easing }
+                                  duration: theme.motion.duration
+                                  easing.type: theme.motion.easing }
             }
 
             Repeater {
@@ -352,7 +352,7 @@ Item {
                     width: chipRow.implicitWidth + 10
                     radius: height / 2
                     color: chip.lifted || chipHover.containsMouse
-                           ? Theme.raised : Theme.sunken
+                           ? theme.palette.controlHover : theme.palette.well
                     border.width: 1
 
                     // Offset from the slot the Flow gave it rather than moved to
@@ -370,21 +370,21 @@ Item {
                     scale: chip.lifted ? 1.04 : 1.0
                     opacity: chip.lifted ? 0.92 : 1.0
                     Behavior on scale {
-                        NumberAnimation { duration: Theme.fast; easing.type: Theme.easing }
+                        NumberAnimation { duration: theme.motion.durationFast; easing.type: theme.motion.easing }
                     }
-                    Behavior on opacity { NumberAnimation { duration: Theme.fast } }
+                    Behavior on opacity { NumberAnimation { duration: theme.motion.durationFast } }
                     // A row that does not exist yet is marked, because "this will
                     // create a new one" is worth knowing *before* saving rather
                     // than discovering in the library afterwards. The primary
                     // marker wins the border when both apply: which record a
                     // track belongs to is the more consequential of the two.
                     border.color: chip.isPrimary
-                                  ? Theme.alpha(Theme.accent, 0.65)
+                                  ? theme.alpha(theme.palette.accent, 0.65)
                                   : (chip.entityId > 0
-                                     ? Theme.line
-                                     : Theme.alpha(Theme.accentAlt, 0.55))
+                                     ? theme.palette.border
+                                     : theme.alpha(theme.palette.accent2, 0.55))
 
-                    Behavior on color { ColorAnimation { duration: Theme.fast } }
+                    Behavior on color { ColorAnimation { duration: theme.motion.durationFast } }
 
                     Row {
                         id: chipRow
@@ -404,33 +404,30 @@ Item {
                             anchors.verticalCenter: parent.verticalCenter
                         }
 
-                        Text {
+                        C.Label {
                             anchors.verticalCenter: parent.verticalCenter
                             text: chip.name
-                            color: Theme.text
-                            font.family: Theme.fontFamily
-                            font.pixelSize: Theme.fzSmall
+                            textStyle: "small"
                         }
 
                         // The whole visual answer to "which album's artwork does
                         // this track carry". Drawn inside the chip so it travels
                         // with a drag rather than staying behind at slot zero.
-                        Text {
+                        C.Label {
                             anchors.verticalCenter: parent.verticalCenter
                             visible: chip.isPrimary
                             text: "PRIMARY"
-                            color: Theme.accent
-                            font.family: Theme.fontFamily
-                            font.pixelSize: Theme.fzTiny
+                            color: theme.palette.accent
+                            textStyle: "fine"
                             font.letterSpacing: 0.6
                             font.weight: Font.DemiBold
                         }
 
-                        IconButton {
+                        C.IconButton {
                             anchors.verticalCenter: parent.verticalCenter
-                            icon: "x"
-                            iconSize: 12
-                            diameter: 22
+                            iconName: "x"
+                            implicitWidth: 22
+                            implicitHeight: implicitWidth
                             onClicked: root._removeAt(chip.index)
                         }
                     }
@@ -491,12 +488,12 @@ Item {
             }
         }
 
-        NocturneField {
+        C.TextField {
+            live: true
             id: entry
             width: parent.width
-            placeholder: chipModel.count === 0
+            placeholderText: chipModel.count === 0
                          ? root.placeholderEmpty : root.placeholderMore
-            clearable: false
 
             onEdited: root._refreshSuggestions()
             onAccepted: root._commitTyped()
@@ -528,15 +525,16 @@ Item {
             Repeater {
                 model: root.suggestions
 
-                delegate: Rectangle {
+                delegate: S.Part {
                     id: suggestion
                     required property var modelData
 
+                    name: "listRow"
+                    kind: S.Part.Item
+                    theme: S.ThemeScope.instance
+                    hovered: sugHover.containsMouse
                     width: parent.width
                     height: 38
-                    radius: Theme.radiusSm
-                    color: sugHover.containsMouse ? Theme.raised : "transparent"
-                    Behavior on color { ColorAnimation { duration: Theme.fast } }
 
                     Row {
                         anchors.left: parent.left
@@ -544,7 +542,7 @@ Item {
                         anchors.right: parent.right
                         anchors.rightMargin: 10
                         anchors.verticalCenter: parent.verticalCenter
-                        spacing: Theme.gapSm
+                        spacing: theme.metrics.spacingSmall
 
                         CoverArt {
                             width: 24
@@ -556,19 +554,16 @@ Item {
                             showPlaceholderGlyph: false
                             anchors.verticalCenter: parent.verticalCenter
                         }
-                        Text {
+                        C.Label {
                             anchors.verticalCenter: parent.verticalCenter
                             text: suggestion.modelData.name
-                            color: Theme.text
-                            font.family: Theme.fontFamily
-                            font.pixelSize: Theme.fzSmall
+                            textStyle: "small"
                         }
-                        Text {
+                        C.Label {
                             anchors.verticalCenter: parent.verticalCenter
                             text: Fmt.count(suggestion.modelData.trackCount, "track")
-                            color: Theme.faint
-                            font.family: Theme.fontFamily
-                            font.pixelSize: Theme.fzTiny
+                            color: theme.palette.textTertiary
+                            textStyle: "fine"
                         }
                     }
 

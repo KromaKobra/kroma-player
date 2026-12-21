@@ -92,12 +92,12 @@ def test_number_can_be_typed_and_still_tracks_external_updates(controls):
     window.setProperty("backendNumber", 70)
     app.processEvents()
     assert number.property("value") == 70
-    assert field.property("text") == "70"
+    assert field.property("displayText") == "70"
     window.setProperty("rejectChanges", True)
     QTest.keyClick(window, Qt.Key_Up)
     app.processEvents()
     assert number.property("value") == 70
-    assert field.property("text") == "70"
+    assert field.property("displayText") == "70"
     assert not warnings
 
 
@@ -115,7 +115,7 @@ def test_number_bounds_and_escape_do_not_store_invalid_edits(controls):
     assert window.property("backendNumber") == 100
     QTest.keyClick(window, Qt.Key_Escape)
     app.processEvents()
-    assert field.property("text") == "100"
+    assert field.property("displayText") == "100"
     assert not warnings
 
 
@@ -140,20 +140,15 @@ def test_toggle_keyboard_activation_keeps_backend_authoritative(controls):
 def test_choice_remains_bound_after_keyboard_selection(controls):
     window, app, warnings = controls
     choice = window.findChild(QQuickItem, "choice")
-    def descendants(item):
-        for child in item.childItems():
-            yield child
-            yield from descendants(child)
-
-    skip = next(item for item in descendants(choice) if item.property("text") == "Skip" and item.metaObject().indexOfSignal("clicked()") >= 0)
-    skip.forceActiveFocus()
-    QTest.keyClick(window, Qt.Key_Space)
+    segments = choice.findChild(QQuickItem, "choiceSegments")
+    segments.forceActiveFocus()
+    QTest.keyClick(window, Qt.Key_Right)
     app.processEvents()
     assert window.property("backendChoice") == 1
     window.setProperty("backendChoice", 0)
     app.processEvents()
     assert choice.property("currentIndex") == 0
-    assert skip.property("highlighted") is False
+    assert segments.property("currentIndex") == 0
     assert not warnings
 
 

@@ -196,7 +196,7 @@ def test_global_search_restores_text_and_search_keyboard_focus(application):
     QTest.keyClick(window, Qt.Key_F, Qt.ControlModifier)
     app.processEvents()
     search = item(window, "globalSearchField")
-    assert search.property("inputFocus")
+    assert search.hasActiveFocus()
     for key in (Qt.Key_S, Qt.Key_E, Qt.Key_V):
         QTest.keyClick(window, key)
     assert search.property("text") == "sev"

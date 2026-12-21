@@ -1,6 +1,7 @@
 import QtQuick
+import Quilt.Style as S
+import Quilt.Controls as C
 import QtQuick.Controls
-import Nocturne
 import App
 import "../../components/controls"
 import "../../components/library"
@@ -10,6 +11,7 @@ import "../../components/library"
 // playlist is a history entry like an artist or an album. This page only asks.
 Item {
     id: root
+    readonly property S.ThemeInstance theme: S.ThemeScope.instance
 
     property bool active: false
     property var columnLayouts: null
@@ -49,7 +51,7 @@ Item {
         anchors.fill: parent
         visible: opacity > 0
         opacity: root.openId < 0 ? 1 : 0
-        Behavior on opacity { NumberAnimation { duration: Appearance.reducedMotion ? 0 : Theme.normal } }
+        Behavior on opacity { NumberAnimation { duration: theme.motion.duration } }
 
         LibraryHeader {
             id: gridHeader
@@ -87,13 +89,12 @@ Item {
             emptyIcon: "playlist"
             emptyTitle: "No playlists yet"
             emptyDescription: "Group tracks however you like — by mood, by set, by anything."
-            emptyAction: AppButton {
-                text: "Create your first playlist"; iconName: "plus"; variant: "filled"
+            emptyAction: C.Button {
+                text: "Create your first playlist"; iconName: "plus"; primary: true
                 onClicked: actions.createBlank()
             }
         }
     }
-
 
     PlaylistActions {
         id: actions
@@ -120,7 +121,7 @@ Item {
         anchors.fill: parent
         visible: opacity > 0
         opacity: root.openId >= 0 ? 1 : 0
-        Behavior on opacity { NumberAnimation { duration: Appearance.reducedMotion ? 0 : Theme.normal } }
+        Behavior on opacity { NumberAnimation { duration: theme.motion.duration } }
 
         PlaylistPage {
             id: page

@@ -1,6 +1,7 @@
 import QtQuick
+import Quilt.Style as S
+import Quilt.Controls as C
 import QtQuick.Controls
-import Nocturne
 import "../controls"
 
 // How to move the vault to another drive.
@@ -11,6 +12,7 @@ import "../controls"
 // the app to do but explain the steps.
 Popup {
     id: root
+    readonly property S.ThemeInstance theme: S.ThemeScope.instance
 
     property string vaultPath: ""
 
@@ -27,25 +29,16 @@ Popup {
 
     enter: Transition {
         ParallelAnimation {
-            NumberAnimation { property: "opacity"; from: 0; to: 1; duration: Theme.normal }
+            NumberAnimation { property: "opacity"; from: 0; to: 1; duration: theme.motion.duration }
             NumberAnimation { property: "scale"; from: 0.94; to: 1
-                              duration: Theme.normal; easing.type: Theme.easing }
+                              duration: theme.motion.duration; easing.type: theme.motion.easing }
         }
     }
     exit: Transition {
-        NumberAnimation { property: "opacity"; from: 1; to: 0; duration: Theme.fast }
+        NumberAnimation { property: "opacity"; from: 1; to: 0; duration: theme.motion.durationFast }
     }
 
-    Overlay.modal: Rectangle {
-        color: Theme.scrim
-    }
-
-    background: Rectangle {
-        color: Theme.dialogBg
-        radius: Theme.radiusLg
-        border.width: 1
-        border.color: Theme.lineHard
-    }
+    background: S.Part { name: "dialog"; kind: S.Part.Popup; theme: S.ThemeScope.instance }
 
     // One numbered step. `body` is the explanation; `extra` is optional content
     // shown underneath it, which is how step 2 gets its path field.
@@ -60,24 +53,22 @@ Popup {
         width: parent ? parent.width : 0
         implicitHeight: content.implicitHeight
 
-        Rectangle {
+        S.Part {
             id: bullet
             anchors.top: parent.top
             anchors.topMargin: 1
             anchors.left: parent.left
             width: 22
             height: 22
-            radius: 11
-            color: Theme.accentSoft
-            border.width: 1
-            border.color: Theme.alpha(Theme.accent, 0.32)
+            name: "accentBadge"
+            kind: S.Part.Item
+            theme: S.ThemeScope.instance
 
-            Text {
+            C.Label {
                 anchors.centerIn: parent
                 text: step.number
-                color: Theme.accent
-                font.family: Theme.fontFamily
-                font.pixelSize: Theme.fzTiny
+                color: theme.palette.accent
+                textStyle: "fine"
                 font.weight: Font.DemiBold
                 font.features: ({ "tnum": 1 })
             }
@@ -86,29 +77,24 @@ Popup {
         Column {
             id: content
             anchors.left: bullet.right
-            anchors.leftMargin: Theme.gapSm
+            anchors.leftMargin: theme.metrics.spacingSmall
             anchors.right: parent.right
             spacing: 3
 
-            Text {
+            C.Label {
                 width: parent.width
                 text: step.title
                 wrapMode: Text.WordWrap
-                color: Theme.text
-                font.family: Theme.fontFamily
-                font.pixelSize: Theme.fzBody
-                font.weight: Font.DemiBold
+                textStyle: "bodyStrong"
             }
 
-            Text {
+            C.Label {
                 width: parent.width
                 text: step.body
                 visible: text !== ""
                 wrapMode: Text.WordWrap
                 lineHeight: 1.35
-                color: Theme.dim
-                font.family: Theme.fontFamily
-                font.pixelSize: Theme.fzSmall
+                textStyle: "caption"
             }
 
             Loader {
@@ -127,10 +113,10 @@ Popup {
         Rectangle {
             // implicit, not explicit: it is what the Loader sizes itself from.
             implicitHeight: 34
-            radius: Theme.radius
-            color: Theme.sunken
+            radius: theme.metrics.radius
+            color: theme.palette.well
             border.width: 1
-            border.color: Theme.line
+            border.color: theme.palette.border
 
             TextInput {
                 id: pathField
@@ -143,22 +129,22 @@ Popup {
                 readOnly: true
                 selectByMouse: true
                 clip: true
-                color: Theme.dim
-                selectionColor: Theme.accentSoft
-                selectedTextColor: Theme.text
-                font.family: Theme.fontFamily
-                font.pixelSize: Theme.fzSmall
+                color: theme.palette.textSecondary
+                selectionColor: theme.palette.selection
+                selectedTextColor: theme.palette.text
+                font.family: theme.type.fontFamily
+                font.pixelSize: theme.type.fontSizeSmall
             }
 
-            IconButton {
+            C.IconButton {
                 id: copyButton
                 anchors.right: parent.right
                 anchors.rightMargin: 2
                 anchors.verticalCenter: parent.verticalCenter
-                icon: "copy"
-                iconSize: 15
-                diameter: 28
-                tooltip: "Copy path"
+                iconName: "copy"
+                implicitWidth: 28
+                implicitHeight: implicitWidth
+                tip: "Copy path"
                 // QML has no clipboard API; a read-only TextInput's own copy()
                 // is the standard way to reach one.
                 onClicked: {
@@ -172,37 +158,34 @@ Popup {
     }
 
     contentItem: Column {
-        spacing: Theme.gap
-        topPadding: Theme.gapLg
-        bottomPadding: Theme.gapLg
-        leftPadding: Theme.gapLg
-        rightPadding: Theme.gapLg
+        spacing: theme.metrics.spacing
+        topPadding: theme.metrics.spacingLarge
+        bottomPadding: theme.metrics.spacingLarge
+        leftPadding: theme.metrics.spacingLarge
+        rightPadding: theme.metrics.spacingLarge
 
-        Text {
-            width: parent.width - Theme.gapLg * 2
+        C.Label {
+            width: parent.width - theme.metrics.spacingLarge * 2
             text: "Moving your vault"
-            color: Theme.text
-            font.family: Theme.displayFamily
-            font.pixelSize: Theme.fzLarge
+            color: theme.palette.text
+            textStyle: "heading"
             font.weight: Font.DemiBold
             wrapMode: Text.WordWrap
         }
 
-        Text {
-            width: parent.width - Theme.gapLg * 2
+        C.Label {
+            width: parent.width - theme.metrics.spacingLarge * 2
             text: "The vault is one self-contained folder — your audio, the library "
                 + "database, artwork and settings all live inside it. Moving it is a "
                 + "plain file copy, so Kroma leaves it to you and your file manager."
-            color: Theme.dim
-            font.family: Theme.fontFamily
-            font.pixelSize: Theme.fzBody
+            textStyle: "secondary"
             lineHeight: 1.35
             wrapMode: Text.WordWrap
         }
 
         Column {
-            width: parent.width - Theme.gapLg * 2
-            spacing: Theme.gap
+            width: parent.width - theme.metrics.spacingLarge * 2
+            spacing: theme.metrics.spacing
 
             Step {
                 number: 1
@@ -254,16 +237,16 @@ Popup {
             }
         }
 
-        Item { width: 1; height: Theme.gapXs }
+        Item { width: 1; height: theme.metrics.spacingTiny }
 
         Row {
             anchors.right: parent.right
-            anchors.rightMargin: Theme.gapLg
-            spacing: Theme.gapSm
+            anchors.rightMargin: theme.metrics.spacingLarge
+            spacing: theme.metrics.spacingSmall
 
-            AppButton {
+            C.Button {
                 text: "Got it"
-                variant: "filled"
+                primary: true
                 onClicked: root.close()
             }
         }

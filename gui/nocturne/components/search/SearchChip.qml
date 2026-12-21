@@ -1,5 +1,6 @@
 import QtQuick
-import Nocturne
+import Quilt.Style as S
+import Quilt.Controls as C
 
 // One pill on the Search page: a kind tab ("Artists 2"), a filter ("BPM > 120
 // ✕") or a recent search. They are one component because they are one idea —
@@ -7,6 +8,7 @@ import Nocturne
 // it — and looking alike is what lets a filter be read as easily as a tab.
 Item {
     id: root
+    readonly property S.ThemeInstance theme: S.ThemeScope.instance
 
     property string text: ""
     // A quieter trailing figure: how many a kind tab would show.
@@ -44,19 +46,17 @@ Item {
     }
 
     readonly property bool lit: selected || engaged
-    readonly property color tint: warning ? Theme.warning : Theme.accent
 
-    Rectangle {
+    S.Part {
+        id: face
         anchors.fill: parent
-        radius: height / 2
-        color: root.lit || root.warning
-               ? Theme.alpha(root.tint, body.containsMouse ? 0.24 : 0.16)
-               : (body.containsMouse ? Theme.raised : Theme.sunken)
-        border.width: 1
-        border.color: root.activeFocus ? Theme.accent
-                    : (root.lit || root.warning ? Theme.alpha(root.tint, 0.45) : Theme.line)
-
-        Behavior on color { ColorAnimation { duration: Theme.fast } }
+        name: "chip"
+        kind: S.Part.Button
+        theme: root.theme
+        hovered: body.containsMouse
+        checked: root.lit
+        invalid: root.warning
+        focused: root.activeFocus
     }
 
     MouseArea {
@@ -73,32 +73,30 @@ Item {
         anchors.verticalCenter: parent.verticalCenter
         spacing: 6
 
-        Icon {
+        S.Icon {
+            theme: S.ThemeScope.instance
             anchors.verticalCenter: parent.verticalCenter
             visible: root.iconName !== "" || root.warning
             name: root.warning ? "warning" : root.iconName
             size: 14
-            color: root.warning ? Theme.warning : (root.lit ? Theme.text : Theme.faint)
+            color: root.warning ? theme.palette.warning : (root.lit ? theme.palette.text : theme.palette.textTertiary)
         }
 
-        Text {
+        C.Label {
             anchors.verticalCenter: parent.verticalCenter
             width: Math.min(implicitWidth, root.maxLabelWidth)
             text: root.text
             elide: Text.ElideRight
-            color: root.lit || root.warning || body.containsMouse ? Theme.text : Theme.dim
-            font.family: Theme.fontFamily
-            font.pixelSize: Theme.fzSmall
+            color: face.ink
+            textStyle: "small"
             font.weight: root.lit ? Font.DemiBold : Font.Medium
         }
 
-        Text {
+        C.Label {
             anchors.verticalCenter: parent.verticalCenter
             visible: root.detail !== ""
             text: root.detail
-            color: Theme.faint
-            font.family: Theme.fontFamily
-            font.pixelSize: Theme.fzSmall
+            textStyle: "meta"
         }
 
         // Inside the pill but its own target: pressing the label edits a
@@ -109,17 +107,21 @@ Item {
             width: 20
             height: 20
 
-            Rectangle {
+            S.Part {
+                id: crossFace
                 anchors.fill: parent
-                radius: 10
-                color: Theme.alpha(Theme.text, cross.containsMouse ? 0.14 : 0)
+                name: "chipRemove"
+                kind: S.Part.ToolButton
+                theme: root.theme
+                hovered: cross.containsMouse
             }
-            Icon {
+            S.Icon {
+                theme: S.ThemeScope.instance
                 anchors.centerIn: parent
                 name: "x"
                 size: 11
-                strokeWidth: 2.2
-                color: cross.containsMouse ? Theme.text : Theme.dim
+                strokeWidth: 1.1
+                color: crossFace.ink
             }
             MouseArea {
                 id: cross

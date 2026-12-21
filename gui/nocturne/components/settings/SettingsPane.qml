@@ -1,6 +1,7 @@
 import QtQuick
+import Quilt.Style as S
+import Quilt.Controls as C
 import QtQuick.Controls
-import Nocturne
 
 import App
 // One tab of the Settings page: the scroll surface its controls sit on, and the
@@ -13,6 +14,7 @@ import App
 // the controls that open them.
 Item {
     id: root
+    readonly property S.ThemeInstance theme: S.ThemeScope.instance
 
     // Which tab this is, and which one is up. `index < currentIndex` is the
     // whole of the direction logic: a tab to the left of the current one waits
@@ -38,12 +40,12 @@ Item {
 
     default property alias content: column.data
 
-    // Short, not a screen's width. A full-width slide at Theme.normal across a
+    // Short, not a screen's width. A full-width slide at theme.motion.duration across a
     // thousand-pixel page is around five thousand pixels a second, which reads
     // as a flinch rather than a movement — and the direction, which is the only
     // thing the gesture has to say, is lost in the blur. A hint of offset under
     // a cross-fade is what the eye actually reads it from. One page margin.
-    property real slide: Appearance.reducedMotion ? 0 : 12
+    property real slide: S.Theme.reduceMotion ? 0 : 12
     property string title: ""
     property string description: ""
 
@@ -94,8 +96,8 @@ Item {
     // leaving accelerates, the rule the rest of the package follows.
     Behavior on x {
         NumberAnimation {
-            duration: Appearance.reducedMotion ? 0 : Theme.normal
-            easing.type: root.current ? Theme.easing : Easing.InCubic
+            duration: theme.motion.duration
+            easing.type: root.current ? theme.motion.easing : Easing.InCubic
         }
     }
 
@@ -106,7 +108,7 @@ Item {
     // or given different durations per direction, that is exactly what happens.
     // Quicker than the travel, so the arriving page is solid well before it
     // finishes moving.
-    Behavior on opacity { NumberAnimation { duration: Appearance.reducedMotion ? 0 : Theme.fast } }
+    Behavior on opacity { NumberAnimation { duration: theme.motion.durationFast } }
 
     Flickable {
         id: flick
@@ -114,11 +116,11 @@ Item {
         flickDeceleration: 3000
         ScrollGesture { target: flick }
         anchors.fill: parent
-        contentHeight: column.implicitHeight + Theme.gapXl
+        contentHeight: column.implicitHeight + theme.metrics.spacingHuge
         clip: true
         boundsBehavior: Flickable.StopAtBounds
 
-        ScrollBar.vertical: EdgeScrollBar {}
+        ScrollBar.vertical: PaneScrollBar {}
 
         Column {
             id: column
@@ -129,21 +131,18 @@ Item {
             Column {
                 width: parent.width
                 spacing: 6
-                Text {
+                C.Label {
                     text: root.title
-                    color: Theme.text
-                    font.family: Theme.fontFamily
-                    font.pixelSize: Theme.fzTitle
+                    color: theme.palette.text
+                    textStyle: "pageTitle"
                     font.weight: Font.Bold
                     font.letterSpacing: -0.6
                 }
-                Text {
+                C.Label {
                     width: parent.width
                     text: root.description
-                    color: Theme.dim
                     wrapMode: Text.WordWrap
-                    font.family: Theme.fontFamily
-                    font.pixelSize: Theme.fzSmall
+                    textStyle: "caption"
                 }
             }
         }

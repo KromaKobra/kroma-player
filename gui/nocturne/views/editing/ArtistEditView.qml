@@ -1,6 +1,7 @@
 import QtQuick
+import Quilt.Style as S
+import Quilt.Controls as C
 import QtQuick.Controls
-import Nocturne
 import App
 import "../../components/artwork"
 import "../../components/controls"
@@ -19,12 +20,13 @@ import "../../components/editing"
 // through a plugin, and split a name that is really several artists.
 Item {
     id: root
+    readonly property S.ThemeInstance theme: S.ThemeScope.instance
 
     property bool active: false
 
     signal done()
 
-    // Fields are pushed, not bound — a NocturneField owns its own `text` and
+    // Fields are pushed, not bound — a C.TextField owns its own `text` and
     // typing assigns to it, which would destroy a binding we put there and take
     // Revert with it. Same reasoning as TrackEditView.syncFields().
     function syncFields() {
@@ -96,17 +98,17 @@ Item {
                   : artistVM.isDirty ? "Unsaved changes"
                   : artistVM.name
 
-        AppButton {
+        C.Button {
             text: "Revert"
-            variant: "ghost"
+            flat: true
             visible: artistVM.isDirty
             onClicked: artistVM.revert()
         }
-        AppButton {
+        C.Button {
             text: artistVM.isSaving ? "Saving…" : "Save"
             iconName: "check"
-            variant: "filled"
-            enabledAction: artistVM.canSave && !artistVM.isFetching
+            primary: true
+            enabled: artistVM.canSave && !artistVM.isFetching
             onClicked: artistVM.save()
         }
     }
@@ -115,21 +117,17 @@ Item {
 
     Column {
         anchors.centerIn: parent
-        spacing: Theme.gapSm
+        spacing: theme.metrics.spacingSmall
         visible: !artistVM.hasArtist
 
-        Icon {
+        EmptyGlyph {
             anchors.horizontalCenter: parent.horizontalCenter
             name: "person"
-            size: 34
-            color: Theme.alpha(Theme.text, 0.18)
         }
-        Text {
+        C.Label {
             anchors.horizontalCenter: parent.horizontalCenter
             text: "Open an artist and choose “Edit” to change their details"
-            color: Theme.faint
-            font.family: Theme.fontFamily
-            font.pixelSize: Theme.fzBody
+            textStyle: "tertiary"
         }
     }
 
@@ -144,38 +142,37 @@ Item {
         anchors.left: parent.left
         anchors.right: parent.right
         anchors.bottom: parent.bottom
-        anchors.bottomMargin: Theme.gap
+        anchors.bottomMargin: theme.metrics.spacing
         visible: artistVM.hasArtist
         clip: true
-        contentHeight: form.implicitHeight + Theme.gapLg
+        contentHeight: form.implicitHeight + theme.metrics.spacingLarge
         boundsBehavior: Flickable.StopAtBounds
 
-        ScrollBar.vertical: EdgeScrollBar {}
+        ScrollBar.vertical: PaneScrollBar {}
 
         Column {
             id: form
-            x: Theme.gapXl
-            width: flick.width - 2 * Theme.gapXl
-            spacing: Theme.gap
+            x: theme.metrics.spacingHuge
+            width: flick.width - 2 * theme.metrics.spacingHuge
+            spacing: theme.metrics.spacing
 
             // ------------------------------------------- identity card
 
-            Rectangle {
+            S.Part {
+                name: "card"
+                kind: S.Part.Panel
+                theme: S.ThemeScope.instance
                 width: parent.width
-                height: identity.implicitHeight + Theme.gap * 2
-                radius: Theme.radius
-                color: Theme.alpha(Theme.card, 0.72)
-                border.width: 1
-                border.color: Theme.line
+                height: identity.implicitHeight + theme.metrics.spacing * 2
 
                 Row {
                     id: identity
                     anchors.left: parent.left
                     anchors.right: parent.right
                     anchors.verticalCenter: parent.verticalCenter
-                    anchors.leftMargin: Theme.gap
-                    anchors.rightMargin: Theme.gap
-                    spacing: Theme.gap
+                    anchors.leftMargin: theme.metrics.spacing
+                    anchors.rightMargin: theme.metrics.spacing
+                    spacing: theme.metrics.spacing
 
                     CoverArt {
                         id: portrait
@@ -191,34 +188,29 @@ Item {
 
                     Column {
                         anchors.verticalCenter: parent.verticalCenter
-                        width: parent.width - portrait.width - Theme.gap
+                        width: parent.width - portrait.width - theme.metrics.spacing
                         spacing: 4
 
-                        Text {
+                        C.Label {
                             width: parent.width
                             text: artistVM.name
                             elide: Text.ElideRight
-                            color: Theme.text
-                            font.family: Theme.displayFamily
-                            font.pixelSize: Theme.fzLarge
+                            color: theme.palette.text
+                            textStyle: "heading"
                             font.weight: Font.DemiBold
                         }
-                        Text {
+                        C.Label {
                             width: parent.width
                             text: Fmt.count(artistVM.trackCount, "track")
-                            color: Theme.faint
-                            font.family: Theme.fontFamily
-                            font.pixelSize: Theme.fzSmall
+                            textStyle: "meta"
                         }
-                        Text {
+                        C.Label {
                             width: parent.width
                             visible: artistVM.externalIdFields.length > 0
                             text: "The picture follows the artist's id — set one "
                                   + "and you will be offered the picture that goes with it."
                             wrapMode: Text.WordWrap
-                            color: Theme.alpha(Theme.text, 0.3)
-                            font.family: Theme.fontFamily
-                            font.pixelSize: Theme.fzTiny
+                            textStyle: "hint"
                         }
                     }
                 }
@@ -226,7 +218,7 @@ Item {
 
             // ------------------------------------------------------ artist
 
-            SectionLabel { text: "ARTIST" }
+            C.Label { textStyle: "title"; text: "ARTIST" }
 
             EditFieldRow {
                 id: nameRow
@@ -259,27 +251,26 @@ Item {
                     id: lookupRow
                     anchors.left: parent.left
                     anchors.leftMargin: 116     // EditFieldRow.labelWidth
-                    spacing: Theme.gapSm
+                    spacing: theme.metrics.spacingSmall
 
-                    AppButton {
+                    C.Button {
                         text: artistVM.isFetching
                               ? "Identifying…" : "Identify from a track"
                         iconName: "sparkle"
-                        variant: "soft"
                         visible: artistVM.canIdentify
                         // Dimmed with unsaved edits for its neighbour's reason:
                         // this writes and then reloads, which would discard them.
-                        enabledAction: !artistVM.isFetching
+                        enabled: !artistVM.isFetching
                                        && !artistVM.isDirty
                                        && artistVM.trackCount > 0
                         onClicked: artistVM.identifyFromTracks()
                     }
-                    AppButton {
+                    C.Button {
                         text: "Refresh from " + artistVM.refreshLabel
                         iconName: "repeat"
-                        variant: "ghost"
+                        flat: true
                         visible: artistVM.canRefresh && !artistVM.isDirty
-                        enabledAction: !artistVM.isFetching
+                        enabled: !artistVM.isFetching
                         onClicked: overwriteDialog.open()
                     }
                 }
@@ -287,7 +278,7 @@ Item {
 
             // ------------------------------------------------------- split
 
-            SectionLabel { text: "SPLIT" }
+            C.Label { textStyle: "title"; text: "SPLIT" }
 
             Item {
                 width: parent.width
@@ -298,9 +289,9 @@ Item {
                     anchors.left: parent.left
                     anchors.leftMargin: 116
                     anchors.right: parent.right
-                    spacing: Theme.gapSm
+                    spacing: theme.metrics.spacingSmall
 
-                    Text {
+                    C.Label {
                         width: parent.width
                         text: artistVM.needsAttention
                               ? "This name looks like several artists run together. "
@@ -309,24 +300,24 @@ Item {
                                 + "re-credits every track and removes it. Names that "
                                 + "already exist are reused, not duplicated."
                         wrapMode: Text.WordWrap
-                        color: artistVM.needsAttention ? Theme.accentAlt : Theme.faint
-                        font.family: Theme.fontFamily
-                        font.pixelSize: Theme.fzSmall
+                        color: artistVM.needsAttention ? theme.palette.accent2 : theme.palette.textTertiary
+                        textStyle: "small"
                     }
 
-                    NocturneField {
+                    C.TextField {
+                        live: true
                         id: splitField
                         width: Math.min(parent.width, 420)
-                        placeholder: "Separate the artists with commas"
+                        placeholderText: "Separate the artists with commas"
                     }
 
                     Row {
-                        spacing: Theme.gapSm
+                        spacing: theme.metrics.spacingSmall
 
-                        AppButton {
+                        C.Button {
                             text: "Suggest"
                             iconName: "sparkle"
-                            variant: "ghost"
+                            flat: true
                             onClicked: {
                                 var proposed = artistVM.proposedSplit()
                                 if (proposed.length === 0) {
@@ -336,12 +327,11 @@ Item {
                                 splitField.text = proposed.join(", ")
                             }
                         }
-                        AppButton {
+                        C.Button {
                             text: "Split"
                             iconName: "sort"
-                            variant: "soft"
-                            danger: true
-                            enabledAction: splitField.text.trim() !== ""
+                            styleName: "dangerButton"
+                            enabled: splitField.text.trim() !== ""
                             onClicked: {
                                 var parts = splitField.text.split(",")
                                     .map(function (p) { return p.trim() })

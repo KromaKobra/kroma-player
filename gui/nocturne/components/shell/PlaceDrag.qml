@@ -1,5 +1,4 @@
 import QtQuick
-import Nocturne
 
 // Picks a view up by its heading or its sidebar entry and puts it down where the
 // dock shows it will go. A press that never travels is a tap. Letting go anywhere

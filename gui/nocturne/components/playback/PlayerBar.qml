@@ -1,5 +1,6 @@
 import QtQuick
-import Nocturne
+import Quilt.Style as S
+import Quilt.Controls as C
 import App
 import "../artwork"
 
@@ -10,8 +11,11 @@ import "../artwork"
 // exposes no such modes, and a control that silently does nothing is worse than
 // no control. "Shuffle all" lives in the Library view, where it can genuinely
 // shuffle the queue it builds.
-Rectangle {
+S.Part {
     id: root
+    name: "playerBar"
+    kind: S.Part.Panel
+    theme: S.ThemeScope.instance
 
     signal artworkClicked()
 
@@ -20,8 +24,7 @@ Rectangle {
     signal backingToggled()
     signal backingGenerateRequested()
 
-    implicitHeight: Theme.playerHeight
-    color: Theme.alpha(Theme.barBg, 0.94)
+    implicitHeight: 86
 
     // Scrubbing shows the dragged time rather than the playing time.
     property real scrubPreview: -1
@@ -41,7 +44,7 @@ Rectangle {
         anchors.left: parent.left
         anchors.right: parent.right
         height: 1
-        color: Theme.line
+        color: theme.palette.border
     }
 
     // ------------------------------------------------------------ now playing
@@ -49,7 +52,7 @@ Rectangle {
     Item {
         id: nowPlaying
         anchors.left: parent.left
-        anchors.leftMargin: Theme.gapLg
+        anchors.leftMargin: theme.metrics.spacingLarge
         anchors.verticalCenter: parent.verticalCenter
         width: Math.max(180, Math.min(320, root.width * 0.26))
         height: 56
@@ -58,7 +61,7 @@ Rectangle {
             id: barArt
             width: 56
             height: 56
-            radius: Theme.radiusSm
+            radius: theme.metrics.controlRadius
             tier: 128
             anchors.verticalCenter: parent.verticalCenter
             hash: playerVM.current_track_cover_hash
@@ -70,19 +73,22 @@ Rectangle {
                 cursorShape: Qt.PointingHandCursor
                 onClicked: root.artworkClicked()
 
-                Rectangle {
+                S.Part {
+                    name: "imageScrim"
+                    kind: S.Part.Item
+                    theme: S.ThemeScope.instance
                     anchors.fill: parent
-                    radius: barArt.radius
-                    color: Theme.imageScrim
+
                     opacity: parent.containsMouse ? 1 : 0
                     visible: opacity > 0
-                    Behavior on opacity { NumberAnimation { duration: Theme.fast } }
+                    Behavior on opacity { NumberAnimation { duration: theme.motion.durationFast } }
 
-                    Icon {
+                    S.Icon {
+                        theme: S.ThemeScope.instance
                         anchors.centerIn: parent
-                        name: "chevronDown"
+                        name: "chevron-down"
                         size: 18
-                        color: Theme.imageInk
+                        color: parent.ink
                         rotation: 180
                     }
                 }
@@ -91,37 +97,32 @@ Rectangle {
 
         Column {
             anchors.left: barArt.right
-            anchors.leftMargin: Theme.gap
+            anchors.leftMargin: theme.metrics.spacing
             anchors.right: parent.right
             anchors.verticalCenter: parent.verticalCenter
             spacing: 3
 
-            Text {
+            C.Label {
                 width: parent.width
                 text: playerVM.has_current_track ? playerVM.current_track_title : "Nothing playing"
                 elide: Text.ElideRight
-                color: playerVM.has_current_track ? Theme.text : Theme.faint
-                font.family: Theme.fontFamily
-                font.pixelSize: Theme.fzBody
-                font.weight: Font.DemiBold
+                color: playerVM.has_current_track ? theme.palette.text : theme.palette.textTertiary
+                textStyle: "bodyStrong"
             }
 
-            Text {
+            C.Label {
                 width: parent.width
                 text: playerVM.has_current_track ? playerVM.current_track_artist : ""
                 visible: text !== ""
                 elide: Text.ElideRight
-                color: Theme.dim
-                font.family: Theme.fontFamily
-                font.pixelSize: Theme.fzSmall
+                textStyle: "caption"
             }
-            Text {
+            C.Label {
                 objectName: "privateSessionIndicator"
                 text: "Private session"
                 visible: typeof activityVM !== "undefined" && activityVM.privateSession
-                color: Theme.accent
-                font.family: Theme.fontFamily
-                font.pixelSize: Theme.fzTiny
+                color: theme.palette.accent
+                textStyle: "fine"
                 Accessible.name: "Private listening session. History is not being recorded."
             }
         }
@@ -140,70 +141,37 @@ Rectangle {
             id: buttons
             anchors.horizontalCenter: parent.horizontalCenter
             anchors.top: parent.top
-            spacing: Theme.gapSm
+            spacing: theme.metrics.spacingSmall
 
-            IconButton {
+            C.IconButton {
+                styleName: "transportButton"
                 anchors.verticalCenter: parent.verticalCenter
-                icon: "prev"
-                iconSize: 17
-                diameter: 34
-                tooltip: "Previous"
-                enabledAction: playerVM.has_current_track
+                iconName: "prev"
+                implicitWidth: 34
+                implicitHeight: implicitWidth
+                tip: "Previous"
+                enabled: playerVM.has_current_track
                 onClicked: playerVM.previous()
             }
 
-            // Primary action: filled accent circle.
-            Item {
+            C.IconButton {
                 width: 42
                 height: 42
                 anchors.verticalCenter: parent.verticalCenter
-
-                Rectangle {
-                    id: playCircle
-                    anchors.fill: parent
-                    radius: width / 2
-                    gradient: Gradient {
-                        orientation: Gradient.Horizontal
-                        GradientStop { position: 0.0; color: Theme.accent }
-                        GradientStop { position: 1.0; color: Theme.accentAlt }
-                    }
-                    scale: playMouse.pressed ? 0.93 : (playMouse.containsMouse ? 1.06 : 1.0)
-                    Behavior on scale {
-                        NumberAnimation { duration: Theme.fast; easing.type: Theme.easing }
-                    }
-                }
-
-                Icon {
-                    anchors.centerIn: parent
-                    name: playerVM.is_playing ? "pause" : "play"
-                    size: 18
-                    color: Theme.accentInk
-                    // The play triangle reads as off-centre when optically centred.
-                    anchors.horizontalCenterOffset: playerVM.is_playing ? 0 : 1
-                    scale: playCircle.scale
-                }
-
-                MouseArea {
-                    id: playMouse
-                    anchors.fill: parent
-                    hoverEnabled: true
-                    cursorShape: Qt.PointingHandCursor
-                    onClicked: playerVM.toggle_playback()
-                }
-
-                NocturneTooltip {
-                    text: playerVM.is_playing ? "Pause" : "Play"
-                    visible: playMouse.containsMouse
-                }
+                styleName: "playButton"
+                iconName: playerVM.is_playing ? "pause" : "play"
+                tip: playerVM.is_playing ? "Pause" : "Play"
+                onClicked: playerVM.toggle_playback()
             }
 
-            IconButton {
+            C.IconButton {
+                styleName: "transportButton"
                 anchors.verticalCenter: parent.verticalCenter
-                icon: "next"
-                iconSize: 17
-                diameter: 34
-                tooltip: "Next"
-                enabledAction: playerVM.has_current_track || queueVM.rowCount() > 0
+                iconName: "next"
+                implicitWidth: 34
+                implicitHeight: implicitWidth
+                tip: "Next"
+                enabled: playerVM.has_current_track || queueVM.rowCount() > 0
                 onClicked: playerVM.next()
             }
         }
@@ -212,21 +180,20 @@ Rectangle {
             anchors.left: parent.left
             anchors.right: parent.right
             anchors.bottom: parent.bottom
-            spacing: Theme.gapSm
+            spacing: theme.metrics.spacingSmall
 
-            Text {
+            C.Label {
                 anchors.verticalCenter: parent.verticalCenter
                 width: 38
                 horizontalAlignment: Text.AlignRight
                 text: Fmt.duration(root.shownPosition)
-                color: Theme.faint
-                font.family: Theme.fontFamily
-                font.pixelSize: Theme.fzTiny
+                color: theme.palette.textTertiary
+                textStyle: "fine"
                 font.features: ({ "tnum": 1 })
             }
 
             SeekBar {
-                width: parent.width - 38 * 2 - Theme.gapSm * 2
+                width: parent.width - 38 * 2 - theme.metrics.spacingSmall * 2
                 anchors.verticalCenter: parent.verticalCenter
                 position: root.shownPosition
                 duration: playerVM.duration
@@ -238,13 +205,12 @@ Rectangle {
                 }
             }
 
-            Text {
+            C.Label {
                 anchors.verticalCenter: parent.verticalCenter
                 width: 38
                 text: Fmt.duration(playerVM.duration)
-                color: Theme.faint
-                font.family: Theme.fontFamily
-                font.pixelSize: Theme.fzTiny
+                color: theme.palette.textTertiary
+                textStyle: "fine"
                 font.features: ({ "tnum": 1 })
             }
         }
@@ -254,26 +220,27 @@ Rectangle {
 
     Row {
         anchors.right: parent.right
-        anchors.rightMargin: Theme.gapLg
+        anchors.rightMargin: theme.metrics.spacingLarge
         anchors.verticalCenter: parent.verticalCenter
-        spacing: Theme.gapXs
+        spacing: theme.metrics.spacingTiny
 
         // Backing track. Lit when the instrumental is playing; pressing it with
         // nothing to switch to is not a dead end when a plugin can make one —
         // it offers to. With none, there is nothing to press for.
-        IconButton {
+        C.IconButton {
+            styleName: "transportButton"
             id: backingButton
             objectName: "backingButton"
             readonly property bool canMake: typeof backingVM !== "undefined"
                                             && backingVM.available
             anchors.verticalCenter: parent.verticalCenter
-            icon: "mic"
-            iconSize: 18
-            diameter: 32
-            active: playerVM.backingTrackEnabled && playerVM.currentTrackHasBacking
-            enabledAction: playerVM.has_current_track
+            iconName: "mic"
+            implicitWidth: 32
+            implicitHeight: implicitWidth
+            checked: playerVM.backingTrackEnabled && playerVM.currentTrackHasBacking
+            enabled: playerVM.has_current_track
                            && (playerVM.currentTrackHasBacking || canMake)
-            tooltip: !playerVM.has_current_track ? "Backing track"
+            tip: !playerVM.has_current_track ? "Backing track"
                    : playerVM.currentTrackHasBacking
                      ? (playerVM.backingTrackEnabled ? "Switch to the mix"
                                                      : "Switch to the backing track")
@@ -290,10 +257,10 @@ Rectangle {
             // tooltip goes quiet exactly when "why can't I?" is the question.
             HoverHandler {
                 id: backingDisabledHover
-                enabled: !backingButton.enabledAction && playerVM.has_current_track
+                enabled: !backingButton.enabled && playerVM.has_current_track
             }
-            NocturneTooltip {
-                text: backingButton.tooltip
+            S.ToolTip {
+                text: backingButton.tip
                 visible: backingDisabledHover.enabled && backingDisabledHover.hovered
             }
         }

@@ -1,7 +1,7 @@
 import QtQuick
+import Quilt.Style as S
 import QtQuick.Controls
 import Kroma.Library 1.0
-import Nocturne
 import App
 import "../../components/controls"
 import "../../components/library"
@@ -11,6 +11,7 @@ import "../../components/tracks/TrackColumns.js" as Catalog
 // The sidebar selects Songs, Artists or Albums over persistent library views.
 Item {
     id: root
+    readonly property S.ThemeInstance theme: S.ThemeScope.instance
 
     property var workspace: null
     property bool active: false
@@ -82,7 +83,7 @@ Item {
             showSort: ViewPrefs.songGrid || !libraryTable.columnLayout
             onSortRequested: sortMenu.popup(sortAnchor,
                                             sortAnchor.width - sortMenu.width,
-                                            sortAnchor.height + Theme.gapXs)
+                                            sortAnchor.height + theme.metrics.spacingTiny)
             onOptionsRequested: viewOptions.openFor(optionsAnchor)
         }
     }
@@ -92,7 +93,7 @@ Item {
         objectName: "libraryTable"
         anchors.top: header.bottom
         anchors.left: parent.left
-        sideMargin: Theme.gapXl
+        sideMargin: theme.metrics.spacingHuge
 
         sourceType: "library"
         mode: "library"
@@ -100,7 +101,7 @@ Item {
         gridAvailable: true
         gridMode: ViewPrefs.songGrid
         tileSize: ViewPrefs.songTileSize
-        rowHeight: ViewPrefs.songCompact ? 40 : Theme.rowHeight
+        rowHeight: ViewPrefs.songCompact ? 40 : 58
         listVM: libraryTracks
         showIndex: true
         // The catalog is constant, so this is worked out once.
@@ -218,16 +219,16 @@ Item {
     ButtonGroup { id: sortFields }
     ButtonGroup { id: sortDirections }
 
-    NocturneMenu {
+    S.Menu {
         id: sortMenu
         objectName: "songsSortMenu"
         transformOrigin: Item.TopRight
-        MenuRow {
+        S.MenuItem {
             text: "Sort by"; enabled: false
         }
         MenuSeparator {}
 
-        MenuRow {
+        ActionMenuItem {
             text: "Title"
             objectName: "songsSort_title"
             ButtonGroup.group: sortFields
@@ -236,7 +237,7 @@ Item {
             iconName: checked ? "check" : ""
             onTriggered: root.chooseSort("title", root.effectiveAscending)
         }
-        MenuRow {
+        ActionMenuItem {
             text: "Artist"
             objectName: "songsSort_artist"
             ButtonGroup.group: sortFields
@@ -245,7 +246,7 @@ Item {
             iconName: checked ? "check" : ""
             onTriggered: root.chooseSort("artist", root.effectiveAscending)
         }
-        MenuRow {
+        ActionMenuItem {
             text: "Album"
             objectName: "songsSort_album"
             ButtonGroup.group: sortFields
@@ -254,7 +255,7 @@ Item {
             iconName: checked ? "check" : ""
             onTriggered: root.chooseSort("album", root.effectiveAscending)
         }
-        MenuRow {
+        ActionMenuItem {
             text: "Date added"
             objectName: "songsSort_stashedDate"
             ButtonGroup.group: sortFields
@@ -263,7 +264,7 @@ Item {
             iconName: checked ? "check" : ""
             onTriggered: root.chooseSort("stashedDate", root.effectiveAscending)
         }
-        MenuRow {
+        ActionMenuItem {
             text: "Duration"
             objectName: "songsSort_duration"
             ButtonGroup.group: sortFields
@@ -273,7 +274,7 @@ Item {
             onTriggered: root.chooseSort("duration", root.effectiveAscending)
         }
         MenuSeparator {}
-        MenuRow {
+        ActionMenuItem {
             objectName: "songsSortAscending"
             ButtonGroup.group: sortDirections
             text: "Ascending"
@@ -282,7 +283,7 @@ Item {
             iconName: checked ? "check" : ""
             onTriggered: root.chooseSort(root.effectiveSort, true)
         }
-        MenuRow {
+        ActionMenuItem {
             objectName: "songsSortDescending"
             ButtonGroup.group: sortDirections
             text: "Descending"

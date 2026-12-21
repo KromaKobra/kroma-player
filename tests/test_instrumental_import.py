@@ -332,7 +332,7 @@ def test_the_button_is_on_the_edit_page_and_follows_the_track(qt_app, tmp_path):
 
     def state():
         qt_app.processEvents()
-        return button.property("text"), button.property("enabledAction")
+        return button.property("text"), button.property("enabled")
 
     edit = registry.get_service(CONTEXT_PROPERTIES["editVM"])
     session = registry.get_service("db_session")
@@ -378,7 +378,7 @@ def test_the_button_is_on_the_edit_page_and_follows_the_track(qt_app, tmp_path):
     fetch = find_item("fetchInstrumentalButton")
     assert fetch is not None, "the fetch button is gone or renamed"
     assert fetch.property("text") == "Fetch"
-    assert fetch.property("enabledAction") is False, "enabled with no id typed"
+    assert fetch.property("enabled") is False, "enabled with no id typed"
 
     del engine
 
@@ -937,8 +937,8 @@ def test_making_one_is_offered_only_when_a_plugin_makes_them(qt_app, tmp_path):
     def state():
         for _ in range(3):
             qt_app.processEvents()
-        return (row.property("offered"), button.property("enabledAction"),
-                button.property("tooltip"))
+        return (row.property("offered"), button.property("enabled"),
+                button.property("tip"))
 
     # The real plugin host, with nothing installed.
     assert state() == (False, False, "No backing track for this song")

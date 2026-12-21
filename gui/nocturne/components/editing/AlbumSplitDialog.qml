@@ -1,6 +1,7 @@
 import QtQuick
+import Quilt.Style as S
+import Quilt.Controls as C
 import QtQuick.Controls
-import Nocturne
 import App
 import "../artwork"
 import "../controls"
@@ -17,6 +18,7 @@ import "../controls"
 // expressible because `albums.name` is deliberately not unique.
 Popup {
     id: root
+    readonly property S.ThemeInstance theme: S.ThemeScope.instance
 
     modal: true
     dim: true
@@ -97,23 +99,16 @@ Popup {
 
     enter: Transition {
         ParallelAnimation {
-            NumberAnimation { property: "opacity"; from: 0; to: 1; duration: Theme.normal }
+            NumberAnimation { property: "opacity"; from: 0; to: 1; duration: theme.motion.duration }
             NumberAnimation { property: "scale"; from: 0.94; to: 1
-                              duration: Theme.normal; easing.type: Theme.easing }
+                              duration: theme.motion.duration; easing.type: theme.motion.easing }
         }
     }
     exit: Transition {
-        NumberAnimation { property: "opacity"; from: 1; to: 0; duration: Theme.fast }
+        NumberAnimation { property: "opacity"; from: 1; to: 0; duration: theme.motion.durationFast }
     }
 
-    Overlay.modal: Rectangle { color: Theme.scrim }
-
-    background: Rectangle {
-        color: Theme.dialogBg
-        radius: Theme.radiusLg
-        border.width: 1
-        border.color: Theme.lineHard
-    }
+    background: S.Part { name: "dialog"; kind: S.Part.Popup; theme: S.ThemeScope.instance }
 
     contentItem: Item {
 
@@ -122,24 +117,21 @@ Popup {
             anchors.top: parent.top
             anchors.left: parent.left
             anchors.right: parent.right
-            anchors.margins: Theme.gapLg
+            anchors.margins: theme.metrics.spacingLarge
             spacing: 4
 
-            Text {
+            C.Label {
                 text: "Split album"
-                color: Theme.text
-                font.family: Theme.displayFamily
-                font.pixelSize: Theme.fzLarge
+                color: theme.palette.text
+                textStyle: "heading"
                 font.weight: Font.DemiBold
             }
-            Text {
+            C.Label {
                 width: parent.width
                 wrapMode: Text.WordWrap
                 text: "The ticked tracks move to a new album, also called “"
                       + albumVM.name + "”. Nothing is deleted."
-                color: Theme.dim
-                font.family: Theme.fontFamily
-                font.pixelSize: Theme.fzSmall
+                textStyle: "caption"
             }
         }
 
@@ -149,18 +141,18 @@ Popup {
             flickDeceleration: 3000
             ScrollGesture { target: trackList }
             anchors.top: header.bottom
-            anchors.topMargin: Theme.gap
+            anchors.topMargin: theme.metrics.spacing
             anchors.left: parent.left
             anchors.right: parent.right
             anchors.bottom: footer.top
-            anchors.bottomMargin: Theme.gapSm
-            anchors.leftMargin: Theme.gapLg
-            anchors.rightMargin: Theme.gapLg
+            anchors.bottomMargin: theme.metrics.spacingSmall
+            anchors.leftMargin: theme.metrics.spacingLarge
+            anchors.rightMargin: theme.metrics.spacingLarge
             clip: true
             model: root._rows()
             spacing: 2
 
-            ScrollBar.vertical: EdgeScrollBar {}
+            ScrollBar.vertical: PaneScrollBar {}
 
             delegate: Item {
                 required property var modelData
@@ -173,7 +165,7 @@ Popup {
                     height: 28
                     anchors.left: parent.left
                     anchors.verticalCenter: parent.verticalCenter
-                    radius: Theme.radiusSm
+                    radius: theme.metrics.controlRadius
                     tier: 128
                     hash: modelData.coverHash
                     placeholderText: "?"
@@ -181,7 +173,7 @@ Popup {
 
                 CheckRow {
                     anchors.left: swatch.right
-                    anchors.leftMargin: Theme.gapSm
+                    anchors.leftMargin: theme.metrics.spacingSmall
                     anchors.right: parent.right
                     anchors.verticalCenter: parent.verticalCenter
                     label: modelData.title
@@ -199,18 +191,17 @@ Popup {
             id: footer
             anchors.bottom: parent.bottom
             anchors.right: parent.right
-            anchors.margins: Theme.gapLg
-            spacing: Theme.gapSm
+            anchors.margins: theme.metrics.spacingLarge
+            spacing: theme.metrics.spacingSmall
 
-            AppButton {
+            C.Button {
                 text: "Cancel"
-                variant: "ghost"
+                flat: true
                 onClicked: root.close()
             }
-            AppButton {
+            C.Button {
                 text: "Move " + Fmt.count(root._checkedIds().length, "track")
-                variant: "soft"
-                danger: true
+                styleName: "dangerButton"
                 enabled: root._checkedIds().length > 0 && !root._wouldEmpty
                 onClicked: root._apply()
             }

@@ -1,6 +1,6 @@
 import QtQuick
+import Quilt.Style as S
 import Kroma.Library 1.0
-import Nocturne
 import "../../components/controls"
 import "../../components/library"
 import "../../components/tracks"
@@ -17,6 +17,7 @@ import "../../components/tracks"
 // machinery every other list uses. There is no artist-specific list model.
 Item {
     id: root
+    readonly property S.ThemeInstance theme: S.ThemeScope.instance
 
     property bool active: false
     property var columnLayouts: null
@@ -106,21 +107,21 @@ Item {
     // happens inside the editor, where the name is a field with a Save behind
     // it, and there is no delete — an artist stops existing when their last
     // track does, and nothing in the backend offers otherwise.
-    NocturneMenu {
+    S.Menu {
         id: artistMenu
 
         PinMenuRow { contentType: "artist"; contentId: root.artistId }
         PanelMenuRow { contentType: "artist"; contentId: root.artistId }
-        MenuRow {
+        ActionMenuItem {
             objectName: "openFullPage"
             text: "Open full page"
-            iconName: "navArtist"
+            iconName: "nav-artist"
             visible: root.docked
             height: visible ? implicitHeight : 0
             onTriggered: root.openFullRequested()
         }
 
-        MenuRow {
+        ActionMenuItem {
             objectName: "artistEdit"
             text: "Edit artist…"
             iconName: "edit"
@@ -137,11 +138,11 @@ Item {
         sourceType: "artist"
         sourceId: root.artistId
         anchors.top: hero.bottom
-        anchors.topMargin: Theme.gapSm
+        anchors.topMargin: theme.metrics.spacingSmall
         anchors.left: parent.left
         anchors.right: parent.right
         anchors.bottom: parent.bottom
-        sideMargin: root.docked ? Theme.gap : Theme.gapXl
+        sideMargin: root.docked ? theme.metrics.spacing : theme.metrics.spacingHuge
 
         mode: "library"
         listVM: artistTracks

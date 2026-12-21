@@ -1,7 +1,8 @@
 import QtQuick
+import Quilt.Style as S
+import Quilt.Controls as C
 import QtQuick.Window
 import QtQuick.Controls
-import Nocturne
 import App
 import "../artwork"
 import "../playback"
@@ -10,6 +11,7 @@ import "../tracks/TrackColumns.js" as Catalog
 // Shared library entry. Role adapters supply data; the owning view supplies actions.
 FocusScope {
     id: root
+    readonly property S.ThemeInstance theme: S.ThemeScope.instance
     readonly property var view: GridView.view || ListView.view
     readonly property bool listMode: view ? view.listMode : false
     property var controller: view ? view.controller : null
@@ -70,7 +72,7 @@ FocusScope {
         view: root.view
         active: root.visible && !root.pooled && !root.listMode && root.view !== null
                 && root.Window.window && root.Window.window.visible
-                && !Appearance.reducedMotion
+                && !S.Theme.reduceMotion
     }
     activeFocusOnTab: true
     Accessible.role: Accessible.ListItem
@@ -99,14 +101,23 @@ FocusScope {
         anchors.topMargin: (root.selectionEdges & 4) ? 0 : root.listMode ? 2 : 3
         anchors.bottomMargin: (root.selectionEdges & 8) ? 0 : root.listMode ? 2 : 3
         radius: (root.selectionEdges & 3) === 3 || (root.selectionEdges & 12) === 12
-                ? 0 : Theme.radiusLg
+                ? 0 : tile.style?.radius ?? theme.metrics.radius
         topLeftRadius: (root.selectionEdges & 5) ? 0 : radius
         topRightRadius: (root.selectionEdges & 6) ? 0 : radius
         bottomLeftRadius: (root.selectionEdges & 9) ? 0 : radius
         bottomRightRadius: (root.selectionEdges & 10) ? 0 : radius
-        color: root.selected || mouse.pressed ? Theme.accentSoft
-               : root.activeFocus && !root.mouseFocus ? Theme.alpha(Theme.accent, 0.12)
-               : entryHover.hovered ? Theme.alpha(Theme.text, 0.06) : "transparent"
+        color: tile.fill
+        S.Part {
+            id: tile
+            name: "tile"
+            kind: S.Part.Item
+            theme: root.theme
+            showFace: false
+            checked: root.selected
+            pressed: mouse.pressed
+            hovered: entryHover.hovered
+            focused: root.activeFocus && !root.mouseFocus
+        }
     }
     HoverHandler { id: entryHover }
     MouseArea {
@@ -130,13 +141,12 @@ FocusScope {
             width: Catalog.NUM_W
             height: parent.height
             visible: root.listMode
-            Text {
+            C.Label {
                 anchors.centerIn: parent
                 text: root.rowIndex + 1
                 visible: !root.playing
-                color: Theme.faint
-                font.family: Theme.fontFamily
-                font.pixelSize: Theme.fzTiny
+                color: theme.palette.textTertiary
+                textStyle: "fine"
             }
             EqualizerBars {
                 anchors.centerIn: parent
@@ -147,14 +157,14 @@ FocusScope {
         }
         Item {
             id: artwork
-            x: root.listMode ? Catalog.NUM_W + Theme.gap : 0
+            x: root.listMode ? Catalog.NUM_W + theme.metrics.spacing : 0
             width: root.view ? root.view.artSize : 0
             height: width
             y: root.listMode ? (parent.height - height) / 2 : 0
             CoverArt {
                 anchors.fill: parent
                 radius: root.view && root.view.roundArtwork ? width / 2
-                        : root.view ? root.view.artworkRadius : Theme.radius
+                        : root.view ? root.view.artworkRadius : theme.metrics.radius
                 tier: root.listMode ? 128 : 512
                 maskSource: root.view ? root.view.artMask : null
                 hash: root.artworkHash
@@ -165,16 +175,22 @@ FocusScope {
                 anchors.right: parent.right; anchors.top: parent.top; anchors.margins: 2
                 width: 22; height: 22
                 active: root.attention
-                sourceComponent: Rectangle {
-                    radius: 11; color: Theme.card
-                    Icon { anchors.centerIn: parent; name: "warning"; size: 12; color: Theme.accentAlt }
+                sourceComponent: S.Part {
+                    name: "artBadge"
+                    kind: S.Part.Item
+                    theme: S.ThemeScope.instance
+
+                    S.Icon { theme: S.ThemeScope.instance; anchors.centerIn: parent; name: "warning"; size: 12; color: theme.palette.accent2 }
                 }
             }
-            Rectangle {
+            S.Part {
+                name: "artBadge"
+                kind: S.Part.Item
+                theme: S.ThemeScope.instance
                 anchors.left: parent.left; anchors.top: parent.top; anchors.margins: 8
-                width: 28; height: 26; radius: 7
+                width: 28; height: 26
                 visible: !root.listMode && root.playing
-                color: Theme.alpha(Theme.card, 0.9)
+
                 EqualizerBars {
                     anchors.centerIn: parent
                     playing: root.playing && playerVM.is_playing && root.visible && !root.pooled
@@ -184,15 +200,19 @@ FocusScope {
                 anchors.left: parent.left; anchors.bottom: parent.bottom; anchors.margins: 8
                 spacing: 5
                 visible: !root.listMode && root.count >= 0 && !(root.view && root.view.roundArtwork)
-                Rectangle {
+                S.Part {
+                    name: "artBadge"
+                    kind: S.Part.Item
+                    theme: S.ThemeScope.instance
                     objectName: "libraryTrackCountChip"
-                    width: countText.implicitWidth + 14; height: 25; radius: 7
-                    color: Theme.alpha(Theme.card, 0.88)
-                    Text {
+                    width: countText.implicitWidth + 14; height: 25
+
+                    C.Label {
                         id: countText
                         anchors.centerIn: parent; text: root.count
-                        color: Theme.alpha(Theme.text, 0.85)
-                        font.family: Theme.fontFamily; font.pixelSize: Theme.fzTiny
+                        // A shade under full text: a figure on the art, not a title.
+                        color: theme.alpha(theme.palette.text, 0.85)
+                        textStyle: "fine"
                     }
                 }
                 CompleteMark { anchors.verticalCenter: parent.verticalCenter; complete: root.complete; visible: root.complete; size: 16 }
@@ -206,7 +226,7 @@ FocusScope {
                 anchors.margins: root.listMode ? 0 : 8
                 visible: root.playable && (entryHover.hovered || root.activeFocus || hovered || visualFocus || root.playing)
                 artworkOverlay: root.listMode
-                artworkRadius: root.view && root.view.roundArtwork ? width / 2 : root.view ? root.view.artworkRadius : Theme.radius
+                artworkRadius: root.view && root.view.roundArtwork ? width / 2 : root.view ? root.view.artworkRadius : theme.metrics.radius
                 displayTitle: root.displayTitle
                 onClicked: root.play()
             }
@@ -217,27 +237,27 @@ FocusScope {
             y: root.listMode ? (parent.height - height) / 2 : artwork.height + 10
             width: root.listMode && root.columnLayout ? root.columnLayout.titleWidth : parent.width - x
             spacing: 3
-            Text {
+            C.Label {
                 width: parent.width
                 horizontalAlignment: !root.listMode && root.centered ? Text.AlignHCenter : Text.AlignLeft
                 objectName: "libraryEntryTitle"
                 text: root.displayTitle; elide: Text.ElideRight
-                color: root.playing ? Theme.accent : Theme.text
-                font.family: Theme.fontFamily; font.pixelSize: Theme.fzBody; font.weight: Font.DemiBold
+                color: root.playing ? theme.palette.accent : theme.palette.text
+                textStyle: "bodyStrong"
             }
-            Text {
+            C.Label {
                 width: parent.width
                 horizontalAlignment: !root.listMode && root.centered ? Text.AlignHCenter : Text.AlignLeft
                 objectName: "libraryEntrySubtitle"
                 text: root.subtitle; elide: Text.ElideRight
-                color: Theme.dim
-                font.family: Theme.fontFamily; font.pixelSize: Theme.fzTiny
+                color: theme.palette.textSecondary
+                textStyle: "fine"
             }
         }
         Row {
-            x: root.leadWidth + (root.columnLayout ? root.columnLayout.titleWidth : 0) + Theme.gap
+            x: root.leadWidth + (root.columnLayout ? root.columnLayout.titleWidth : 0) + theme.metrics.spacing
             height: parent.height
-            spacing: Theme.gap
+            spacing: theme.metrics.spacing
             visible: root.listMode
             Repeater {
                 model: root.listMode && root.columnLayout ? root.columnLayout.renderedColumns : []
@@ -245,13 +265,13 @@ FocusScope {
                     required property var modelData
                     width: root.columnLayout.renderedWidths[modelData.key]
                     height: content.height
-                    Text {
+                    C.Label {
                         anchors.fill: parent
                         verticalAlignment: Text.AlignVCenter
                         horizontalAlignment: modelData.align === "right" ? Text.AlignRight : Text.AlignLeft
                         text: root.cellText(modelData.key); elide: Text.ElideRight
-                        color: root.playing ? Theme.accent : Theme.dim
-                        font.family: Theme.fontFamily; font.pixelSize: Theme.fzTiny
+                        color: root.playing ? theme.palette.accent : theme.palette.textSecondary
+                        textStyle: "fine"
                         font.features: modelData.numeric ? ({"tnum": 1}) : ({})
                         visible: modelData.key !== "isComplete"
                     }
@@ -265,7 +285,7 @@ FocusScope {
     }
     Rectangle {
         anchors.left: parent.left; anchors.verticalCenter: parent.verticalCenter
-        width: 3; height: 26; radius: 2; color: Theme.accent
+        width: 3; height: 26; radius: 2; color: theme.palette.accent
         visible: root.listMode && root.playing
     }
 }

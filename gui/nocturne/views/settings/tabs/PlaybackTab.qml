@@ -1,5 +1,5 @@
 import QtQuick
-import Nocturne
+import Quilt.Controls as C
 import "../../../components/settings"
 import "../../../components/dialogs"
 
@@ -21,13 +21,12 @@ SettingsPane {
             currentIndex: typeof playerVM === "undefined" ? 0 : playerVM.audioOutputDevices.findIndex(function(d) { return d.id === playerVM.audioOutputDeviceId }) + 1
             onSelected: function(index) { playerVM.audioOutputDeviceId = index === 0 ? "" : playerVM.audioOutputDevices[index - 1].id }
         }
-        Text {
+        C.Label {
             width: parent.width
             wrapMode: Text.WordWrap
             text: typeof playerVM === "undefined" ? "" : (playerVM.audioOutputDeviceMissing ? "Selected device disconnected. Using " : "Currently playing through ") + playerVM.activeAudioOutputName + (playerVM.audioOutputDeviceMissing ? " until it returns." : ".")
-            color: typeof playerVM !== "undefined" && playerVM.audioOutputDeviceMissing ? Theme.warning : Theme.dim
-            font.family: Theme.fontFamily
-            font.pixelSize: Theme.fzSmall
+            color: typeof playerVM !== "undefined" && playerVM.audioOutputDeviceMissing ? theme.palette.warning : theme.palette.textSecondary
+            textStyle: "small"
         }
     }
     SettingsGroup {
@@ -109,24 +108,24 @@ SettingsPane {
             width: parent.width
             label: "Clear listening history"
             description: "Clearing cannot be undone."
-            SettingButton {
+            C.Button {
                 objectName: "historyClearButton"
                 text: typeof activityVM !== "undefined" && activityVM.busy ? "Working…" : "Clear history…"
                 enabled: typeof activityVM !== "undefined" && activityVM.available && !activityVM.busy
                 onClicked: clearHistoryDialog.open()
             }
         }
-        Text {
+        C.Label {
             objectName: "historyStatus"
             width: parent.width; wrapMode: Text.WordWrap
             text: typeof activityVM !== "undefined" ? activityVM.status : ""
-            color: Theme.dim; font.family: Theme.fontFamily; font.pixelSize: Theme.fzSmall
+            color: theme.palette.textSecondary; textStyle: "small"
         }
-        Text {
+        C.Label {
             width: parent.width; wrapMode: Text.WordWrap
             text: typeof activityVM !== "undefined" ? activityVM.error : ""
             visible: text !== ""
-            color: Theme.danger; font.family: Theme.fontFamily; font.pixelSize: Theme.fzSmall
+            color: theme.palette.error; textStyle: "small"
         }
     }
     ConfirmDialog {

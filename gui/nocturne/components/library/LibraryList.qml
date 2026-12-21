@@ -1,19 +1,20 @@
 import QtQuick
+import Quilt.Style as S
 import QtQuick.Controls
-import Nocturne
 import App
 import "../artwork"
 
 // The same native, pooled list is also used by TrackTable's specialized rows.
 ListView {
     id: root
+    readonly property S.ThemeInstance theme: S.ThemeScope.instance
     ScrollGesture { target: root }
     property var controller: null
     property real scrollBarInset: 0
     property bool compact: false
     property int rowHeight: compact ? 44 : 68
     property int artworkPadding: 8
-    property real artworkRadius: Theme.radius
+    property real artworkRadius: theme.metrics.radius
     property bool roundArtwork: false
     property int artSize: compact ? 30 : 48
     readonly property bool listMode: true
@@ -37,7 +38,7 @@ ListView {
         radius: root.roundArtwork ? width / 2 : root.artworkRadius
     }
     // Outside the clipped viewport so a padded list can still reach the edge.
-    ScrollBar.vertical: EdgeScrollBar {
+    ScrollBar.vertical: PaneScrollBar {
         parent: root.parent
         anchors.top: root.top
         anchors.bottom: root.bottom

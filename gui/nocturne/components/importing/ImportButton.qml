@@ -1,6 +1,7 @@
 import QtQuick
+import Quilt.Style as S
+import Quilt.Controls as C
 import QtQuick.Controls
-import Nocturne
 import "ImportSources.js" as Sources
 import "../controls"
 
@@ -17,14 +18,13 @@ import "../controls"
 // what makes adding one an entry in a list rather than new QML in two views.
 Item {
     id: root
+    readonly property S.ThemeInstance theme: S.ThemeScope.instance
 
-    // Follows AppButton: `enabled` does nothing visible on these controls, so
-    // callers reach for this instead and the two halves read it together.
+    // Both halves share availability and press feedback.
     property bool enabledAction: true
-    // "filled" | "soft" | "ghost", as AppButton means them.
+    // "filled" | "soft" | "ghost"
     property string variant: "soft"
     property int hPadding: 16
-    property int fontSize: Theme.fzBody
     // Wide enough for a 16px glyph to sit in without crowding the divider.
     property int arrowWidth: 30
 
@@ -47,25 +47,19 @@ Item {
     implicitHeight: 36
     implicitWidth: label.implicitWidth + hPadding * 2 + arrowWidth
 
-    readonly property color baseColor: Theme.accent
     readonly property real primaryWidth: width - arrowWidth
 
-    // AppButton's variant logic, per half rather than per button — which is the
-    // whole reason this does not just contain two AppButtons. Hover has to be
-    // answerable separately for each side, and AppButton keeps its MouseArea
-    // to itself.
-    function fillFor(lit) {
-        if (variant === "filled")
-            return lit ? Qt.lighter(baseColor, 1.14) : baseColor
-        if (variant === "soft")
-            return lit ? Theme.alpha(baseColor, 0.22) : Theme.alpha(baseColor, 0.13)
-        return lit ? Theme.alpha(Theme.text, 0.08) : "transparent"
+    // Each half clips the same full-width face so the centre seam stays square.
+    component Half: S.Part {
+        theme: root.theme
+        kind: root.variant === "filled" ? S.Part.PrimaryButton : S.Part.Button
+        flat: root.variant === "ghost"
+        width: root.width
+        height: root.height
     }
 
-    readonly property color ink: variant === "filled" ? Theme.accentInk : Theme.text
-
-    opacity: enabledAction ? 1 : 0.4
-    Behavior on opacity { NumberAnimation { duration: Theme.fast } }
+    opacity: enabledAction ? 1 : 0.5
+    Behavior on opacity { NumberAnimation { duration: theme.motion.durationFast } }
 
     Item {
         id: surface
@@ -76,7 +70,7 @@ Item {
         scale: (primaryMouse.pressed || arrowMouse.pressed) && root.enabledAction
                ? 0.975 : 1.0
         Behavior on scale {
-            NumberAnimation { duration: Theme.fast; easing.type: Theme.easing }
+            NumberAnimation { duration: theme.motion.durationFast; easing.type: theme.motion.easing }
         }
 
         // Two halves of one shape.
@@ -95,14 +89,9 @@ Item {
             height: parent.height
             clip: true
 
-            Rectangle {
-                width: root.width
-                height: root.height
-                radius: Theme.radius
-                color: root.fillFor(primaryMouse.containsMouse)
-                border.width: root.variant === "ghost" ? 1 : 0
-                border.color: Theme.line
-                Behavior on color { ColorAnimation { duration: Theme.fast } }
+            Half {
+                id: primaryFace
+                hovered: primaryMouse.containsMouse
             }
         }
 
@@ -113,18 +102,10 @@ Item {
             height: parent.height
             clip: true
 
-            Rectangle {
+            Half {
+                id: arrowFace
                 x: -root.primaryWidth
-                width: root.width
-                height: root.height
-                radius: Theme.radius
-                // Lit while the menu is up, not only while hovered: the pointer
-                // moves onto the popup the moment it opens, and a chevron that
-                // went flat under an open menu would read as having lost it.
-                color: root.fillFor(arrowMouse.containsMouse || sourceMenu.visible)
-                border.width: root.variant === "ghost" ? 1 : 0
-                border.color: Theme.line
-                Behavior on color { ColorAnimation { duration: Theme.fast } }
+                hovered: arrowMouse.containsMouse || sourceMenu.visible
             }
         }
 
@@ -135,7 +116,7 @@ Item {
             anchors.verticalCenter: parent.verticalCenter
             width: 1
             height: parent.height - 10
-            color: Theme.line
+            color: theme.palette.border
         }
 
         Row {
@@ -144,28 +125,28 @@ Item {
             x: (root.primaryWidth - implicitWidth) / 2
             spacing: 8
 
-            Icon {
+            S.Icon {
+                theme: S.ThemeScope.instance
                 anchors.verticalCenter: parent.verticalCenter
                 name: root.primary.icon
                 size: 16
-                color: root.ink
+                color: primaryFace.ink
             }
 
-            Text {
+            C.Label {
                 anchors.verticalCenter: parent.verticalCenter
                 text: root.primary.label
-                color: root.ink
-                font.family: Theme.fontFamily
-                font.pixelSize: root.fontSize
-                font.weight: Font.DemiBold
+                color: primaryFace.ink
+                textStyle: "bodyStrong"
             }
         }
 
-        Icon {
+        S.Icon {
+            theme: S.ThemeScope.instance
             anchors.centerIn: arrowHalf
-            name: "chevronDown"
+            name: "chevron-down"
             size: 16
-            color: root.ink
+            color: arrowFace.ink
         }
     }
 
@@ -200,8 +181,7 @@ Item {
     // item and x/y are measured from here; that is why this sets coordinates
     // and calls `open()` rather than going through `popup()` at all.
     function openMenu() {
-        // `implicitWidth`, not `width`: NocturneMenu and MenuRow both fix it at
-        // 232, and `width` is not resolved until the first time it opens.
+        // The menu resolves its width on first open. Use its implicit size here.
         //
         // Right-aligned, and wider than the button, so it hangs left into the
         // page. Both headers sit hard against the window's right margin, where
@@ -215,7 +195,7 @@ Item {
     // parents its items to the internal list instead of registering them as
     // entries, so they never appear (the same trap the track table's context
     // menu and the column header's visibility menu are built around).
-    NocturneMenu {
+    S.Menu {
         id: sourceMenu
 
         Instantiator {
@@ -227,7 +207,7 @@ Item {
                 sourceMenu.removeItem(object)
             }
 
-            delegate: MenuRow {
+            delegate: ActionMenuItem {
                 required property var modelData
                 text: modelData.label
                 iconName: modelData.icon

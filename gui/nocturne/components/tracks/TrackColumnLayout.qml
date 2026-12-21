@@ -1,4 +1,5 @@
 import QtQuick
+import Quilt.Style as S
 import "TrackColumns.js" as Catalog
 
 /*
@@ -52,6 +53,7 @@ import "TrackColumns.js" as Catalog
  */
 QtObject {
     id: root
+    readonly property S.ThemeInstance theme: S.ThemeScope.instance
 
     // --- configuration, set once where the profile is declared -------------
 
@@ -210,7 +212,7 @@ QtObject {
         return rawBudget - _gap * n;
     }
 
-    /* Gap between columns. Set by the view from Theme.gap so this object needs
+    /* Gap between columns. Set by the view from theme.metrics.spacing so this object needs
      * no import of the theme it is laying out for. */
     property int _gap: 14
 

@@ -1,6 +1,5 @@
 import QtQuick
 import Kroma.Library 1.0
-import Nocturne
 import App
 import "../docking/Workspace.js" as Workspace
 

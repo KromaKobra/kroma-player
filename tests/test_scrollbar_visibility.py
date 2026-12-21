@@ -18,14 +18,14 @@ SURFACES = {
         Flickable {
             id: view; objectName: "view"; anchors.fill: parent
             contentWidth: width; contentHeight: probe.contentExtent
-            ScrollBar.vertical: EdgeScrollBar {}
+            ScrollBar.vertical: PaneScrollBar {}
         }
     """,
     "scrollview": """
         ScrollView {
             id: view; objectName: "view"; anchors.fill: parent
             contentWidth: availableWidth; contentHeight: probe.contentExtent
-            ScrollBar.vertical: EdgeScrollBar {}
+            ScrollBar.vertical: PaneScrollBar {}
             Item { width: 300; height: probe.contentExtent }
         }
     """,
@@ -56,7 +56,7 @@ def surface(qt_app, request):
     qml = """
 import QtQuick
 import QtQuick.Controls
-import Nocturne
+import App
 import "components/library"
 import "components/shell"
 Window {
@@ -87,7 +87,7 @@ Window {
     window = engine.rootObjects()[0]
     QTest.qWait(30)
     bars = [obj for obj in window.findChildren(QObject)
-            if obj.metaObject().className().startswith("EdgeScrollBar_")]
+            if obj.metaObject().className().startswith("PaneScrollBar_")]
     assert len(bars) == 1
     yield window, bars[0]
     window.close()

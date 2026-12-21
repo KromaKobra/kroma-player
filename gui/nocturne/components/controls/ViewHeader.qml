@@ -1,5 +1,6 @@
 import QtQuick
-import Nocturne
+import Quilt.Style as S
+import Quilt.Controls as C
 
 // Consistent page header. Anything declared inside lands in the right-aligned
 // action row.
@@ -9,10 +10,11 @@ import Nocturne
 // pages — so going up a level is one control wherever you are.
 Item {
     id: root
+    readonly property S.ThemeInstance theme: S.ThemeScope.instance
 
     property string title: ""
     property string subtitle: ""
-    property int sideMargin: Theme.gapXl
+    property int sideMargin: theme.metrics.spacingHuge
     property bool showBack: false
     // A live panel has its title and its history in its heading.
     readonly property bool bare: !!root.Window.window?.workspace
@@ -26,17 +28,17 @@ Item {
 
     implicitHeight: 74
 
-    IconButton {
+    C.IconButton {
         id: backButton
         objectName: "viewHeaderBack"
         visible: root.hasBack
         anchors.left: parent.left
-        anchors.leftMargin: Theme.gapLg
+        anchors.leftMargin: theme.metrics.spacingLarge
         anchors.verticalCenter: parent.verticalCenter
-        icon: "chevronLeft"
-        iconSize: 19
-        diameter: 34
-        tooltip: root.backTooltip
+        iconName: "chevron-left"
+        implicitWidth: 34
+        implicitHeight: implicitWidth
+        tip: root.backTooltip
         Accessible.role: Accessible.Button
         Accessible.name: root.backTooltip
         onClicked: root.backRequested()
@@ -44,32 +46,29 @@ Item {
 
     Column {
         anchors.left: root.hasBack ? backButton.right : parent.left
-        anchors.leftMargin: root.hasBack ? Theme.gapSm : root.sideMargin
+        anchors.leftMargin: root.hasBack ? theme.metrics.spacingSmall : root.sideMargin
         anchors.right: actionRow.left
-        anchors.rightMargin: Theme.gap
+        anchors.rightMargin: theme.metrics.spacing
         anchors.verticalCenter: parent.verticalCenter
         spacing: 3
 
-        Text {
+        C.Label {
             width: parent.width
             text: root.title
             visible: !root.bare
             elide: Text.ElideRight
-            color: Theme.text
-            font.family: Theme.displayFamily
-            font.pixelSize: Theme.fzTitle
+            color: theme.palette.text
+            textStyle: "pageTitle"
             font.weight: Font.DemiBold
             font.letterSpacing: -0.3
         }
 
-        Text {
+        C.Label {
             width: parent.width
             text: root.subtitle
             visible: text !== ""
             elide: Text.ElideRight
-            color: Theme.faint
-            font.family: Theme.fontFamily
-            font.pixelSize: Theme.fzSmall
+            textStyle: "meta"
         }
     }
 
@@ -78,6 +77,6 @@ Item {
         anchors.right: parent.right
         anchors.rightMargin: root.sideMargin
         anchors.verticalCenter: parent.verticalCenter
-        spacing: Theme.gapSm
+        spacing: theme.metrics.spacingSmall
     }
 }

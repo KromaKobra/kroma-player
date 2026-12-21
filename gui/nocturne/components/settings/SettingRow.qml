@@ -1,10 +1,12 @@
 import QtQuick
-import Nocturne
+import Quilt.Style as S
+import Quilt.Controls as C
 
 // Shared, searchable label + editor layout. Controls emit intent; the caller
 // owns the value so backend validation never breaks a QML binding.
 Item {
     id: root
+    readonly property S.ThemeInstance theme: S.ThemeScope.instance
     property string label: ""
     property string description: ""
     property string keywords: ""
@@ -34,9 +36,9 @@ Item {
     Rectangle {
         anchors.fill: parent
         anchors.margins: -4
-        radius: Theme.radius
-        color: root.highlighted ? Theme.accentSoft : "transparent"
-        border.color: root.highlighted ? Theme.accent : "transparent"
+        radius: theme.metrics.radius
+        color: root.highlighted ? theme.palette.selection : "transparent"
+        border.color: root.highlighted ? theme.palette.accent : "transparent"
     }
     Column {
         id: labels
@@ -44,23 +46,18 @@ Item {
         y: root.stacked ? 14 : (root.height - implicitHeight) / 2
         width: root.stacked ? root.width : Math.max(0, root.width - control.width - 24)
         spacing: 5
-        Text {
+        C.Label {
             width: parent.width
             text: root.label
             wrapMode: Text.WordWrap
-            color: Theme.text
-            font.family: Theme.fontFamily
-            font.pixelSize: Theme.fzBody
-            font.weight: Font.DemiBold
+            textStyle: "bodyStrong"
         }
-        Text {
+        C.Label {
             width: parent.width
             visible: text !== ""
             text: root.description
             wrapMode: Text.WordWrap
-            color: Theme.dim
-            font.family: Theme.fontFamily
-            font.pixelSize: Theme.fzSmall
+            textStyle: "caption"
             lineHeight: 1.25
         }
     }

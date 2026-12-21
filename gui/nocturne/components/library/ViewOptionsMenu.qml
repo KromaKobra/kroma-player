@@ -1,12 +1,13 @@
 import QtQuick
+import Quilt.Style as S
+import Quilt.Controls as C
 import QtQuick.Controls
-import Nocturne
 import App
 import "../controls"
 
 // Owners declare their existing actions normally. Append display controls once
 // after them so all collections share the same menu hierarchy and behavior.
-NocturneMenu {
+S.Menu {
     id: root
     required property string viewKey
     property real viewportWidth: 0
@@ -18,22 +19,22 @@ NocturneMenu {
     transformOrigin: Item.TopRight
 
     function openFor(anchor) {
-        popup(anchor, anchor.width - width, anchor.height + Theme.gapXs)
+        popup(anchor, anchor.width - width, anchor.height + theme.metrics.spacingTiny)
     }
 
     property Item displaySeparator: MenuSeparator {
         visible: root.leadingSeparator
         height: visible ? implicitHeight : 0
         padding: 0; topPadding: 4; bottomPadding: 4
-        contentItem: Rectangle { implicitHeight: 1; color: Theme.line }
+        contentItem: Rectangle { implicitHeight: 1; color: theme.palette.border }
     }
-    property MenuItem layoutOption: MenuRow {
+    property S.MenuItem layoutOption: ActionMenuItem {
         objectName: root.viewKey + "LayoutOption"
         text: root.gridMode ? "Switch to list view" : "Switch to grid view"
-        iconName: root.gridMode ? "navPlaylist" : "library"
+        iconName: root.gridMode ? "nav-playlist" : "library"
         onTriggered: ViewPrefs[root.viewKey + "Grid"] = !root.gridMode
     }
-    property MenuItem compactOption: MenuRow {
+    property S.MenuItem compactOption: ActionMenuItem {
         objectName: root.viewKey + "CompactOption"
         text: "Compact mode"
         visible: !root.gridMode
@@ -48,12 +49,10 @@ NocturneMenu {
         implicitWidth: 232
         implicitHeight: 66
         height: visible ? implicitHeight : 0
-        Text {
+        C.Label {
             x: 13; y: 6
             text: "Tile size"
-            color: Theme.dim
-            font.family: Theme.fontFamily
-            font.pixelSize: Theme.fzSmall
+            textStyle: "caption"
         }
         TileSizeSlider {
             objectName: root.viewKey + "TileSlider"

@@ -1,7 +1,6 @@
 pragma ComponentBehavior: Bound
 
 import QtQuick
-import Nocturne
 import App
 import Quilt as Q
 import Quilt.Style as S
@@ -12,13 +11,14 @@ import "../components/controls"
 // Development fixture. The real router, player and session stay in main.qml.
 Window {
     id: root
+    readonly property S.ThemeInstance theme: S.ThemeScope.instance
     title: "Nocturne · Docking"
     width: 1280
     height: 780
     minimumWidth: 940
     minimumHeight: 600
     visible: true
-    color: Theme.bg
+    color: theme.palette.canvas
 
     property bool editing: false
     property bool collapsed: false
@@ -87,8 +87,8 @@ Window {
 
     Row {
         x: 16
-        y: (Theme.titleBarHeight - height) / 2
-        spacing: Theme.gapSm
+        y: (theme.metrics.titleBarHeight - height) / 2
+        spacing: theme.metrics.spacingSmall
         C.Button {
             text: root.editing ? "Lock layout" : "Customize Layout"
             primary: !root.editing
@@ -116,11 +116,10 @@ Window {
         floatable: false
         background: "transparent"
         clip: true
-        Text {
+        C.Label {
             anchors.centerIn: parent
-            color: Theme.text
-            font.family: Theme.fontFamily
-            font.pixelSize: Theme.fzLarge
+            color: theme.palette.text
+            textStyle: "heading"
             text: parent.width < 100 ? parent.title.charAt(0) : parent.title
         }
     }
@@ -130,8 +129,8 @@ Window {
         objectName: "dock"
         S.ThemeScope.spec: Appearance.page
         anchors.fill: parent
-        anchors.topMargin: Theme.titleBarHeight
-        anchors.bottomMargin: Theme.playerHeight
+        anchors.topMargin: theme.metrics.titleBarHeight
+        anchors.bottomMargin: 86
         allowPopOut: false
         style.allowMaximize: false
         style.hideSingleTabs: !root.editing
@@ -211,12 +210,10 @@ Window {
         }
     }
 
-    Text {
+    C.Label {
         anchors.horizontalCenter: parent.horizontalCenter
-        y: root.height - (Theme.playerHeight + height) / 2
-        color: Theme.dim
-        font.family: Theme.fontFamily
-        font.pixelSize: Theme.fzBody
+        y: root.height - (86 + height) / 2
+        textStyle: "secondary"
         text: root.moving ? "Resizing…" : "F6   Layout editing     ·     Ctrl+B   Navigation     ·     Ctrl+I   Details"
     }
 }

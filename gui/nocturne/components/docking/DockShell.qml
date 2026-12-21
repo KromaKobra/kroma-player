@@ -1,7 +1,7 @@
 pragma ComponentBehavior: Bound
 
 import QtQuick
-import Nocturne
+import Quilt.Controls as C
 import App
 import Quilt as Q
 import Quilt.Style as S
@@ -18,6 +18,7 @@ import "../shell"
 
 Q.DockArea {
     id: dock
+    readonly property S.ThemeInstance theme: S.ThemeScope.instance
     objectName: "nocturneDock"
     S.ThemeScope.spec: Appearance.page
     readonly property bool windowsEnabled: !!dock.Window.window && dock.Window.window.quiltWindows
@@ -119,7 +120,7 @@ Q.DockArea {
         closable: panelId !== dock.mainViewId
         minimumWidth: 320
         minimumHeight: 220
-        background: isPoppedOut ? Theme.bg : "transparent"
+        background: isPoppedOut ? theme.palette.canvas : "transparent"
         clip: true
         readonly property NavigationHistory history: NavigationHistory {}
         readonly property alias body: body
@@ -179,7 +180,7 @@ Q.DockArea {
 
         Loader {
             anchors.fill: parent
-            anchors.margins: Theme.gap
+            anchors.margins: theme.metrics.spacing
             anchors.topMargin: artwork.chrome?.headingHeight ?? 0
             active: artwork.wanted
             sourceComponent: Item {
@@ -199,13 +200,11 @@ Q.DockArea {
                     when: sleeve.visible
                     restoreMode: Binding.RestoreNone
                 }
-                Text {
+                C.Label {
                     anchors.centerIn: parent
                     visible: !playerVM.has_current_track
                     text: "Nothing playing"
-                    color: Theme.faint
-                    font.family: Theme.fontFamily
-                    font.pixelSize: Theme.fzBody
+                    textStyle: "tertiary"
                 }
             }
         }
@@ -420,7 +419,7 @@ Q.DockArea {
     function roomFor(layout, state) {
         const least = LayoutTree.minimumSize(LayoutTree.parse(layout), limits({}))
         return least.width <= windowState.width - (state.collapsed ? navigation.collapsedWidth : state.rail)
-            && least.height <= windowState.height - Theme.titleBarHeight - Theme.playerHeight
+            && least.height <= windowState.height - theme.metrics.titleBarHeight - 86
     }
     // The first of these sides of a group with room for it, or else the group.
     function beside(action, stackId, sides) {
@@ -667,18 +666,18 @@ Q.DockArea {
             // There may be anything under the words.
             visible: name.text !== ""
             anchors.centerIn: parent
-            width: name.width + 2 * Theme.gapSm; height: name.height + Theme.gapSm
+            width: name.width + 2 * theme.metrics.spacingSmall; height: name.height + theme.metrics.spacingSmall
             radius: height / 2
-            color: Theme.alpha(Theme.bg, .8)
+            // The page colour, mostly opaque, so the words read over any panel.
+            color: theme.alpha(theme.palette.canvas, .8)
         }
-        Text {
+        C.Label {
             id: name
             anchors.centerIn: parent
-            width: Math.min(implicitWidth, parent.width - 2 * Theme.gap)
+            width: Math.min(implicitWidth, parent.width - 2 * theme.metrics.spacing)
             elide: Text.ElideRight
             text: parent.spot?.label ?? ""
-            color: Theme.text
-            font.family: Theme.fontFamily; font.pixelSize: Theme.fzBody
+            textStyle: "body"
         }
     }
     property Marker marker: Marker {
@@ -686,14 +685,17 @@ Q.DockArea {
         spot: dock.drop
         // Over a question the words are on the button.
         label: dock.carried ? spot?.label ?? "" : ""
-        color: Theme.alpha(spot?.spot === null ? Theme.text : Theme.accent, spot?.spot === null ? .06 : dock.carried ? .25 : .12)
-        border.color: spot?.spot === null ? Theme.lineHard : Theme.accent
+        // Where a panel would land: the accent, firmer while it is carried;
+        // a faint neutral where it would only leave the browsing tab.
+        color: theme.alpha(spot?.spot === null ? theme.palette.text : theme.palette.accent, spot?.spot === null ? .06 : dock.carried ? .25 : .12)
+        border.color: spot?.spot === null ? theme.palette.border : theme.palette.accent
     }
     property Marker markerLeft: Marker {
         objectName: "leftPreview"
         spot: dock.drop?.left ?? null
-        color: Theme.alpha(Theme.bg, .72)
-        border.color: Theme.lineHard
+        // What would be left behind: dimmed with the page colour.
+        color: theme.alpha(theme.palette.canvas, .72)
+        border.color: theme.palette.border
     }
     property string lastSaved: ""
     property Timer debounce: Timer {

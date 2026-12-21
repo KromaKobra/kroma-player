@@ -1,6 +1,7 @@
 import QtQuick
+import Quilt.Style as S
+import Quilt.Controls as C
 import QtQuick.Controls
-import Nocturne
 import App
 import "../controls"
 
@@ -18,6 +19,7 @@ import "../controls"
 // the restart at the end of it would then arrive out of nowhere.
 Popup {
     id: root
+    readonly property S.ThemeInstance theme: S.ThemeScope.instance
     objectName: "updateDialog"
 
     // Asked for from the backup card. main.qml takes the user to the backup and
@@ -53,25 +55,16 @@ Popup {
 
     enter: Transition {
         ParallelAnimation {
-            NumberAnimation { property: "opacity"; from: 0; to: 1; duration: Theme.normal }
+            NumberAnimation { property: "opacity"; from: 0; to: 1; duration: theme.motion.duration }
             NumberAnimation { property: "scale"; from: 0.94; to: 1
-                              duration: Theme.normal; easing.type: Theme.easing }
+                              duration: theme.motion.duration; easing.type: theme.motion.easing }
         }
     }
     exit: Transition {
-        NumberAnimation { property: "opacity"; from: 1; to: 0; duration: Theme.fast }
+        NumberAnimation { property: "opacity"; from: 1; to: 0; duration: theme.motion.durationFast }
     }
 
-    Overlay.modal: Rectangle {
-        color: Theme.scrim
-    }
-
-    background: Rectangle {
-        color: Theme.dialogBg
-        radius: Theme.radiusLg
-        border.width: 1
-        border.color: Theme.lineHard
-    }
+    background: S.Part { name: "dialog"; kind: S.Part.Popup; theme: S.ThemeScope.instance }
 
     Connections {
         target: root.hasUpdates ? updatesVM : null
@@ -88,30 +81,29 @@ Popup {
 
     contentItem: Column {
         id: card
-        spacing: Theme.gap
-        topPadding: Theme.gapLg
-        bottomPadding: Theme.gapLg
-        leftPadding: Theme.gapLg
-        rightPadding: Theme.gapLg
+        spacing: theme.metrics.spacing
+        topPadding: theme.metrics.spacingLarge
+        bottomPadding: theme.metrics.spacingLarge
+        leftPadding: theme.metrics.spacingLarge
+        rightPadding: theme.metrics.spacingLarge
 
         // Column padding does not shrink its children, so anything that wants
         // to fill the card has to subtract it by hand.
-        property real innerWidth: width - Theme.gapLg * 2
+        property real innerWidth: width - theme.metrics.spacingLarge * 2
 
-        Text {
+        C.Label {
             width: card.innerWidth
             text: root.available
                   ? "Kroma Player " + updatesVM.latestVersion + " is available"
                   : (root.failed ? "The last update did not finish"
                                  : "Kroma Player is up to date")
-            color: Theme.text
-            font.family: Theme.displayFamily
-            font.pixelSize: Theme.fzLarge
+            color: theme.palette.text
+            textStyle: "heading"
             font.weight: Font.DemiBold
             wrapMode: Text.WordWrap
         }
 
-        Text {
+        C.Label {
             width: card.innerWidth
             visible: root.available
             text: root.hasUpdates
@@ -119,21 +111,18 @@ Popup {
                     + (updatesVM.downloadMb > 0
                        ? " · " + Math.round(updatesVM.downloadMb) + " MB download" : "")
                   : ""
-            color: Theme.dim
-            font.family: Theme.fontFamily
-            font.pixelSize: Theme.fzSmall
+            textStyle: "caption"
         }
 
         // ------------------------------------------------- the last attempt
 
-        Rectangle {
+        S.Part {
+            name: "warningNotice"
+            kind: S.Part.Panel
+            theme: S.ThemeScope.instance
             width: card.innerWidth
             visible: root.failed
             height: failedColumn.implicitHeight + 20
-            radius: Theme.radius
-            color: Theme.alpha(Theme.warning, 0.10)
-            border.width: 1
-            border.color: Theme.alpha(Theme.warning, 0.45)
 
             Column {
                 id: failedColumn
@@ -142,9 +131,9 @@ Popup {
                 anchors.verticalCenter: parent.verticalCenter
                 anchors.leftMargin: 12
                 anchors.rightMargin: 12
-                spacing: Theme.gapXs
+                spacing: theme.metrics.spacingTiny
 
-                Text {
+                C.Label {
                     width: parent.width
                     text: root.hasUpdates
                           ? "Kroma Player tried to update to " + updatesVM.failedVersion
@@ -152,18 +141,15 @@ Popup {
                             + ". Your library was not changed. The installer's log "
                             + "says what stopped it."
                           : ""
-                    color: Theme.text
-                    font.family: Theme.fontFamily
-                    font.pixelSize: Theme.fzSmall
+                    textStyle: "small"
                     lineHeight: 1.35
                     wrapMode: Text.WordWrap
                 }
-                AppButton {
+                C.Button {
                     objectName: "showInstallLogButton"
                     text: "Show install log"
                     iconName: "folder"
-                    variant: "ghost"
-                    fontSize: Theme.fzSmall
+                    flat: true
                     onClicked: updatesVM.revealInstallLog()
                 }
             }
@@ -180,10 +166,10 @@ Popup {
 
             Rectangle {
                 anchors.fill: parent
-                radius: Theme.radius
-                color: Theme.sunken
+                radius: theme.metrics.radius
+                color: theme.palette.well
                 border.width: 1
-                border.color: Theme.line
+                border.color: theme.palette.border
             }
 
             Flickable {
@@ -199,29 +185,25 @@ Popup {
                 clip: true
                 boundsBehavior: Flickable.StopAtBounds
 
-                ScrollBar.vertical: EdgeScrollBar {}
+                ScrollBar.vertical: PaneScrollBar {}
 
-                Text {
+                C.Label {
                     id: notesText
                     width: parent.width - 10
                     text: root.hasUpdates ? updatesVM.releaseSummary : ""
                     textFormat: Text.MarkdownText
-                    color: Theme.dim
-                    font.family: Theme.fontFamily
-                    font.pixelSize: Theme.fzSmall
+                    textStyle: "caption"
                     lineHeight: 1.3
                     wrapMode: Text.WordWrap
                     onLinkActivated: function (link) { Qt.openUrlExternally(link) }
                 }
             }
-
         }
 
-        AppButton {
+        C.Button {
             visible: root.available
             text: "Full release notes"
-            variant: "ghost"
-            fontSize: Theme.fzSmall
+            flat: true
             onClicked: updatesVM.openReleasePage()
         }
 
@@ -229,14 +211,13 @@ Popup {
         // Always, not only before a migrating update: the advice costs one
         // card, and the one time it matters is not always the one the release
         // notes predicted.
-        Rectangle {
+        S.Part {
+            name: "card"
+            kind: S.Part.Panel
+            theme: S.ThemeScope.instance
             width: card.innerWidth
             visible: root.available && !root.applying
             height: backupColumn.implicitHeight + 20
-            radius: Theme.radius
-            color: Theme.alpha(Theme.card, 0.72)
-            border.width: 1
-            border.color: Theme.line
 
             Column {
                 id: backupColumn
@@ -245,25 +226,21 @@ Popup {
                 anchors.verticalCenter: parent.verticalCenter
                 anchors.leftMargin: 12
                 anchors.rightMargin: 12
-                spacing: Theme.gapXs
+                spacing: theme.metrics.spacingTiny
 
-                Text {
+                C.Label {
                     width: parent.width
                     text: "Back up your library before you update. A backup is "
                           + "your way back if anything goes wrong."
-                    color: Theme.text
-                    font.family: Theme.fontFamily
-                    font.pixelSize: Theme.fzSmall
+                    textStyle: "small"
                     lineHeight: 1.35
                     wrapMode: Text.WordWrap
                 }
-                AppButton {
+                C.Button {
                     objectName: "backupFirstButton"
                     text: "Back up first"
                     iconName: "folder"
-                    variant: "soft"
-                    fontSize: Theme.fzSmall
-                    enabledAction: !root.busy
+                    enabled: !root.busy
                     onClicked: {
                         root.close()
                         root.backupRequested()
@@ -273,32 +250,31 @@ Popup {
         }
 
         // The one-way door, said before the button rather than after it.
-        Text {
+        C.Label {
             width: card.innerWidth
             visible: root.available && root.hasUpdates && updatesVM.willMigrate
             text: "This update upgrades how your library is stored. Older versions "
                   + "of Kroma Player will not be able to open it afterwards. Kroma "
                   + "Player saves a copy of the library database before upgrading "
                   + "it, but that copy does not include your music."
-            color: Theme.warning
-            font.family: Theme.fontFamily
-            font.pixelSize: Theme.fzSmall
+            color: theme.palette.warning
+            textStyle: "small"
             lineHeight: 1.35
             wrapMode: Text.WordWrap
         }
 
         // -------------------------------------------------------- progress
 
-        Rectangle {
+        S.Part {
+            name: "card"
+            kind: S.Part.Panel
+            theme: S.ThemeScope.instance
             width: card.innerWidth
             height: 46
-            radius: Theme.radius
-            color: Theme.alpha(Theme.card, 0.72)
-            border.width: 1
-            border.color: Theme.line
+
             visible: root.downloading || root.applying
 
-            Text {
+            C.Label {
                 anchors.left: parent.left
                 anchors.leftMargin: 12
                 anchors.right: parent.right
@@ -310,9 +286,7 @@ Popup {
                       : (root.hasUpdates && updatesVM.stage !== ""
                          ? updatesVM.stage : "Downloading")
                         + (root.hasUpdates ? "  " + updatesVM.progress + "%" : "")
-                color: Theme.dim
-                font.family: Theme.fontFamily
-                font.pixelSize: Theme.fzSmall
+                textStyle: "caption"
             }
 
             Rectangle {
@@ -322,22 +296,20 @@ Popup {
                 anchors.bottomMargin: 1
                 height: 2
                 radius: 1
-                color: Theme.accent
+                color: theme.palette.accent
                 width: (parent.width - 2) * (root.applying ? 1
                        : Math.min(1, (root.hasUpdates ? updatesVM.progress : 0) / 100))
 
-                Behavior on width { NumberAnimation { duration: Theme.normal } }
+                Behavior on width { NumberAnimation { duration: theme.motion.duration } }
             }
         }
 
-        Text {
+        C.Label {
             width: card.innerWidth
             visible: root.downloading && root.hasUpdates && updatesVM.installWhenReady
             text: "Kroma Player will restart to finish the update as soon as the "
                   + "download has been checked."
-            color: Theme.faint
-            font.family: Theme.fontFamily
-            font.pixelSize: Theme.fzSmall
+            textStyle: "meta"
             wrapMode: Text.WordWrap
         }
 
@@ -345,51 +317,48 @@ Popup {
         Column {
             width: card.innerWidth
             visible: root.manual
-            spacing: Theme.gapXs
+            spacing: theme.metrics.spacingTiny
 
-            Text {
+            C.Label {
                 width: parent.width
                 text: "The update was downloaded and verified, but Kroma Player "
                       + "could not install it for you. Open the folder and run it "
                       + "yourself — your library is untouched."
-                color: Theme.warning
-                font.family: Theme.fontFamily
-                font.pixelSize: Theme.fzSmall
+                color: theme.palette.warning
+                textStyle: "small"
                 lineHeight: 1.35
                 wrapMode: Text.WordWrap
             }
-            AppButton {
+            C.Button {
                 text: "Show the file"
                 iconName: "folder"
-                variant: "ghost"
-                fontSize: Theme.fzSmall
+                flat: true
                 onClicked: updatesVM.revealDownload()
             }
         }
 
-        Text {
+        C.Label {
             width: card.innerWidth
             visible: root._error !== ""
             text: root._error
-            color: Theme.danger
-            font.family: Theme.fontFamily
-            font.pixelSize: Theme.fzSmall
+            color: theme.palette.error
+            textStyle: "small"
             wrapMode: Text.WordWrap
         }
 
-        Item { width: 1; height: Theme.gapXs }
+        Item { width: 1; height: theme.metrics.spacingTiny }
 
         // --------------------------------------------------------- buttons
         Row {
             anchors.right: parent.right
-            anchors.rightMargin: Theme.gapLg
-            spacing: Theme.gapSm
+            anchors.rightMargin: theme.metrics.spacingLarge
+            spacing: theme.metrics.spacingSmall
             visible: !root.applying
 
-            AppButton {
+            C.Button {
                 objectName: "skipVersionButton"
                 text: "Skip this version"
-                variant: "ghost"
+                flat: true
                 visible: root.available && !root.downloading && !root.manual
                 onClicked: {
                     updatesVM.skipThisVersion()
@@ -400,10 +369,10 @@ Popup {
             // Cancel while a download runs; otherwise put this away. "Later"
             // also stops reporting a failed update — Escape does not, so it is
             // shown again next launch to anyone who did not read it.
-            AppButton {
+            C.Button {
                 objectName: "laterButton"
                 text: root.downloading ? "Cancel" : (root.available ? "Later" : "Close")
-                variant: "ghost"
+                flat: true
                 onClicked: {
                     if (root.downloading) {
                         updatesVM.cancel()
@@ -415,21 +384,21 @@ Popup {
                 }
             }
 
-            AppButton {
+            C.Button {
                 objectName: "checkAgainButton"
                 text: "Check again"
-                variant: "filled"
+                primary: true
                 visible: !root.available && root.failed
-                enabledAction: !root.busy
+                enabled: !root.busy
                 onClicked: updatesVM.check()
             }
 
-            AppButton {
+            C.Button {
                 objectName: "updateNowButton"
                 text: "Update and restart"
-                variant: "filled"
+                primary: true
                 visible: root.available && !root.manual
-                enabledAction: !root.busy
+                enabled: !root.busy
                 onClicked: {
                     root._error = ""
                     updatesVM.updateNow()

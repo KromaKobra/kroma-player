@@ -1,24 +1,33 @@
 import QtQuick
+import Quilt.Controls as C
+import Quilt.Style as S
 import QtQuick.Controls
-import Nocturne
 
-Button {
+C.Button {
     id: root
     property string displayTitle: ""
-    property string iconName: "play"
+    iconName: "play"
     property bool artworkOverlay: false
-    property real artworkRadius: Theme.radius
+    property real artworkRadius: theme.metrics.radius
     property string actionName: "Play "
     implicitWidth: 36
     implicitHeight: 36
     Accessible.name: actionName + displayTitle
     contentItem: Item {
-        Icon { anchors.centerIn: parent; name: root.iconName; size: 16; color: root.artworkOverlay ? Theme.imageInk : Theme.accentInk }
+        S.Icon { theme: S.ThemeScope.instance; anchors.centerIn: parent; name: root.iconName; size: 16; color: face.ink }
     }
-    background: Rectangle {
-        radius: root.artworkOverlay ? root.artworkRadius : height / 2
-        color: root.artworkOverlay ? (root.down ? Qt.darker(Theme.imageScrim, 1.2) : Theme.imageScrim)
-               : root.down ? Qt.darker(Theme.accent, 1.1)
-               : root.visualFocus ? Qt.lighter(Theme.accent, 1.2) : Theme.accent
+    background: S.Part {
+        id: face
+        theme: root.theme
+        name: root.artworkOverlay ? "imageScrim" : "playButton"
+        kind: S.Part.PrimaryButton
+        pressed: root.down
+        focused: root.visualFocus
+        showFace: false
+        Rectangle {
+            anchors.fill: parent
+            radius: root.artworkOverlay ? root.artworkRadius : height / 2
+            color: face.fill
+        }
     }
 }

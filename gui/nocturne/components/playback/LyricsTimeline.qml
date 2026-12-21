@@ -1,6 +1,7 @@
 import QtQuick
+import Quilt.Style as S
+import Quilt.Controls as C
 import QtQuick.Controls
-import Nocturne
 import App
 import "../controls"
 
@@ -33,6 +34,7 @@ import "../controls"
  */
 Item {
     id: root
+    readonly property S.ThemeInstance theme: S.ThemeScope.instance
 
     property var model                  // the draft's ListModel
     property var seconds: []            // its timecodes as numbers, -1 for none
@@ -51,7 +53,7 @@ Item {
     readonly property real maxPxPerSec: 400
 
     // Wide enough for a timecode field to show a whole stamp without
-    // scrolling it. `NocturneField` spends 26px of its width on its own
+    // scrolling it. `C.TextField` spends 26px of its width on its own
     // padding, and "00:23.75" at the body size needs the rest — anything
     // narrower silently shows the tail of the number, which in a column of
     // timecodes reads as a different time rather than as a clipped one.
@@ -258,7 +260,7 @@ Item {
         contentWidth: width
         contentHeight: root.extent * root.pxPerSec
 
-        ScrollBar.vertical: EdgeScrollBar {}
+        ScrollBar.vertical: PaneScrollBar {}
 
         onContentYChanged: {
             if (root._adjusting > 0)
@@ -280,7 +282,8 @@ Item {
             Rectangle {
                 anchors.fill: parent
                 anchors.leftMargin: root.gutter
-                color: Theme.alpha(Theme.text, 0.02)
+                // Fainter than a block (lyricBlock), so the lines stand on it.
+                color: theme.alpha(theme.palette.text, 0.02)
             }
 
             // Seek and scrub, beneath everything else. One area for the whole
@@ -355,19 +358,21 @@ Item {
 
                     HoverHandler { id: blockHover }
 
-                    Rectangle {
+                    S.Part {
                         anchors.fill: parent
                         anchors.leftMargin: root.gutter
-                        color: block.current ? Theme.accentSoft
-                             : (blockHover.hovered ? Theme.alpha(Theme.text, 0.07)
-                                                   : Theme.alpha(Theme.text, 0.03))
-                        Behavior on color { ColorAnimation { duration: Theme.fast } }
+                        name: "lyricBlock"
+                        kind: S.Part.Item
+                        theme: root.theme
+                        hovered: blockHover.hovered
+                        checked: block.current
                     }
 
                     // Pushed, never bound, and re-pushed only when the model
                     // moves underneath — a paste and a boundary drag both do
                     // that. See `onTimeChanged`/`onWordsChanged` below.
-                    NocturneField {
+                    C.TextField {
+                        live: true
                         id: timeField
                         anchors.left: parent.left
                         anchors.top: parent.top
@@ -375,34 +380,37 @@ Item {
                         width: root.gutter - 6
                         height: Math.max(14, Math.min(26, block.height - 6))
                         visible: block.roomy
-                        clearable: false
-                        placeholder: "--:--.--"
+                        placeholderText: "--:--.--"
                         Component.onCompleted: text = block.time
                         onEdited: function (value) { root.timeEdited(block.index, value) }
                         // On commit, not on every keystroke: `0` on its way to
                         // becoming `01:30` would collapse the layout under the
                         // cursor.
                         onAccepted: root.timeCommitted(block.index)
-                        onInputFocusChanged: if (!inputFocus) root.timeCommitted(block.index)
+                        onActiveFocusChanged: if (!activeFocus) root.timeCommitted(block.index)
                     }
 
-                    NocturneField {
+                    C.TextField {
+                        live: true
                         id: wordsField
                         anchors.left: parent.left
                         anchors.leftMargin: root.gutter
                         anchors.right: actions.left
-                        anchors.rightMargin: Theme.gapXs
+                        anchors.rightMargin: theme.metrics.spacingTiny
                         anchors.top: parent.top
                         anchors.topMargin: 6
                         height: Math.max(14, Math.min(26, block.height - 6))
                         visible: block.roomy
-                        clearable: false
-                        placeholder: "…"
-                        forwardMultilinePaste: true
+                        placeholderText: "…"
+
                         // A long line in a narrow panel reads from its beginning.
                         Component.onCompleted: { text = block.words; cursorPosition = 0 }
                         onEdited: function (value) { root.wordsEdited(block.index, value) }
-                        onPastedLines: function (lines) {
+                        Keys.onPressed: function (event) {
+                            if (!event.matches(StandardKey.Paste)) return
+                            const lines = Clipboard.lines()
+                            if (lines.length < 2) return
+                            event.accepted = true
                             var at = cursorPosition
                             root.wordsPasted(block.index,
                                              text.slice(0, at), text.slice(at), lines)
@@ -419,27 +427,27 @@ Item {
                         anchors.topMargin: 5
                         spacing: 0
                         visible: block.roomy && (blockHover.hovered
-                                                 || timeField.inputFocus
-                                                 || wordsField.inputFocus)
+                                                 || timeField.activeFocus
+                                                 || wordsField.activeFocus)
 
-                        IconButton {
-                            icon: "plus"
-                            iconSize: 14
-                            diameter: 26
-                            tooltip: "Add a line beneath this one"
+                        C.IconButton {
+                            iconName: "plus"
+                            implicitWidth: 26
+                            implicitHeight: implicitWidth
+                            tip: "Add a line beneath this one"
                             onClicked: root.insertRequested(block.index + 1)
                         }
-                        IconButton {
-                            icon: "trash"
-                            iconSize: 14
-                            diameter: 26
-                            tooltip: "Remove this line"
+                        C.IconButton {
+                            iconName: "trash"
+                            implicitWidth: 26
+                            implicitHeight: implicitWidth
+                            tip: "Remove this line"
                             onClicked: root.removeRequested(block.index)
                         }
                     }
 
-                    onTimeChanged: if (!timeField.inputFocus) timeField.text = block.time
-                    onWordsChanged: if (!wordsField.inputFocus) {
+                    onTimeChanged: if (!timeField.activeFocus) timeField.text = block.time
+                    onWordsChanged: if (!wordsField.activeFocus) {
                         wordsField.text = block.words
                         wordsField.cursorPosition = 0
                     }
@@ -464,18 +472,17 @@ Item {
                     anchors.leftMargin: root.gutter
                     anchors.right: parent.right
                     height: 2
-                    color: Theme.accent
+                    color: theme.palette.accent
                 }
 
-                Text {
+                C.Label {
                     anchors.left: parent.left
                     anchors.verticalCenter: parent.verticalCenter
                     width: root.gutter - 6
                     horizontalAlignment: Text.AlignRight
                     text: Fmt.timecode(root.position)
-                    color: Theme.accent
-                    font.family: Theme.fontFamily
-                    font.pixelSize: Theme.fzTiny
+                    color: theme.palette.accent
+                    textStyle: "fine"
                     font.features: ({ "tnum": 1 })
                 }
             }
@@ -574,12 +581,12 @@ Item {
                         anchors.right: parent.right
                         anchors.verticalCenter: parent.verticalCenter
                         height: handle.lit ? 2 : 1
-                        color: handle.lit ? Theme.accent : Theme.line
+                        color: handle.lit ? theme.palette.accent : theme.palette.border
 
-                        Behavior on color { ColorAnimation { duration: Theme.fast } }
+                        Behavior on color { ColorAnimation { duration: theme.motion.durationFast } }
                     }
 
-                    NocturneTooltip {
+                    S.ToolTip {
                         text: "Drag to retime this line · Ctrl+drag to move it "
                               + "and everything below together"
                         visible: handle.containsMouse && !handle.pressed

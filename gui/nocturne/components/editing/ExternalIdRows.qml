@@ -1,5 +1,6 @@
 import QtQuick
-import Nocturne
+import Quilt.Style as S
+import Quilt.Controls as C
 
 // The ids an enabled plugin declares for whatever an editor has open — one
 // labelled row each, in the plugin's own words.
@@ -9,7 +10,7 @@ import Nocturne
 // answer and nothing here decides it; a plugin turned off takes its rows away,
 // and taking a row away never clears what it held.
 //
-// Text is pushed in once, when a row is made, and never bound: a NocturneField
+// Text is pushed in once, when a row is made, and never bound: a C.TextField
 // owns its `text` and typing assigns to it, which would destroy a binding and
 // take Revert with it — TrackEditView.syncFields() for the long version. The
 // editor rebuilds the list on load and on revert, which is when a push is due.
@@ -18,13 +19,14 @@ import Nocturne
 // what a pasted link means — so its row is read-only rather than missing.
 Column {
     id: root
+    readonly property S.ThemeInstance theme: S.ThemeScope.instance
 
     property var fields: []
 
     // A row was typed into. The editor's `setExternalId(key, text)`.
     signal edited(string key, string text)
 
-    spacing: Theme.gapSm
+    spacing: theme.metrics.spacingSmall
 
     Repeater {
         model: root.fields

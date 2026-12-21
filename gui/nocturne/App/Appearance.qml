@@ -16,6 +16,9 @@ import Quilt.Style as S
 QtObject {
     id: root
 
+    readonly property var accentKeys: Accents.keys
+    function accentLabel(key) { return Accents.presets[key].label }
+
     // Guards the writeback below. Every `onXChanged` fires while this object is
     // being constructed, so without it a first launch would write the whole set
     // of defaults straight back and materialise a file for settings nobody has

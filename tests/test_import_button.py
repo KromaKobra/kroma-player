@@ -145,7 +145,7 @@ def _app_button_labels(window):
     return {
         str(o.property("text"))
         for o in _walk(window)
-        if o.metaObject().className().startswith("AppButton")
+        if o.inherits("QQuickButton")
     }
 
 
@@ -158,7 +158,7 @@ def _menu_of(button):
     `QMetaObject.invokeMethod`.
     """
     for o in _walk(button):
-        if o.metaObject().className().startswith("NocturneMenu"):
+        if o.inherits("QQuickMenu"):
             return o
     raise AssertionError("the button has no menu")
 
@@ -173,7 +173,7 @@ def _menu_rows(button):
     """
     return [
         o for o in _walk(button)
-        if o.metaObject().className().startswith("MenuRow")
+        if o.inherits("QQuickMenuItem")
     ]
 
 
@@ -319,7 +319,7 @@ def test_a_scan_in_progress_disables_the_whole_control(gui):
     try:
         assert _pump_until(app, lambda: button.property("enabledAction") is False)
         assert _pump_until(
-            app, lambda: button.property("opacity") == pytest.approx(0.4)
+            app, lambda: button.property("opacity") == pytest.approx(0.5)
         ), "dimmed, which is how these buttons show disabled"
     finally:
         vm._set_is_analyzing(False)

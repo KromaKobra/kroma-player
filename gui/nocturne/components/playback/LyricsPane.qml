@@ -1,12 +1,14 @@
 import QtQuick
+import Quilt.Style as S
+import Quilt.Controls as C
 import QtQuick.Controls
-import Nocturne
 import App
 import "../controls"
 
 // The playing track's words: reading them, editing them, retiming them.
 Item {
     id: root
+    readonly property S.ThemeInstance theme: S.ThemeScope.instance
 
     readonly property bool hasLyrics: lyricVM.has_lyrics
     readonly property bool occupied: hasLyrics || editing
@@ -315,34 +317,32 @@ Item {
     Column {
         objectName: "lyricsEmptyState"
         anchors.centerIn: parent
-        width: parent.width - Theme.gapLg * 2
-        spacing: Theme.gap
+        width: parent.width - theme.metrics.spacingLarge * 2
+        spacing: theme.metrics.spacing
         visible: !root.occupied
 
-        Text {
+        C.Label {
             width: parent.width
             horizontalAlignment: Text.AlignHCenter
             wrapMode: Text.WordWrap
             text: playerVM.has_current_track ? "No lyrics for this track" : "Nothing playing"
-            color: Theme.faint
-            font.family: Theme.fontFamily
-            font.pixelSize: Theme.fzBody
+            textStyle: "tertiary"
         }
         Row {
             anchors.horizontalCenter: parent.horizontalCenter
-            spacing: Theme.gapSm
+            spacing: theme.metrics.spacingSmall
             visible: playerVM.has_current_track
 
-            AppButton {
+            C.Button {
                 text: lyricVM.is_fetching ? "Searching…" : "Search"
                 iconName: "stage-mic"
-                enabledAction: !lyricVM.is_fetching
+                enabled: !lyricVM.is_fetching
                 onClicked: lyricVM.fetchLyrics()
             }
-            AppButton {
+            C.Button {
                 text: "Write"
                 iconName: "edit"
-                variant: "ghost"
+                flat: true
                 onClicked: root.beginEdit()
             }
         }
@@ -353,7 +353,7 @@ Item {
     Item {
         objectName: "lyricsPane"
         anchors.fill: parent
-        anchors.margins: Theme.gap
+        anchors.margins: theme.metrics.spacing
         visible: root.occupied
 
         // The column is honestly half the window; the *text* is not.
@@ -376,24 +376,23 @@ Item {
                 anchors.right: parent.right
                 height: draftNotice.visible ? 30 + draftNotice.height : 30
 
-                Text {
+                C.Label {
                     id: lyricsTitle
                     anchors.left: parent.left
                     anchors.right: lyricsActions.left
-                    anchors.rightMargin: Theme.gapSm
+                    anchors.rightMargin: theme.metrics.spacingSmall
                     anchors.verticalCenter: lyricsActions.verticalCenter
                     elide: Text.ElideRight
                     text: root.editing ? "EDITING LYRICS"
                         : (root.retiming ? "RETIMING" : "LYRICS")
-                    color: root.editing || root.retiming ? Theme.accent : Theme.faint
-                    font.family: Theme.fontFamily
-                    font.pixelSize: Theme.fzTiny
+                    color: root.editing || root.retiming ? theme.palette.accent : theme.palette.textTertiary
+                    textStyle: "fine"
                     font.weight: Font.DemiBold
                     font.letterSpacing: 1.4
                 }
 
                 // Everything else in the window is about another track by now.
-                Text {
+                C.Label {
                     id: draftNotice
                     objectName: "draftNotice"
                     anchors.left: parent.left
@@ -403,9 +402,7 @@ Item {
                     visible: root.editing && !root.draftPlaying
                     elide: Text.ElideRight
                     text: "For “" + root.draftTitle + "”, which is not playing"
-                    color: Theme.dim
-                    font.family: Theme.fontFamily
-                    font.pixelSize: Theme.fzSmall
+                    textStyle: "caption"
                 }
 
                 // One row, three sets of buttons. Which set is showing
@@ -418,33 +415,33 @@ Item {
                     spacing: 2
 
                     // -- reading
-                    IconButton {
+                    C.IconButton {
                         visible: !root.editing && !root.retiming
-                        icon: "stage-mic"
-                        iconSize: 15
-                        diameter: 28
-                        enabledAction: !lyricVM.is_fetching && playerVM.has_current_track
-                        tooltip: lyricVM.is_fetching ? "Searching…"
+                        iconName: "stage-mic"
+                        implicitWidth: 28
+                        implicitHeight: implicitWidth
+                        enabled: !lyricVM.is_fetching && playerVM.has_current_track
+                        tip: lyricVM.is_fetching ? "Searching…"
                                                      : "Search again for lyrics"
                         onClicked: lyricVM.fetchLyrics()
                     }
-                    IconButton {
+                    C.IconButton {
                         objectName: "lyricsEditButton"
                         visible: !root.editing && !root.retiming
-                        icon: "edit"
-                        iconSize: 15
-                        diameter: 28
-                        tooltip: "Edit the words and their timings"
+                        iconName: "edit"
+                        implicitWidth: 28
+                        implicitHeight: implicitWidth
+                        tip: "Edit the words and their timings"
                         onClicked: root.beginEdit()
                     }
-                    IconButton {
+                    C.IconButton {
                         objectName: "lyricsRetimeButton"
                         visible: !root.editing && !root.retiming
-                        icon: "clock"
-                        iconSize: 15
-                        diameter: 28
-                        enabledAction: playerVM.has_current_track
-                        tooltip: "Retime: play the track and tap space on each line"
+                        iconName: "clock"
+                        implicitWidth: 28
+                        implicitHeight: implicitWidth
+                        enabled: playerVM.has_current_track
+                        tip: "Retime: play the track and tap space on each line"
                         onClicked: lyricVM.beginRetime()
                     }
 
@@ -455,40 +452,39 @@ Item {
                     // it is how a half-second line becomes big enough
                     // to type into. Ctrl+wheel does the same thing
                     // anchored under the pointer.
-                    IconButton {
+                    C.IconButton {
                         visible: root.editing && root.timelineDraft
-                        icon: "minus"
-                        iconSize: 15
-                        diameter: 28
-                        enabledAction: editTimeline.pxPerSec > editTimeline.minPxPerSec
-                        tooltip: "Zoom out"
+                        iconName: "minus"
+                        implicitWidth: 28
+                        implicitHeight: implicitWidth
+                        enabled: editTimeline.pxPerSec > editTimeline.minPxPerSec
+                        tip: "Zoom out"
                         onClicked: editTimeline.zoomOut()
                     }
-                    Text {
+                    C.Label {
                         anchors.verticalCenter: parent.verticalCenter
                         visible: root.editing && root.timelineDraft
                         text: Math.round(editTimeline.pxPerSec) + " px/s"
-                        color: Theme.faint
-                        font.family: Theme.fontFamily
-                        font.pixelSize: Theme.fzTiny
+                        color: theme.palette.textTertiary
+                        textStyle: "fine"
                         font.features: ({ "tnum": 1 })
                     }
-                    IconButton {
+                    C.IconButton {
                         visible: root.editing && root.timelineDraft
-                        icon: "plus"
-                        iconSize: 15
-                        diameter: 28
-                        enabledAction: editTimeline.pxPerSec < editTimeline.maxPxPerSec
-                        tooltip: "Zoom in"
+                        iconName: "plus"
+                        implicitWidth: 28
+                        implicitHeight: implicitWidth
+                        enabled: editTimeline.pxPerSec < editTimeline.maxPxPerSec
+                        tip: "Zoom in"
                         onClicked: editTimeline.zoomIn()
                     }
-                    IconButton {
+                    C.IconButton {
                         visible: root.editing && root.timelineDraft
-                        icon: "target"
-                        iconSize: 15
-                        diameter: 28
-                        active: editTimeline.follow
-                        tooltip: editTimeline.follow
+                        iconName: "target"
+                        implicitWidth: 28
+                        implicitHeight: implicitWidth
+                        checked: editTimeline.follow
+                        tip: editTimeline.follow
                                  ? "Following the playhead"
                                  : "Follow the playhead again"
                         onClicked: editTimeline.follow = true
@@ -497,13 +493,13 @@ Item {
                     // The two editors over one draft. Only offered
                     // where there is a choice — a document with no
                     // timings has no timeline to switch to.
-                    IconButton {
+                    C.IconButton {
                         objectName: "lyricsModeButton"
                         visible: root.editing && root.canUseTimeline
-                        icon: root.timelineDraft ? "rows" : "timeline"
-                        iconSize: 15
-                        diameter: 28
-                        tooltip: root.timelineDraft
+                        iconName: root.timelineDraft ? "rows" : "timeline"
+                        implicitWidth: 28
+                        implicitHeight: implicitWidth
+                        tip: root.timelineDraft
                                  ? "Edit as a list of lines"
                                  : "Edit on the timeline"
                         onClicked: root.toggleEditorMode()
@@ -514,37 +510,37 @@ Item {
                     // No "add a line" here: every row carries its own
                     // plus, which puts the new line where it is wanted
                     // rather than at the end.
-                    IconButton {
+                    C.IconButton {
                         visible: root.editing
-                        icon: "check"
-                        iconSize: 15
-                        diameter: 28
-                        color: Theme.accent
-                        tooltip: "Save"
+                        iconName: "check"
+                        implicitWidth: 28
+                        implicitHeight: implicitWidth
+                        color: theme.palette.accent
+                        tip: "Save"
                         onClicked: root.saveDraft()
                     }
 
                     // -- retiming
-                    IconButton {
+                    C.IconButton {
                         visible: root.retiming
-                        icon: "check"
-                        iconSize: 15
-                        diameter: 28
-                        color: Theme.accent
-                        enabledAction: lyricVM.can_finish_retime
-                        tooltip: lyricVM.can_finish_retime
+                        iconName: "check"
+                        implicitWidth: 28
+                        implicitHeight: implicitWidth
+                        color: theme.palette.accent
+                        enabled: lyricVM.can_finish_retime
+                        tip: lyricVM.can_finish_retime
                                  ? "Finish and save the new timings"
                                  : "Keep going — some lines still have no time"
                         onClicked: lyricVM.finishRetime()
                     }
 
                     // -- both
-                    IconButton {
+                    C.IconButton {
                         visible: root.editing || root.retiming
-                        icon: "x"
-                        iconSize: 15
-                        diameter: 28
-                        tooltip: "Cancel"
+                        iconName: "x"
+                        implicitWidth: 28
+                        implicitHeight: implicitWidth
+                        tip: "Cancel"
                         onClicked: {
                             root.editing = false
                             lyricVM.cancelRetime()
@@ -558,7 +554,7 @@ Item {
             // to it: a wrapping Text whose `height` is written from its
             // own `implicitHeight` is a binding loop, because the
             // implicit height is what the height is derived from.
-            Text {
+            C.Label {
                 id: retimeHint
                 anchors.top: lyricsHeader.bottom
                 anchors.left: parent.left
@@ -567,9 +563,8 @@ Item {
                 wrapMode: Text.WordWrap
                 text: "Space marks where the next line starts "
                       + "· Backspace steps back · Enter finishes · Esc cancels"
-                color: Theme.faint
-                font.family: Theme.fontFamily
-                font.pixelSize: Theme.fzTiny
+                color: theme.palette.textTertiary
+                textStyle: "fine"
             }
 
             // What every pane below anchors to, so none of them has to
@@ -577,7 +572,7 @@ Item {
             QtObject {
                 id: paneTop
                 readonly property real margin:
-                    Theme.gap + (retimeHint.visible ? retimeHint.height + 6 : 0)
+                    theme.metrics.spacing + (retimeHint.visible ? retimeHint.height + 6 : 0)
             }
 
             // Synced, and the retime session: one line per row, the
@@ -604,10 +599,10 @@ Item {
                 preferredHighlightBegin: height * 0.36
                 preferredHighlightEnd: height * 0.52
                 highlightRangeMode: ListView.ApplyRange
-                highlightMoveDuration: Theme.slow
+                highlightMoveDuration: theme.motion.durationSlow
                 highlightMoveVelocity: -1
 
-                ScrollBar.vertical: EdgeScrollBar {}
+                ScrollBar.vertical: PaneScrollBar {}
 
                 delegate: Item {
                     id: lyricRow
@@ -632,11 +627,13 @@ Item {
                         onClicked: playerVM.seek(lyricsList.timestamps[lyricRow.index])
 
                         HoverHandler { cursorShape: Qt.PointingHandCursor }
-                        background: Rectangle {
-                            radius: 4
-                            color: seekLine.down ? Theme.alpha(Theme.accent, 0.22)
-                                 : seekLine.hovered || seekLine.visualFocus ? Theme.accentSoft
-                                 : "transparent"
+                        background: S.Part {
+                            name: "lyricLine"
+                            kind: S.Part.Item
+                            theme: S.ThemeScope.instance
+                            hovered: seekLine.hovered
+                            focused: seekLine.visualFocus
+                            pressed: seekLine.down
                         }
                     }
 
@@ -645,7 +642,7 @@ Item {
                     // its new time; one not yet reached shows the time
                     // it arrived with, dimmed, so the difference the
                     // session is making is visible as it happens.
-                    Text {
+                    C.Label {
                         id: stampText
                         anchors.left: parent.left
                         anchors.top: parent.top
@@ -658,16 +655,15 @@ Item {
                             lyricRow.index < lyricVM.synced_timestamps.length
                             ? lyricVM.synced_timestamps[lyricRow.index] : -1
                         text: Fmt.timecode(stamped >= 0 ? stamped : original)
-                        color: stamped >= 0 ? Theme.accent : Theme.alpha(Theme.text, 0.22)
-                        font.family: Theme.fontFamily
-                        font.pixelSize: Theme.fzSmall
+                        color: stamped >= 0 ? theme.palette.accent : theme.alpha(theme.palette.text, 0.22)
+                        textStyle: "small"
                         font.features: ({ "tnum": 1 })
                     }
 
-                    Text {
+                    C.Label {
                         id: lyricText
                         anchors.left: parent.left
-                        anchors.leftMargin: stampText.visible ? stampText.width + Theme.gapSm : 0
+                        anchors.leftMargin: stampText.visible ? stampText.width + theme.metrics.spacingSmall : 0
                         anchors.right: parent.right
                         anchors.top: parent.top
                         text: lyricRow.modelData
@@ -677,18 +673,17 @@ Item {
                         // legible, and what has gone is nearly out of
                         // the way.
                         color: seekLine.visible && (seekLine.hovered || seekLine.down || seekLine.visualFocus)
-                               ? Theme.accent : lyricRow.isCurrent ? Theme.text
-                             : (lyricRow.isPast ? Theme.alpha(Theme.text, 0.16)
-                                                : Theme.alpha(Theme.text, 0.55))
-                        font.family: Theme.displayFamily
-                        font.pixelSize: lyricRow.isCurrent ? Theme.fzTitle : Theme.fzLarge
+                               ? theme.palette.accent : lyricRow.isCurrent ? theme.palette.text
+                             : (lyricRow.isPast ? theme.alpha(theme.palette.text, 0.16)
+                                                : theme.alpha(theme.palette.text, 0.55))
+                        textStyle: lyricRow.isCurrent ? "pageTitle" : "heading"
                         font.weight: lyricRow.isCurrent ? Font.Bold
                                    : (lyricRow.isPast ? Font.Normal : Font.DemiBold)
                         font.letterSpacing: lyricRow.isCurrent ? -0.3 : 0
                         lineHeight: 1.3
 
-                        Behavior on color { ColorAnimation { duration: Theme.normal } }
-                        Behavior on font.pixelSize { NumberAnimation { duration: Theme.normal } }
+                        Behavior on color { ColorAnimation { duration: theme.motion.duration } }
+                        Behavior on font.pixelSize { NumberAnimation { duration: theme.motion.duration } }
                     }
                 }
             }
@@ -709,16 +704,17 @@ Item {
                 clip: true
                 boundsBehavior: Flickable.StopAtBounds
 
-                ScrollBar.vertical: EdgeScrollBar {}
+                ScrollBar.vertical: PaneScrollBar {}
 
-                Text {
+                C.Label {
                     id: plainLyrics
                     width: parent.width
                     text: lyricVM.plain_text
                     wrapMode: Text.WordWrap
-                    color: Theme.alpha(Theme.text, 0.8)
-                    font.family: Theme.fontFamily
-                    font.pixelSize: Theme.fzLarge
+                    // Unsynced lyrics have no current line, so all of them sit a little
+                    // below full strength, between a synced line to come and the one sung.
+                    color: theme.alpha(theme.palette.text, 0.8)
+                    textStyle: "heading"
                     lineHeight: 1.5
                 }
             }
@@ -728,7 +724,7 @@ Item {
             // says where its timings come from, because a retime pass
             // is the tool for giving it a first set. A synced document
             // switched to the rows on purpose needs no such notice.
-            Text {
+            C.Label {
                 id: retimeNotice
                 anchors.top: lyricsHeader.bottom
                 anchors.topMargin: paneTop.margin
@@ -738,9 +734,8 @@ Item {
                 wrapMode: Text.WordWrap
                 text: "No timings yet — save these words, then use "
                       + "Retime to add them by ear."
-                color: Theme.faint
-                font.family: Theme.fontFamily
-                font.pixelSize: Theme.fzTiny
+                color: theme.palette.textTertiary
+                textStyle: "fine"
             }
 
             // The editor. A timecode and the words per row, over a
@@ -768,13 +763,13 @@ Item {
                 model: draftModel
                 spacing: 4
 
-                ScrollBar.vertical: EdgeScrollBar {}
+                ScrollBar.vertical: PaneScrollBar {}
 
                 // A row lifted out of the list sits above the rest and
                 // does not animate — it is under the cursor, and
                 // easing it would put it behind the pointer.
                 moveDisplaced: Transition {
-                    NumberAnimation { properties: "y"; duration: Theme.fast }
+                    NumberAnimation { properties: "y"; duration: theme.motion.durationFast }
                 }
 
                 delegate: Item {
@@ -798,16 +793,17 @@ Item {
                         y: editRow.lifted ? root.dragOffset : 0
                     }
 
-                    Icon {
+                    S.Icon {
+                        theme: S.ThemeScope.instance
                         id: grip
                         anchors.left: parent.left
                         anchors.leftMargin: 2
                         anchors.verticalCenter: parent.verticalCenter
                         name: "grip"
                         size: 16
-                        color: editRow.lifted ? Theme.accent
-                             : (gripMouse.containsMouse ? Theme.text : Theme.faint)
-                        Behavior on color { ColorAnimation { duration: Theme.fast } }
+                        color: editRow.lifted ? theme.palette.accent
+                             : (gripMouse.containsMouse ? theme.palette.text : theme.palette.textTertiary)
+                        Behavior on color { ColorAnimation { duration: theme.motion.durationFast } }
                     }
 
                     // Hand-rolled, like every other drag in this GUI —
@@ -868,10 +864,11 @@ Item {
                         }
                     }
 
-                    NocturneField {
+                    C.TextField {
+                        live: true
                         id: timeField
                         anchors.left: grip.right
-                        anchors.leftMargin: Theme.gapSm
+                        anchors.leftMargin: theme.metrics.spacingSmall
                         anchors.verticalCenter: parent.verticalCenter
                         // Same as the timeline's gutter less its
                         // margin, and for the same reason: narrower
@@ -880,8 +877,7 @@ Item {
                         // timecodes reads as a different time rather
                         // than as a clipped one.
                         width: 100
-                        clearable: false
-                        placeholder: "--:--.--"
+                        placeholderText: "--:--.--"
                         // Pushed, never bound. Typing assigns to
                         // `text` and would blow away a binding — the
                         // same rule TrackEditView.qml's syncFields()
@@ -896,28 +892,32 @@ Item {
                         // way to becoming `01:30` would otherwise fling
                         // the row out from under the cursor.
                         onAccepted: root.resortLine(editRow.index)
-                        onInputFocusChanged: {
-                            if (!inputFocus)
+                        onActiveFocusChanged: {
+                            if (!activeFocus)
                                 root.resortLine(editRow.index)
                         }
                     }
 
-                    NocturneField {
+                    C.TextField {
+                        live: true
                         id: wordsField
                         anchors.left: timeField.right
-                        anchors.leftMargin: Theme.gapSm
+                        anchors.leftMargin: theme.metrics.spacingSmall
                         anchors.right: insertButton.left
-                        anchors.rightMargin: Theme.gapXs
+                        anchors.rightMargin: theme.metrics.spacingTiny
                         anchors.verticalCenter: parent.verticalCenter
-                        clearable: false
-                        placeholder: "…"
-                        forwardMultilinePaste: true
+                        placeholderText: "…"
+
                         // A long line in a narrow panel reads from its beginning.
                         Component.onCompleted: { text = editRow.words; cursorPosition = 0 }
                         onEdited: function (value) {
                             draftModel.setProperty(editRow.index, "words", value)
                         }
-                        onPastedLines: function (lines) {
+                        Keys.onPressed: function (event) {
+                            if (!event.matches(StandardKey.Paste)) return
+                            const lines = Clipboard.lines()
+                            if (lines.length < 2) return
+                            event.accepted = true
                             var at = cursorPosition
                             root.splitPaste(editRow.index,
                                             text.slice(0, at),
@@ -926,25 +926,25 @@ Item {
                         }
                     }
 
-                    IconButton {
+                    C.IconButton {
                         id: insertButton
                         anchors.right: removeButton.left
                         anchors.verticalCenter: parent.verticalCenter
-                        icon: "plus"
-                        iconSize: 14
-                        diameter: 28
-                        tooltip: "Add a line beneath this one"
+                        iconName: "plus"
+                        implicitWidth: 28
+                        implicitHeight: implicitWidth
+                        tip: "Add a line beneath this one"
                         onClicked: root.insertLines(editRow.index + 1, [""])
                     }
 
-                    IconButton {
+                    C.IconButton {
                         id: removeButton
                         anchors.right: parent.right
                         anchors.verticalCenter: parent.verticalCenter
-                        icon: "trash"
-                        iconSize: 14
-                        diameter: 28
-                        tooltip: "Remove this line"
+                        iconName: "trash"
+                        implicitWidth: 28
+                        implicitHeight: implicitWidth
+                        tip: "Remove this line"
                         onClicked: root.removeLine(editRow.index)
                     }
 
@@ -954,8 +954,8 @@ Item {
                     // a paste rewrites one. Skipped while the field has
                     // focus, so nothing is ever taken out from under
                     // somebody's hands.
-                    onTimeChanged: if (!timeField.inputFocus) timeField.text = editRow.time
-                    onWordsChanged: if (!wordsField.inputFocus) {
+                    onTimeChanged: if (!timeField.activeFocus) timeField.text = editRow.time
+                    onWordsChanged: if (!wordsField.activeFocus) {
                         wordsField.text = editRow.words
                         wordsField.cursorPosition = 0
                     }

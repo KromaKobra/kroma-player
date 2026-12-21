@@ -1,5 +1,5 @@
 import QtQuick
-import Nocturne
+import Quilt.Style as S
 
 // The tick beside an album's track count: this is the whole record.
 //
@@ -8,7 +8,7 @@ import Nocturne
 // asserting the same thing about the same album, and a mark that meant something
 // slightly different in each would be worse than no mark at all.
 //
-// `Theme.positive` and not the accent. It is the colour this interface already
+// `theme.palette.success` and not the accent. It is the colour this interface already
 // uses for "the library has this" — TrackStatusCell paints an `inLibrary` row
 // with it, and the import legend the same — so the glyph reads as that same
 // answer at album scale rather than as a decoration that follows whatever accent
@@ -18,6 +18,7 @@ import Nocturne
 // sit in a Row with a hole where a checkmark would go.
 Item {
     id: root
+    readonly property S.ThemeInstance theme: S.ThemeScope.instance
 
     property bool complete: false
     property int size: 13
@@ -32,14 +33,15 @@ Item {
     width: root.visible ? root.size : 0
     height: root.size
 
-    Icon {
+    S.Icon {
+        theme: S.ThemeScope.instance
         anchors.centerIn: parent
         name: "complete"
         size: root.size
         // The weight CheckRow's tick uses. A hairline check at 13px reads as a
         // smudge next to text; this is the same glyph at the same scale.
-        strokeWidth: 2.4
-        color: Theme.dim
+        strokeWidth: 1.2
+        color: theme.palette.textSecondary
     }
 
     // Passive by construction: a HoverHandler never takes a press, so the mark
@@ -48,7 +50,7 @@ Item {
     // beside a number reads as "verified" to one user and "selected" to another.
     HoverHandler { id: hover }
 
-    NocturneTooltip {
+    S.ToolTip {
         text: "Every track from this release is here"
         visible: root.complete && hover.hovered
     }

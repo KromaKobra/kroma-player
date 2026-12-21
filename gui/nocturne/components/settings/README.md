@@ -66,7 +66,8 @@ backend may accept, normalise, or reject a change; it remains authoritative.
 Numeric editors support typing, Up/Down, bounds, and Escape to discard an edit.
 Switches, buttons, choices, and sliders support native keyboard interaction.
 Descriptions are also exposed to accessibility APIs. Setting transitions and
-switch motion respect `Appearance.reducedMotion`.
+switch motion follow Quilt's reduced motion: durations from `theme.motion`,
+and `S.Theme.reduceMotion` for movement that is not a duration.
 
 Keep a restart requirement or prerequisite close to the setting it affects.
 Do not add controls for behaviour the backend does not implement. GUI-only

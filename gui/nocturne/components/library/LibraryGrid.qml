@@ -1,19 +1,20 @@
 import QtQuick
+import Quilt.Style as S
 import QtQuick.Controls
-import Nocturne
 import App
 import "../artwork"
 
 // Layout only. Models and delegates retain ownership of collection behavior.
 GridView {
     id: root
+    readonly property S.ThemeInstance theme: S.ThemeScope.instance
     ScrollGesture { target: root }
     property var controller: null
     property real scrollBarInset: 0
     property int tileSize: 200
-    property int artworkPadding: Theme.gapSm
+    property int artworkPadding: theme.metrics.spacingSmall
     property int labelHeight: 48
-    property real artworkRadius: Theme.radius
+    property real artworkRadius: theme.metrics.radius
     property bool roundArtwork: false
     readonly property bool listMode: false
     readonly property int columns: Math.max(1, Math.floor(width / Math.max(120, Math.min(300, tileSize))))
@@ -97,7 +98,7 @@ GridView {
         radius: root.roundArtwork ? width / 2 : root.artworkRadius
     }
     // Outside the clipped viewport so a padded grid can still reach the edge.
-    ScrollBar.vertical: EdgeScrollBar {
+    ScrollBar.vertical: PaneScrollBar {
         parent: root.parent
         anchors.top: root.top
         anchors.bottom: root.bottom

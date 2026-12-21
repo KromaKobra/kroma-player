@@ -1,13 +1,14 @@
 import QtQuick
+import Quilt.Style as S
 import QtQuick.Controls
 import Quilt.Controls as C
-import Nocturne
 import App
 import "../controls"
 
 // Kroma navigation in the leading slot of Quilt’s title bar.
 Item {
     id: root
+    readonly property S.ThemeInstance theme: S.ThemeScope.instance
     property real sidebarWidth: 240
     property Item sidebarToggleControl: null
     readonly property bool sidebarHovered: sidebarHover.hovered
@@ -26,9 +27,9 @@ Item {
     signal searchEdited(string text)
     signal searchAccepted(string text)
     signal searchDismissed()
-    implicitHeight: Theme.titleBarHeight
+    implicitHeight: theme.metrics.titleBarHeight
 
-    function focusSearch() { search.forceFocus(); search.selectAll() }
+    function focusSearch() { search.forceActiveFocus(); search.selectAll() }
     function chooseHistory(index) {
         // Closing releases the lazy list model and destroys its delegates.
         // Dispatch from the toolbar's lifetime, rather than from a delegate.
@@ -70,7 +71,7 @@ Item {
             fillMode: Image.PreserveAspectFit
             smooth: true
         }
-        Text {
+        C.Label {
             objectName: "brandTitle"
             x: appLogo.x + appLogo.width / 2 + appLogo.width * appLogo.scale / 2 + 10
             opacity: 1 - brand.collapseProgress
@@ -93,10 +94,7 @@ Item {
             elide: Text.ElideRight
             anchors.verticalCenter: parent.verticalCenter
             text: "Kroma Player"
-            color: Theme.text
-            font.family: Theme.fontFamily
-            font.pixelSize: Theme.fzBody
-            font.weight: Font.DemiBold
+            textStyle: "bodyStrong"
         }
     }
 
@@ -131,7 +129,8 @@ Item {
         }
     }
 
-    NocturneField {
+    C.TextField {
+        live: true
         id: search
         objectName: "globalSearchField"
         x: navigation.x + navigation.width + 20
@@ -139,11 +138,11 @@ Item {
         // Reserve a useful native drag strip even at the minimum width.
         width: Math.max(120, Math.min(480, root.width - x - 60))
         height: 36
-        iconName: "search"
-        accessibleLabel: "Search music"
-        placeholder: root.searchPlaceholder
+        search: true
+        Accessible.name: "Search music"
+        placeholderText: root.searchPlaceholder
         onEdited: function (text) { root.searchEdited(text) }
-        onAccepted: function (text) { root.searchAccepted(text) }
+        onAccepted: root.searchAccepted(text)
     }
 
     Popup {
@@ -157,10 +156,7 @@ Item {
         padding: 8
         focus: true
         closePolicy: Popup.CloseOnEscape | Popup.CloseOnPressOutside
-        background: Rectangle {
-            color: Theme.dialogBg; radius: Theme.radius
-            border.width: 1; border.color: Theme.lineHard
-        }
+        background: S.Part { name: "dialog"; kind: S.Part.Popup; theme: S.ThemeScope.instance }
         contentItem: ListView {
             id: historyList
             maximumFlickVelocity: 6000
@@ -168,7 +164,7 @@ Item {
             ScrollGesture { target: historyList }
             clip: true
             model: history.visible ? root.historyEntries.slice().reverse() : []
-            ScrollBar.vertical: EdgeScrollBar {}
+            ScrollBar.vertical: PaneScrollBar {}
             delegate: ItemDelegate {
                 id: entry
                 required property var modelData
@@ -180,17 +176,19 @@ Item {
                 highlighted: ListView.isCurrentItem
                 Accessible.name: text + (routeIndex === root.historyCursor ? ", current view" : "")
                 onClicked: root.chooseHistory(routeIndex)
-                background: Rectangle {
-                    radius: Theme.radiusSm
-                    color: entry.down ? Theme.accentSoft
-                        : entry.highlighted || entry.hovered ? Theme.raised : "transparent"
-                    border.width: entry.visualFocus ? 1 : 0
-                    border.color: Theme.accent
+                background: S.Part {
+                    name: "listRow"
+                    kind: S.Part.Item
+                    theme: S.ThemeScope.instance
+                    hovered: entry.hovered
+                    checked: entry.highlighted
+                    focused: entry.visualFocus
+                    pressed: entry.down
                 }
-                contentItem: Text {
+                contentItem: C.Label {
                     text: (entry.routeIndex === root.historyCursor ? "✓  " : "    ") + entry.text
-                    color: entry.routeIndex === root.historyCursor ? Theme.accent : Theme.text
-                    font.family: Theme.fontFamily; font.pixelSize: Theme.fzBody
+                    color: entry.routeIndex === root.historyCursor ? theme.palette.accent : theme.palette.text
+                    textStyle: "body"
                     verticalAlignment: Text.AlignVCenter; elide: Text.ElideRight
                 }
             }

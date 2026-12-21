@@ -326,7 +326,7 @@ def test_the_button_offers_to_stop_while_a_run_is_under_way(qt_app, tmp_path):
 
     def label():
         qt_app.processEvents()
-        return button.property("text"), button.property("enabledAction")
+        return button.property("text"), button.property("enabled")
 
     assert label() == ("Import all", True)
 

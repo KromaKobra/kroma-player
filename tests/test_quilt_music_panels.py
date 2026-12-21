@@ -113,7 +113,7 @@ def test_a_panel_is_added_from_the_title_bar(shell, name):
     menu = shell.window.findChild(QObject, "addPanelMenu")
     assert menu.property("opened")
     entry, = [item for item in menu.findChildren(QQuickItem)
-              if item.property("text") == name.capitalize() and item.property("iconName") is not None]
+              if item.property("text") == name.capitalize() and item.inherits("QQuickMenuItem")]
     QTest.mouseClick(shell.window, Qt.LeftButton, Qt.NoModifier,
                      entry.mapToScene(entry.boundingRect().center()).toPoint())
     settle()

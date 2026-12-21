@@ -1,10 +1,11 @@
 import QtQuick
+import Quilt.Style as S
+import Quilt.Controls as C
 import QtQuick.Controls
-import Nocturne
 import "../artwork"
 import "../library"
 
-Button {
+C.Button {
     id: root
     property string cardTitle: ""
     property string subtitle: ""
@@ -18,11 +19,7 @@ Button {
     hoverEnabled: true
     Accessible.name: cardTitle + (subtitle ? ", " + subtitle : "")
     onClicked: activated()
-    background: Rectangle {
-        radius: Theme.radius
-        color: root.hovered ? Theme.raised : "transparent"
-        border.color: root.visualFocus ? Theme.accent : "transparent"
-    }
+    styleName: "tile"
     contentItem: Column {
         spacing: 7
         CoverArt {
@@ -38,33 +35,27 @@ Button {
                 onClicked: root.playRequested()
             }
         }
-        Text {
+        C.Label {
             width: 140
             text: root.cardTitle
             elide: Text.ElideRight
-            color: Theme.text
-            font.family: Theme.fontFamily
-            font.pixelSize: Theme.fzBody
-            font.weight: Font.DemiBold
+            textStyle: "bodyStrong"
         }
-        Text {
+        C.Label {
             width: 140
             text: root.subtitle
             elide: Text.ElideRight
-            color: Theme.dim
-            font.family: Theme.fontFamily
-            font.pixelSize: Theme.fzSmall
+            textStyle: "caption"
         }
-        Text {
+        C.Label {
             width: 140
             visible: root.reason !== ""
             text: root.reason
             wrapMode: Text.WordWrap
             maximumLineCount: 3
             elide: Text.ElideRight
-            color: Theme.faint
-            font.family: Theme.fontFamily
-            font.pixelSize: Theme.fzTiny
+            color: theme.palette.textTertiary
+            textStyle: "fine"
         }
     }
 }

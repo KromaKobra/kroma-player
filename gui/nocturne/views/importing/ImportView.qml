@@ -1,6 +1,7 @@
 import QtQuick
+import Quilt.Style as S
+import Quilt.Controls as C
 import QtQuick.Dialogs
-import Nocturne
 import App
 import "../../components/controls"
 import "../../components/dialogs"
@@ -19,6 +20,7 @@ import "../../components/tracks"
 // is its own destination now, so neither has to make room for the other.
 Item {
     id: root
+    readonly property S.ThemeInstance theme: S.ThemeScope.instance
 
     property bool active: false
     property var columnLayouts: null
@@ -223,11 +225,11 @@ Item {
         // The way out while there is nothing to leave behind. Once a run has
         // results the rail offers Cancel or Clear in its place, so there is
         // never more than one exit on screen at a time.
-        AppButton {
+        C.Button {
             anchors.verticalCenter: parent.verticalCenter
             text: "Back"
-            iconName: "chevronDown"
-            variant: "ghost"
+            iconName: "chevron-down"
+            flat: true
             visible: !root.importActive
             onClicked: root.done()
         }
@@ -247,20 +249,16 @@ Item {
 
         Column {
             anchors.centerIn: parent
-            spacing: Theme.gapSm
+            spacing: theme.metrics.spacingSmall
 
-            Icon {
+            EmptyGlyph {
                 anchors.horizontalCenter: parent.horizontalCenter
                 name: "stash"
-                size: 34
-                color: Theme.alpha(Theme.text, 0.18)
             }
-            Text {
+            C.Label {
                 anchors.horizontalCenter: parent.horizontalCenter
                 text: "Nothing loaded yet — choose a source above"
-                color: Theme.faint
-                font.family: Theme.fontFamily
-                font.pixelSize: Theme.fzBody
+                textStyle: "tertiary"
             }
         }
     }
@@ -290,7 +288,7 @@ Item {
             anchors.top: parent.top
             anchors.bottom: parent.bottom
             anchors.left: parent.left
-            anchors.leftMargin: Theme.gapXl
+            anchors.leftMargin: theme.metrics.spacingHuge
             // Wide enough for the longest chip and the longest button label,
             // and no wider: every pixel here is one the list does not get.
             width: 200
@@ -304,10 +302,10 @@ Item {
             Column {
                 id: railCounts
                 anchors.top: parent.top
-                anchors.topMargin: Theme.gap
+                anchors.topMargin: theme.metrics.spacing
                 anchors.left: parent.left
                 anchors.right: parent.right
-                spacing: Theme.gapSm
+                spacing: theme.metrics.spacingSmall
                 visible: !root.importBusy && importVM.hasResults
 
                 // How much there is, above the breakdown of it. The one figure
@@ -319,7 +317,7 @@ Item {
                 // the size of the import, and a track hidden for being in the
                 // library was still part of what was brought in. It is the total
                 // the chips below add up to.
-                Text {
+                C.Label {
                     width: parent.width
                     // A chip's height rather than the text's, taken from the
                     // legend so the two cannot drift: this reads as the chips'
@@ -330,9 +328,7 @@ Item {
                     leftPadding: 10
                     text: Fmt.count(importVM.result_count, "track")
                     elide: Text.ElideRight
-                    color: Theme.text
-                    font.family: Theme.fontFamily
-                    font.pixelSize: Theme.fzSmall
+                    textStyle: "small"
                     font.weight: Font.DemiBold
                     font.features: ({ "tnum": 1 })
                 }
@@ -364,13 +360,13 @@ Item {
             // height and the table below never shifts under the pointer.
             Column {
                 anchors.top: parent.top
-                anchors.topMargin: Theme.gap
+                anchors.topMargin: theme.metrics.spacing
                 anchors.left: parent.left
                 anchors.right: parent.right
-                spacing: Theme.gapSm
+                spacing: theme.metrics.spacingSmall
                 visible: root.importBusy
 
-                Text {
+                C.Label {
                     width: parent.width
                     height: 26
                     verticalAlignment: Text.AlignVCenter
@@ -380,9 +376,7 @@ Item {
                           : "Matching " + importVM.searchProgress
                             + " / " + importVM.searchTotal
                     elide: Text.ElideRight
-                    color: Theme.text
-                    font.family: Theme.fontFamily
-                    font.pixelSize: Theme.fzSmall
+                    textStyle: "small"
                     font.weight: Font.DemiBold
                     font.features: ({ "tnum": 1 })
                 }
@@ -395,15 +389,16 @@ Item {
                     height: 3
                     radius: 1.5
                     visible: importVM.isSearching && importVM.searchTotal > 0
-                    color: Theme.alpha(Theme.text, 0.10)
+                    // The empty track the progress runs along.
+                    color: theme.alpha(theme.palette.text, 0.10)
 
                     Rectangle {
                         height: parent.height
                         radius: parent.radius
                         width: parent.width * (importVM.searchTotal > 0
                                ? importVM.searchProgress / importVM.searchTotal : 0)
-                        color: Theme.accent
-                        Behavior on width { NumberAnimation { duration: Theme.normal } }
+                        color: theme.palette.accent
+                        Behavior on width { NumberAnimation { duration: theme.motion.duration } }
                     }
                 }
             }
@@ -415,16 +410,16 @@ Item {
             // would be a button that moves.
             Column {
                 anchors.bottom: parent.bottom
-                anchors.bottomMargin: Theme.gapXl
+                anchors.bottomMargin: theme.metrics.spacingHuge
                 anchors.left: parent.left
                 anchors.right: parent.right
-                spacing: Theme.gapSm
+                spacing: theme.metrics.spacingSmall
 
                 // One button with two jobs: start the run, then stop it. The
                 // same control, because "stop the thing I just started" is
                 // where the hand already is — and because a second button
                 // sitting dead until it is needed reads as clutter.
-                AppButton {
+                C.Button {
                     // Named so a test can find it: whether this button offers
                     // to start or to stop is the whole of two features, and
                     // `!undefined` is true, so a misspelt property here would
@@ -443,12 +438,12 @@ Item {
                     text: !importVM.isStashing ? startText
                         : importVM.isAborting ? "Stopping…" : "Abort import"
                     iconName: !importVM.isStashing ? "download" : "x"
-                    variant: importVM.isStashing ? "soft" : "filled"
+                    primary: !importVM.isStashing
                     visible: importVM.hasResults && !root.importBusy
                     // While stopping there is nothing left to ask for — the row
                     // in flight is on its way to a boundary and pressing again
                     // would not make it arrive sooner.
-                    enabledAction: !importVM.isStashing || !importVM.isAborting
+                    enabled: !importVM.isStashing || !importVM.isAborting
                     onClicked: {
                         if (importVM.isStashing)
                             importVM.abortStash()
@@ -468,11 +463,11 @@ Item {
                 // by name. What it *also* does is leave, and that is not a
                 // second decision: the list going takes this page's slot in the
                 // rail with it, so there would be nothing here to stay on.
-                AppButton {
+                C.Button {
                     objectName: "importClearButton"
                     width: parent.width
                     text: root.importBusy ? "Cancel" : "Clear"
-                    variant: "ghost"
+                    flat: true
                     onClicked: {
                         // Cancel stops the scan and leaves you here, because
                         // what you wanted was to pick a different source.
@@ -501,9 +496,9 @@ Item {
             anchors.top: parent.top
             anchors.bottom: parent.bottom
             anchors.left: rail.right
-            anchors.leftMargin: Theme.gap
+            anchors.leftMargin: theme.metrics.spacing
             width: 1
-            color: Theme.line
+            color: theme.palette.border
         }
 
         TrackTable {
@@ -519,7 +514,7 @@ Item {
             // The gutter between the rail and the first column is this inset,
             // and so is the page's right margin — the same figure the header
             // and the rail are held off the edges by.
-            sideMargin: Theme.gapXl
+            sideMargin: theme.metrics.spacingHuge
 
             mode: "library"
             listVM: importVM

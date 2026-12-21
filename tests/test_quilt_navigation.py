@@ -89,7 +89,7 @@ class Live(Shell):
     def row(self, text):
         """The row of an open menu that says this."""
         found, = [i for i in below(self.window.contentItem())
-                  if i.isVisible() and i.property("text") == text and i.property("iconName") is not None]
+                  if i.isVisible() and i.property("text") == text and i.inherits("QQuickMenuItem")]
         return found
 
     def vm(self, name):
@@ -662,7 +662,7 @@ def test_there_is_no_side_without_room(live):
     live.seen("heading-albums").forceActiveFocus(Qt.TabFocusReason)
     live.key(Qt.Key_F10, Qt.ShiftModifier)
     row = live.row("Move to right")
-    assert not row.isEnabled() and row.property("shortcutHint") == "No room"
+    assert not row.isEnabled() and row.property("shortcutText") == "No room"
     assert live.row("Move to new tab").isEnabled()
     live.key(Qt.Key_Escape)
     live.drag("heading-albums", live.at(live.panel("albums"), .95), release=False)
@@ -713,7 +713,7 @@ def test_every_way_of_moving_it_does_the_same(live):
 def test_a_view_is_moved_about_from_its_menu(live):
     side_by_side(live)
     live.click("heading-queue", Qt.NoModifier, Qt.RightButton)
-    assert live.row("Move to right").property("shortcutHint") == "Already there"
+    assert live.row("Move to right").property("shortcutText") == "Already there"
     live.key(Qt.Key_Escape)
     for text, tree in (("Move below", ["albums", "queue"]), ("Move above", ["queue", "albums"]),
                        ("Move to left", ["queue", "albums"]), ("Move to right", ["albums", "queue"])):
@@ -801,9 +801,9 @@ def test_the_browsing_tab_can_be_found_behind_another(live, width):
     QTest.mouseMove(live.window, live.at(live.panel("queue")))
     settle()
     assert house.parentItem().opacity() == 1
-    assert house.property("icon") == "mainTab" and house.property("tooltip").startswith("Main browsing tab")
+    assert house.property("iconName") == "main-tab" and house.property("tip").startswith("Main browsing tab")
     live.click("heading-search", Qt.NoModifier, Qt.RightButton)
-    assert live.row("Switch to Albums").property("shortcutHint") == "Main browsing tab"
+    assert live.row("Switch to Albums").property("shortcutText") == "Main browsing tab"
     live.key(Qt.Key_Escape)
     house.forceActiveFocus(Qt.TabFocusReason)
     live.key(Qt.Key_Return)
@@ -988,7 +988,7 @@ def test_the_main_area_is_never_empty(live):
     assert not live.there("close-home") and not live.panel("home").property("closable")
     live.click("heading-home", Qt.NoModifier, Qt.RightButton)
     assert not [i for i in below(live.window.contentItem())
-                if i.isVisible() and i.property("text") == "Close" and i.property("iconName") is not None]
+                if i.isVisible() and i.property("text") == "Close" and i.inherits("QQuickMenuItem")]
     live.key(Qt.Key_Escape)
     live.dock.dismiss("home", True)
     assert live.tree == "home"
@@ -1418,7 +1418,7 @@ def test_a_view_that_never_opens_has_no_heading(live):
 
     def menus():
         heading = live.window.findChild(QObject, "heading-songs").parentItem()
-        return [o for o in heading.findChildren(QObject) if "NocturneMenu" in o.metaObject().className()]
+        return [o for o in heading.findChildren(QObject) if o.inherits("QQuickMenu")]
 
     assert built() == ["heading-home"]
     live.window.goLibrary(0)

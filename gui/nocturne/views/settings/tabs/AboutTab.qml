@@ -1,5 +1,5 @@
 import QtQuick
-import Nocturne
+import Quilt.Controls as C
 import "../../../components/settings"
 
 // The reference card: what the keys do, and what this package is.
@@ -23,16 +23,14 @@ SettingsPane {
         keywords: "keys keyboard seek volume search"
         id: keyboard
         width: parent.width
-        spacing: Theme.gapSm
-
-
+        spacing: theme.metrics.spacingSmall
 
         Grid {
             width: parent.width
             id: shortcutGrid
             columns: width < 660 ? 1 : 2
             rowSpacing: 2
-            columnSpacing: Theme.gapLg
+            columnSpacing: theme.metrics.spacingLarge
 
             Repeater {
                 model: [
@@ -48,34 +46,29 @@ SettingsPane {
 
                 delegate: Item {
                     required property var modelData
-                    width: (shortcutGrid.width - (shortcutGrid.columns - 1) * Theme.gapLg) / shortcutGrid.columns
+                    width: (shortcutGrid.width - (shortcutGrid.columns - 1) * theme.metrics.spacingLarge) / shortcutGrid.columns
                     height: 30
 
-                    Text {
+                    C.Label {
                         anchors.left: parent.left
                         anchors.verticalCenter: parent.verticalCenter
                         width: 96
                         text: modelData.keys
-                        color: Theme.text
-                        font.family: "Consolas"
-                        font.pixelSize: Theme.fzSmall
+                        textStyle: "small"
                     }
-                    Text {
+                    C.Label {
                         anchors.left: parent.left
                         anchors.leftMargin: 104
                         anchors.right: parent.right
                         anchors.verticalCenter: parent.verticalCenter
                         text: modelData.what
                         elide: Text.ElideRight
-                        color: Theme.faint
-                        font.family: Theme.fontFamily
-                        font.pixelSize: Theme.fzSmall
+                        textStyle: "meta"
                     }
                 }
             }
         }
     }
-
 
     // ======================================================== about
     SettingsGroup {
@@ -84,30 +77,24 @@ SettingsPane {
         width: parent.width
         spacing: 4
 
-
-
         // The application's own version, which this card never named. It is the
         // first thing any bug report needs — the GUI API version below says
         // which contract the interface was written against, and says nothing
         // about which build of Kroma is running it.
-        Text {
+        C.Label {
             width: parent.width
             text: "Kroma Player "
                 + (typeof updatesVM !== "undefined" ? updatesVM.currentVersion : "")
             visible: typeof updatesVM !== "undefined"
-            color: Theme.text
-            font.family: Theme.fontFamily
-            font.pixelSize: Theme.fzBody
+            textStyle: "body"
             font.weight: Font.Medium
         }
 
-        Text {
+        C.Label {
             width: parent.width
             wrapMode: Text.WordWrap
             lineHeight: 1.45
-            color: Theme.faint
-            font.family: Theme.fontFamily
-            font.pixelSize: Theme.fzSmall
+            textStyle: "meta"
             text: "Nocturne is the official interface for Kroma Player, built against "
                 + "GUI API version "
                 + (typeof guiVM !== "undefined" ? guiVM.apiVersion : "?")
@@ -118,5 +105,5 @@ SettingsPane {
         }
     }
 
-    Item { width: 1; height: Theme.gapLg }
+    Item { width: 1; height: theme.metrics.spacingLarge }
 }

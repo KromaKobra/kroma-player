@@ -1,6 +1,7 @@
 import QtQuick
+import Quilt.Style as S
+import Quilt.Controls as C
 import QtQuick.Controls
-import Nocturne
 import App
 import "../../components/artwork"
 import "../../components/controls"
@@ -10,6 +11,8 @@ import "../../components/controls"
 // so no database or file reads happen while it is closed.
 Item {
     id: root
+    readonly property S.ThemeInstance theme: S.ThemeScope.instance
+    readonly property S.Part artworkShape: S.Part { name: "artwork"; kind: S.Part.Item; theme: S.ThemeScope.instance; showFace: false }
 
     // Raised by the Edit button. The window owns navigation to the editor.
     signal editRequested(int trackId)
@@ -34,55 +37,51 @@ Item {
         flickDeceleration: 3000
         ScrollGesture { target: flick }
         anchors.fill: parent
-        contentHeight: content.implicitHeight + Theme.gapLg * 2
+        contentHeight: content.implicitHeight + theme.metrics.spacingLarge * 2
         clip: true
         boundsBehavior: Flickable.StopAtBounds
 
-        ScrollBar.vertical: EdgeScrollBar {}
+        ScrollBar.vertical: PaneScrollBar {}
 
         Column {
             id: content
             anchors.horizontalCenter: parent.horizontalCenter
-            y: Theme.gapLg
-            width: Math.max(0, Math.min(920, parent.width - Theme.gapLg * 2))
-            spacing: Theme.gap
+            y: theme.metrics.spacingLarge
+            width: Math.max(0, Math.min(920, parent.width - theme.metrics.spacingLarge * 2))
+            spacing: theme.metrics.spacing
 
             // ------------------------------------------------ empty state
             Column {
                 width: parent.width
-                spacing: Theme.gapSm
+                spacing: theme.metrics.spacingSmall
                 visible: sidebarVM.mode === "empty"
 
                 Item { width: 1; height: 40 }
 
-                Icon {
+                EmptyGlyph {
                     anchors.horizontalCenter: parent.horizontalCenter
                     name: "info"
                     size: 30
-                    color: Theme.alpha(Theme.text, 0.18)
                 }
-                Text {
+                C.Label {
                     width: parent.width
                     horizontalAlignment: Text.AlignHCenter
                     text: "Select a track to see its details"
                     wrapMode: Text.WordWrap
-                    color: Theme.faint
-                    font.family: Theme.fontFamily
-                    font.pixelSize: Theme.fzSmall
+                    textStyle: "meta"
                 }
             }
 
             // ------------------------------------------ multiple selection
             Column {
                 width: parent.width
-                spacing: Theme.gapSm
+                spacing: theme.metrics.spacingSmall
                 visible: sidebarVM.mode === "multi"
 
-                Text {
+                C.Label {
                     text: sidebarVM.selectionCount + " tracks selected"
-                    color: Theme.text
-                    font.family: Theme.displayFamily
-                    font.pixelSize: Theme.fzMed
+                    color: theme.palette.text
+                    textStyle: "subheading"
                     font.weight: Font.DemiBold
                 }
 
@@ -104,7 +103,7 @@ Item {
                     width: track.wide ? track.width * 0.39
                         : Math.min(track.width, Math.max(140, root.height * 0.4))
                     height: width
-                    radius: Theme.radiusLg
+                    radius: artworkShape.style?.radius ?? theme.metrics.radius
                     tier: 512
                     hash: sidebarVM.coverHash
                     placeholderText: sidebarVM.title
@@ -112,33 +111,30 @@ Item {
 
                 Column {
                     id: metadata
-                    x: track.wide ? cover.width + Theme.gapLg * 1.5 : 0
-                    y: track.wide ? 0 : cover.height + Theme.gap
+                    x: track.wide ? cover.width + theme.metrics.spacingLarge * 1.5 : 0
+                    y: track.wide ? 0 : cover.height + theme.metrics.spacing
                     width: track.width - x
-                    spacing: Theme.gap
+                    spacing: theme.metrics.spacing
 
                     Column {
                         width: parent.width
                         spacing: 4
 
-                        Text {
+                        C.Label {
                             width: parent.width
                             text: sidebarVM.title
                             wrapMode: Text.WordWrap
                             maximumLineCount: 3
                             elide: Text.ElideRight
-                            color: Theme.text
-                            font.family: Theme.displayFamily
-                            font.pixelSize: track.wide ? Theme.fzTitle : Theme.fzLarge
+                            color: theme.palette.text
+                            textStyle: track.wide ? "pageTitle" : "heading"
                             font.weight: Font.DemiBold
                         }
-                        Text {
+                        C.Label {
                             width: parent.width
                             text: sidebarVM.artists
                             wrapMode: Text.WordWrap
-                            color: Theme.dim
-                            font.family: Theme.fontFamily
-                            font.pixelSize: Theme.fzBody
+                            textStyle: "secondary"
                         }
                     }
 
@@ -147,15 +143,14 @@ Item {
                     // which one it means.
                     Flow {
                         width: parent.width
-                        spacing: Theme.gapSm
+                        spacing: theme.metrics.spacingSmall
 
-                        AppButton {
+                        C.Button {
                             text: "Edit"
                             iconName: "edit"
-                            variant: "ghost"
-                            enabledAction: sidebarVM.trackId > 0
-                            fontSize: Theme.fzSmall
-                            hPadding: 12
+                            flat: true
+                            enabled: sidebarVM.trackId > 0
+                            horizontalPadding: 12
                             implicitHeight: 32
                             onClicked: root.editRequested(sidebarVM.trackId)
                         }
@@ -166,20 +161,19 @@ Item {
                             model: (sidebarVM.externalLinks || []).filter(function (link) {
                                 return String(link.url || "") !== ""
                             })
-                            delegate: AppButton {
+                            delegate: C.Button {
                                 required property var modelData
                                 text: String(modelData.label || "")
                                 iconName: "external"
-                                variant: "ghost"
-                                fontSize: Theme.fzSmall
-                                hPadding: 12
+                                flat: true
+                                horizontalPadding: 12
                                 implicitHeight: 32
                                 onClicked: Qt.openUrlExternally(String(modelData.url))
                             }
                         }
                     }
 
-                    Rectangle { width: parent.width; height: 1; color: Theme.line }
+                    Rectangle { width: parent.width; height: 1; color: theme.palette.border }
 
                     Column {
                         width: parent.width
@@ -193,7 +187,7 @@ Item {
                         InfoRow { label: "Length";   value: sidebarVM.duration }
                     }
 
-                    Rectangle { width: parent.width; height: 1; color: Theme.line }
+                    Rectangle { width: parent.width; height: 1; color: theme.palette.border }
 
                     Column {
                         width: parent.width
@@ -205,14 +199,13 @@ Item {
                         InfoRow { label: "ISRC";    value: sidebarVM.isrc; mono: true }
                     }
 
-                    Text {
+                    C.Label {
                         width: parent.width
                         text: sidebarVM.copyright
                         visible: text !== ""
                         wrapMode: Text.WordWrap
-                        color: Theme.faint
-                        font.family: Theme.fontFamily
-                        font.pixelSize: Theme.fzTiny
+                        color: theme.palette.textTertiary
+                        textStyle: "fine"
                         lineHeight: 1.3
                     }
                 }

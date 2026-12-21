@@ -1,5 +1,5 @@
 import QtQuick
-import Nocturne
+import Quilt.Controls as C
 import "../../../components/settings"
 
 SettingsPane {
@@ -31,7 +31,7 @@ SettingsPane {
             label: "Library backup"
             description: "Back up your vault to another folder. Only changes since the last backup are copied."
             keywords: "backup back up copy protect restore music database artwork"
-            SettingButton {
+            C.Button {
                 objectName: "libraryBackupButton"
                 text: "Back up library…"
                 onClicked: pane.backupRequested()

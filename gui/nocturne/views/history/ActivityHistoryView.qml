@@ -1,12 +1,14 @@
 import QtQuick
+import Quilt.Style as S
+import Quilt.Controls as C
 import QtQuick.Controls
 import QtQuick.Dialogs
-import Nocturne
 import App
 import "../../components/controls"
 
 Item {
     id: root
+    readonly property S.ThemeInstance theme: S.ThemeScope.instance
     property bool active: false
     signal backRequested()
     property string exportedPath: ""
@@ -18,12 +20,12 @@ Item {
         width: parent.width
         title: "Listening history"
         subtitle: root.hasHistory ? activityVM.status : "Listening history is unavailable."
-        AppButton { text: "Back to Home"; variant: "ghost"; onClicked: root.backRequested() }
-        AppButton { text: "Refresh"; enabledAction: root.hasHistory && !activityVM.historyLoading; onClicked: activityVM.refreshHistory() }
-        AppButton {
+        C.Button { text: "Back to Home"; flat: true; onClicked: root.backRequested() }
+        C.Button { text: "Refresh"; enabled: root.hasHistory && !activityVM.historyLoading; onClicked: activityVM.refreshHistory() }
+        C.Button {
             objectName: "exportHistoryButton"
             text: root.hasHistory && activityVM.exportBusy ? "Exporting…" : "Export JSON…"
-            enabledAction: root.hasHistory && activityVM.available && !activityVM.exportBusy
+            enabled: root.hasHistory && activityVM.available && !activityVM.exportBusy
             onClicked: exportPicker.open()
         }
     }
@@ -39,29 +41,29 @@ Item {
         defaultSuffix: "json"
         onAccepted: activityVM.exportHistory(selectedFile.toString())
     }
-    Text {
+    C.Label {
+        textStyle: "body"
         id: message
         anchors.top: header.bottom
-        x: Theme.gapXl
+        x: theme.metrics.spacingHuge
         width: parent.width - 2 * x
         text: root.hasHistory && activityVM.historyError !== "" ? activityVM.historyError
             : (root.exportedPath !== "" ? "History exported to " + root.exportedPath : "")
         visible: text !== ""
         wrapMode: Text.WordWrap
-        color: root.hasHistory && activityVM.historyError !== "" ? Theme.danger : Theme.dim; font.family: Theme.fontFamily
-    }
+        color: root.hasHistory && activityVM.historyError !== "" ? theme.palette.error : theme.palette.textSecondary;    }
     ListView {
         id: listing
         objectName: "activityHistoryList"
         anchors.top: message.visible ? message.bottom : header.bottom
         anchors.bottom: parent.bottom
         anchors.left: parent.left; anchors.right: parent.right
-        leftMargin: Theme.gapXl; rightMargin: Theme.gapXl
+        leftMargin: theme.metrics.spacingHuge; rightMargin: theme.metrics.spacingHuge
         clip: true
         spacing: 4
         model: root.hasHistory ? activityVM.historyModel : null
         boundsBehavior: Flickable.StopAtBounds
-        ScrollBar.vertical: ScrollBar {}
+        ScrollBar.vertical: C.ScrollBar {}
         ScrollGesture { target: listing }
         delegate: Rectangle {
             id: historyRow
@@ -76,51 +78,51 @@ Item {
             required property bool removed
             width: listing.width - listing.leftMargin - listing.rightMargin
             height: 88
-            radius: Theme.radius
-            color: Theme.sunken
+            radius: theme.metrics.radius
+            color: theme.palette.well
             Column {
                 anchors.left: parent.left; anchors.right: play.left
                 anchors.margins: 12
                 anchors.verticalCenter: parent.verticalCenter
                 spacing: 5
-                Text {
+                C.Label {
                     width: parent.width; elide: Text.ElideRight
                     text: (historyRow.title || "Removed track") + (historyRow.artist ? " · " + historyRow.artist : "")
-                    color: Theme.text; font.family: Theme.fontFamily; font.pixelSize: Theme.fzBody
+                    color: theme.palette.text; textStyle: "body"
                 }
-                Text {
+                C.Label {
                     width: parent.width; elide: Text.ElideRight
                     text: historyRow.when + " · " + Fmt.longDuration(Math.floor(historyRow.listenedMs/1000))
                         + " · " + historyRow.outcome + (historyRow.contextKind ? " · " + (historyRow.contextTitle || historyRow.contextKind) : "")
                         + (historyRow.removed ? " · Removed from library" : "")
-                    color: Theme.dim; font.family: Theme.fontFamily; font.pixelSize: Theme.fzSmall
+                    color: theme.palette.textSecondary; textStyle: "small"
                 }
             }
-            AppButton {
+            C.Button {
                 id: play
                 anchors.right: parent.right; anchors.rightMargin: 12
                 anchors.verticalCenter: parent.verticalCenter
                 text: "Play"
-                enabledAction: !historyRow.removed
+                enabled: !historyRow.removed
                 onClicked: activityVM.playHistoryRow(historyRow.index)
             }
         }
         footer: Item {
             width: listing.width
             height: 64
-            AppButton {
+            C.Button {
                 anchors.centerIn: parent
                 text: root.hasHistory && activityVM.historyLoading ? "Loading…" : "Load more"
                 visible: root.hasHistory && (activityVM.historyHasMore || activityVM.historyLoading)
-                enabledAction: root.hasHistory && activityVM.historyHasMore && !activityVM.historyLoading
+                enabled: root.hasHistory && activityVM.historyHasMore && !activityVM.historyLoading
                 onClicked: activityVM.loadMoreHistory()
             }
         }
-        Text {
+        C.Label {
+            textStyle: "body"
             anchors.centerIn: parent
             visible: listing.count === 0 && root.hasHistory && !activityVM.historyLoading && activityVM.historyError === ""
             text: "No listening history yet."
-            color: Theme.dim; font.family: Theme.fontFamily
-        }
+            color: theme.palette.textSecondary;        }
     }
 }

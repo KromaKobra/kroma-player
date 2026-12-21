@@ -1,5 +1,5 @@
 import QtQuick
-import Nocturne
+import Quilt.Style as S
 import "../../components/controls"
 import "../../components/library"
 import "../../components/tracks"
@@ -11,6 +11,7 @@ import "../../components/tracks"
 // another. Which it is comes in as `tracks`.
 Item {
     id: root
+    readonly property S.ThemeInstance theme: S.ThemeScope.instance
 
     property bool active: false
     property var columnLayouts: null
@@ -58,11 +59,11 @@ Item {
     TrackTable {
         id: table
         anchors.top: hero.bottom
-        anchors.topMargin: Theme.gapSm
+        anchors.topMargin: theme.metrics.spacingSmall
         anchors.left: parent.left
         anchors.right: parent.right
         anchors.bottom: parent.bottom
-        sideMargin: root.docked ? Theme.gap : Theme.gapXl
+        sideMargin: root.docked ? theme.metrics.spacing : theme.metrics.spacingHuge
 
         mode: "playlist"
         sourceType: "playlist"

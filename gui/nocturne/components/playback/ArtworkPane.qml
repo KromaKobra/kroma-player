@@ -1,6 +1,7 @@
 import QtQuick
+import Quilt.Style as S
+import Quilt.Controls as C
 import QtQuick.Effects
-import Nocturne
 import "../artwork"
 import "../controls"
 import "../dialogs"
@@ -8,6 +9,8 @@ import "../dialogs"
 // The playing track's sleeve, its name, and what can be done with it.
 Item {
     id: root
+    readonly property S.ThemeInstance theme: S.ThemeScope.instance
+    readonly property S.Part largeArtworkShape: S.Part { name: "largeArtwork"; kind: S.Part.Item; theme: S.ThemeScope.instance; showFace: false }
 
     property string coverHash: playerVM.current_track_cover_hash
     // Where the column ends, for whatever sits beneath it.
@@ -19,7 +22,7 @@ Item {
         id: artColumn
         anchors.centerIn: parent
         width: parent.width
-        spacing: Theme.gapLg
+        spacing: theme.metrics.spacingLarge
 
         Item {
             // Square, so whichever of the three limits binds first
@@ -58,12 +61,12 @@ Item {
                 Rectangle {
                     id: glowSource
                     anchors.fill: parent
-                    radius: Theme.radiusXl
+                    radius: largeArtworkShape.style?.radius ?? theme.metrics.radius
                     visible: false
                     gradient: Gradient {
                         orientation: Gradient.Horizontal
-                        GradientStop { position: 0.0; color: Theme.accent }
-                        GradientStop { position: 1.0; color: Theme.accentAlt }
+                        GradientStop { position: 0.0; color: theme.palette.accent }
+                        GradientStop { position: 1.0; color: theme.palette.accent2 }
                     }
                 }
 
@@ -80,7 +83,7 @@ Item {
 
             CoverArt {
                 anchors.fill: parent
-                radius: Theme.radiusXl
+                radius: largeArtworkShape.style?.radius ?? theme.metrics.radius
                 tier: 512
                 hash: root.coverHash
                 placeholderText: playerVM.current_track_title
@@ -91,48 +94,45 @@ Item {
             width: parent.width
             spacing: 6
 
-            Text {
+            C.Label {
                 width: parent.width
                 text: playerVM.current_track_title
                 horizontalAlignment: Text.AlignHCenter
                 wrapMode: Text.WordWrap
                 maximumLineCount: 2
                 elide: Text.ElideRight
-                color: Theme.text
-                font.family: Theme.displayFamily
-                font.pixelSize: Theme.fzTitle
+                color: theme.palette.text
+                textStyle: "pageTitle"
                 font.weight: Font.DemiBold
                 font.letterSpacing: -0.4
             }
 
-            Text {
+            C.Label {
                 width: parent.width
                 text: playerVM.current_track_artist
                 horizontalAlignment: Text.AlignHCenter
                 wrapMode: Text.WordWrap
                 maximumLineCount: 2
                 elide: Text.ElideRight
-                color: Theme.dim
-                font.family: Theme.fontFamily
-                font.pixelSize: Theme.fzMed
+                color: theme.palette.textSecondary
+                textStyle: "subheading"
             }
         }
 
         Row {
             anchors.horizontalCenter: parent.horizontalCenter
-            spacing: Theme.gapSm
+            spacing: theme.metrics.spacingSmall
 
-            AppButton {
+            C.Button {
                 text: "Add to playlist"
                 iconName: "playlist"
-                variant: "soft"
                 onClicked: addDialog.openFor([playerVM.current_track_id])
             }
 
-            AppButton {
+            C.Button {
                 text: "Details"
                 iconName: "info"
-                variant: "ghost"
+                flat: true
                 // Nothing is selected on this page, so the panel already
                 // falls back to the playing track — opening it is the
                 // whole action. Pinning the selection to the current id

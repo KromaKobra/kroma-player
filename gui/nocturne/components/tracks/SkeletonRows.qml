@@ -1,5 +1,5 @@
 import QtQuick
-import Nocturne
+import Quilt.Style as S
 
 /*
  * Where the rows will be, drawn before there are any.
@@ -34,6 +34,7 @@ import Nocturne
  */
 Item {
     id: root
+    readonly property S.ThemeInstance theme: S.ThemeScope.instance
 
     // Whether the placeholders should be on screen. The caller decides; this
     // draws nothing of its own accord.
@@ -41,8 +42,8 @@ Item {
 
     // Row geometry, handed in by the list so the bars line up with real rows.
     // Defaults match the table's own, for a caller that has nothing to say.
-    property int rowHeight: Theme.rowHeight
-    property int sideMargin: Theme.gapLg
+    property int rowHeight: 58
+    property int sideMargin: theme.metrics.spacingLarge
 
     // One full brighten-and-dim. Slow on purpose: this is a thing to notice and
     // then stop noticing, and anything faster reads as urgency the wait does not
@@ -75,7 +76,7 @@ Item {
     // handover is one movement instead of a blink.
     opacity: active ? 1 : 0
     visible: opacity > 0
-    Behavior on opacity { NumberAnimation { duration: Theme.normal } }
+    Behavior on opacity { NumberAnimation { duration: theme.motion.duration } }
 
     // Gated on `visible` rather than left running, the same bargain EqualizerBars
     // makes: a loop nobody can see is a timer waking the render thread for
@@ -119,13 +120,13 @@ Item {
             y: index * root.rowHeight + 1
             width: Math.max(0, root.width - 2 * (root.sideMargin - 8))
             height: root.rowHeight - 2
-            radius: Theme.radius
+            radius: theme.metrics.radius
 
             // Just under the progress track's own 0.10, so a panel of these
             // reads as quieter than the one bar that is reporting real numbers.
             // Alpha over the theme's text colour rather than a grey, because a
             // literal would be black in both themes and invisible in one.
-            color: Theme.alpha(Theme.text, 0.04 + 0.05 * root.pulse)
+            color: theme.alpha(theme.palette.text, 0.04 + 0.05 * root.pulse)
         }
     }
 }

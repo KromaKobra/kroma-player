@@ -8,10 +8,10 @@ const routes = ["lyrics","queue","search","playlists","songs","settings","backin
 const titles = ["Lyrics","Queue","Search","Playlists","Songs","Settings","Backing tracks",
                 "Edit track","Import","Artist","Edit artist","Album","Edit album",
                 "Home","Source","Listening history","Artists","Albums","Details","Artwork","Library"]
-const icons = ["stage-mic","navQueue","navSearch","navPlaylist","navSong","navSettings","stage-mic",
-               "navSong","navImport","navArtist","navArtist","navAlbum","navAlbum",
-               "navHome","navSearch","navHome","navArtist","navAlbum","info","disc","panel"]
-function iconOf(id, kind) { return icons[routes.indexOf(kind || id)] || (kind === "playlist" ? "navPlaylist" : "panel") }
+const icons = ["stage-mic","nav-queue","nav-search","nav-playlist","nav-song","nav-settings","stage-mic",
+               "nav-song","nav-import","nav-artist","nav-artist","nav-album","nav-album",
+               "nav-home","nav-search","nav-home","nav-artist","nav-album","info","disc","panel"]
+function iconOf(id, kind) { return icons[routes.indexOf(kind || id)] || (kind === "playlist" ? "nav-playlist" : "panel") }
 const detailsView = routes.indexOf("details")
 const detachable = ["lyrics","artwork"]
 const modes = ["songs","artists","albums"]

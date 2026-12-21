@@ -1,5 +1,6 @@
 import QtQuick
-import Nocturne
+import Quilt.Style as S
+import Quilt.Controls as C
 import App
 import "../artwork"
 import "../library"
@@ -17,6 +18,7 @@ import "../library"
 // separates them before the badge is read.
 Item {
     id: root
+    readonly property S.ThemeInstance theme: S.ThemeScope.instance
 
     property string albumName: ""
     property string coverHash: ""
@@ -36,9 +38,9 @@ Item {
     Row {
         anchors.left: parent.left
         anchors.right: badge.left
-        anchors.rightMargin: Theme.gapSm
+        anchors.rightMargin: theme.metrics.spacingSmall
         anchors.verticalCenter: parent.verticalCenter
-        spacing: Theme.gap
+        spacing: theme.metrics.spacing
 
         // Exactly the track row's artwork slot — same width, same 42px art
         // centred in it — so sleeves, portraits and covers share one left edge
@@ -65,13 +67,12 @@ Item {
             width: parent.width - parent.spacing - 42
             spacing: 3
 
-            Text {
+            C.Label {
                 width: parent.width
                 text: root.albumName
                 elide: Text.ElideRight
-                color: Theme.text
-                font.family: Theme.fontFamily
-                font.pixelSize: Theme.fzMed
+                color: theme.palette.text
+                textStyle: "subheading"
                 font.weight: Font.DemiBold
             }
             Row {
@@ -86,7 +87,7 @@ Item {
                     size: 12
                 }
 
-                Text {
+                C.Label {
                     anchors.verticalCenter: parent.verticalCenter
                     // What the Row has left. A Row lays an invisible child out
                     // as nothing at all, so the mark's width and the spacing
@@ -95,9 +96,7 @@ Item {
                            - (rowMark.visible ? rowMark.width + countLine.spacing : 0)
                     text: Fmt.count(root.trackCount, "track")
                     elide: Text.ElideRight
-                    color: Theme.dim
-                    font.family: Theme.fontFamily
-                    font.pixelSize: Theme.fzSmall
+                    textStyle: "caption"
                 }
             }
         }
@@ -107,28 +106,26 @@ Item {
     // shape alone cannot settle — a track with square art and a long title looks
     // much the same from the corner of the eye.
     //
-    // Drawn rather than borrowed from Pill: Pill carries a MouseArea per
-    // segment, and a decoration that eats the click meant for the row it labels
+    // A part rather than a segmented button: a button takes the click, and
+    // a decoration that eats the click meant for the row it labels
     // would make the badge the one part of an album row you cannot press.
-    Rectangle {
+    S.Part {
         id: badge
         anchors.right: parent.right
-        anchors.rightMargin: Theme.gapSm
+        anchors.rightMargin: theme.metrics.spacingSmall
         anchors.verticalCenter: parent.verticalCenter
         width: badgeLabel.implicitWidth + 18
         height: 22
-        radius: height / 2
-        color: Theme.accentGlow
-        border.width: 1
-        border.color: Theme.alpha(Theme.accent, 0.35)
+        name: "accentBadge"
+        kind: S.Part.Item
+        theme: S.ThemeScope.instance
 
-        Text {
+        C.Label {
             id: badgeLabel
             anchors.centerIn: parent
             text: root.kindLabel
-            color: Theme.dim
-            font.family: Theme.fontFamily
-            font.pixelSize: Theme.fzTiny
+            color: theme.palette.textSecondary
+            textStyle: "fine"
             font.weight: Font.DemiBold
         }
     }

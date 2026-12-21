@@ -1,9 +1,11 @@
 import QtQuick
-import Nocturne
+import Quilt.Style as S
+import Quilt.Controls as C
 
 // A named destination for search and a reusable card for related settings.
 Column {
     id: root
+    readonly property S.ThemeInstance theme: S.ThemeScope.instance
     property string title: ""
     property string description: ""
     property string keywords: ""
@@ -13,31 +15,28 @@ Column {
     readonly property string settingsSearchText: title + " " + description + " " + keywords
     default property alias content: body.data
     spacing: 10
-    Text {
+    C.Label {
         width: parent.width
         text: root.title
-        color: Theme.text
-        font.family: Theme.fontFamily
-        font.pixelSize: Theme.fzMed
+        color: theme.palette.text
+        textStyle: "subheading"
         font.weight: Font.DemiBold
     }
-    Text {
+    C.Label {
         width: parent.width
         visible: text !== ""
         text: root.description
         wrapMode: Text.WordWrap
-        color: Theme.dim
-        font.family: Theme.fontFamily
-        font.pixelSize: Theme.fzSmall
+        textStyle: "caption"
         lineHeight: 1.25
     }
-    Rectangle {
+    S.Part {
+        name: "settingsGroup"
+        kind: S.Part.Panel
+        theme: root.theme
+        checked: root.highlighted
         width: parent.width
         height: body.implicitHeight + 24
-        radius: Theme.radiusLg
-        color: Theme.alpha(Theme.card, 0.85)
-        border.width: 1
-        border.color: root.highlighted ? Theme.accent : Theme.lineSoft
         Column {
             id: body
             x: 18

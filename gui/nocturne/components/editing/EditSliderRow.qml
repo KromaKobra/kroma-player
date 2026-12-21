@@ -1,5 +1,6 @@
 import QtQuick
-import Nocturne
+import Quilt.Style as S
+import Quilt.Controls as C
 
 // One labelled row of the track editor whose input is a slider rather than a
 // text field. Same geometry as EditFieldRow — the same 116px label column — so
@@ -17,6 +18,7 @@ import Nocturne
 // end would make that a guess.
 Item {
     id: root
+    readonly property S.ThemeInstance theme: S.ThemeScope.instance
 
     property string label: ""
     property string hint: ""
@@ -63,7 +65,7 @@ Item {
         return root._clamp(root._snap(root.minimum + f * (root.maximum - root.minimum)))
     }
 
-    // The handle owns where it is, exactly as a NocturneField owns its text: it
+    // The handle owns where it is, exactly as a C.TextField owns its text: it
     // moves because it was dragged, not because something pushed a value back.
     // Waiting to be told would leave the handle wherever it was last loaded the
     // moment a drag ends — the editor stages a change without announcing one,
@@ -92,39 +94,34 @@ Item {
         id: labels
         anchors.left: parent.left
         anchors.verticalCenter: parent.verticalCenter
-        width: root.labelWidth - Theme.gap
+        width: root.labelWidth - theme.metrics.spacing
         spacing: 2
 
-        Text {
+        C.Label {
             width: parent.width
             text: root.label
             wrapMode: Text.WordWrap
-            color: Theme.dim
-            font.family: Theme.fontFamily
-            font.pixelSize: Theme.fzSmall
+            textStyle: "caption"
         }
-        Text {
+        C.Label {
             width: parent.width
             text: root.hint
             visible: text !== ""
             wrapMode: Text.WordWrap
-            color: Theme.alpha(Theme.text, 0.3)
-            font.family: Theme.fontFamily
-            font.pixelSize: Theme.fzTiny
+            textStyle: "hint"
             lineHeight: 1.2
         }
     }
 
-    Text {
+    C.Label {
         id: readout
         anchors.right: parent.right
         anchors.verticalCenter: parent.verticalCenter
         width: root.readoutWidth
         horizontalAlignment: Text.AlignRight
         text: root._text(root.shownValue)
-        color: root.shownValue === root.origin ? Theme.dim : Theme.text
-        font.family: Theme.fontFamily
-        font.pixelSize: Theme.fzSmall
+        color: root.shownValue === root.origin ? theme.palette.textSecondary : theme.palette.text
+        textStyle: "small"
         font.weight: Font.Medium
     }
 
@@ -133,7 +130,7 @@ Item {
         anchors.left: parent.left
         anchors.leftMargin: root.labelWidth
         anchors.right: readout.left
-        anchors.rightMargin: Theme.gap
+        anchors.rightMargin: theme.metrics.spacing
         anchors.verticalCenter: parent.verticalCenter
         height: root.implicitHeight
 
@@ -147,10 +144,10 @@ Item {
             anchors.verticalCenter: parent.verticalCenter
             height: mouse.containsMouse || root.dragging ? 6 : 4
             radius: height / 2
-            color: Theme.groove
+            color: theme.palette.controlFill
 
             Behavior on height {
-                NumberAnimation { duration: Theme.fast; easing.type: Theme.easing }
+                NumberAnimation { duration: theme.motion.durationFast; easing.type: theme.motion.easing }
             }
 
             // The origin tick, so centre is findable without watching the number.
@@ -160,7 +157,8 @@ Item {
                 width: 2
                 height: 10
                 radius: 1
-                color: Theme.alpha(Theme.text, 0.22)
+                // Faint: a mark on the groove, not a value.
+                color: theme.alpha(theme.palette.text, 0.22)
             }
 
             Rectangle {
@@ -171,8 +169,8 @@ Item {
                 radius: height / 2
                 gradient: Gradient {
                     orientation: Gradient.Horizontal
-                    GradientStop { position: 0.0; color: Theme.accent }
-                    GradientStop { position: 1.0; color: Theme.accentAlt }
+                    GradientStop { position: 0.0; color: theme.palette.accent }
+                    GradientStop { position: 1.0; color: theme.palette.accent2 }
                 }
             }
         }
@@ -182,15 +180,15 @@ Item {
             width: root.dragging ? 14 : 12
             height: width
             radius: width / 2
-            color: Theme.text
+            color: theme.palette.text
             anchors.verticalCenter: groove.verticalCenter
             x: groove.width * track.valueFraction - width / 2
             opacity: mouse.containsMouse || root.dragging ? 1 : 0.55
             scale: root.dragging ? 1.12 : 1.0
 
-            Behavior on opacity { NumberAnimation { duration: Theme.fast } }
-            Behavior on scale { NumberAnimation { duration: Theme.fast; easing.type: Theme.easing } }
-            Behavior on width { NumberAnimation { duration: Theme.fast } }
+            Behavior on opacity { NumberAnimation { duration: theme.motion.durationFast } }
+            Behavior on scale { NumberAnimation { duration: theme.motion.durationFast; easing.type: theme.motion.easing } }
+            Behavior on width { NumberAnimation { duration: theme.motion.durationFast } }
         }
 
         MouseArea {

@@ -1,8 +1,9 @@
 pragma ComponentBehavior: Bound
 
 import QtQuick
+import Quilt.Style as S
+import Quilt.Controls as C
 import Kroma.Library 1.0
-import Nocturne
 import Quilt as Q
 
 import "../controls"
@@ -24,6 +25,7 @@ import "Workspace.js" as Workspace
 // list still loading for a page that was left has nothing to arrive at.
 Q.DockPanel {
     id: panel
+    readonly property S.ThemeInstance theme: S.ThemeScope.instance
 
     required property var shell            // the DockShell that made it
     readonly property Item pages: shell.commands
@@ -234,22 +236,20 @@ Q.DockPanel {
         Column {
             objectName: "browseMissing"
             anchors.centerIn: parent
-            width: parent.width - 2 * Theme.gap
-            spacing: Theme.gap
+            width: parent.width - 2 * theme.metrics.spacing
+            spacing: theme.metrics.spacing
             visible: !!panel.record && !panel.exists
-            Text {
+            C.Label {
                 width: parent.width
                 horizontalAlignment: Text.AlignHCenter
                 wrapMode: Text.Wrap
                 text: "This " + panel.kind + " is no longer in your library"
-                color: Theme.faint
-                font.family: Theme.fontFamily
-                font.pixelSize: Theme.fzBody
+                textStyle: "tertiary"
             }
-            AppButton {
+            C.Button {
                 anchors.horizontalCenter: parent.horizontalCenter
                 text: panel.closable ? "Close panel" : "Back to browsing"
-                iconName: panel.closable ? "x" : "chevronLeft"
+                iconName: panel.closable ? "x" : "chevron-left"
                 onClicked: {
                     if (panel.closable) panel.shell.dismiss(panel.panelId)
                     else panel.pages.routes.giveWay(panel.panelId)

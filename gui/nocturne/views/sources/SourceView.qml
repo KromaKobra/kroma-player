@@ -1,6 +1,7 @@
 import QtQuick
+import Quilt.Style as S
+import Quilt.Controls as C
 import QtQuick.Controls
-import Nocturne
 import App
 import "../../components/controls"
 import "../../components/search"
@@ -20,6 +21,7 @@ import "../../components/tracks"
 // goes back to the library search this one was taken from.
 Item {
     id: root
+    readonly property S.ThemeInstance theme: S.ThemeScope.instance
 
     property bool active: false
     property var columnLayouts: null
@@ -89,11 +91,11 @@ Item {
         id: table
         objectName: "sourceTable"
         anchors.top: header.bottom
-        anchors.topMargin: Theme.gapSm
+        anchors.topMargin: theme.metrics.spacingSmall
         anchors.left: parent.left
         anchors.right: parent.right
         anchors.bottom: parent.bottom
-        sideMargin: Theme.gapXl
+        sideMargin: theme.metrics.spacingHuge
 
         mode: "search"
         listVM: sourceVM
@@ -130,21 +132,19 @@ Item {
 
             Row {
                 anchors.centerIn: parent
-                spacing: Theme.gap
+                spacing: theme.metrics.spacing
 
-                Text {
+                C.Label {
                     anchors.verticalCenter: parent.verticalCenter
                     visible: sourceVM.isLoadingMore || sourceVM.loadMoreError !== ""
                     text: sourceVM.isLoadingMore ? "Loading more…"
                         : "Couldn't load more. " + sourceVM.loadMoreError
-                    color: Theme.faint
-                    font.family: Theme.fontFamily
-                    font.pixelSize: Theme.fzSmall
+                    textStyle: "meta"
                 }
-                AppButton {
+                C.Button {
                     objectName: "sourceLoadMore"
                     visible: !sourceVM.isLoadingMore
-                    variant: "ghost"
+                    flat: true
                     text: sourceVM.loadMoreError !== "" ? "Try again" : "Show more results"
                     onClicked: sourceVM.loadMoreError !== "" ? sourceVM.retry()
                                                              : sourceVM.loadMore()
@@ -171,13 +171,13 @@ Item {
 
         opacity: which !== "" ? 1 : 0
         visible: opacity > 0
-        Behavior on opacity { NumberAnimation { duration: Theme.normal } }
+        Behavior on opacity { NumberAnimation { duration: theme.motion.duration } }
 
         // Nothing asked of it: a query shorter than the source takes.
         SearchMessage {
             objectName: "sourceIdleMessage"
             anchors.centerIn: parent
-            anchors.verticalCenterOffset: -Theme.gapLg
+            anchors.verticalCenterOffset: -theme.metrics.spacingLarge
             visible: message.which === "idle"
             iconName: "globe"
             readonly property bool waiting: sourceVM.query.trim().length >= Math.max(1, root.policy.minQuery)
@@ -186,11 +186,11 @@ Item {
                    ? "Type at least " + root.policy.minQuery + " characters to search " + root.label
                    : "Type something to search " + root.label
 
-            AppButton {
+            C.Button {
                 objectName: "sourceAsk"
                 anchors.horizontalCenter: parent.horizontalCenter
                 visible: parent.visible && sourceVM.isDraft
-                variant: "filled"
+                primary: true
                 text: "Search"
                 onClicked: sourceVM.runSearch()
             }
@@ -199,14 +199,13 @@ Item {
         SearchMessage {
             objectName: "sourceEmptyMessage"
             anchors.centerIn: parent
-            anchors.verticalCenterOffset: -Theme.gapLg
+            anchors.verticalCenterOffset: -theme.metrics.spacingLarge
             visible: message.which === "empty"
             iconName: "globe"
             title: root.label + " found nothing for " + root._quoted(sourceVM.answeredQuery)
 
-            AppButton {
+            C.Button {
                 anchors.horizontalCenter: parent.horizontalCenter
-                variant: "soft"
                 text: "Back to your library"
                 onClicked: root.backRequested()
             }
@@ -217,7 +216,7 @@ Item {
         SearchMessage {
             objectName: "sourceErrorMessage"
             anchors.centerIn: parent
-            anchors.verticalCenterOffset: -Theme.gapLg
+            anchors.verticalCenterOffset: -theme.metrics.spacingLarge
             visible: message.which === "error"
             iconName: "warning"
             title: "Couldn't search " + root.label
@@ -225,15 +224,15 @@ Item {
 
             Row {
                 anchors.horizontalCenter: parent.horizontalCenter
-                spacing: Theme.gapSm
-                AppButton {
+                spacing: theme.metrics.spacingSmall
+                C.Button {
                     objectName: "sourceRetry"
-                    variant: "filled"
+                    primary: true
                     text: "Try again"
                     onClicked: sourceVM.retry()
                 }
-                AppButton {
-                    variant: "ghost"
+                C.Button {
+                    flat: true
                     text: "Back to your library"
                     onClicked: root.backRequested()
                 }
@@ -245,7 +244,7 @@ Item {
         SearchMessage {
             objectName: "sourceUnavailableMessage"
             anchors.centerIn: parent
-            anchors.verticalCenterOffset: -Theme.gapLg
+            anchors.verticalCenterOffset: -theme.metrics.spacingLarge
             visible: message.which === "unavailable"
             iconName: "warning"
             title: root.label + " isn't available right now"
@@ -253,14 +252,14 @@ Item {
 
             Row {
                 anchors.horizontalCenter: parent.horizontalCenter
-                spacing: Theme.gapSm
-                AppButton {
-                    variant: "filled"
+                spacing: theme.metrics.spacingSmall
+                C.Button {
+                    primary: true
                     text: "Open plugin settings"
                     onClicked: root.pluginSettingsRequested()
                 }
-                AppButton {
-                    variant: "ghost"
+                C.Button {
+                    flat: true
                     text: "Back to your library"
                     onClicked: root.backRequested()
                 }

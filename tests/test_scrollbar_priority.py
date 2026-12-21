@@ -19,7 +19,7 @@ def overlap(qt_app, request):
     engine.loadData(b'''
 import QtQuick
 import QtQuick.Controls
-import Nocturne
+import App
 import "components/library"
 import "components/shell"
 import "components/controls"
@@ -49,7 +49,7 @@ Window {
         Flickable {
             id: details; objectName: "details"; anchors.fill: parent
             contentHeight: probe.rowCount * 40
-            ScrollBar.vertical: EdgeScrollBar {}
+            ScrollBar.vertical: PaneScrollBar {}
         }
     }
     ElasticResizeHandle {
@@ -75,7 +75,7 @@ Window {
     QTest.qWait(50)
     right_edge = {"navigation": 240, "details": 740, "window": 1000}[request.param]
     bars = [obj for obj in window.findChildren(QObject)
-            if obj.metaObject().className().startswith("EdgeScrollBar_")]
+            if obj.metaObject().className().startswith("PaneScrollBar_")]
     bar = next(bar for bar in bars
                if round(bar.mapToScene(QPointF(bar.width(), 0)).x()) == right_edge)
     handle_name = "sidebarResizeHandle" if request.param == "navigation" else "handle"

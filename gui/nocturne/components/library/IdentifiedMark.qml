@@ -1,5 +1,5 @@
 import QtQuick
-import Nocturne
+import Quilt.Style as S
 
 // The mark beside a track count meaning "we know which release this is" — an
 // enabled plugin has identified the artist or album, and it carries that
@@ -13,7 +13,7 @@ import Nocturne
 // one, and a chain link when it does not. Where it was identified is the
 // tooltip, in the plugin's words — `label` — so this file names no source.
 //
-// `Theme.accentAlt`, deliberately not the `Theme.positive` that [CompleteMark]
+// `theme.palette.accent2`, deliberately not the `theme.palette.success` that [CompleteMark]
 // uses. The two sit side by side and answer different questions — one is about
 // what the library holds, the other about what the library knows — and two ticks
 // in the same green would read as one fact stated twice.
@@ -22,6 +22,7 @@ import Nocturne
 // sit in a Row with a hole where a glyph would go.
 Item {
     id: root
+    readonly property S.ThemeInstance theme: S.ThemeScope.instance
 
     // Where it was identified, as the plugin names it ("" — not identified).
     property string label: ""
@@ -40,12 +41,13 @@ Item {
     width: root.visible ? root.size : 0
     height: root.size
 
-    Icon {
+    S.Icon {
+        theme: S.ThemeScope.instance
         anchors.centerIn: parent
         visible: root.iconSource === ""
         name: "link"
         size: root.size
-        color: Theme.dim
+        color: theme.palette.textSecondary
     }
 
     Image {
@@ -61,7 +63,7 @@ Item {
     // clicked. Same bargain CompleteMark makes.
     HoverHandler { id: hover }
 
-    NocturneTooltip {
+    S.ToolTip {
         text: "Identified on " + root.label
         visible: root.identified && hover.hovered
     }

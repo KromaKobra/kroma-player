@@ -1,7 +1,8 @@
 import QtQuick
+import Quilt.Style as S
+import Quilt.Controls as C
 import QtQuick.Controls
 import QtQuick.Dialogs
-import Nocturne
 import App
 import "../../components/artwork"
 import "../../components/chips"
@@ -18,6 +19,7 @@ import "../../components/editing"
 // so the menu entry that opens it hides itself on a multi-row selection.
 Item {
     id: root
+    readonly property S.ThemeInstance theme: S.ThemeScope.instance
 
     property bool active: false
 
@@ -31,12 +33,11 @@ Item {
     // And the same for a chip in the albums field.
     signal openAlbumRequested(int albumId)
 
-    // Fields are pushed, not bound. A NocturneField owns its own `text`, and
+    // Fields are pushed, not bound. A C.TextField owns its own `text`, and
     // typing assigns to it — which would blow away a binding put there by us,
     // after which Revert and the post-save re-read would stop showing up. So
     // the view model is the source of truth and the fields are refilled from
-    // it whenever it says the track changed. Same reasoning as
-    // ExportDialog.syncFormat(), which does it for a Pill.
+    // it whenever it says the track changed.
     function syncFields() {
         titleRow.text = editVM.title
         // Chips take the ids, with the name string as the fallback for a track
@@ -152,19 +153,19 @@ Item {
                   : editVM.isDirty ? "Unsaved changes"
                   : editVM.title
 
-        AppButton {
+        C.Button {
             anchors.verticalCenter: parent.verticalCenter
             text: "Revert"
-            variant: "ghost"
+            flat: true
             visible: editVM.isDirty
             onClicked: editVM.revert()
         }
-        AppButton {
+        C.Button {
             anchors.verticalCenter: parent.verticalCenter
             text: editVM.isSaving ? "Saving…" : "Save"
             iconName: "check"
-            variant: "filled"
-            enabledAction: editVM.canSave && !editVM.isFetching
+            primary: true
+            enabled: editVM.canSave && !editVM.isFetching
             onClicked: {
                 if (editVM.artworkWillChange)
                     artworkDialog.open()
@@ -178,21 +179,17 @@ Item {
 
     Column {
         anchors.centerIn: parent
-        spacing: Theme.gapSm
+        spacing: theme.metrics.spacingSmall
         visible: !editVM.hasTrack
 
-        Icon {
+        EmptyGlyph {
             anchors.horizontalCenter: parent.horizontalCenter
             name: "edit"
-            size: 34
-            color: Theme.alpha(Theme.text, 0.18)
         }
-        Text {
+        C.Label {
             anchors.horizontalCenter: parent.horizontalCenter
             text: "Right-click a track and choose “Edit” to change its details"
-            color: Theme.faint
-            font.family: Theme.fontFamily
-            font.pixelSize: Theme.fzBody
+            textStyle: "tertiary"
         }
     }
 
@@ -207,82 +204,76 @@ Item {
         anchors.left: parent.left
         anchors.right: parent.right
         anchors.bottom: parent.bottom
-        anchors.bottomMargin: Theme.gap
+        anchors.bottomMargin: theme.metrics.spacing
         visible: editVM.hasTrack
         clip: true
-        contentHeight: form.implicitHeight + Theme.gapLg
+        contentHeight: form.implicitHeight + theme.metrics.spacingLarge
         boundsBehavior: Flickable.StopAtBounds
 
-        ScrollBar.vertical: EdgeScrollBar {}
+        ScrollBar.vertical: PaneScrollBar {}
 
         Column {
             id: form
-            x: Theme.gapXl
-            width: flick.width - 2 * Theme.gapXl
-            spacing: Theme.gap
+            x: theme.metrics.spacingHuge
+            width: flick.width - 2 * theme.metrics.spacingHuge
+            spacing: theme.metrics.spacing
 
             // ------------------------------------------------- identity card
 
-            Rectangle {
+            S.Part {
+                name: "card"
+                kind: S.Part.Panel
+                theme: S.ThemeScope.instance
                 width: parent.width
-                height: identity.implicitHeight + Theme.gap * 2
-                radius: Theme.radius
-                color: Theme.alpha(Theme.card, 0.72)
-                border.width: 1
-                border.color: Theme.line
+                height: identity.implicitHeight + theme.metrics.spacing * 2
 
                 Row {
                     id: identity
                     anchors.left: parent.left
                     anchors.right: parent.right
                     anchors.verticalCenter: parent.verticalCenter
-                    anchors.leftMargin: Theme.gap
-                    anchors.rightMargin: Theme.gap
-                    spacing: Theme.gap
+                    anchors.leftMargin: theme.metrics.spacing
+                    anchors.rightMargin: theme.metrics.spacing
+                    spacing: theme.metrics.spacing
 
                     CoverArt {
                         width: 76
                         height: 76
                         tier: 128
-                        radius: Theme.radiusSm
+                        radius: theme.metrics.controlRadius
                         hash: editVM.coverHash
                         placeholderText: editVM.title
                     }
 
                     Column {
-                        width: parent.width - 76 - Theme.gap
+                        width: parent.width - 76 - theme.metrics.spacing
                         anchors.verticalCenter: parent.verticalCenter
                         spacing: 3
 
-                        Text {
+                        C.Label {
                             width: parent.width
                             text: editVM.title !== "" ? editVM.title : "Untitled"
                             elide: Text.ElideRight
-                            color: Theme.text
-                            font.family: Theme.displayFamily
-                            font.pixelSize: Theme.fzMed
+                            color: theme.palette.text
+                            textStyle: "subheading"
                             font.weight: Font.DemiBold
                         }
-                        Text {
+                        C.Label {
                             width: parent.width
                             text: "Local ID " + editVM.localIdHex
                                   + " · " + Fmt.duration(editVM.durationSeconds)
                                   + " · added " + Fmt.releaseDate(editVM.dateAdded)
                             elide: Text.ElideRight
-                            color: Theme.faint
-                            font.family: Theme.fontFamily
-                            font.pixelSize: Theme.fzSmall
+                            textStyle: "meta"
                         }
-                        Text {
+                        C.Label {
                             width: parent.width
                             text: root.idFields("recording").length > 0
                                   ? "Length is fixed. Artwork follows the recording's id — "
                                     + "change it and you will be offered the new one's."
                                   : "Length is fixed."
                             wrapMode: Text.WordWrap
-                            color: Theme.alpha(Theme.text, 0.3)
-                            font.family: Theme.fontFamily
-                            font.pixelSize: Theme.fzTiny
+                            textStyle: "hint"
                         }
                     }
                 }
@@ -290,7 +281,7 @@ Item {
 
             // ---------------------------------------------------------- track
 
-            SectionLabel { text: "TRACK" }
+            C.Label { textStyle: "title"; text: "TRACK" }
 
             EditFieldRow {
                 id: titleRow
@@ -352,7 +343,7 @@ Item {
 
             // ------------------------------------------------------- analysis
 
-            SectionLabel { text: "ANALYSIS" }
+            C.Label { textStyle: "title"; text: "ANALYSIS" }
 
             EditFieldRow {
                 id: keyRow
@@ -371,7 +362,7 @@ Item {
 
             // -------------------------------------------------------- playback
 
-            SectionLabel { text: "PLAYBACK" }
+            C.Label { textStyle: "title"; text: "PLAYBACK" }
 
             EditSliderRow {
                 id: gainRow
@@ -388,7 +379,7 @@ Item {
             // The same caveat the instrumental trim carries, for the same
             // reason: the output has no headroom above full scale, so a boost
             // has nowhere to go once the volume slider is near the top.
-            Text {
+            C.Label {
                 width: parent.width
                 wrapMode: Text.WordWrap
                 // The slider's own live value, not the view model's: `gainDb`
@@ -399,14 +390,13 @@ Item {
                 text: "A boost has nowhere to go above full volume, so near "
                     + "the top of the volume slider the difference shrinks. "
                     + "Turn the volume down a little and it comes back."
-                color: Theme.faint
-                font.family: Theme.fontFamily
-                font.pixelSize: Theme.fzTiny
+                color: theme.palette.textTertiary
+                textStyle: "fine"
             }
 
             // ---------------------------------------------------- identifiers
 
-            SectionLabel { text: "IDENTIFIERS" }
+            C.Label { textStyle: "title"; text: "IDENTIFIERS" }
 
             ExternalIdRows {
                 width: parent.width
@@ -421,14 +411,14 @@ Item {
                 height: refreshButton.implicitHeight
                 visible: editVM.canRefresh && !editVM.isDirty
 
-                AppButton {
+                C.Button {
                     id: refreshButton
                     anchors.left: parent.left
                     anchors.leftMargin: 116     // EditFieldRow.labelWidth
                     text: editVM.isFetching ? "Fetching…" : "Refresh from " + editVM.refreshLabel
                     iconName: "repeat"
-                    variant: "ghost"
-                    enabledAction: !editVM.isFetching
+                    flat: true
+                    enabled: !editVM.isFetching
                     onClicked: overwriteDialog.open()
                 }
             }
@@ -447,45 +437,42 @@ Item {
 
             // ---------------------------------------------------- instrumental
 
-            SectionLabel { text: "INSTRUMENTAL" }
+            C.Label { textStyle: "title"; text: "INSTRUMENTAL" }
 
-            Rectangle {
+            S.Part {
+                name: "card"
+                kind: S.Part.Panel
+                theme: S.ThemeScope.instance
                 width: parent.width
-                height: instrumental.implicitHeight + Theme.gap * 2
-                radius: Theme.radius
-                color: Theme.alpha(Theme.card, 0.72)
-                border.width: 1
-                border.color: Theme.line
+                height: instrumental.implicitHeight + theme.metrics.spacing * 2
 
                 Column {
                     id: instrumental
                     anchors.left: parent.left
                     anchors.right: parent.right
                     anchors.verticalCenter: parent.verticalCenter
-                    anchors.leftMargin: Theme.gap
-                    anchors.rightMargin: Theme.gap
-                    spacing: Theme.gap
+                    anchors.leftMargin: theme.metrics.spacing
+                    anchors.rightMargin: theme.metrics.spacing
+                    spacing: theme.metrics.spacing
 
                     Row {
                         width: parent.width
-                        spacing: Theme.gap
+                        spacing: theme.metrics.spacing
 
                         Column {
-                            width: parent.width - importInstrumental.width - Theme.gap
+                            width: parent.width - importInstrumental.width - theme.metrics.spacing
                             anchors.verticalCenter: parent.verticalCenter
                             spacing: 3
 
-                            Text {
+                            C.Label {
                                 width: parent.width
                                 text: editVM.hasInstrumental
                                       ? "This track has an instrumental"
                                       : "No instrumental yet"
-                                color: editVM.hasInstrumental ? Theme.positive : Theme.text
-                                font.family: Theme.fontFamily
-                                font.pixelSize: Theme.fzBody
-                                font.weight: Font.DemiBold
+                                color: editVM.hasInstrumental ? theme.palette.success : theme.palette.text
+                                textStyle: "bodyStrong"
                             }
-                            Text {
+                            C.Label {
                                 width: parent.width
                                 // The length rule is the one that gets files
                                 // rejected, so it leads. The rest is what the user
@@ -501,13 +488,11 @@ Item {
                                            + "its length, so it may not line up with the mix."
                                          : "")
                                 wrapMode: Text.WordWrap
-                                color: Theme.faint
-                                font.family: Theme.fontFamily
-                                font.pixelSize: Theme.fzSmall
+                                textStyle: "meta"
                             }
                         }
 
-                        AppButton {
+                        C.Button {
                             id: importInstrumental
                             objectName: "importInstrumentalButton"
                             anchors.verticalCenter: parent.verticalCenter
@@ -515,8 +500,8 @@ Item {
                                   && !editVM.isFetchingInstrumental ? "Importing…"
                                 : editVM.hasInstrumental ? "Replace…" : "Import…"
                             iconName: "mic"
-                            variant: editVM.hasInstrumental ? "soft" : "filled"
-                            enabledAction: !editVM.isImportingInstrumental
+                            primary: !editVM.hasInstrumental
+                            enabled: !editVM.isImportingInstrumental
                             onClicked: instrumentalDialog.open()
                         }
                     }
@@ -533,13 +518,13 @@ Item {
                             id: fetchRow
                             required property var modelData
                             width: instrumental.width
-                            spacing: Theme.gap
+                            spacing: theme.metrics.spacing
 
                             EditFieldRow {
                                 id: instrumentalIdRow
                                 objectName: "instrumentalId:" + String(fetchRow.modelData.key)
                                 width: parent.width
-                                       - (fetchButton.visible ? fetchButton.width + Theme.gap : 0)
+                                       - (fetchButton.visible ? fetchButton.width + theme.metrics.spacing : 0)
                                 anchors.verticalCenter: parent.verticalCenter
                                 label: String(fetchRow.modelData.sourceLabel
                                               || fetchRow.modelData.label || "")
@@ -551,15 +536,14 @@ Item {
                                 }
                             }
 
-                            AppButton {
+                            C.Button {
                                 id: fetchButton
                                 objectName: "fetchInstrumentalButton"
                                 anchors.verticalCenter: parent.verticalCenter
                                 visible: editVM.canFetchInstrumental
                                 text: editVM.isFetchingInstrumental ? "Fetching…" : "Fetch"
                                 iconName: "download"
-                                variant: "soft"
-                                enabledAction: !editVM.isImportingInstrumental
+                                enabled: !editVM.isImportingInstrumental
                                                && instrumentalIdRow.text.trim() !== ""
                                 onClicked: editVM.fetchInstrumental(instrumentalIdRow.text)
                             }
@@ -568,17 +552,14 @@ Item {
                 }
             }
 
-            Text {
+            C.Label {
                 width: parent.width
                 text: "Saving writes the library database and the audio file's own tags."
                 wrapMode: Text.WordWrap
-                color: Theme.alpha(Theme.text, 0.3)
-                font.family: Theme.fontFamily
-                font.pixelSize: Theme.fzTiny
+                textStyle: "hint"
             }
         }
     }
-
 
     Toast { id: toast }
 }

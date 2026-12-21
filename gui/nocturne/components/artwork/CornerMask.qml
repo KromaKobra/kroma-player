@@ -1,5 +1,4 @@
 import QtQuick
-import Nocturne
 
 import App
 // The rounded-rectangle mask that gives album art its corners.

@@ -1,8 +1,8 @@
 pragma ComponentBehavior: Bound
 
 import QtQuick
+import Quilt.Style as S
 import QtQuick.Controls
-import Nocturne
 import "../controls"
 import "../dialogs"
 
@@ -10,6 +10,7 @@ import "../dialogs"
 // `workspace` is the DockShell, which does the work. Nothing here imports Quilt.
 Item {
     id: root
+    readonly property S.ThemeInstance theme: S.ThemeScope.instance
 
     required property var workspace
     readonly property var workspaces: workspace.workspaces
@@ -19,10 +20,10 @@ Item {
 
     component Line: MenuSeparator {
         padding: 0; topPadding: 4; bottomPadding: 4
-        contentItem: Rectangle { implicitHeight: 1; color: Theme.line }
+        contentItem: Rectangle { implicitHeight: 1; color: theme.palette.border }
     }
 
-    NocturneMenu {
+    S.Menu {
         id: menu
         objectName: "workspaceMenu"
 
@@ -41,13 +42,13 @@ Item {
 
         Instantiator {
             model: root.workspaces.all
-            delegate: MenuRow {
+            delegate: ActionMenuItem {
                 required property var modelData
                 readonly property bool current: modelData.id === root.workspace.workspaceId
                 objectName: "workspace_" + modelData.id
                 text: modelData.name
                 iconName: current ? "check" : ""
-                shortcutHint: current && menu.unsaved ? "changed" : ""
+                shortcutText: current && menu.unsaved ? "changed" : ""
                 Accessible.name: text + (current ? menu.unsaved ? ", current, changed" : ", current" : "")
                 onTriggered: {
                     menu.chosen = true
@@ -58,7 +59,7 @@ Item {
             onObjectRemoved: (index, row) => menu.removeItem(row)
         }
         Line { }
-        MenuRow {
+        S.MenuItem {
             text: "Back to unsaved layout"
             visible: menu.hasLeft
             height: visible ? implicitHeight : 0
@@ -67,11 +68,11 @@ Item {
                 root.workspace.reopenUnsaved()
             }
         }
-        MenuRow {
+        S.MenuItem {
             text: "Save as new workspace…"
             onTriggered: nameDialog.ask("save", "", "Save workspace", "Save", "")
         }
-        MenuRow {
+        S.MenuItem {
             text: "Update “" + root.workspace.workspaceName + "”…"
             visible: root.isOwn
             height: visible ? implicitHeight : 0
@@ -81,22 +82,22 @@ Item {
                 confirmUpdate.open()
             }
         }
-        MenuRow {
+        S.MenuItem {
             text: "Manage workspaces…"
             onTriggered: manager.open()
         }
         Line { }
-        MenuRow { text: "Undo layout change"; enabled: root.workspace.undoStack.length > 0; onTriggered: root.workspace.undo() }
-        MenuRow { text: "Add panel…"; onTriggered: add.popup() }
-        MenuRow { text: "Reset layout"; onTriggered: root.workspace.reset() }
+        S.MenuItem { text: "Undo layout change"; enabled: root.workspace.undoStack.length > 0; onTriggered: root.workspace.undo() }
+        S.MenuItem { text: "Add panel…"; onTriggered: add.popup() }
+        S.MenuItem { text: "Reset layout"; onTriggered: root.workspace.reset() }
     }
-    NocturneMenu {
+    S.Menu {
         id: add
         objectName: "addPanelMenu"
-        MenuRow { text: "Details"; onTriggered: root.workspace.add("details") }
-        MenuRow { text: "Lyrics"; onTriggered: root.workspace.add("lyrics") }
-        MenuRow { text: "Artwork"; onTriggered: root.workspace.add("artwork") }
-        MenuRow { text: "Queue"; onTriggered: root.workspace.add("queue") }
+        S.MenuItem { text: "Details"; onTriggered: root.workspace.add("details") }
+        S.MenuItem { text: "Lyrics"; onTriggered: root.workspace.add("lyrics") }
+        S.MenuItem { text: "Artwork"; onTriggered: root.workspace.add("artwork") }
+        S.MenuItem { text: "Queue"; onTriggered: root.workspace.add("queue") }
     }
 
     WorkspacesDialog {

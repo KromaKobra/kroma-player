@@ -1,7 +1,7 @@
 import QtQuick
 
 // Menu bindings read the shared cached state; opening a menu never queries SQL.
-MenuRow {
+ActionMenuItem {
     id: root
     property string contentType: ""
     property int contentId: -1

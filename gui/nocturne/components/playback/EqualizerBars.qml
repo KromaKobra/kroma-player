@@ -1,13 +1,13 @@
 import QtQuick
-import Nocturne
+import Quilt.Style as S
 
-import App
 // Animated three-bar level meter marking the row that is playing. Pauses with
 // the music, which makes the paused state readable at a glance.
 Row {
     id: root
+    readonly property S.ThemeInstance theme: S.ThemeScope.instance
 
-    property color color: Theme.accent
+    property color color: theme.palette.accent
     property bool playing: true
     property real barWidth: 2.5
     property int maxHeight: 14
@@ -34,7 +34,7 @@ Row {
             height: root.maxHeight * modelData.min
 
             SequentialAnimation on height {
-                running: root.playing && root.visible && !Appearance.reducedMotion
+                running: root.playing && root.visible && !S.Theme.reduceMotion
                 loops: Animation.Infinite
                 alwaysRunToEnd: false
 
@@ -61,8 +61,8 @@ Row {
             }
 
             Behavior on height {
-                enabled: !root.playing && !Appearance.reducedMotion
-                NumberAnimation { duration: Theme.normal; easing.type: Theme.easing }
+                enabled: !root.playing
+                NumberAnimation { duration: theme.motion.duration; easing.type: theme.motion.easing }
             }
         }
     }

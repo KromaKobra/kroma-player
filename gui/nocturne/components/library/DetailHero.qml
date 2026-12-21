@@ -1,6 +1,6 @@
 import QtQuick
+import Quilt.Controls as C
 import Quilt.Style as S
-import Nocturne
 import App
 import "../artwork"
 import "../chips"
@@ -21,6 +21,8 @@ import "../controls"
 // without either of them knowing about the other.
 Item {
     id: root
+    readonly property S.ThemeInstance theme: S.ThemeScope.instance
+    readonly property S.Part artworkShape: S.Part { name: "artwork"; kind: S.Part.Item; theme: S.ThemeScope.instance; showFace: false }
 
     // What it is, in small caps above the name — "PLAYLIST", "ARTIST", "ALBUM".
     property string kicker: ""
@@ -29,7 +31,7 @@ Item {
 
     // A square sleeve for a record, a circle for a person. That is the whole
     // visual difference between the three pages, and it is one number.
-    property real artRadius: Theme.radiusLg
+    property real artRadius: artworkShape.style?.radius ?? theme.metrics.radius
     // The placeholder's disc glyph belongs to artwork, not to a face; the
     // artist page turns it off and keeps only the initial.
     property bool artGlyph: true
@@ -110,29 +112,29 @@ Item {
         onClicked: root.menuRequested()
     }
 
-    IconButton {
+    C.IconButton {
         objectName: "heroBack"
         // A live panel has its history in its heading.
         visible: root.showBack && !root.Window.window?.workspace
         anchors.left: parent.left
-        anchors.leftMargin: root.compact ? Theme.gapXs : Theme.gapLg
+        anchors.leftMargin: root.compact ? theme.metrics.spacingTiny : theme.metrics.spacingLarge
         anchors.top: parent.top
-        anchors.topMargin: root.compact ? Theme.gapXs : Theme.gap
-        icon: "chevronLeft"
-        iconSize: 19
-        diameter: 34
-        tooltip: root.backTooltip
+        anchors.topMargin: root.compact ? theme.metrics.spacingTiny : theme.metrics.spacing
+        iconName: "chevron-left"
+        implicitWidth: 34
+        implicitHeight: implicitWidth
+        tip: root.backTooltip
         onClicked: root.backRequested()
     }
 
     Row {
         anchors.left: parent.left
-        anchors.leftMargin: root.compact ? Theme.gap : Theme.gapXl
+        anchors.leftMargin: root.compact ? theme.metrics.spacing : theme.metrics.spacingHuge
         anchors.right: parent.right
-        anchors.rightMargin: root.compact ? Theme.gap : Theme.gapXl
+        anchors.rightMargin: root.compact ? theme.metrics.spacing : theme.metrics.spacingHuge
         anchors.bottom: parent.bottom
-        anchors.bottomMargin: root.compact ? Theme.gap : Theme.gapLg
-        spacing: root.compact ? Theme.gap : Theme.gapLg
+        anchors.bottomMargin: root.compact ? theme.metrics.spacing : theme.metrics.spacingLarge
+        spacing: root.compact ? theme.metrics.spacing : theme.metrics.spacingLarge
 
         CoverArt {
             id: heroArt
@@ -150,25 +152,23 @@ Item {
             width: parent.width - heroArt.width - parent.spacing
             spacing: root.compact ? 4 : 8
 
-            Text {
+            C.Label {
                 width: parent.width
                 elide: Text.ElideRight
                 text: root.kicker + (root.crowded && root.trackCount > 0
                     ? " · " + Fmt.count(root.trackCount, "track").toUpperCase() : "")
-                color: Theme.accentAlt
-                font.family: Theme.fontFamily
-                font.pixelSize: Theme.fzMicro
+                color: theme.palette.accent2
+                textStyle: "micro"
                 font.weight: Font.DemiBold
                 font.letterSpacing: 1.6
             }
 
-            Text {
+            C.Label {
                 width: parent.width
                 text: root.title
                 elide: Text.ElideRight
-                color: Theme.text
-                font.family: Theme.displayFamily
-                font.pixelSize: root.compact ? 22 : Theme.fzHero
+                color: theme.palette.text
+                textStyle: root.compact ? "heading" : "hero"
                 font.weight: Font.DemiBold
                 font.letterSpacing: root.compact ? -0.3 : -1
             }
@@ -182,23 +182,22 @@ Item {
 
                 Row {
                     id: transportRow
-                    spacing: Theme.gapSm
+                    spacing: theme.metrics.spacingSmall
 
-                    AppButton {
+                    C.Button {
                         objectName: "heroPlay"
                         text: "Play"
                         iconName: root.compact ? "" : "play"
-                        hPadding: root.compact ? 12 : 16
-                        variant: "filled"
-                        enabledAction: root.canPlay
+                        horizontalPadding: root.compact ? 12 : 16
+                        primary: true
+                        enabled: root.canPlay
                         onClicked: root.playRequested()
                     }
-                    AppButton {
+                    C.Button {
                         text: "Shuffle"
                         iconName: root.compact ? "" : "shuffle"
-                        hPadding: root.compact ? 12 : 16
-                        variant: "soft"
-                        enabledAction: root.canShuffle
+                        horizontalPadding: root.compact ? 12 : 16
+                        enabled: root.canShuffle
                         onClicked: root.shuffleRequested()
                     }
 
@@ -208,13 +207,13 @@ Item {
                     Row {
                         spacing: 6
 
-                        AppButton {
+                        C.Button {
                             visible: !root.crowded
                             text: Fmt.count(root.trackCount, "track")
                                   + (root.trackCount > 0
                                      ? " · " + Fmt.longDuration(root.totalDuration) : "")
-                            variant: "ghost"
-                            enabledAction: false
+                            flat: true
+                            enabled: false
                         }
 
                         CompleteMark {
@@ -242,9 +241,9 @@ Item {
                 // never moves.
                 ContributorChips {
                     anchors.left: transportRow.right
-                    anchors.leftMargin: root.compact ? Theme.gapXs : Theme.gapLg
+                    anchors.leftMargin: root.compact ? theme.metrics.spacingTiny : theme.metrics.spacingLarge
                     anchors.right: rightRow.left
-                    anchors.rightMargin: root.compact ? Theme.gapXs : Theme.gapLg
+                    anchors.rightMargin: root.compact ? theme.metrics.spacingTiny : theme.metrics.spacingLarge
                     anchors.verticalCenter: transportRow.verticalCenter
 
                     // A narrow window leaves a gap that is nearly nothing, and a
@@ -259,15 +258,14 @@ Item {
                     id: rightRow
                     anchors.right: parent.right
                     anchors.verticalCenter: transportRow.verticalCenter
-                    spacing: Theme.gapXs
+                    spacing: theme.metrics.spacingTiny
 
-                    AppButton {
+                    C.Button {
                         anchors.verticalCenter: parent.verticalCenter
                         text: "Export"
                         iconName: "download"
-                        variant: "soft"
                         visible: root.showExport && !root.compact
-                        enabledAction: root.canExport
+                        enabled: root.canExport
                         onClicked: root.exportRequested()
                     }
 
@@ -276,12 +274,12 @@ Item {
                         width: 32
                         height: 32
 
-                        IconButton {
+                        C.IconButton {
                             anchors.fill: parent
-                            icon: "more"
-                            iconSize: 18
-                            diameter: 32
-                            tooltip: "More"
+                            iconName: "more"
+                            implicitWidth: 32
+                            implicitHeight: implicitWidth
+                            tip: "More"
                             onClicked: root.menuRequested()
                         }
 
@@ -302,20 +300,21 @@ Item {
                             width: 16
                             height: 16
                             radius: width / 2
-                            color: Theme.bg
+                            color: theme.palette.canvas
                             visible: root.menuAlert
 
-                            Icon {
+                            S.Icon {
+                                theme: S.ThemeScope.instance
                                 anchors.centerIn: parent
                                 name: "warning"
                                 size: 11
-                                strokeWidth: 2.0
-                                color: Theme.warning
+                                strokeWidth: 1.0
+                                color: theme.palette.warning
                             }
 
                             HoverHandler { id: alertHover }
 
-                            NocturneTooltip {
+                            S.ToolTip {
                                 text: root.menuAlertTooltip
                                 visible: alertPip.visible && alertHover.hovered
                                         && root.menuAlertTooltip !== ""

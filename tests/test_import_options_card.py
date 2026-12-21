@@ -231,7 +231,7 @@ def test_turning_everything_off_stops_the_button_rather_than_the_run(card):
         _row(window, ext).toggled.emit(False)
     _settle(qt_app)
 
-    assert confirm.property("enabledAction") is False
+    assert confirm.property("enabled") is False
 
 
 def test_cancelling_throws_the_scan_away(card):

@@ -217,3 +217,29 @@ def test_shift_range_and_ctrl_toggle_distinguish_duplicate_recordings(table):
     assert model.selectedRows() == [1, 3, 4]
     call(root, "clearSelection")
     assert model.selectedRows() == []
+
+
+@pytest.mark.speed
+def test_delegate_creation_and_scrolling(table):
+    """Exercise real delegates (including glyphs), without display refresh waits."""
+    from time import perf_counter
+
+    from speed import SLOWER_MACHINE
+
+    root, view, model, row, _, _, settle = table
+    start = perf_counter()
+    root.window().resize(900, 1800)
+    settle()
+    row(24)
+    creation = perf_counter() - start
+    root.window().resize(900, 300)
+    settle()
+    start = perf_counter()
+    for i in range(90):
+        view.setProperty("contentY", i * 58)
+        settle()
+    row(90)
+    scrolling = perf_counter() - start
+    print(f"delegate creation {creation:.3f}s, scrolling {scrolling:.3f}s")
+    assert creation < 1 * SLOWER_MACHINE
+    assert scrolling < 2 * SLOWER_MACHINE

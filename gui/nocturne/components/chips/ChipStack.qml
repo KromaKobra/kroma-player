@@ -1,5 +1,6 @@
 import QtQuick
-import Nocturne
+import Quilt.Style as S
+import Quilt.Controls as C
 import "../artwork"
 
 // A row of faces packed so they overlap, each one opening into a full chip
@@ -31,6 +32,7 @@ import "../artwork"
 // how many are left rather than pretending there were none.
 Item {
     id: root
+    readonly property S.ThemeInstance theme: S.ThemeScope.instance
 
     // Pre-ordered by the caller and never re-sorted here: the order encodes a
     // ranking this component cannot see, and it is also the layering.
@@ -256,7 +258,11 @@ Item {
 
             // Built for everyone, drawn only while it fits. A Row skips an
             // invisible child, so hiding one also closes the gap it left.
-            delegate: Rectangle {
+            delegate: S.Part {
+                name: "chip"
+                kind: S.Part.Button
+                theme: S.ThemeScope.instance
+                hovered: chip.expanded
                 id: chip
                 objectName: "contributorChip"
                 required property int index
@@ -300,11 +306,10 @@ Item {
                 // pointer is over.
                 width: chip.expanded ? chip.fullWidth : chip.restWidth
                 Behavior on width {
-                    NumberAnimation { duration: Theme.normal; easing.type: Theme.easing }
+                    NumberAnimation { duration: theme.motion.duration; easing.type: theme.motion.easing }
                 }
 
                 height: root.heightAt(chip.index)
-                radius: height / 2
                 // So a half-grown chip does not spill the name it has not made
                 // room for yet. Safe over the avatar, which rounds itself
                 // through MultiEffect rather than by clipping.
@@ -315,11 +320,6 @@ Item {
                 // tests in reverse paint order, so a press in the overlap lands
                 // on the chip drawn over it — the one being pointed at.
                 z: chip.expanded ? root.count + 1 : root.count - chip.index
-
-                color: chip.expanded ? Theme.raised : Theme.sunken
-                border.width: 1
-                border.color: Theme.line
-                Behavior on color { ColorAnimation { duration: Theme.fast } }
 
                 // Pushing right inside a clipped strip slides the tail under the
                 // clip, which is fine — the tail is the part already being
@@ -343,7 +343,7 @@ Item {
                        ? -Math.min(chip.overhang, chip.fullWidth - chip.restWidth)
                        : 0
                     Behavior on x {
-                        NumberAnimation { duration: Theme.normal; easing.type: Theme.easing }
+                        NumberAnimation { duration: theme.motion.duration; easing.type: theme.motion.easing }
                     }
                 }
 
@@ -369,23 +369,22 @@ Item {
                         showPlaceholderGlyph: false
                     }
 
-                    Text {
+                    C.Label {
                         objectName: "contributorLabel"
                         anchors.verticalCenter: parent.verticalCenter
                         text: chip.modelData[root.labelKey] || ""
-                        color: Theme.text
-                        font.family: Theme.fontFamily
+                        color: theme.palette.text
                         // A step up on a prominent chip rather than a scale of
                         // its own: two sizes across the strip, both of them
                         // already in the theme, and the larger name reads as
                         // the emphasis it is instead of as a zoom of the
                         // smaller one.
-                        font.pixelSize: chip.chipScale > 1 ? Theme.fzBody : Theme.fzSmall
+                        textStyle: chip.chipScale > 1 ? "body" : "small"
 
                         // Shorter than the slide, so the name lands once there is
                         // room for it rather than smearing across the growth.
                         opacity: chip.expanded ? 1 : 0
-                        Behavior on opacity { NumberAnimation { duration: Theme.fast } }
+                        Behavior on opacity { NumberAnimation { duration: theme.motion.durationFast } }
                     }
                 }
 
@@ -402,14 +401,18 @@ Item {
                     onClicked: root.entityOpened(chip.modelData[root.idKey])
                 }
 
-                NocturneTooltip {
+                S.ToolTip {
                     text: root.tooltipFn ? root.tooltipFn(chip.modelData) : ""
                     visible: chipHover.containsMouse && text !== ""
                 }
             }
         }
 
-        Rectangle {
+        S.Part {
+            name: "chip"
+            kind: S.Part.Button
+            theme: S.ThemeScope.instance
+            hovered: overflowHover.hovered
             id: overflowChip
             objectName: "contributorOverflow"
             visible: root.hidden > 0
@@ -419,16 +422,11 @@ Item {
             // would be claiming the emphasis the large chips are for.
             height: root.chipHeight
             anchors.verticalCenter: parent.verticalCenter
-            radius: height / 2
             // Under the last face, the way every chip is under the one before
             // it: the stack keeps reading left to right right to its end.
             z: 0
-            color: overflowHover.hovered ? Theme.raised : Theme.sunken
-            border.width: 1
-            border.color: Theme.line
-            Behavior on color { ColorAnimation { duration: Theme.fast } }
 
-            Text {
+            C.Label {
                 anchors.centerIn: parent
                 // Centred in the part of the chip that is not under the last
                 // face, rather than in the chip. The count is the one thing in
@@ -440,14 +438,12 @@ Item {
                 // Faint, not text: this is a count of what is missing rather
                 // than a name, and it should not compete with the pictures that
                 // did fit.
-                color: Theme.faint
-                font.family: Theme.fontFamily
-                font.pixelSize: Theme.fzSmall
+                textStyle: "meta"
             }
 
             HoverHandler { id: overflowHover }
 
-            NocturneTooltip {
+            S.ToolTip {
                 text: root.hiddenNames()
                 visible: overflowChip.visible && overflowHover.hovered
             }

@@ -1,6 +1,6 @@
 import QtQuick
+import Quilt.Style as S
 import QtQuick.Controls
-import Nocturne
 import App
 import "../controls"
 import "../tracks"
@@ -9,6 +9,8 @@ import "../tracks/TrackColumns.js" as Catalog
 // Artist and album adapters supply their own model, delegate and labels.
 Item {
     id: root
+    readonly property S.ThemeInstance theme: S.ThemeScope.instance
+    readonly property S.Part artworkShape: S.Part { name: "artwork"; kind: S.Part.Item; theme: S.ThemeScope.instance; showFace: false }
     required property string viewKey
     required property var model
     required property Component delegate
@@ -70,11 +72,11 @@ Item {
         onEditRequested: root.editRequested(root.menuEntity.id)
     }
     readonly property int headerHeight: !ViewPrefs[viewKey + "Grid"] && columnLayout && count > 0 ? 24 : 0
-    readonly property real leadWidth: Catalog.NUM_W + Theme.gap
+    readonly property real leadWidth: Catalog.NUM_W + theme.metrics.spacing
         + (activeView && activeView.listMode ? activeView.artSize
-           : ViewPrefs[viewKey + "Compact"] ? 30 : 48) + Theme.gap
+           : ViewPrefs[viewKey + "Compact"] ? 30 : 48) + theme.metrics.spacing
     function pushBudget() {
-        if (columnLayout) columnLayout.setBudget(collection.width - 16 - leadWidth, Theme.gap)
+        if (columnLayout) columnLayout.setBudget(collection.width - 16 - leadWidth, theme.metrics.spacing)
     }
     onColumnLayoutChanged: pushBudget()
     onLeadWidthChanged: pushBudget()
@@ -82,7 +84,7 @@ Item {
     property string emptyTitle: ""
     property string emptyDescription: ""
     property bool roundArtwork: false
-    property real artworkRadius: Theme.radiusLg
+    property real artworkRadius: artworkShape.style?.radius ?? theme.metrics.radius
     readonly property int count: collection.count
     readonly property int tileSize: Math.max(120, Math.min(300, ViewPrefs[viewKey + "TileSize"]))
     function openOptions(anchor) { options.openFor(anchor) }
@@ -104,7 +106,7 @@ Item {
         viewKey: root.viewKey
         viewportWidth: collection.activeView ? collection.activeView.width : collection.width
         leadingSeparator: root.allowCreate
-        MenuRow {
+        ActionMenuItem {
             text: "New playlist…"; iconName: "plus"
             visible: root.allowCreate; height: visible ? implicitHeight : 0
             onTriggered: root.createRequested()
@@ -118,7 +120,7 @@ Item {
         visible: root.headerHeight > 0
         height: root.headerHeight
         anchors.left: parent.left; anchors.right: parent.right
-        sideMargin: Theme.gapXl + 8
+        sideMargin: theme.metrics.spacingHuge + 8
         leadWidth: root.leadWidth
         trailWidth: 0
         layout: root.columnLayout
@@ -144,12 +146,12 @@ Item {
         anchors.topMargin: root.headerHeight
         controller: root
         onWidthChanged: root.pushBudget()
-        anchors.leftMargin: Theme.gapXl
-        anchors.rightMargin: Theme.gapXl
+        anchors.leftMargin: theme.metrics.spacingHuge
+        anchors.rightMargin: theme.metrics.spacingHuge
         model: root.model
         delegate: root.delegate
         viewObjectName: root.viewKey + "CollectionView"
-        scrollBarInset: Theme.gapXl
+        scrollBarInset: theme.metrics.spacingHuge
         listMode: !ViewPrefs[root.viewKey + "Grid"]
         compact: ViewPrefs[root.viewKey + "Compact"]
         tileSize: root.tileSize

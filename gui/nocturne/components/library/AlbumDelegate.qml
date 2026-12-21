@@ -1,5 +1,4 @@
 import QtQuick
-import Nocturne
 
 LibraryCard {
     required property int index

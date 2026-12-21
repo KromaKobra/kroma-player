@@ -74,6 +74,7 @@ S.ThemeSpec {
         checkSize: 18
         trackThickness: 4
         thumbSize: 12
+        glyphSize: 16
     }
 
     motion {

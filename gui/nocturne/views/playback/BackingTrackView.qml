@@ -1,6 +1,7 @@
 import QtQuick
+import Quilt.Style as S
+import Quilt.Controls as C
 import QtQuick.Controls
-import Nocturne
 import App
 import "../../components/controls"
 
@@ -13,6 +14,7 @@ import "../../components/controls"
 // being ready, and degrades to an explanation when no plugin is on.
 Item {
     id: root
+    readonly property S.ThemeInstance theme: S.ThemeScope.instance
 
     property bool active: false
 
@@ -46,11 +48,11 @@ Item {
                   ? backingVM.completedCount + " of " + backingVM.jobCount + " done"
                   : "Make an instrumental of any track in your library"
 
-        AppButton {
+        C.Button {
             anchors.verticalCenter: parent.verticalCenter
             text: "Back"
-            iconName: "chevronDown"
-            variant: "ghost"
+            iconName: "chevron-down"
+            flat: true
             onClicked: root.done()
         }
     }
@@ -59,59 +61,53 @@ Item {
 
     // Who makes them, and whether it is ready to — in the plugin's own words.
     // This is the one place the "nothing is set up" story gets told.
-    Rectangle {
+    S.Part {
+        name: "card"
+        kind: S.Part.Panel
+        theme: S.ThemeScope.instance
         id: statusCard
         objectName: "backingStatusCard"
         anchors.top: header.bottom
         anchors.left: parent.left
         anchors.right: parent.right
-        anchors.leftMargin: Theme.gapXl
-        anchors.rightMargin: Theme.gapXl
-        height: statusColumn.implicitHeight + Theme.gap * 2
-        radius: Theme.radius
-        color: Theme.alpha(Theme.card, 0.72)
-        border.width: 1
-        border.color: Theme.line
+        anchors.leftMargin: theme.metrics.spacingHuge
+        anchors.rightMargin: theme.metrics.spacingHuge
+        height: statusColumn.implicitHeight + theme.metrics.spacing * 2
 
         Column {
             id: statusColumn
             anchors.left: parent.left
             anchors.right: statusActions.left
             anchors.verticalCenter: parent.verticalCenter
-            anchors.leftMargin: Theme.gap
-            anchors.rightMargin: Theme.gap
+            anchors.leftMargin: theme.metrics.spacing
+            anchors.rightMargin: theme.metrics.spacing
             spacing: 4
 
-            Text {
+            C.Label {
                 text: "MADE BY"
                 visible: backingVM.available
-                color: Theme.faint
-                font.family: Theme.fontFamily
-                font.pixelSize: Theme.fzMicro
+                color: theme.palette.textTertiary
+                textStyle: "micro"
                 font.weight: Font.DemiBold
                 font.letterSpacing: 0.8
             }
 
-            Text {
+            C.Label {
                 width: parent.width
                 elide: Text.ElideRight
                 visible: backingVM.available
                 text: backingVM.makerName
-                color: Theme.text
-                font.family: Theme.fontFamily
-                font.pixelSize: Theme.fzBody
-                font.weight: Font.DemiBold
+                textStyle: "bodyStrong"
             }
 
-            Text {
+            C.Label {
                 objectName: "backingStatusText"
                 width: parent.width
                 wrapMode: Text.WordWrap
                 color: !backingVM.available || backingVM.isCheckingStatus
                        || backingVM.statusReady || backingVM.status === ""
-                       ? Theme.faint : Theme.danger
-                font.family: Theme.fontFamily
-                font.pixelSize: Theme.fzSmall
+                       ? theme.palette.textTertiary : theme.palette.error
+                textStyle: "small"
                 text: {
                     if (!backingVM.available)
                         return "No enabled plugin makes backing tracks. Install or "
@@ -129,24 +125,22 @@ Item {
         Row {
             id: statusActions
             anchors.right: parent.right
-            anchors.rightMargin: Theme.gap
+            anchors.rightMargin: theme.metrics.spacing
             anchors.verticalCenter: parent.verticalCenter
-            spacing: Theme.gapSm
+            spacing: theme.metrics.spacingSmall
 
-            AppButton {
+            C.Button {
                 text: "Check again"
-                variant: "ghost"
-                fontSize: Theme.fzSmall
+                flat: true
                 visible: backingVM.available
-                enabledAction: !backingVM.isCheckingStatus
+                enabled: !backingVM.isCheckingStatus
                 onClicked: backingVM.checkStatus()
             }
-            AppButton {
+            C.Button {
                 objectName: "backingPluginSettings"
                 text: "Plugin settings"
                 iconName: "settings"
-                variant: "ghost"
-                fontSize: Theme.fzSmall
+                flat: true
                 onClicked: root.settingsRequested()
             }
         }
@@ -154,35 +148,31 @@ Item {
 
     // -------------------------------------------------------------- progress
 
-    Rectangle {
+    S.Part {
+        name: "card"
+        kind: S.Part.Panel
+        theme: S.ThemeScope.instance
         id: progressStrip
         anchors.top: statusCard.bottom
-        anchors.topMargin: Theme.gapSm
+        anchors.topMargin: theme.metrics.spacingSmall
         anchors.left: parent.left
         anchors.right: parent.right
-        anchors.leftMargin: Theme.gapXl
-        anchors.rightMargin: Theme.gapXl
+        anchors.leftMargin: theme.metrics.spacingHuge
+        anchors.rightMargin: theme.metrics.spacingHuge
         height: 56
-        radius: Theme.radius
-        color: Theme.alpha(Theme.card, 0.72)
-        border.width: 1
-        border.color: Theme.line
 
         Column {
             anchors.left: parent.left
-            anchors.leftMargin: Theme.gap
+            anchors.leftMargin: theme.metrics.spacing
             anchors.right: actions.left
-            anchors.rightMargin: Theme.gap
+            anchors.rightMargin: theme.metrics.spacing
             anchors.verticalCenter: parent.verticalCenter
             spacing: 2
 
-            Text {
+            C.Label {
                 width: parent.width
                 elide: Text.ElideRight
-                color: Theme.text
-                font.family: Theme.fontFamily
-                font.pixelSize: Theme.fzBody
-                font.weight: Font.DemiBold
+                textStyle: "bodyStrong"
                 text: backingVM.isRunning
                       ? backingVM.activeTitle
                       : (backingVM.jobCount === 0
@@ -190,12 +180,10 @@ Item {
                          : Fmt.count(backingVM.jobCount, "track") + " queued")
             }
 
-            Text {
+            C.Label {
                 width: parent.width
                 elide: Text.ElideRight
-                color: Theme.faint
-                font.family: Theme.fontFamily
-                font.pixelSize: Theme.fzSmall
+                textStyle: "meta"
                 text: backingVM.isRunning
                       ? (backingVM.activeStage + " · " + backingVM.activeProgress + "%")
                       : (backingVM.failedCount > 0
@@ -208,29 +196,29 @@ Item {
         Row {
             id: actions
             anchors.right: parent.right
-            anchors.rightMargin: Theme.gap
+            anchors.rightMargin: theme.metrics.spacing
             anchors.verticalCenter: parent.verticalCenter
-            spacing: Theme.gapSm
+            spacing: theme.metrics.spacingSmall
 
-            AppButton {
+            C.Button {
                 objectName: "backingGenerateButton"
                 text: "Generate"
                 iconName: "sparkle"
-                variant: "filled"
+                primary: true
                 visible: !backingVM.isRunning
-                enabledAction: backingVM.available && backingVM.jobCount > 0
+                enabled: backingVM.available && backingVM.jobCount > 0
                                && backingVM.completedCount < backingVM.jobCount
                 onClicked: backingVM.generate()
             }
-            AppButton {
+            C.Button {
                 text: "Cancel"
-                variant: "ghost"
+                flat: true
                 visible: backingVM.isRunning
                 onClicked: backingVM.cancel()
             }
-            AppButton {
+            C.Button {
                 text: "Clear"
-                variant: "ghost"
+                flat: true
                 visible: !backingVM.isRunning && backingVM.completedCount > 0
                 onClicked: backingVM.clearFinished()
             }
@@ -245,7 +233,7 @@ Item {
             anchors.margins: 1
             height: 2
             radius: 1
-            color: Theme.accent
+            color: theme.palette.accent
             visible: backingVM.jobCount > 0
             width: {
                 if (backingVM.jobCount === 0)
@@ -256,7 +244,7 @@ Item {
                 return (parent.width - 2) * Math.min(
                     1, (whole + partial) / backingVM.jobCount)
             }
-            Behavior on width { NumberAnimation { duration: Theme.normal } }
+            Behavior on width { NumberAnimation { duration: theme.motion.duration } }
         }
     }
 
@@ -268,17 +256,17 @@ Item {
         flickDeceleration: 3000
         ScrollGesture { target: jobList }
         anchors.top: progressStrip.bottom
-        anchors.topMargin: Theme.gap
+        anchors.topMargin: theme.metrics.spacing
         anchors.left: parent.left
         anchors.right: parent.right
         anchors.bottom: parent.bottom
-        anchors.leftMargin: Theme.gapXl
-        anchors.rightMargin: Theme.gapXl
+        anchors.leftMargin: theme.metrics.spacingHuge
+        anchors.rightMargin: theme.metrics.spacingHuge
         clip: true
         spacing: 2
         model: backingVM
 
-        ScrollBar.vertical: EdgeScrollBar {
+        ScrollBar.vertical: PaneScrollBar {
             parent: jobList.parent
             anchors.top: jobList.top
             anchors.bottom: jobList.bottom
@@ -286,7 +274,7 @@ Item {
             visible: jobList.visible && needed
         }
 
-        delegate: Rectangle {
+        delegate: S.Part {
             id: jobRow
             required property int trackId
             required property string title
@@ -297,14 +285,15 @@ Item {
 
             width: jobList.width
             height: 52
-            radius: Theme.radiusSm
-            color: rowMouse.containsMouse ? Theme.alpha(Theme.text, 0.04) : "transparent"
+            name: "listRow"
+            kind: S.Part.Item
+            theme: S.ThemeScope.instance
+            hovered: rowMouse.containsMouse
             // Finished work recedes; what is still to come stays legible.
             opacity: (state === "done" || state === "cancelled") ? 0.55 : 1
 
-            Behavior on color { ColorAnimation { duration: Theme.fast } }
-
-            Icon {
+            S.Icon {
+                theme: S.ThemeScope.instance
                 id: stateIcon
                 anchors.left: parent.left
                 anchors.leftMargin: 12
@@ -314,29 +303,27 @@ Item {
                     : jobRow.state === "failed" ? "x"
                     : jobRow.state === "cancelled" ? "x"
                     : jobRow.state === "running" ? "sparkle" : "clock"
-                color: jobRow.state === "done" ? Theme.accent
-                     : jobRow.state === "failed" ? Theme.danger
-                     : jobRow.state === "running" ? Theme.accent : Theme.faint
+                color: jobRow.state === "done" ? theme.palette.accent
+                     : jobRow.state === "failed" ? theme.palette.error
+                     : jobRow.state === "running" ? theme.palette.accent : theme.palette.textTertiary
             }
 
             Column {
                 anchors.left: stateIcon.right
-                anchors.leftMargin: Theme.gap
+                anchors.leftMargin: theme.metrics.spacing
                 anchors.right: removeButton.left
-                anchors.rightMargin: Theme.gapSm
+                anchors.rightMargin: theme.metrics.spacingSmall
                 anchors.verticalCenter: parent.verticalCenter
                 spacing: 2
 
-                Text {
+                C.Label {
                     width: parent.width
                     text: jobRow.title
                     elide: Text.ElideRight
-                    color: Theme.text
-                    font.family: Theme.fontFamily
-                    font.pixelSize: Theme.fzBody
+                    textStyle: "body"
                 }
 
-                Text {
+                C.Label {
                     width: parent.width
                     elide: Text.ElideRight
                     text: {
@@ -350,24 +337,23 @@ Item {
                             return "Cancelled"
                         return jobRow.artist
                     }
-                    color: jobRow.state === "failed" ? Theme.danger : Theme.faint
-                    font.family: Theme.fontFamily
-                    font.pixelSize: Theme.fzTiny
+                    color: jobRow.state === "failed" ? theme.palette.error : theme.palette.textTertiary
+                    textStyle: "fine"
                 }
             }
 
-            IconButton {
+            C.IconButton {
                 id: removeButton
                 anchors.right: parent.right
                 anchors.rightMargin: 8
                 anchors.verticalCenter: parent.verticalCenter
-                icon: "x"
-                iconSize: 14
-                diameter: 26
+                iconName: "x"
+                implicitWidth: 26
+                implicitHeight: implicitWidth
                 // The running job leaves through Cancel, not by being deleted
                 // out from under itself.
                 visible: jobRow.state !== "running"
-                tooltip: "Remove"
+                tip: "Remove"
                 onClicked: backingVM.removeJob(jobRow.trackId)
             }
 
@@ -384,32 +370,28 @@ Item {
                 anchors.bottom: parent.bottom
                 height: 2
                 radius: 1
-                color: Theme.accent
+                color: theme.palette.accent
                 visible: jobRow.state === "running"
                 width: parent.width * jobRow.progress / 100
-                Behavior on width { NumberAnimation { duration: Theme.normal } }
+                Behavior on width { NumberAnimation { duration: theme.motion.duration } }
             }
         }
 
         // Empty state.
         Column {
             anchors.centerIn: parent
-            spacing: Theme.gapSm
+            spacing: theme.metrics.spacingSmall
             visible: backingVM.jobCount === 0
 
-            Icon {
+            EmptyGlyph {
                 anchors.horizontalCenter: parent.horizontalCenter
                 name: "mic"
-                size: 34
-                color: Theme.alpha(Theme.text, 0.18)
             }
-            Text {
+            C.Label {
                 anchors.horizontalCenter: parent.horizontalCenter
                 text: "Nothing queued — pick tracks and choose "
                     + "“Generate backing track”"
-                color: Theme.faint
-                font.family: Theme.fontFamily
-                font.pixelSize: Theme.fzBody
+                textStyle: "tertiary"
             }
         }
     }

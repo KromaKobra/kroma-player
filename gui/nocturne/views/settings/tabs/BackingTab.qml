@@ -1,5 +1,4 @@
 import QtQuick
-import Nocturne
 import "../../../components/settings"
 
 SettingsPane {

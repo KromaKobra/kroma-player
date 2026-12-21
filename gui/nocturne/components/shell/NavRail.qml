@@ -1,7 +1,7 @@
 import QtQuick
+import Quilt.Controls as C
 import Quilt.Style as S
 import QtQuick.Controls
-import Nocturne
 import App
 import "../artwork"
 import "../docking/Workspace.js" as Workspace
@@ -13,6 +13,7 @@ import "../controls"
 // own; the window says which tab is current through `currentIndex`.
 Item {
     id: root
+    readonly property S.ThemeInstance theme: S.ThemeScope.instance
     property int currentIndex: 0
     property int libraryMode: 0
     property real expandedWidth: 240
@@ -53,18 +54,18 @@ Item {
     signal pinActivated(string contentType, int contentId)
 
     readonly property var mainItems: [
-        { view: 13, icon: "navHome", label: "Home" },
-        { view: 1, icon: "navQueue", label: "Queue" },
-        { view: 2, icon: "navSearch", label: "Search" },
+        { view: 13, icon: "nav-home", label: "Home" },
+        { view: 1, icon: "nav-queue", label: "Queue" },
+        { view: 2, icon: "nav-search", label: "Search" },
         { view: 0, icon: "stage-mic", label: "Lyrics" },
         { view: Workspace.detailsView, icon: "info", label: "Details" },
-        { view: 4, mode: 0, icon: "navSong", label: "Songs", group: "Library" },
-        { view: 4, mode: 2, icon: "navAlbum", label: "Albums" },
-        { view: 4, mode: 1, icon: "navArtist", label: "Artists" },
-        { view: 3, icon: "navPlaylist", label: "Playlists" },
-        { view: 8, icon: "navImport", label: "Import", group: "Tools" }
+        { view: 4, mode: 0, icon: "nav-song", label: "Songs", group: "Library" },
+        { view: 4, mode: 2, icon: "nav-album", label: "Albums" },
+        { view: 4, mode: 1, icon: "nav-artist", label: "Artists" },
+        { view: 3, icon: "nav-playlist", label: "Playlists" },
+        { view: 8, icon: "nav-import", label: "Import", group: "Tools" }
     ]
-    readonly property var settingsItem: ({ view: 5, icon: "navSettings", label: "Settings" })
+    readonly property var settingsItem: ({ view: 5, icon: "nav-settings", label: "Settings" })
     readonly property var items: mainItems.concat([settingsItem])
     readonly property int currentSlot: {
         if (pages) return items.findIndex(entry => isCurrent(entry) && isOnScreen(entry))
@@ -105,9 +106,9 @@ Item {
         visible: root.drawSurface
         anchors.right: parent.right
         height: parent.height; width: 1
-        color: Theme.panelLine
+        color: theme.palette.border
     }
-    Button {
+    C.Button {
         id: toggleButton
         objectName: "sidebarToggle"
         // One control retains focus and identity in both presentations. Its
@@ -123,21 +124,17 @@ Item {
         opacity: root.toggleRowProgress > 0 || root.resizing || root.hovered || root.headerHovered
             || hovered || activeFocus ? 1 : 0
         Behavior on opacity {
-            NumberAnimation { duration: root.reducedMotion ? 0 : Theme.fast }
+            enabled: !root.reducedMotion
+            NumberAnimation { duration: theme.motion.durationFast }
         }
         Accessible.name: resizeHandle.previewCollapsed ? "Expand sidebar" : "Collapse sidebar"
         onClicked: root.toggle()
-        background: Rectangle {
-            radius: 8
-            color: toggleButton.down ? Theme.alpha(Theme.text, 0.12)
-                : toggleButton.hovered ? Theme.alpha(Theme.text, 0.06) : "transparent"
-            border.width: toggleButton.visualFocus ? 1 : 0
-            border.color: Theme.accent
-        }
+        horizontalPadding: 0
+        styleName: "navigation"
         contentItem: Item {
-            Icon { anchors.centerIn: parent; name: "navSidebar"; size: 18; color: Theme.dim }
+            S.Icon { theme: S.ThemeScope.instance; anchors.centerIn: parent; name: "nav-sidebar"; size: 18; color: theme.palette.textSecondary }
         }
-        NocturneTooltip {
+        S.ToolTip {
             text: toggleButton.Accessible.name + " (Ctrl+B)"
             visible: toggleButton.hovered
         }
@@ -164,27 +161,27 @@ Item {
         anchors.rightMargin: root.labelOpacity > .5 ? 10 : 3
         anchors.verticalCenter: parent.verticalCenter
         width: 5; height: 5; radius: 2.5
-        color: Theme.faint
+        color: theme.palette.textTertiary
     }
     component Heading: Item {
         property string text
         width: navigation.width
         height: 44 - 28 * (1 - root.labelOpacity)
         clip: true
-        Text {
+        C.Label {
             x: 24; anchors.bottom: parent.bottom; anchors.bottomMargin: 8
-            text: parent.text; color: Theme.faint
-            font.family: Theme.fontFamily; font.pixelSize: Theme.fzSmall
+            text: parent.text; color: theme.palette.textTertiary
+            textStyle: "small"
             font.weight: Font.DemiBold; font.letterSpacing: 0.15
             opacity: root.labelOpacity
         }
     }
-    component Destination: Button {
+    component Destination: C.Button {
         id: destination
         required property var entry
         objectName: "nav_" + entry.label
         x: 12; width: root.width - 24; height: 36
-        padding: 0
+        horizontalPadding: 0
         readonly property bool selected: root.isSelected(entry)
         readonly property bool present: !selected && root.isOnScreen(entry)
         Accessible.name: entry.label
@@ -217,17 +214,17 @@ Item {
                 else destination.place(root.placeOf(e), e.button === Qt.LeftButton && e.modifiers === Qt.NoModifier)
             }
         }
-        IconButton {
+        C.IconButton {
             id: more
             anchors.right: parent.right
             visible: !!root.workspace && !root.collapsed && (destination.hovered || destination.activeFocus)
-            icon: "more"; tooltip: "Open options"
+            iconName: "more"; tip: "Open options"
             onClicked: options.popup(destination, 0, destination.height)
         }
-        NocturneMenu {
+        S.Menu {
             id: options
-            MenuRow { text: "Open beside"; shortcutHint: "Ctrl+click"; onTriggered: destination.place("right") }
-            MenuRow { text: "Open in new tab"; shortcutHint: "Middle-click"; onTriggered: destination.place("tab") }
+            S.MenuItem { text: "Open beside"; shortcutText: "Ctrl+click"; onTriggered: destination.place("right") }
+            S.MenuItem { text: "Open in new tab"; shortcutText: "Middle-click"; onTriggered: destination.place("tab") }
         }
         onActiveFocusChanged: if (activeFocus) {
             reveal()
@@ -243,28 +240,23 @@ Item {
                                               position + height - scroll.height))
             }
         }
-        background: Rectangle {
-            radius: 8
-            color: destination.down ? Theme.alpha(Theme.text, 0.13)
-                : destination.selected ? Theme.alpha(Theme.text, 0.09)
-                : destination.hovered ? Theme.alpha(Theme.text, 0.05) : "transparent"
-            border.width: destination.visualFocus ? 1 : 0
-            border.color: Theme.accent
-        }
+        styleName: "navigation"
+        checked: selected
         contentItem: Item {
             clip: true
-            Icon {
+            S.Icon {
+                theme: S.ThemeScope.instance
                 x: 11; anchors.verticalCenter: parent.verticalCenter
-                name: destination.entry.icon; size: 18; strokeWidth: 1.75
-                color: destination.selected ? Theme.accent : Theme.dim
+                name: destination.entry.icon; size: 18; strokeWidth: 0.875
+                color: destination.selected ? theme.palette.accent : theme.palette.textSecondary
             }
-            Text {
+            C.Label {
                 x: 40; width: Math.max(0, parent.width - x - 10)
                 anchors.verticalCenter: parent.verticalCenter
                 text: destination.entry.label; elide: Text.ElideRight
-                font.family: Theme.fontFamily; font.pixelSize: Theme.fzBody
+                textStyle: "body"
                 font.weight: Font.Medium
-                color: destination.selected || destination.hovered ? Theme.text : Theme.dim
+                color: destination.selected || destination.hovered ? theme.palette.text : theme.palette.textSecondary
                 opacity: root.labelOpacity
             }
             Presence {
@@ -272,18 +264,18 @@ Item {
                 visible: destination.present && !more.visible
             }
         }
-        NocturneTooltip {
+        S.ToolTip {
             text: destination.entry.label
             visible: destination.hovered && root.labelOpacity < 1
             x: destination.width + 8
         }
     }
-    component PinnedDestination: Button {
+    component PinnedDestination: C.Button {
         id: pin
         required property var entry
         objectName: "pinned_" + entry.contentType + "_" + entry.contentId
         x: 12; width: root.width - 24; height: 48
-        padding: 0
+        horizontalPadding: 0
         readonly property bool selected: root.pages ? root.pages.browsingAt(entry.contentType, entry.contentId)
             : root.activePinType === entry.contentType && root.activePinId === entry.contentId
         readonly property bool present: !selected && !!root.pages?.onScreen(entry.contentType, entry.contentId)
@@ -330,14 +322,8 @@ Item {
                 else pin.place(root.placeOf(e), e.button === Qt.LeftButton && e.modifiers === Qt.NoModifier)
             }
         }
-        background: Rectangle {
-            radius: 8
-            color: pin.down ? Theme.alpha(Theme.text, 0.13)
-                : pin.selected ? Theme.alpha(Theme.text, 0.09)
-                : pin.hovered ? Theme.alpha(Theme.text, 0.05) : "transparent"
-            border.width: pin.visualFocus ? 1 : 0
-            border.color: Theme.accent
-        }
+        styleName: "navigation"
+        checked: selected
         contentItem: Item {
             clip: true
             CoverArt {
@@ -348,12 +334,13 @@ Item {
                 radius: pin.entry.contentType === "artist" ? 16 : 5
                 maskSource: pin.entry.contentType === "artist" ? roundPinMask : pinMask
                 showPlaceholderGlyph: false
-                Icon {
+                S.Icon {
+                    theme: S.ThemeScope.instance
                     anchors.centerIn: parent
                     visible: !artwork.ready
-                    name: ({track: "navSong", album: "navAlbum", artist: "navArtist",
-                            playlist: "navPlaylist"})[pin.entry.contentType]
-                    size: 18; color: Theme.dim
+                    name: ({track: "nav-song", album: "nav-album", artist: "nav-artist",
+                            playlist: "nav-playlist"})[pin.entry.contentType]
+                    size: 18; color: theme.palette.textSecondary
                 }
             }
             Column {
@@ -361,47 +348,46 @@ Item {
                 anchors.verticalCenter: parent.verticalCenter
                 opacity: root.labelOpacity
                 spacing: 2
-                Text {
+                C.Label {
                     width: parent.width
                     text: pin.entry.title; elide: Text.ElideRight
-                    font.family: Theme.fontFamily; font.pixelSize: Theme.fzBody
-                    font.weight: Font.Medium; color: Theme.text
+                    textStyle: "body"
+                    font.weight: Font.Medium; color: theme.palette.text
                 }
-                Text {
+                C.Label {
                     width: parent.width
                     text: pin.entry.subtitle; elide: Text.ElideRight
-                    font.family: Theme.fontFamily; font.pixelSize: Theme.fzSmall
-                    color: Theme.dim
+                    textStyle: "caption"
                 }
             }
             Presence { visible: pin.present }
         }
-        NocturneTooltip {
+        S.ToolTip {
             text: pin.entry.title + "\n" + pin.entry.subtitle
             visible: pin.hovered
             x: pin.width + 8
         }
     }
-    NocturneMenu {
+    S.Menu {
         id: pinMenu
         objectName: "sidebarPinMenu"
         property var entry: null
         readonly property string contentType: entry?.contentType ?? ""
         readonly property var route: root.pages && entry ? root.pinRoute(entry) : null
-        MenuRow {
+        S.MenuItem {
             objectName: "openPinBeside"
-            text: "Open beside"; shortcutHint: "Ctrl+click"
+            text: "Open beside"; shortcutText: "Ctrl+click"
             visible: !!pinMenu.route
             height: visible ? implicitHeight : 0
             onTriggered: root.pages.navigate(pinMenu.route, { mode: "right" })
         }
-        MenuRow {
-            text: "Open in new tab"; shortcutHint: "Middle-click"
+        S.MenuItem {
+            text: "Open in new tab"; shortcutText: "Middle-click"
             visible: !!pinMenu.route
             height: visible ? implicitHeight : 0
             onTriggered: root.pages.navigate(pinMenu.route, { mode: "tab" })
         }
-        MenuRow {
+        ActionMenuItem {
             objectName: "unpinFromSidebar"
             text: "Unpin from sidebar"; iconName: "pin"
             onTriggered: if (root.pinModel) root.pinModel.unpin(pinMenu.entry.contentType, pinMenu.entry.contentId)
@@ -416,7 +402,7 @@ Item {
         anchors.bottom: footer.top; anchors.bottomMargin: 8
         width: parent.width; contentHeight: navigation.height
         clip: true; interactive: false; boundsBehavior: Flickable.StopAtBounds
-        ScrollBar.vertical: EdgeScrollBar {}
+        ScrollBar.vertical: PaneScrollBar {}
         Column {
             id: navigation
             width: scroll.width; spacing: 1
@@ -447,7 +433,7 @@ Item {
     Item {
         id: footer
         anchors.bottom: parent.bottom; width: parent.width; height: 57
-        Rectangle { width: parent.width; height: 1; color: Theme.lineSoft }
+        Rectangle { width: parent.width; height: 1; color: theme.palette.border }
         Destination { y: 10; entry: root.settingsItem }
     }
     ElasticResizeHandle {

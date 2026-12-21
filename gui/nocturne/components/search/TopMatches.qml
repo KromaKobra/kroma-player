@@ -1,5 +1,6 @@
 import QtQuick
-import Nocturne
+import Quilt.Style as S
+import Quilt.Controls as C
 import App
 import "../artwork"
 
@@ -12,26 +13,27 @@ import "../artwork"
 // something other than the rows underneath it.
 Item {
     id: root
+    readonly property S.ThemeInstance theme: S.ThemeScope.instance
 
     property var matches: []
     // Where the cards' outer edges sit, to line up with the rows below.
-    property int sideMargin: Theme.gapLg
+    property int sideMargin: theme.metrics.spacingLarge
 
     signal opened(string kind, int id)
 
     readonly property real _room: width - 2 * sideMargin
     readonly property int _columns: Math.max(1, Math.min(
-        matches.length, Math.max(2, Math.floor((_room + Theme.gapSm) / 236))))
+        matches.length, Math.max(2, Math.floor((_room + theme.metrics.spacingSmall) / 236))))
     readonly property real _cardWidth:
-        Math.floor((_room - (_columns - 1) * Theme.gapSm) / _columns)
+        Math.floor((_room - (_columns - 1) * theme.metrics.spacingSmall) / _columns)
 
-    implicitHeight: matches.length > 0 ? flow.height + Theme.gap : 0
+    implicitHeight: matches.length > 0 ? flow.height + theme.metrics.spacing : 0
 
     Flow {
         id: flow
         x: root.sideMargin
         width: root._room
-        spacing: Theme.gapSm
+        spacing: theme.metrics.spacingSmall
 
         Repeater {
             model: root.matches
@@ -57,13 +59,13 @@ Item {
 
                 function open() { root.opened(card.kind, Number(card.modelData.id)) }
 
-                Rectangle {
+                S.Part {
                     anchors.fill: parent
-                    radius: Theme.radius
-                    color: hover.containsMouse ? Theme.raised : Theme.alpha(Theme.text, 0.045)
-                    border.width: card.activeFocus ? 1 : 0
-                    border.color: Theme.accent
-                    Behavior on color { ColorAnimation { duration: Theme.fast } }
+                    name: "matchCard"
+                    kind: S.Part.Button
+                    theme: S.ThemeScope.instance
+                    hovered: hover.containsMouse
+                    focused: card.activeFocus
                 }
 
                 CoverArt {
@@ -84,28 +86,23 @@ Item {
 
                 Column {
                     anchors.left: art.right
-                    anchors.leftMargin: Theme.gap
+                    anchors.leftMargin: theme.metrics.spacing
                     anchors.right: parent.right
-                    anchors.rightMargin: Theme.gap
+                    anchors.rightMargin: theme.metrics.spacing
                     anchors.verticalCenter: parent.verticalCenter
                     spacing: 2
 
-                    Text {
+                    C.Label {
                         width: parent.width
                         text: card.modelData.name
                         elide: Text.ElideRight
-                        color: Theme.text
-                        font.family: Theme.fontFamily
-                        font.pixelSize: Theme.fzBody
-                        font.weight: Font.DemiBold
+                        textStyle: "bodyStrong"
                     }
-                    Text {
+                    C.Label {
                         width: parent.width
                         text: card.kindLabel + " · " + Fmt.count(card.modelData.count, "song")
                         elide: Text.ElideRight
-                        color: Theme.faint
-                        font.family: Theme.fontFamily
-                        font.pixelSize: Theme.fzSmall
+                        textStyle: "meta"
                     }
                 }
 

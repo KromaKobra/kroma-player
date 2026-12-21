@@ -1,9 +1,9 @@
 import QtQuick
+import Quilt.Style as S
 import QtQuick.Controls
-import Nocturne
 import "../controls"
 
-NocturneMenu {
+S.Menu {
     id: root
     property var entries: []
     property int selectionCount: 1
@@ -19,15 +19,15 @@ NocturneMenu {
     signal exportRequested()
     signal deleteRequested()
 
-    MenuRow {
+    ActionMenuItem {
         text: "Play"; iconName: "play"; enabled: root.entries.length > 0
         onTriggered: playerVM.playEntries(root.entries)
     }
-    MenuRow {
+    ActionMenuItem {
         text: "Play next"; iconName: "next"; enabled: root.entries.length > 0
         onTriggered: queueVM.insertNextEntries(root.entries)
     }
-    MenuRow {
+    ActionMenuItem {
         text: "Add to queue"; iconName: "plus"; enabled: root.entries.length > 0
         onTriggered: queueVM.appendEntries(root.entries)
     }
@@ -41,36 +41,36 @@ NocturneMenu {
         contentId: root.contentId
         eligible: root.selectionCount === 1
     }
-    MenuRow {
+    ActionMenuItem {
         objectName: "openFullPage"
-        text: "Open full page"; iconName: "navPlaylist"
+        text: "Open full page"; iconName: "nav-playlist"
         visible: root.docked; height: visible ? implicitHeight : 0
         onTriggered: root.openFullRequested()
     }
     MenuSeparator { visible: root.selectionCount === 1; height: visible ? implicitHeight : 0 }
-    MenuRow {
-        text: "Open"; iconName: "chevronRight"
+    ActionMenuItem {
+        text: "Open"; iconName: "chevron-right"
         visible: root.selectionCount === 1 && !root.inDetail; height: visible ? implicitHeight : 0
         onTriggered: root.openRequested()
     }
-    MenuRow {
+    ActionMenuItem {
         text: "Edit…"; iconName: "edit"
         visible: root.selectionCount === 1 && !root.playlist; height: visible ? implicitHeight : 0
         onTriggered: root.editRequested()
     }
-    MenuRow {
+    ActionMenuItem {
         text: "Rename…"; iconName: "edit"
         visible: root.selectionCount === 1 && root.playlist; height: visible ? implicitHeight : 0
         onTriggered: root.renameRequested()
     }
-    MenuRow {
+    ActionMenuItem {
         text: "Export…"; iconName: "download"
         visible: root.selectionCount === 1 && root.playlist; height: visible ? implicitHeight : 0
         enabled: root.entries.length > 0
         onTriggered: root.exportRequested()
     }
-    MenuRow {
-        text: "Delete playlist"; iconName: "trash"; danger: true
+    ActionMenuItem {
+        text: "Delete playlist"; iconName: "trash"; styleName: "dangerMenuItem"
         visible: root.selectionCount === 1 && root.playlist; height: visible ? implicitHeight : 0
         onTriggered: root.deleteRequested()
     }

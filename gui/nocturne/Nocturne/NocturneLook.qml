@@ -52,6 +52,47 @@ S.Look {
     Parts.CanvasStyle { name: "detailCanvas"; look: themeLook; detail: true }
     Parts.PanelStyle { name: "sidebar"; look: themeLook; useSidebar: true }
 
+    Parts.ToolButtonStyle { name: "transportButton"; look: themeLook }
+    Parts.DialogStyle { name: "dialog"; look: themeLook }
+    Parts.ToastStyle { name: "toast"; look: themeLook }
+    Parts.DangerButtonStyle { name: "dangerButton"; look: themeLook }
+    Parts.DangerMenuItemStyle { name: "dangerMenuItem"; look: themeLook }
+    Parts.PlayerBarStyle { name: "playerBar"; look: themeLook }
+    Parts.PlayButtonStyle { name: "playButton"; look: themeLook }
+    Parts.SeekTrackStyle { name: "seekTrack"; look: themeLook }
+    Parts.SeekFillStyle { name: "seekFill"; look: themeLook }
+    Parts.SeekThumbStyle { name: "seekThumb"; look: themeLook }
+    Parts.RemoveBedStyle { name: "removeBed"; look: themeLook }
+    Parts.WarningBadgeStyle { name: "warningBadge"; look: themeLook }
+    Parts.ImageScrimStyle { name: "imageScrim"; look: themeLook }
+    Parts.SettingsGroupStyle { name: "settingsGroup"; look: themeLook }
+    Parts.CardStyle { name: "card"; look: themeLook }
+    Parts.TileStyle { name: "tile"; look: themeLook }
+    Parts.ChipStyle { name: "chip"; look: themeLook }
+    Parts.ArtBadgeStyle { name: "artBadge"; look: themeLook }
+    Parts.ArtworkStyle { name: "artwork"; look: themeLook }
+    Parts.LargeArtworkStyle { name: "largeArtwork"; look: themeLook }
+    Parts.RowStyle { name: "row"; look: themeLook }
+    Parts.AttentionRowStyle { name: "attentionRow"; look: themeLook }
+    Parts.ListRowStyle { name: "listRow"; look: themeLook }
+    Parts.MatchCardStyle { name: "matchCard"; look: themeLook }
+    Parts.SwatchStyle { name: "swatch"; look: themeLook }
+    Parts.ChipRemoveStyle { name: "chipRemove"; look: themeLook }
+    Parts.AccentBadgeStyle { name: "accentBadge"; look: themeLook }
+    Parts.ColumnHandleStyle { name: "columnHandle"; look: themeLook }
+    Parts.LyricLineStyle { name: "lyricLine"; look: themeLook }
+    Parts.LyricBlockStyle { name: "lyricBlock"; look: themeLook }
+    Parts.EmptyGlyphStyle { name: "emptyGlyph"; look: themeLook }
+    Parts.NoticeStyle { name: "notice"; look: themeLook; edge: 0.35 }
+    Parts.NoticeStyle { name: "warningNotice"; look: themeLook; tone: themeLook.palette.warning; edge: 0.45 }
+    Parts.NoticeStyle { name: "errorNotice"; look: themeLook; tone: themeLook.palette.error; edge: 1 }
+
+    Parts.NavigationStyle { name: "navigation"; look: themeLook }
+    Parts.SettingsTabStyle { name: "settingsTab"; look: themeLook }
+
+    Parts.PrimaryButtonStyle { name: "headerPrimary"; look: themeLook; radius: 999 }
+    Parts.HeaderButtonStyle { name: "headerButton"; look: themeLook }
+
     // Text styles
     S.TextStyle { name: "body"; size: themeLook.type.fontSize; color: themeLook.palette.text; weight: Font.Normal }
     S.TextStyle { name: "bodyStrong"; size: themeLook.type.fontSize; color: themeLook.palette.text; weight: Font.DemiBold }
@@ -62,6 +103,7 @@ S.Look {
     S.TextStyle { name: "meta"; size: themeLook.type.fontSizeSmall; color: themeLook.palette.textTertiary; weight: Font.Normal }
     S.TextStyle { name: "micro"; size: 10; color: themeLook.palette.textTertiary; weight: Font.Normal }
     S.TextStyle { name: "fine"; size: 11; color: themeLook.palette.textTertiary; weight: Font.Normal }
+    S.TextStyle { name: "hint"; size: 11; color: themeLook.alpha(themeLook.palette.text, 0.3); weight: Font.Normal }
     S.TextStyle { name: "title"; size: themeLook.type.fontSizeTitle; color: themeLook.palette.textTertiary; weight: Font.DemiBold; letterSpacing: themeLook.type.titleLetterSpacing }
     S.TextStyle { name: "subheading"; size: 15; color: themeLook.palette.text; weight: Font.DemiBold }
     S.TextStyle { name: "heading"; size: 19; color: themeLook.palette.text; weight: Font.DemiBold }

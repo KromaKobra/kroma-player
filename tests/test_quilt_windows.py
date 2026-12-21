@@ -234,6 +234,6 @@ def test_secondary_tab_focus_and_playlist_popup(floating):
     button = next(i for i in below(win.contentItem()) if i.property("text") == "Add to playlist")
     button.clicked.emit()
     wait(120)
-    assert any(i.isVisible() and i.property("placeholder") == "New playlist name…"
+    assert any(i.isVisible() and i.property("placeholderText") == "New playlist name…"
                for i in below(win.contentItem()))
     QTest.keyClick(win, Qt.Key_Escape)

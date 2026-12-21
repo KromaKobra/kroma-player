@@ -2,7 +2,6 @@ pragma ComponentBehavior: Bound
 
 import QtQuick
 import QtQuick.Layouts
-import Nocturne
 import App
 import Quilt as Q
 import Quilt.Controls as C
@@ -27,6 +26,9 @@ import "../components/playback"
 // track that plays, seeks and changes volume, and reaches no player.
 Window {
     id: window
+    readonly property S.ThemeInstance theme: S.ThemeScope.instance
+    readonly property S.Part largeArtworkShape: S.Part { name: "largeArtwork"; kind: S.Part.Item; theme: S.ThemeScope.instance; showFace: false }
+    readonly property S.Part artworkShape: S.Part { name: "artwork"; kind: S.Part.Item; theme: S.ThemeScope.instance; showFace: false }
 
     // Stand-ins for a playing track: covers to take the backdrop from, and the
     // palettes extracted from them, in the shape of artworkPaletteVM.palette.
@@ -36,7 +38,7 @@ Window {
 
     // Both themes Quilt was given have Nocturne's colours. Read by the tests.
     readonly property bool themed: [S.Theme.palette, inspectorPanel.S.ThemeScope.instance.palette].every(
-        palette => Qt.colorEqual(palette.accent, Theme.accent) && Qt.colorEqual(palette.text, Theme.text))
+        palette => Qt.colorEqual(palette.accent, theme.palette.accent) && Qt.colorEqual(palette.text, theme.palette.text))
 
     function nextCover() {
         // No cover, then each one in turn.
@@ -48,7 +50,7 @@ Window {
     minimumWidth: dock.minimumWidth
     minimumHeight: titleBar.height + dock.minimumHeight + player.height
     visible: true
-    color: Theme.bg
+    color: theme.palette.canvas
     title: "Nocturne on Quilt · Showcase"
 
     Binding {
@@ -77,7 +79,7 @@ Window {
         property real speed: 1
         property vector2d fades: Qt.vector2d(2, 4)
         property real crossfade: 4
-        property color tint: Theme.accent
+        property color tint: theme.palette.accent
         property vector2d focus: Qt.vector2d(0.5, 0.4)
         property real opacity: 0.85
         property string notes: "Recorded on the last ferry out.\nDrag a number sideways to change it, or click it to type."
@@ -106,19 +108,19 @@ Window {
         property alias title: heading.text
         default property alias content: flow.data
         width: parent ? parent.width : 0
-        spacing: Theme.gap
+        spacing: theme.metrics.spacing
         SectionLabel { id: heading }
         Flow {
             id: flow
             width: group.width
-            spacing: Theme.gapLg
+            spacing: theme.metrics.spacingLarge
         }
     }
 
     // A caption under or beside a control.
     component Caption: C.Label {
         dim: true
-        font.pixelSize: Theme.fzSmall
+        font.pixelSize: theme.type.fontSizeSmall
     }
 
     // The name in front of a field on the Fields page.
@@ -131,15 +133,15 @@ Window {
         anchors.fill: parent
         clip: true
         contentWidth: width
-        contentHeight: column.height + 2 * Theme.gapXl
+        contentHeight: column.height + 2 * theme.metrics.spacingHuge
         boundsBehavior: Flickable.StopAtBounds
         C.ScrollBar.vertical: C.ScrollBar { }
         Column {
             id: column
-            x: Theme.gapXl
-            y: Theme.gapXl
+            x: theme.metrics.spacingHuge
+            y: theme.metrics.spacingHuge
             width: page.width - 2 * x
-            spacing: Theme.gapXl
+            spacing: theme.metrics.spacingHuge
         }
     }
 
@@ -162,7 +164,7 @@ Window {
     C.TitleBar {
         id: titleBar
         // This framed preview has a single menu row below the native title bar.
-        height: Theme.controlHeight
+        height: theme.metrics.controlHeight
         anchors { left: parent.left; right: parent.right; top: parent.top }
         S.ThemeScope.spec: Appearance.page
         title: "Showcase"
@@ -228,10 +230,10 @@ Window {
                 id: accentMenu
                 title: "Accent"
                 Instantiator {
-                    model: Accents.keys
+                    model: Appearance.accentKeys
                     delegate: S.Action {
                         required property string modelData
-                        text: Accents.presets[modelData].label
+                        text: Appearance.accentLabel(modelData)
                         checkable: true
                         checked: Appearance.accent === modelData
                         onTriggered: Appearance.setAccent(modelData)
@@ -298,10 +300,10 @@ Window {
             S.ThemeScope.spec: Appearance.sidebar
 
             Column {
-                x: Theme.gapLg
-                y: Theme.gapLg
+                x: theme.metrics.spacingLarge
+                y: theme.metrics.spacingLarge
                 width: parent.width - 2 * x
-                spacing: Theme.gapSm
+                spacing: theme.metrics.spacingSmall
 
                 SectionLabel { text: "MODE" }
                 C.SegmentedButton {
@@ -312,16 +314,16 @@ Window {
                     onEdited: key => Appearance.setMode(key)
                 }
 
-                SectionLabel { text: "ACCENT"; topPadding: Theme.gap }
+                SectionLabel { text: "ACCENT"; topPadding: theme.metrics.spacing }
                 C.ComboBox {
                     objectName: "accent"
                     width: parent.width
-                    model: Accents.keys.map(key => ({ text: Accents.presets[key].label, value: key }))
+                    model: Appearance.accentKeys.map(key => ({ text: Appearance.accentLabel(key), value: key }))
                     value: Appearance.accent
                     onEdited: key => Appearance.setAccent(key)
                 }
 
-                SectionLabel { text: "BACKDROP"; topPadding: Theme.gap }
+                SectionLabel { text: "BACKDROP"; topPadding: theme.metrics.spacing }
                 C.Button {
                     text: window.cover < 0 ? "Play a cover" : "Cover " + (window.cover + 1) + " of " + window.palettes.length
                     iconName: "play"
@@ -342,7 +344,7 @@ Window {
                 }
                 Caption {
                     width: parent.width
-                    topPadding: Theme.gap
+                    topPadding: theme.metrics.spacing
                     wrapMode: Text.Wrap
                     text: "Every panel follows these at once. Nothing is saved."
                 }
@@ -362,8 +364,8 @@ Window {
             Column {
                 id: library
                 property int current: 1
-                x: Theme.gapSm
-                y: Theme.gapSm
+                x: theme.metrics.spacingSmall
+                y: theme.metrics.spacingSmall
                 width: parent.width - 2 * x
                 spacing: 2
 
@@ -376,7 +378,7 @@ Window {
                         required property var modelData
                         required property int index
                         width: library.width
-                        height: Theme.controlHeight
+                        height: theme.metrics.controlHeight
 
                         S.Part {
                             id: face
@@ -389,19 +391,19 @@ Window {
                         TapHandler { onTapped: library.current = row.index }
 
                         S.Icon {
-                            x: Theme.gap
+                            x: theme.metrics.spacing
                             anchors.verticalCenter: parent.verticalCenter
                             name: row.modelData[0]
                             color: face.ink
                         }
                         C.Label {
-                            x: Theme.gap + 24
+                            x: theme.metrics.spacing + 24
                             anchors.verticalCenter: parent.verticalCenter
                             text: row.modelData[1]
                             color: face.ink
                         }
                         Caption {
-                            anchors { right: parent.right; rightMargin: Theme.gap; verticalCenter: parent.verticalCenter }
+                            anchors { right: parent.right; rightMargin: theme.metrics.spacing; verticalCenter: parent.verticalCenter }
                             text: row.modelData[2]
                         }
                     }
@@ -427,7 +429,7 @@ Window {
                     C.Button { text: "Shuffle"; checkable: true; checked: true }
                     C.Button { text: "Disabled"; enabled: false }
                     Row {
-                        spacing: Theme.gapXs
+                        spacing: theme.metrics.spacingTiny
                         C.IconButton { iconName: "search"; tip: "Search" }
                         C.IconButton { iconName: "filter"; tip: "Filter" }
                         C.IconButton { iconName: "link"; tip: "Linked"; checkable: true; checked: true }
@@ -440,14 +442,14 @@ Window {
                 Group {
                     title: "TOGGLES"
                     Row {
-                        spacing: Theme.gapLg
+                        spacing: theme.metrics.spacingLarge
                         C.CheckBox { text: "Show lyrics"; checked: true }
                         C.CheckBox { text: "Skip silence" }
                         C.CheckBox { text: "Some tracks"; paramState: C.Param.Mixed }
                         C.CheckBox { text: "Disabled"; enabled: false }
                     }
                     Row {
-                        spacing: Theme.gapLg
+                        spacing: theme.metrics.spacingLarge
                         C.Switch { text: "Crossfade"; checked: true }
                         C.Switch { text: "Gapless" }
                         C.Switch { text: "Disabled"; enabled: false }
@@ -466,7 +468,7 @@ Window {
                         value: ["title", "artist"]
                     }
                     Row {
-                        spacing: Theme.gapLg
+                        spacing: theme.metrics.spacingLarge
                         C.ComboBox { width: 140; model: ["Opus", "FLAC", "MP3", "AAC"]; value: "FLAC" }
                         C.ComboBox {
                             width: 140
@@ -480,9 +482,9 @@ Window {
                 Group {
                     title: "RANGES"
                     Column {
-                        spacing: Theme.gapSm
+                        spacing: theme.metrics.spacingSmall
                         Row {
-                            spacing: Theme.gap
+                            spacing: theme.metrics.spacing
                             C.Slider {
                                 id: level
                                 width: 200
@@ -493,7 +495,7 @@ Window {
                             Caption { anchors.verticalCenter: parent.verticalCenter; text: Math.round(level.value * 100) + "%" }
                         }
                         Row {
-                            spacing: Theme.gap
+                            spacing: theme.metrics.spacing
                             C.Slider {
                                 id: steps
                                 width: 200
@@ -508,13 +510,13 @@ Window {
                     }
                     // An equaliser: vertical sliders, each centred on 0 dB.
                     Row {
-                        spacing: Theme.gap
+                        spacing: theme.metrics.spacing
                         Repeater {
                             model: [["60", 3], ["250", 1], ["1k", -1], ["4k", 2], ["16k", 4]]
                             delegate: Column {
                                 id: band
                                 required property var modelData
-                                spacing: Theme.gapXs
+                                spacing: theme.metrics.spacingTiny
                                 C.Slider {
                                     anchors.horizontalCenter: parent.horizontalCenter
                                     orientation: Qt.Vertical
@@ -529,7 +531,7 @@ Window {
                         }
                     }
                     Row {
-                        spacing: Theme.gapLg
+                        spacing: theme.metrics.spacingLarge
                         C.Knob { text: "Gain"; from: -12; to: 12; decimals: 1; suffix: " dB"; value: -1.5; defaultValue: 0 }
                         C.Knob { text: "Pan"; from: -1; to: 1; bipolar: true; value: -0.3; defaultValue: 0 }
                         C.Knob { text: "Mix"; value: 0.5; displayScale: 100; suffix: "%"; decimals: 0; valueVisible: true }
@@ -540,8 +542,8 @@ Window {
                 Group {
                     title: "PROGRESS"
                     Row {
-                        height: Theme.controlHeight
-                        spacing: Theme.gapLg
+                        height: theme.metrics.controlHeight
+                        spacing: theme.metrics.spacingLarge
                         // Follows the first slider under Ranges.
                         C.ProgressBar { width: 200; anchors.verticalCenter: parent.verticalCenter; value: level.value }
                         C.ProgressBar { width: 140; anchors.verticalCenter: parent.verticalCenter; indeterminate: true }
@@ -568,7 +570,7 @@ Window {
                         }
                     }
                     C.Label {
-                        height: Theme.controlHeight
+                        height: theme.metrics.controlHeight
                         verticalAlignment: Text.AlignVCenter
                         dim: true
                         text: "Or this label"
@@ -579,7 +581,7 @@ Window {
                         }
                     }
                     Caption {
-                        height: Theme.controlHeight
+                        height: theme.metrics.controlHeight
                         verticalAlignment: Text.AlignVCenter
                         text: "Right-click a track in the queue for its menu."
                     }
@@ -605,8 +607,8 @@ Window {
             Page {
                 GridLayout {
                     columns: 2
-                    columnSpacing: Theme.gapXl
-                    rowSpacing: Theme.gap
+                    columnSpacing: theme.metrics.spacingHuge
+                    rowSpacing: theme.metrics.spacing
 
                     Name { text: "Text" }
                     C.TextField { Layout.preferredWidth: 280; placeholderText: "Title" }
@@ -623,7 +625,7 @@ Window {
                     }
                     Name { text: "Disabled" }
                     C.TextField { Layout.preferredWidth: 280; enabled: false; text: "Glass Harbour" }
-                    Name { text: "Notes"; Layout.alignment: Qt.AlignTop; Layout.topMargin: Theme.gapSm }
+                    Name { text: "Notes"; Layout.alignment: Qt.AlignTop; Layout.topMargin: theme.metrics.spacingSmall }
                     C.TextArea { Layout.preferredWidth: 280; text: track.notes; onEdited: text => track.notes = text }
 
                     Name { text: "Gain" }
@@ -660,7 +662,7 @@ Window {
                     C.ColorField {
                         Layout.preferredWidth: 280
                         value: track.tint
-                        swatches: Accents.keys.map(key => Appearance.accentOf(key))
+                        swatches: Appearance.accentKeys.map(key => Appearance.accentOf(key))
                         onEdited: colour => track.tint = colour
                     }
                     Name { text: "Date" }
@@ -698,16 +700,16 @@ Window {
                             Rectangle {
                                 width: 104
                                 height: 44
-                                radius: Theme.radiusSm
+                                radius: theme.metrics.controlRadius
                                 color: swatch.value
-                                border { color: Theme.lineHard; width: 1 }
+                                border { color: theme.palette.border; width: 1 }
                             }
-                            C.Label { text: swatch.modelData; font.pixelSize: Theme.fzSmall }
+                            C.Label { text: swatch.modelData; font.pixelSize: theme.type.fontSizeSmall }
                             Caption {
                                 // Qt writes a translucent colour as #AARRGGBB.
-                                readonly property string hex: String(Theme.alpha(swatch.value, 1))
+                                readonly property string hex: String(theme.alpha(swatch.value, 1))
                                 text: hex.toUpperCase() + (swatch.value.a < 1 ? " · " + Math.round(swatch.value.a * 100) + "%" : "")
-                                font.pixelSize: Theme.fzTiny
+                                font.pixelSize: theme.look.textStyles.fine?.size ?? theme.type.fontSize
                             }
                         }
                     }
@@ -716,20 +718,20 @@ Window {
                 Group {
                     title: "TYPE"
                     Column {
-                        spacing: Theme.gapSm
+                        spacing: theme.metrics.spacingSmall
                         Repeater {
-                            model: [["fzHero", Theme.fzHero, Theme.displayFamily, "Night Ferries"],
-                                    ["fzTitle", Theme.fzTitle, Theme.displayFamily, "The Lanterns"],
-                                    ["fzLarge", Theme.fzLarge, Theme.fontFamily, "Albums"],
-                                    ["fzMed", Theme.fzMed, Theme.fontFamily, "Glass Harbour"],
-                                    ["fzBody", Theme.fzBody, Theme.fontFamily, "Recorded on the last ferry out"],
-                                    ["fzSmall", Theme.fzSmall, Theme.fontFamily, "12 tracks · 48 minutes"],
-                                    ["fzTiny", Theme.fzTiny, Theme.fontFamily, "SECTION HEADING"],
-                                    ["fzMicro", Theme.fzMicro, Theme.fontFamily, "FLAC · 44.1 kHz"]]
+                            model: [["fzHero", theme.look.textStyles.hero?.size ?? theme.type.fontSize, theme.type.fontFamilyTitle, "Night Ferries"],
+                                    ["fzTitle", theme.look.textStyles.pageTitle?.size ?? theme.type.fontSize, theme.type.fontFamilyTitle, "The Lanterns"],
+                                    ["fzLarge", theme.look.textStyles.heading?.size ?? theme.type.fontSize, theme.type.fontFamily, "Albums"],
+                                    ["fzMed", theme.look.textStyles.subheading?.size ?? theme.type.fontSize, theme.type.fontFamily, "Glass Harbour"],
+                                    ["fzBody", theme.type.fontSize, theme.type.fontFamily, "Recorded on the last ferry out"],
+                                    ["fzSmall", theme.type.fontSizeSmall, theme.type.fontFamily, "12 tracks · 48 minutes"],
+                                    ["fzTiny", theme.look.textStyles.fine?.size ?? theme.type.fontSize, theme.type.fontFamily, "SECTION HEADING"],
+                                    ["fzMicro", theme.look.textStyles.micro?.size ?? theme.type.fontSize, theme.type.fontFamily, "FLAC · 44.1 kHz"]]
                             delegate: Row {
                                 id: sample
                                 required property var modelData
-                                spacing: Theme.gapLg
+                                spacing: theme.metrics.spacingLarge
                                 Caption {
                                     width: 110
                                     anchors.baseline: shown.baseline
@@ -749,8 +751,8 @@ Window {
                 Group {
                     title: "CORNERS"
                     Repeater {
-                        model: [["radiusSm", Theme.radiusSm], ["radius", Theme.radius],
-                                ["radiusLg", Theme.radiusLg], ["radiusXl", Theme.radiusXl]]
+                        model: [["radiusSm", theme.metrics.controlRadius], ["radius", theme.metrics.radius],
+                                ["radiusLg", artworkShape.style?.radius ?? theme.metrics.radius], ["radiusXl", largeArtworkShape.style?.radius ?? theme.metrics.radius]]
                         delegate: Column {
                             id: corner
                             required property var modelData
@@ -759,8 +761,8 @@ Window {
                                 width: 72
                                 height: 48
                                 radius: corner.modelData[1]
-                                color: Theme.raised
-                                border { color: Theme.lineHard; width: 1 }
+                                color: theme.palette.controlHover
+                                border { color: theme.palette.border; width: 1 }
                             }
                             Caption { text: corner.modelData[0] + " · " + corner.modelData[1] }
                         }
@@ -787,7 +789,7 @@ Window {
                             id: glyph
                             required property string modelData
                             width: 84
-                            spacing: Theme.gapXs
+                            spacing: theme.metrics.spacingTiny
                             S.Icon {
                                 anchors.horizontalCenter: parent.horizontalCenter
                                 name: glyph.modelData
@@ -798,7 +800,7 @@ Window {
                                 width: parent.width
                                 horizontalAlignment: Text.AlignHCenter
                                 elide: Text.ElideRight
-                                font.pixelSize: Theme.fzTiny
+                                font.pixelSize: theme.look.textStyles.fine?.size ?? theme.type.fontSize
                                 text: glyph.modelData
                             }
                         }
@@ -817,7 +819,7 @@ Window {
 
             ListView {
                 id: queueList
-                anchors { fill: parent; margins: Theme.gapSm }
+                anchors { fill: parent; margins: theme.metrics.spacingSmall }
                 clip: true
                 model: window.queue
                 currentIndex: track.queued
@@ -829,7 +831,7 @@ Window {
                     required property var modelData
                     required property int index
                     width: ListView.view.width
-                    height: Theme.controlHeight
+                    height: theme.metrics.controlHeight
 
                     S.Part {
                         id: rowFace
@@ -846,8 +848,8 @@ Window {
                     }
 
                     RowLayout {
-                        anchors { fill: parent; leftMargin: Theme.gap; rightMargin: Theme.gap }
-                        spacing: Theme.gap
+                        anchors { fill: parent; leftMargin: theme.metrics.spacing; rightMargin: theme.metrics.spacing }
+                        spacing: theme.metrics.spacing
                         Item {
                             Layout.preferredWidth: 20
                             Layout.fillHeight: true
@@ -860,7 +862,7 @@ Window {
                                 anchors.centerIn: parent
                                 visible: entry.index === track.queued
                                 playing: playerVM.is_playing
-                                color: Theme.accent
+                                color: theme.palette.accent
                                 maxHeight: 13
                             }
                         }
@@ -890,7 +892,7 @@ Window {
                 id: inspector
                 anchors.fill: parent
                 // The fades at either end, over the sidebar's material.
-                background: Appearance.ambient ? "transparent" : Theme.panelBg
+                background: Appearance.ambient ? "transparent" : theme.palette.surface
 
                 C.PropertyRow {
                     label: "Title"
@@ -972,7 +974,7 @@ Window {
                         label: "Tint"
                         C.ColorField {
                             value: track.tint
-                            swatches: Accents.keys.map(key => Appearance.accentOf(key))
+                            swatches: Appearance.accentKeys.map(key => Appearance.accentOf(key))
                             onEdited: colour => track.tint = colour
                         }
                     }

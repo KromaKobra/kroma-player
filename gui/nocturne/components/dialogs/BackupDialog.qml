@@ -1,7 +1,8 @@
 import QtQuick
+import Quilt.Style as S
+import Quilt.Controls as C
 import QtQuick.Controls
 import QtQuick.Dialogs
-import Nocturne
 import App
 import "../controls"
 import "../settings"
@@ -15,6 +16,7 @@ import "../settings"
 // overwrite it file for file without either side looking wrong.
 Popup {
     id: root
+    readonly property S.ThemeInstance theme: S.ThemeScope.instance
 
     // The parent owns the Toast — a Popup that outlives its own dismissal has
     // nowhere sensible to put one.
@@ -48,25 +50,16 @@ Popup {
 
     enter: Transition {
         ParallelAnimation {
-            NumberAnimation { property: "opacity"; from: 0; to: 1; duration: Theme.normal }
+            NumberAnimation { property: "opacity"; from: 0; to: 1; duration: theme.motion.duration }
             NumberAnimation { property: "scale"; from: 0.94; to: 1
-                              duration: Theme.normal; easing.type: Theme.easing }
+                              duration: theme.motion.duration; easing.type: theme.motion.easing }
         }
     }
     exit: Transition {
-        NumberAnimation { property: "opacity"; from: 1; to: 0; duration: Theme.fast }
+        NumberAnimation { property: "opacity"; from: 1; to: 0; duration: theme.motion.durationFast }
     }
 
-    Overlay.modal: Rectangle {
-        color: Theme.scrim
-    }
-
-    background: Rectangle {
-        color: Theme.dialogBg
-        radius: Theme.radiusLg
-        border.width: 1
-        border.color: Theme.lineHard
-    }
+    background: S.Part { name: "dialog"; kind: S.Part.Popup; theme: S.ThemeScope.instance }
 
     Connections {
         target: backupVM
@@ -104,39 +97,37 @@ Popup {
 
     contentItem: Column {
         id: card
-        spacing: Theme.gap
-        topPadding: Theme.gapLg
-        bottomPadding: Theme.gapLg
-        leftPadding: Theme.gapLg
-        rightPadding: Theme.gapLg
+        spacing: theme.metrics.spacing
+        topPadding: theme.metrics.spacingLarge
+        bottomPadding: theme.metrics.spacingLarge
+        leftPadding: theme.metrics.spacingLarge
+        rightPadding: theme.metrics.spacingLarge
 
         // Column padding does not shrink its children, so anything that wants
         // to fill the card has to subtract it by hand.
-        property real innerWidth: width - Theme.gapLg * 2
+        property real innerWidth: width - theme.metrics.spacingLarge * 2
 
-        Text {
+        C.Label {
             width: card.innerWidth
             text: root._finished ? "Backup complete" : "Back up your library"
-            color: Theme.text
-            font.family: Theme.displayFamily
-            font.pixelSize: Theme.fzLarge
+            color: theme.palette.text
+            textStyle: "heading"
             font.weight: Font.DemiBold
             elide: Text.ElideRight
         }
 
-        Text {
+        C.Label {
             width: card.innerWidth
             visible: !root._reviewing && !root._finished
             text: "Only what has changed since the last backup gets written."
-            color: Theme.dim
-            font.family: Theme.fontFamily
-            font.pixelSize: Theme.fzBody
+            textStyle: "secondary"
             wrapMode: Text.WordWrap
         }
 
         // ----------------------------------------------------- destination
 
-        SectionLabel {
+        C.Label {
+            textStyle: "title"
             text: "BACKUP FOLDER"
             visible: !root._finished
         }
@@ -144,13 +135,13 @@ Popup {
         Rectangle {
             width: card.innerWidth
             height: 38
-            radius: Theme.radius
-            color: Theme.sunken
+            radius: theme.metrics.radius
+            color: theme.palette.well
             border.width: 1
-            border.color: Theme.line
+            border.color: theme.palette.border
             visible: !root._finished
 
-            Text {
+            C.Label {
                 anchors.left: parent.left
                 anchors.leftMargin: 12
                 anchors.right: chooseButton.left
@@ -158,28 +149,27 @@ Popup {
                 anchors.verticalCenter: parent.verticalCenter
                 text: root._folder !== "" ? root._folder : "No folder chosen"
                 elide: Text.ElideMiddle
-                color: root._folder !== "" ? Theme.dim : Theme.faint
-                font.family: Theme.fontFamily
-                font.pixelSize: Theme.fzSmall
+                color: root._folder !== "" ? theme.palette.textSecondary : theme.palette.textTertiary
+                textStyle: "small"
             }
 
-            AppButton {
+            C.Button {
                 id: chooseButton
                 anchors.right: parent.right
                 anchors.rightMargin: 4
                 anchors.verticalCenter: parent.verticalCenter
                 text: "Choose…"
                 iconName: "folder"
-                variant: "ghost"
-                fontSize: Theme.fzSmall
-                enabledAction: !backupVM.isRunning
+                flat: true
+                enabled: !backupVM.isRunning
                 onClicked: folderDialog.open()
             }
         }
 
         // --------------------------------------------------------- options
 
-        SectionLabel {
+        C.Label {
+            textStyle: "title"
             text: "INCLUDE"
             visible: backupVM.phase === "idle"
         }
@@ -223,31 +213,29 @@ Popup {
             }
         }
 
-        Text {
+        C.Label {
             width: card.innerWidth
             visible: backupVM.phase === "idle"
             text: "The library database, artwork cache and settings are always included."
-            color: Theme.faint
-            font.family: Theme.fontFamily
-            font.pixelSize: Theme.fzSmall
+            textStyle: "meta"
             wrapMode: Text.WordWrap
         }
 
         // ---------------------------------------------------------- review
 
-        SectionLabel {
+        C.Label {
+            textStyle: "title"
             text: "WHAT WILL CHANGE"
             visible: root._reviewing
         }
 
-        Rectangle {
+        S.Part {
+            name: "card"
+            kind: S.Part.Panel
+            theme: S.ThemeScope.instance
             width: card.innerWidth
             visible: root._reviewing
             height: reviewColumn.implicitHeight + 20
-            radius: Theme.radius
-            color: Theme.alpha(Theme.card, 0.72)
-            border.width: 1
-            border.color: Theme.line
 
             Column {
                 id: reviewColumn
@@ -292,27 +280,25 @@ Popup {
         // A backup that cannot prove which library it came from. Allowed —
         // refusing would strand anyone whose backup predates vault ids — but
         // never silently.
-        Text {
+        C.Label {
             width: card.innerWidth
             visible: root._reviewing && backupVM.identityUnverified
             text: "This folder does not record which library it belongs to. "
                   + "Check the numbers above before continuing; confirming will "
                   + "mark it as belonging to this library."
-            color: Theme.warning
-            font.family: Theme.fontFamily
-            font.pixelSize: Theme.fzSmall
+            color: theme.palette.warning
+            textStyle: "small"
             wrapMode: Text.WordWrap
         }
 
         // The one case that is refused outright.
-        Rectangle {
+        S.Part {
+            name: "errorNotice"
+            kind: S.Part.Panel
+            theme: S.ThemeScope.instance
             width: card.innerWidth
             visible: root._reviewing && backupVM.identityMismatch
             height: mismatchColumn.implicitHeight + 20
-            radius: Theme.radius
-            color: Theme.alpha(Theme.danger, 0.10)
-            border.width: 1
-            border.color: Theme.danger
 
             Column {
                 id: mismatchColumn
@@ -321,39 +307,34 @@ Popup {
                 anchors.verticalCenter: parent.verticalCenter
                 anchors.leftMargin: 12
                 anchors.rightMargin: 12
-                spacing: Theme.gapXs
+                spacing: theme.metrics.spacingTiny
 
-                Text {
+                C.Label {
                     width: parent.width
                     text: "This is a backup of a different library"
-                    color: Theme.danger
-                    font.family: Theme.fontFamily
-                    font.pixelSize: Theme.fzBody
-                    font.weight: Font.DemiBold
+                    color: theme.palette.error
+                    textStyle: "bodyStrong"
                     wrapMode: Text.WordWrap
                 }
-                Text {
+                C.Label {
                     width: parent.width
                     text: "Continuing would overwrite it with yours. If this "
                           + "folder holds someone else's music, or your only "
                           + "copy of another library, close this now."
-                    color: Theme.dim
-                    font.family: Theme.fontFamily
-                    font.pixelSize: Theme.fzSmall
+                    textStyle: "caption"
                     wrapMode: Text.WordWrap
                 }
-                Text {
+                C.Label {
                     width: parent.width
                     text: "This library " + backupVM.sourceVaultId.substring(0, 12)
                           + " · that backup " + backupVM.backupVaultId.substring(0, 12)
                           + (backupVM.backupCreatedAt !== ""
                              ? ", created " + backupVM.backupCreatedAt.substring(0, 10) : "")
-                    color: Theme.faint
+                    color: theme.palette.textTertiary
                     // Same choice InfoRow makes for its own mono values: ids
                     // are compared character by character, so they want even
                     // widths rather than the UI face.
-                    font.family: "Consolas"
-                    font.pixelSize: Theme.fzTiny
+                    textStyle: "fine"
                     wrapMode: Text.WordWrap
                 }
                 // A separate deliberate act, not the Confirm button.
@@ -368,14 +349,13 @@ Popup {
 
         // Files in the backup the library no longer has. Reported always,
         // removed only if the user says so on this run.
-        Rectangle {
+        S.Part {
+            name: "warningNotice"
+            kind: S.Part.Panel
+            theme: S.ThemeScope.instance
             width: card.innerWidth
             visible: root._reviewing && backupVM.extraCount > 0
             height: extrasColumn.implicitHeight + 20
-            radius: Theme.radius
-            color: Theme.alpha(Theme.warning, 0.10)
-            border.width: 1
-            border.color: Theme.alpha(Theme.warning, 0.45)
 
             Column {
                 id: extrasColumn
@@ -384,16 +364,14 @@ Popup {
                 anchors.verticalCenter: parent.verticalCenter
                 anchors.leftMargin: 12
                 anchors.rightMargin: 12
-                spacing: Theme.gapXs
+                spacing: theme.metrics.spacingTiny
 
-                Text {
+                C.Label {
                     width: parent.width
                     text: Fmt.count(backupVM.extraCount, "file") + " in this backup "
                           + (backupVM.extraCount === 1 ? "is" : "are")
                           + " no longer in your library · " + Fmt.mb(backupVM.extraMb)
-                    color: Theme.text
-                    font.family: Theme.fontFamily
-                    font.pixelSize: Theme.fzSmall
+                    textStyle: "small"
                     wrapMode: Text.WordWrap
                 }
                 ToggleSwitch {
@@ -411,28 +389,25 @@ Popup {
         Column {
             width: card.innerWidth
             visible: root._reviewing && backupVM.warnings.length > 0
-            spacing: Theme.gapXs
+            spacing: theme.metrics.spacingTiny
 
             Repeater {
                 model: backupVM.warnings
-                Text {
+                C.Label {
                     width: card.innerWidth
                     text: modelData
-                    color: Theme.warning
-                    font.family: Theme.fontFamily
-                    font.pixelSize: Theme.fzSmall
+                    color: theme.palette.warning
+                    textStyle: "small"
                     wrapMode: Text.WordWrap
                 }
             }
         }
 
-        Text {
+        C.Label {
             width: card.innerWidth
             visible: backupVM.phase === "scanning" && backupVM.fullVerify
             text: "First sync to this folder — checking every file."
-            color: Theme.faint
-            font.family: Theme.fontFamily
-            font.pixelSize: Theme.fzSmall
+            textStyle: "meta"
             wrapMode: Text.WordWrap
         }
 
@@ -441,34 +416,29 @@ Popup {
         Column {
             width: card.innerWidth
             visible: root._finished
-            spacing: Theme.gapXs
+            spacing: theme.metrics.spacingTiny
 
-            Text {
+            C.Label {
                 width: parent.width
                 text: Fmt.count(backupVM.writtenCount, "file") + " written"
                       + (backupVM.deletedCount > 0
                          ? " · " + backupVM.deletedCount + " removed" : "")
-                color: Theme.text
-                font.family: Theme.fontFamily
-                font.pixelSize: Theme.fzBody
+                textStyle: "body"
                 wrapMode: Text.WordWrap
             }
-            Text {
+            C.Label {
                 width: parent.width
                 text: root._folder
-                color: Theme.faint
-                font.family: Theme.fontFamily
-                font.pixelSize: Theme.fzSmall
+                textStyle: "meta"
                 elide: Text.ElideMiddle
             }
             Repeater {
                 model: backupVM.resultWarnings
-                Text {
+                C.Label {
                     width: card.innerWidth
                     text: modelData
-                    color: Theme.warning
-                    font.family: Theme.fontFamily
-                    font.pixelSize: Theme.fzSmall
+                    color: theme.palette.warning
+                    textStyle: "small"
                     wrapMode: Text.WordWrap
                 }
             }
@@ -476,16 +446,16 @@ Popup {
 
         // -------------------------------------------------------- progress
 
-        Rectangle {
+        S.Part {
+            name: "card"
+            kind: S.Part.Panel
+            theme: S.ThemeScope.instance
             width: card.innerWidth
             height: 46
-            radius: Theme.radius
-            color: Theme.alpha(Theme.card, 0.72)
-            border.width: 1
-            border.color: Theme.line
+
             visible: backupVM.isRunning
 
-            Text {
+            C.Label {
                 anchors.left: parent.left
                 anchors.leftMargin: 12
                 anchors.right: parent.right
@@ -495,9 +465,7 @@ Popup {
                       + (backupVM.total > 0
                          ? " · " + backupVM.processed + " of " + backupVM.total : "")
                 elide: Text.ElideMiddle
-                color: Theme.dim
-                font.family: Theme.fontFamily
-                font.pixelSize: Theme.fzSmall
+                textStyle: "caption"
             }
 
             Rectangle {
@@ -506,33 +474,32 @@ Popup {
                 anchors.margins: 1
                 height: 2
                 radius: 1
-                color: Theme.accent
+                color: theme.palette.accent
                 width: (parent.width - 2) * Math.min(1, backupVM.progress / 100)
 
-                Behavior on width { NumberAnimation { duration: Theme.normal } }
+                Behavior on width { NumberAnimation { duration: theme.motion.duration } }
             }
         }
 
-        Text {
+        C.Label {
             width: card.innerWidth
             text: root._error
             visible: text !== ""
-            color: Theme.danger
-            font.family: Theme.fontFamily
-            font.pixelSize: Theme.fzSmall
+            color: theme.palette.error
+            textStyle: "small"
             wrapMode: Text.WordWrap
         }
 
-        Item { width: 1; height: Theme.gapXs }
+        Item { width: 1; height: theme.metrics.spacingTiny }
 
         Row {
             anchors.right: parent.right
-            anchors.rightMargin: Theme.gapLg
-            spacing: Theme.gapSm
+            anchors.rightMargin: theme.metrics.spacingLarge
+            spacing: theme.metrics.spacingSmall
 
-            AppButton {
+            C.Button {
                 text: backupVM.isRunning ? "Stop" : "Close"
-                variant: "ghost"
+                flat: true
                 onClicked: {
                     if (backupVM.isRunning)
                         backupVM.cancel()
@@ -541,9 +508,9 @@ Popup {
                 }
             }
 
-            AppButton {
+            C.Button {
                 text: "Back"
-                variant: "ghost"
+                flat: true
                 visible: root._reviewing
                 onClicked: {
                     root._error = ""
@@ -551,25 +518,25 @@ Popup {
                 }
             }
 
-            AppButton {
+            C.Button {
                 text: backupVM.actionLabel
                 iconName: "folder"
-                variant: "filled"
+                primary: true
                 visible: backupVM.phase === "idle"
-                enabledAction: backupVM.canScan
+                enabled: backupVM.canScan
                 onClicked: {
                     root._error = ""
                     backupVM.scan()
                 }
             }
 
-            AppButton {
+            C.Button {
                 text: "Confirm backup"
                 iconName: "download"
-                variant: "filled"
-                danger: backupVM.identityMismatch
+                primary: true
+                styleName: backupVM.identityMismatch ? "dangerButton" : ""
                 visible: root._reviewing
-                enabledAction: backupVM.canConfirm
+                enabled: backupVM.canConfirm
                 onClicked: {
                     root._error = ""
                     backupVM.confirm()

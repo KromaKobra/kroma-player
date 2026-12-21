@@ -236,7 +236,6 @@ def test_the_theme_holds_no_colours_of_its_own():
         "NocturneDark.qml", "NocturneLight.qml", "NocturneColors.qml", "Accents.qml"
     )}
     assert all(path.is_file() for path in allowed)
-    allowed.add(gui / "views/settings/tabs/AppearanceTab.qml")  # mode thumbnails until Phase 6
     for path in gui.rglob("*"):
         if path.suffix not in {".qml", ".js", ".mjs"}:
             continue
@@ -244,3 +243,16 @@ def test_the_theme_holds_no_colours_of_its_own():
         if path not in allowed:
             assert not re.search(r"""["']#[0-9a-fA-F]{3,8}["']|Qt\.rgba\s*\(""", source), path
         assert "autoSaveKey" not in source, path
+
+
+def test_no_legacy_theme_readers():
+    """Phase 6's allowlist is empty. S.Theme is Quilt's own singleton."""
+    gui = ROOT / "gui/nocturne"
+    readers = []
+    for path in gui.rglob("*"):
+        if path.suffix not in {".qml", ".js", ".mjs"}:
+            continue
+        source = re.sub(r"//.*", "", path.read_text(encoding="utf-8"))
+        if re.search(r"(?<!\.)\bTheme\s*\.", source):
+            readers.append(path.relative_to(gui))
+    assert not readers

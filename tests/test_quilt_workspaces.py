@@ -93,7 +93,7 @@ class Spaces(Browse):
         """Open the workspace menu, and choose from it."""
         self.press(self.item("workspacesButton"))
         wait(60)
-        rows = self.seen(lambda i: i.property("iconName") is not None and i.property("shortcutHint") is not None)
+        rows = self.seen(lambda i: i.inherits("QQuickMenuItem"))
         if text is not None:
             self.press(next(i for i in rows if i.property("text") == text))
             wait(60)
@@ -102,7 +102,7 @@ class Spaces(Browse):
     def button(self, text):
         """The button of whichever dialog is on top."""
         wait(250)
-        self.press(self.seen(lambda i: i.property("variant") and i.property("text") == text)[-1])
+        self.press(self.seen(lambda i: i.property("primary") is not None and i.property("text") == text)[-1])
         wait(250)
 
     def type_name(self, name):
@@ -319,7 +319,7 @@ def test_only_update_replaces_one(shell):
     shell.lay(["home"], ["lyrics"])
     wait(400)
     assert shell.dock.unsaved() and shell.stored() == before
-    hint = [i.property("shortcutHint") for i in shell.menu() if i.property("text") == "Mixing"]
+    hint = [i.property("shortcutText") for i in shell.menu() if i.property("text") == "Mixing"]
     assert hint == ["changed"]
     shell.key(Qt.Key_Escape)
     shell.menu("Update “Mixing”…")
@@ -488,7 +488,7 @@ def test_a_record_that_goes_while_it_is_being_browsed(shell, library):
     assert shell.main == "browse-1" and shell.panel("browse-1").property("entity") == other
     playlists.delete_playlist(other)
     settle()
-    button, = shell.seen(lambda i: i.property("text") == "Back to browsing" and i.property("variant"))
+    button, = shell.seen(lambda i: i.property("text") == "Back to browsing" and i.property("primary") is not None)
     shell.press(button)
     assert shell.main == "home" and flat(shell.tree()) == ["home", "playlists"]
 

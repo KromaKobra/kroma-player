@@ -1,12 +1,14 @@
 import QtQuick
+import Quilt.Style as S
+import Quilt.Controls as C
 import QtQuick.Controls
-import Nocturne
 import "../../components/controls"
 import "../../components/home"
 import "../../components/library"
 
 Item {
     id: root
+    readonly property S.ThemeInstance theme: S.ThemeScope.instance
     property bool active: false
     signal settingsRequested()
     signal historyRequested()
@@ -30,12 +32,12 @@ Item {
         width: parent.width
         title: "Home"
         subtitle: "Your library, picked up where you left it."
-        AppButton {
+        C.Button {
             objectName: "homeHistoryButton"
             text: "Listening history"
             onClicked: root.historyRequested()
         }
-        AppButton {
+        C.Button {
             text: "Refresh"
             visible: root.hasHome && homeVM.state === "error"
             onClicked: homeVM.refresh()
@@ -49,21 +51,21 @@ Item {
         contentWidth: availableWidth
         Column {
             width: parent.width
-            padding: Theme.gapXl
-            spacing: Theme.gapLg
+            padding: theme.metrics.spacingHuge
+            spacing: theme.metrics.spacingLarge
             Rectangle {
-                width: parent.width - 2 * Theme.gapXl
+                width: parent.width - 2 * theme.metrics.spacingHuge
                 implicitHeight: 72
-                radius: Theme.radius
-                color: Theme.sunken
+                radius: theme.metrics.radius
+                color: theme.palette.well
                 visible: typeof queueVM !== "undefined" && queueVM.count > 0 && !playerVM.is_playing
-                Text {
+                C.Label {
                     anchors.left: parent.left; anchors.leftMargin: 16
                     anchors.verticalCenter: parent.verticalCenter
                     text: "Continue listening"
-                    color: Theme.text; font.family: Theme.displayFamily; font.pixelSize: Theme.fzMed
+                    color: theme.palette.text; textStyle: "subheading"
                 }
-                AppButton {
+                C.Button {
                     objectName: "homeContinue"
                     anchors.right: parent.right; anchors.rightMargin: 16
                     anchors.verticalCenter: parent.verticalCenter
@@ -71,18 +73,18 @@ Item {
                     onClicked: if (root.hasHome) homeVM.continueListening()
                 }
             }
-            Text {
-                width: parent.width - 2 * Theme.gapXl
+            C.Label {
+                width: parent.width - 2 * theme.metrics.spacingHuge
                 visible: typeof activityVM !== "undefined" && (!activityVM.enabled || activityVM.privateSession || !activityVM.available)
                 text: typeof activityVM !== "undefined" ? activityVM.status : ""
                 wrapMode: Text.WordWrap
-                color: Theme.dim; font.family: Theme.fontFamily; font.pixelSize: Theme.fzSmall
+                color: theme.palette.textSecondary; textStyle: "small"
             }
             Repeater {
                 model: root.hasHome ? homeVM.sections : []
                 delegate: HomeShelf {
                     required property var modelData
-                    width: parent.width - 2 * Theme.gapXl
+                    width: parent.width - 2 * theme.metrics.spacingHuge
                     sectionKey: modelData.key
                     objectName: "homeShelf_" + sectionKey
                     title: modelData.title
@@ -94,7 +96,7 @@ Item {
                     onSeeAllRequested: root.recentlyAddedRequested()
                 }
             }
-            AppButton {
+            C.Button {
                 objectName: "weeklyRecapButton"
                 text: "Your weekly recap"
                 visible: root.hasHome && Object.keys(homeVM.recap).length > 0
@@ -102,35 +104,35 @@ Item {
             }
             HomeStatStrip {
                 objectName: "homeStats"
-                width: parent.width - 2 * Theme.gapXl
+                width: parent.width - 2 * theme.metrics.spacingHuge
                 stats: root.hasHome ? homeVM.stats : ({})
                 trackingSince: typeof activityVM !== "undefined" ? activityVM.trackingSince : ""
             }
             Rectangle {
                 objectName: "historyExplainer"
-                width: parent.width - 2 * Theme.gapXl
+                width: parent.width - 2 * theme.metrics.spacingHuge
                 implicitHeight: explainer.implicitHeight + 32
-                radius: Theme.radius
-                color: Theme.accentSoft
+                radius: theme.metrics.radius
+                color: theme.palette.selection
                 visible: typeof activityVM !== "undefined" && !activityVM.explainerDismissed
                 Column {
                     id: explainer
                     x: 16; y: 16; width: parent.width - 32
                     spacing: 12
-                    Text {
+                    C.Label {
                         width: parent.width; wrapMode: Text.WordWrap
                         text: "A Home that grows with your listening"
-                        color: Theme.text; font.family: Theme.displayFamily; font.pixelSize: Theme.fzMed
+                        color: theme.palette.text; textStyle: "subheading"
                     }
-                    Text {
+                    C.Label {
                         width: parent.width; wrapMode: Text.WordWrap
                         text: "Listening history stays on this computer, in your vault. It helps you find your favourites again. You can pause recording, listen privately, or clear history in Playback settings."
-                        color: Theme.dim; font.family: Theme.fontFamily; font.pixelSize: Theme.fzBody
+                        color: theme.palette.textSecondary; textStyle: "body"
                     }
                     Row {
                         spacing: 8
-                        AppButton { text: "History settings"; onClicked: root.settingsRequested() }
-                        AppButton { text: "Got it"; variant: "ghost"; onClicked: activityVM.dismissExplainer() }
+                        C.Button { text: "History settings"; onClicked: root.settingsRequested() }
+                        C.Button { text: "Got it"; flat: true; onClicked: activityVM.dismissExplainer() }
                     }
                 }
             }

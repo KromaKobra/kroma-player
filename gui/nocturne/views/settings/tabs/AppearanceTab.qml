@@ -1,6 +1,7 @@
 import QtQuick
+import Quilt.Style as S
+import Quilt.Controls as C
 import QtQuick.Controls
-import Nocturne
 import App
 import "../../../components/controls"
 import "../../../components/settings"
@@ -21,7 +22,7 @@ SettingsPane {
             spacing: 10
             Repeater {
                 model: Appearance.modeKeys
-                delegate: Button {
+                delegate: C.Button {
                     id: themeCard
                     required property int index
                     required property string modelData
@@ -32,9 +33,9 @@ SettingsPane {
                     Accessible.checked: Appearance.themeMode === modelData
                     onClicked: Appearance.setMode(modelData)
                     background: Rectangle {
-                        radius: Theme.radius
-                        color: Appearance.themeMode === themeCard.modelData ? Theme.accentSoft : "transparent"
-                        border.color: themeCard.visualFocus || Appearance.themeMode === themeCard.modelData ? Theme.accent : Theme.line
+                        radius: theme.metrics.radius
+                        color: Appearance.themeMode === themeCard.modelData ? theme.palette.selection : "transparent"
+                        border.color: themeCard.visualFocus || Appearance.themeMode === themeCard.modelData ? theme.palette.accent : theme.palette.border
                         border.width: 2
                     }
                     contentItem: Item {
@@ -42,32 +43,32 @@ SettingsPane {
                             x: 4; y: 4
                             width: parent.width - 8; height: 72
                             radius: 6
-                            color: themeCard.modelData === "light" ? "#edeef3" : "#171923"
+                            S.ThemeScope.dark: themeCard.modelData !== "light"
+                            color: S.ThemeScope.instance.palette.canvas
                             Rectangle {
                                 anchors.right: parent.right
                                 width: parent.width / 2; height: parent.height
                                 radius: 6
                                 visible: themeCard.modelData === "system"
-                                color: "#edeef3"
+                                S.ThemeScope.dark: false
+                                color: S.ThemeScope.instance.palette.canvas
                             }
-                            Rectangle { x: 8; y: 10; width: parent.width * 0.23; height: 4; radius: 2; color: Theme.accent }
-                            Rectangle { x: 8; y: 21; width: parent.width * 0.23; height: 3; radius: 1; color: "#727889" }
+                            Rectangle { x: 8; y: 10; width: parent.width * 0.23; height: 4; radius: 2; color: theme.palette.accent }
+                            Rectangle { x: 8; y: 21; width: parent.width * 0.23; height: 3; radius: 1; color: S.ThemeScope.instance.palette.textTertiary }
                             Rectangle {
                                 x: parent.width * 0.38; y: 10
                                 width: parent.width * 0.54; height: 50; radius: 5
                                 gradient: Gradient {
-                                    GradientStop { position: 0; color: Theme.accent }
-                                    GradientStop { position: 1; color: Theme.accentAlt }
+                                    GradientStop { position: 0; color: theme.palette.accent }
+                                    GradientStop { position: 1; color: theme.palette.accent2 }
                                 }
                             }
                         }
-                        Text {
+                        C.Label {
                             anchors.horizontalCenter: parent.horizontalCenter
                             y: 87
                             text: (Appearance.themeMode === themeCard.modelData ? "✓  " : "") + Appearance.modeLabels[themeCard.index]
-                            color: Theme.text
-                            font.family: Theme.fontFamily
-                            font.pixelSize: Theme.fzSmall
+                            textStyle: "small"
                             font.weight: Font.DemiBold
                         }
                     }
@@ -95,20 +96,17 @@ SettingsPane {
                 width: parent.width
                 spacing: 10
                 Repeater {
-                    model: Accents.keys
-                    delegate: Button {
+                    model: Appearance.accentKeys
+                    delegate: C.Button {
                         id: swatch
                         required property string modelData
                         width: 66; height: 66
-                        Accessible.name: Accents.presets[modelData].label
+                        Accessible.name: Appearance.accentLabel(modelData)
                         Accessible.role: Accessible.RadioButton
                         Accessible.checked: Appearance.accent === modelData
+                        styleName: "swatch"
+                        checked: Appearance.accent === modelData
                         onClicked: Appearance.setAccent(modelData)
-                        background: Rectangle {
-                            radius: Theme.radius
-                            color: swatch.down ? Theme.raised : "transparent"
-                            border.color: swatch.visualFocus || Appearance.accent === swatch.modelData ? Theme.accent : "transparent"
-                        }
                         contentItem: Column {
                             spacing: 6
                             Rectangle {
@@ -119,9 +117,9 @@ SettingsPane {
                                     GradientStop { position: 0; color: Appearance.accentOf(swatch.modelData) }
                                     GradientStop { position: 1; color: Appearance.accentAltOf(swatch.modelData) }
                                 }
-                                Text { anchors.centerIn: parent; text: Appearance.accent === swatch.modelData ? "✓" : ""; color: Theme.accentInk; font.family: Theme.fontFamily }
+                                C.Label { textStyle: "body"; anchors.centerIn: parent; text: Appearance.accent === swatch.modelData ? "✓" : ""; color: theme.palette.accentInk; }
                             }
-                            Text { anchors.horizontalCenter: parent.horizontalCenter; text: Accents.presets[swatch.modelData].label; color: Theme.text; font.family: Theme.fontFamily; font.pixelSize: Theme.fzTiny }
+                            C.Label { anchors.horizontalCenter: parent.horizontalCenter; text: Appearance.accentLabel(swatch.modelData); color: theme.palette.text; textStyle: "fine"}
                         }
                     }
                 }
@@ -152,32 +150,27 @@ SettingsPane {
         title: "Interface package"
         keywords: "GUI skin restart version"
         width: parent.width
-        spacing: Theme.gap
+        spacing: theme.metrics.spacing
         visible: typeof guiVM !== "undefined"
         searchAvailable: typeof guiVM !== "undefined"
 
-
-
-        Text {
+        C.Label {
             width: parent.width
             wrapMode: Text.WordWrap
             text: "Choose an installed interface package. "
                 + "Your selection takes effect on the next launch."
-            color: Theme.dim
-            font.family: Theme.fontFamily
-            font.pixelSize: Theme.fzSmall
+            textStyle: "caption"
         }
 
-        Rectangle {
+        S.Part {
+            name: "notice"
+            kind: S.Part.Panel
+            theme: S.ThemeScope.instance
             width: parent.width
             height: restartText.implicitHeight + 20
             visible: typeof guiVM !== "undefined" && guiVM.restartRequired
-            radius: Theme.radiusSm
-            color: Theme.alpha(Theme.accent, 0.10)
-            border.width: 1
-            border.color: Theme.alpha(Theme.accent, 0.35)
 
-            Text {
+            C.Label {
                 id: restartText
                 anchors.fill: parent
                 anchors.margins: 10
@@ -186,62 +179,52 @@ SettingsPane {
                 text: typeof guiVM !== "undefined"
                       ? "“" + guiVM.selectedName + "” loads next time you start Kroma Player."
                       : ""
-                color: Theme.text
-                font.family: Theme.fontFamily
-                font.pixelSize: Theme.fzSmall
+                textStyle: "small"
             }
         }
 
         Column {
             width: parent.width
-            spacing: Theme.gapSm
+            spacing: theme.metrics.spacingSmall
 
             Repeater {
                 model: typeof guiVM !== "undefined" ? guiVM.available : []
 
-                delegate: Rectangle {
+                delegate: S.Part {
+                    name: "card"
+                    kind: S.Part.Button
+                    theme: S.ThemeScope.instance
+                    hovered: guiMouse.containsMouse && modelData.loadable
+                    checked: typeof guiVM !== "undefined" && modelData.name === guiVM.selectedName
+                    opacity: modelData.loadable ? 1 : 0.55
                     id: guiCard
                     required property var modelData
 
                     width: parent.width
                     height: guiInfo.implicitHeight + 26
-                    radius: Theme.radius
-                    color: guiMouse.containsMouse && modelData.loadable
-                           ? Theme.alpha(Theme.text, 0.05) : Theme.alpha(Theme.card, 0.5)
-                    border.width: 1
-                    border.color: (typeof guiVM !== "undefined"
-                                   && modelData.name === guiVM.selectedName)
-                                  ? Theme.alpha(Theme.accent, 0.55) : Theme.line
-                    opacity: modelData.loadable ? 1 : 0.55
-
-                    Behavior on color { ColorAnimation { duration: Theme.fast } }
 
                     Column {
                         id: guiInfo
                         anchors.left: parent.left
                         anchors.leftMargin: 15
                         anchors.right: tick.left
-                        anchors.rightMargin: Theme.gap
+                        anchors.rightMargin: theme.metrics.spacing
                         anchors.verticalCenter: parent.verticalCenter
                         spacing: 3
 
                         Row {
-                            spacing: Theme.gapSm
+                            spacing: theme.metrics.spacingSmall
 
-                            Text {
+                            C.Label {
                                 text: guiCard.modelData.title
-                                color: Theme.text
-                                font.family: Theme.fontFamily
-                                font.pixelSize: Theme.fzBody
-                                font.weight: Font.DemiBold
+                                textStyle: "bodyStrong"
                             }
-                            Text {
+                            C.Label {
                                 anchors.verticalCenter: parent.verticalCenter
                                 text: guiCard.modelData.version
                                       ? "v" + guiCard.modelData.version : ""
-                                color: Theme.faint
-                                font.family: Theme.fontFamily
-                                font.pixelSize: Theme.fzTiny
+                                color: theme.palette.textTertiary
+                                textStyle: "fine"
                             }
                             Rectangle {
                                 anchors.verticalCenter: parent.verticalCenter
@@ -249,34 +232,34 @@ SettingsPane {
                                 width: runningLabel.implicitWidth + 14
                                 height: 18
                                 radius: 9
-                                color: Theme.alpha(Theme.accent, 0.16)
+                                // The interface running now, marked in the accent.
+                                color: theme.alpha(theme.palette.accent, 0.16)
 
-                                Text {
+                                C.Label {
                                     id: runningLabel
                                     anchors.centerIn: parent
                                     text: "running"
-                                    color: Theme.accent
-                                    font.family: Theme.fontFamily
-                                    font.pixelSize: Theme.fzMicro
+                                    color: theme.palette.accent
+                                    textStyle: "micro"
                                     font.weight: Font.DemiBold
                                 }
                             }
                         }
 
-                        Text {
+                        C.Label {
                             width: parent.width
                             text: guiCard.modelData.loadable
                                   ? (guiCard.modelData.description
                                      || guiCard.modelData.author)
                                   : guiCard.modelData.error
                             wrapMode: Text.WordWrap
-                            color: guiCard.modelData.loadable ? Theme.faint : Theme.danger
-                            font.family: Theme.fontFamily
-                            font.pixelSize: Theme.fzTiny
+                            color: guiCard.modelData.loadable ? theme.palette.textTertiary : theme.palette.error
+                            textStyle: "fine"
                         }
                     }
 
-                    Icon {
+                    S.Icon {
+                        theme: S.ThemeScope.instance
                         id: tick
                         anchors.right: parent.right
                         anchors.rightMargin: 15
@@ -285,7 +268,7 @@ SettingsPane {
                                  && guiCard.modelData.name === guiVM.selectedName
                         name: "check"
                         size: 18
-                        color: Theme.accent
+                        color: theme.palette.accent
                     }
 
                     MouseArea {
@@ -301,22 +284,22 @@ SettingsPane {
         }
 
         Row {
-            spacing: Theme.gapSm
+            spacing: theme.metrics.spacingSmall
 
-            AppButton {
+            C.Button {
                 text: "Open GUI folder"
                 iconName: "folder"
-                variant: "ghost"
+                flat: true
                 onClicked: guiVM.openGuiFolder()
             }
-            AppButton {
+            C.Button {
                 text: "Rescan"
                 iconName: "sort"
-                variant: "ghost"
+                flat: true
                 onClicked: guiVM.refresh()
             }
         }
     }
 
-    Item { width: 1; height: Theme.gapLg }
+    Item { width: 1; height: theme.metrics.spacingLarge }
 }

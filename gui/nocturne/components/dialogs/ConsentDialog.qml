@@ -1,6 +1,7 @@
 import QtQuick
+import Quilt.Style as S
+import Quilt.Controls as C
 import QtQuick.Controls
-import Nocturne
 import App
 import "../controls"
 
@@ -20,6 +21,7 @@ import "../controls"
  */
 Popup {
     id: root
+    readonly property S.ThemeInstance theme: S.ThemeScope.instance
 
     property string pluginId: ""
     property string pluginName: ""
@@ -47,39 +49,29 @@ Popup {
 
     enter: Transition {
         ParallelAnimation {
-            NumberAnimation { property: "opacity"; from: 0; to: 1; duration: Theme.normal }
+            NumberAnimation { property: "opacity"; from: 0; to: 1; duration: theme.motion.duration }
             NumberAnimation { property: "scale"; from: 0.94; to: 1
-                              duration: Theme.normal; easing.type: Theme.easing }
+                              duration: theme.motion.duration; easing.type: theme.motion.easing }
         }
     }
     exit: Transition {
-        NumberAnimation { property: "opacity"; from: 1; to: 0; duration: Theme.fast }
+        NumberAnimation { property: "opacity"; from: 1; to: 0; duration: theme.motion.durationFast }
     }
 
-    Overlay.modal: Rectangle {
-        color: Theme.scrim
-    }
-
-    background: Rectangle {
-        color: Theme.dialogBg
-        radius: Theme.radiusLg
-        border.width: 1
-        border.color: Theme.lineHard
-    }
+    background: S.Part { name: "dialog"; kind: S.Part.Popup; theme: S.ThemeScope.instance }
 
     contentItem: Column {
-        spacing: Theme.gap
-        topPadding: Theme.gapLg
-        bottomPadding: Theme.gapLg
-        leftPadding: Theme.gapLg
-        rightPadding: Theme.gapLg
+        spacing: theme.metrics.spacing
+        topPadding: theme.metrics.spacingLarge
+        bottomPadding: theme.metrics.spacingLarge
+        leftPadding: theme.metrics.spacingLarge
+        rightPadding: theme.metrics.spacingLarge
 
-        Text {
-            width: parent.width - Theme.gapLg * 2
+        C.Label {
+            width: parent.width - theme.metrics.spacingLarge * 2
             text: "Before you turn on " + (root.pluginName || "this plugin")
-            color: Theme.text
-            font.family: Theme.displayFamily
-            font.pixelSize: Theme.fzLarge
+            color: theme.palette.text
+            textStyle: "heading"
             font.weight: Font.DemiBold
             wrapMode: Text.WordWrap
         }
@@ -87,7 +79,7 @@ Popup {
         // Capped rather than free-growing, so a longer revision of the terms
         // scrolls instead of pushing the buttons off the bottom of the screen.
         Item {
-            width: parent.width - Theme.gapLg * 2
+            width: parent.width - theme.metrics.spacingLarge * 2
             height: termsFlick.height
 
             Flickable {
@@ -101,38 +93,36 @@ Popup {
                 clip: true
                 boundsBehavior: Flickable.StopAtBounds
 
-                ScrollBar.vertical: EdgeScrollBar {}
+                ScrollBar.vertical: PaneScrollBar {}
 
-                Text {
+                C.Label {
                     id: terms
                     width: parent.width - 10
                     text: root.agreementText
                     textFormat: Text.MarkdownText
-                    color: Theme.dim
-                    font.family: Theme.fontFamily
-                    font.pixelSize: Theme.fzBody
+                    textStyle: "secondary"
                     lineHeight: 1.35
                     wrapMode: Text.WordWrap
                 }
             }
         }
 
-        Item { width: 1; height: Theme.gapXs }
+        Item { width: 1; height: theme.metrics.spacingTiny }
 
         Row {
             anchors.right: parent.right
-            anchors.rightMargin: Theme.gapLg
-            spacing: Theme.gapSm
+            anchors.rightMargin: theme.metrics.spacingLarge
+            spacing: theme.metrics.spacingSmall
 
-            AppButton {
+            C.Button {
                 text: "Cancel"
-                variant: "ghost"
+                flat: true
                 onClicked: root.close()
             }
 
-            AppButton {
+            C.Button {
                 text: "Agree"
-                variant: "filled"
+                primary: true
                 onClicked: {
                     root.agreed(root.pluginId)
                     root.close()

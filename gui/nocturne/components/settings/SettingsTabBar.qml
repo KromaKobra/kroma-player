@@ -1,15 +1,17 @@
 import QtQuick
+import Quilt.Style as S
+import Quilt.Controls as C
 import QtQuick.Controls
-import Nocturne
 
 import App
 // The parent owns selection and persistence. This navigation adapts to the
 // space left by the app's sidebars without hiding any category.
 Item {
     id: root
+    readonly property S.ThemeInstance theme: S.ThemeScope.instance
     property var tabs: []
     property var descriptions: []
-    property var icons: ["settings", "volumeHigh", "mic", "library", "sparkle", "download", "info"]
+    property var icons: ["settings", "volume-high", "mic", "library", "sparkle", "download", "info"]
     property int currentIndex: 0
     property bool compact: false
     signal selected(int index)
@@ -60,7 +62,7 @@ Item {
     }
     Component {
         id: navItem
-        Button {
+        C.Button {
             id: button
             required property int index
             required property var modelData
@@ -70,41 +72,36 @@ Item {
             Accessible.role: Accessible.PageTab
             Accessible.selected: root.currentIndex === index
             onClicked: root.selected(index)
-            background: Rectangle {
-                radius: Theme.radius
-                color: root.currentIndex === button.index ? Theme.accentSoft
-                       : button.down ? Theme.raised : button.hovered ? Theme.alpha(Theme.text, 0.04) : "transparent"
-                border.color: button.visualFocus ? Theme.accent : "transparent"
-            }
+            horizontalPadding: 0
+            styleName: "settingsTab"
+            checked: root.currentIndex === index
             contentItem: Item {
-                Icon {
+                S.Icon {
+                    theme: S.ThemeScope.instance
                     visible: !root.compact
                     x: 8
                     anchors.verticalCenter: parent.verticalCenter
                     name: root.icons[button.index] || "settings"
                     size: 18
-                    color: root.currentIndex === button.index ? Theme.accent : Theme.dim
+                    color: root.currentIndex === button.index ? theme.palette.accent : theme.palette.textSecondary
                 }
                 Column {
                     x: root.compact ? 8 : 36
                     anchors.verticalCenter: parent.verticalCenter
                     width: parent.width - x - 6
                     spacing: 4
-                    Text {
+                    C.Label {
                         id: title
                         text: button.modelData
-                        color: root.currentIndex === button.index ? Theme.text : Theme.dim
-                        font.family: Theme.fontFamily
-                        font.pixelSize: Theme.fzBody
-                        font.weight: Font.DemiBold
+                        color: root.currentIndex === button.index ? theme.palette.text : theme.palette.textSecondary
+                        textStyle: "bodyStrong"
                     }
-                    Text {
+                    C.Label {
                         width: parent.width
                         visible: !root.compact
                         text: root.descriptions[button.index] || ""
-                        color: Theme.dim
-                        font.family: Theme.fontFamily
-                        font.pixelSize: Theme.fzTiny
+                        color: theme.palette.textSecondary
+                        textStyle: "fine"
                         elide: Text.ElideRight
                     }
                 }

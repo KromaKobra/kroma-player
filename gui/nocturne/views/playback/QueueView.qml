@@ -1,5 +1,6 @@
 import QtQuick
-import Nocturne
+import Quilt.Style as S
+import Quilt.Controls as C
 import App
 import "../../components/controls"
 import "../../components/dialogs"
@@ -10,12 +11,13 @@ import "../../components/tracks"
 // swaps the selection the table shows.
 Item {
     id: root
+    readonly property S.ThemeInstance theme: S.ThemeScope.instance
 
     property bool active: false
     // In a dock panel of its own, which can be far narrower than a page.
     property bool docked: false
     readonly property bool compact: docked && width < 480
-    readonly property int sideMargin: docked ? Theme.gap : Theme.gapXl
+    readonly property int sideMargin: docked ? theme.metrics.spacing : theme.metrics.spacingHuge
     property var columnLayouts: null
 
     // Forwarded up to the window, which owns navigation.
@@ -39,21 +41,21 @@ Item {
                        + " · " + Fmt.longDuration(queueVM.totalDuration) + " left"
                      : "Nothing queued")
 
-        Pill {
+        C.SegmentedButton {
             anchors.verticalCenter: parent.verticalCenter
             id: toggle
-            options: ["Queue", "History"]
-            itemPadding: root.compact ? 10 : 18
-            currentIndex: 0
+            model: ["Queue", "History"]
+            value: model[0]
+            onEdited: choice => toggle.value = choice
         }
 
-        AppButton {
+        C.Button {
             anchors.verticalCenter: parent.verticalCenter
             text: root.compact ? "" : "Clear"
             iconName: "trash"
             Accessible.role: Accessible.Button
             Accessible.name: "Clear the queue"
-            variant: "ghost"
+            flat: true
             visible: !root.showingHistory && table.count > 0
             onClicked: confirmClear.open()
         }
@@ -62,7 +64,7 @@ Item {
     TrackTable {
         id: table
         anchors.top: header.bottom
-        anchors.topMargin: Theme.gapSm
+        anchors.topMargin: theme.metrics.spacingSmall
         anchors.left: parent.left
         anchors.right: parent.right
         anchors.bottom: parent.bottom

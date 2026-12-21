@@ -1,5 +1,6 @@
 import QtQuick
-import Nocturne
+import Quilt.Style as S
+import Quilt.Controls as C
 
 /*
  * The STATUS cell: what will happen to this row, and — where there is one — the
@@ -33,7 +34,7 @@ import Nocturne
  *
  * Two rules hold the set together, and both are about not lying:
  *
- * COLOUR IS SEVERITY, AND NEVER THE ACCENT. `Theme.accent` is one of six hues
+ * COLOUR IS SEVERITY, AND NEVER THE ACCENT. `theme.palette.accent` is one of six hues
  * the user picks, and two of them (`verdant`, `gold`) are a green and an amber —
  * an accent-coloured state would mean "done" under one theme and "careful" under
  * another. State draws only on `positive`, `warning`, `danger` and the neutral
@@ -42,10 +43,8 @@ import Nocturne
  *
  * FADED MEANS YOU CANNOT ACT. The two states with no button are the two that are
  * dimmed, so "there is nothing to press here" is legible before the pointer
- * arrives. Fading is done with `opacity` on the item and never with
- * `Theme.alpha` on an icon's colour: `Icons.svg` strips the alpha channel
- * (see `_hex`), so a colour asked for at 55% renders at 100% and the marking
- * silently does not happen.
+ * arrives. The whole
+ * marking fades together, including the glyph.
  *
  * `busy` overrides all of it — a spinner, while a download or a stash is in
  * flight. Two things raise it: this row's own button, and the import queue
@@ -63,6 +62,7 @@ import Nocturne
  */
 Item {
     id: root
+    readonly property S.ThemeInstance theme: S.ThemeScope.instance
 
     // "source" | "import" | ""
     property string statusMode: ""
@@ -101,11 +101,11 @@ Item {
     readonly property color stateColor: {
         // `inLibrary` first: a source row reaches it through `trackId`, not through
         // `importState`, so testing the role alone would miss it.
-        if (inLibrary)                       return Theme.positive;
-        if (importState === "tagsOnly")      return Theme.warning;
-        if (importState === "needsMetadata") return Theme.warning;
-        if (importState === "unavailable")   return Theme.danger;
-        return Theme.dim;
+        if (inLibrary)                       return theme.palette.success;
+        if (importState === "tagsOnly")      return theme.palette.warning;
+        if (importState === "needsMetadata") return theme.palette.warning;
+        if (importState === "unavailable")   return theme.palette.error;
+        return theme.palette.textSecondary;
     }
 
     readonly property string stateIcon: {
@@ -214,7 +214,8 @@ Item {
         // icon's colour: see the note at the top of this file.
         opacity: root.importState === "needsMetadata" ? 0.8 : 1.0
 
-        Icon {
+        S.Icon {
+            theme: S.ThemeScope.instance
             anchors.centerIn: parent
             name: root.stateIcon
             size: root.inLibrary ? 17 : 15
@@ -228,7 +229,7 @@ Item {
             acceptedButtons: Qt.NoButton   // the row underneath keeps its clicks
         }
 
-        NocturneTooltip {
+        S.ToolTip {
             text: root.stateTooltip
             visible: root.stateTooltip !== "" && staticHover.containsMouse
         }
@@ -236,20 +237,19 @@ Item {
 
     // ---------------------------------------------------------------- action
 
-    IconButton {
+    C.IconButton {
         anchors.centerIn: parent
         visible: !root.inLibrary && root.actionable && !root.busy
-        icon: root.stateIcon
-        iconSize: 17
-        diameter: 30
+        iconName: root.stateIcon
+        implicitWidth: 30
+        implicitHeight: implicitWidth
         // `tagsOnly` wears its state at rest, because a row that will import
         // with less than the others should say so without being hovered. The
         // two ordinary states sit in the neutral tone and light up on hover
         // like every other control in Nocturne.
-        color: root.importState === "tagsOnly" ? Theme.warning : Theme.dim
-        hoverColor: root.importState === "tagsOnly" ? Theme.warning : Theme.accent
-        enabledAction: !root.otherDownloadRunning
-        tooltip: root.stateTooltip
+        color: root.importState === "tagsOnly" ? theme.palette.warning : theme.palette.textSecondary
+        enabled: !root.otherDownloadRunning
+        tip: root.stateTooltip
         onClicked: {
             if (root.isSource) {
                 // No optimistic flag: `downloading` picks this up from the view
@@ -276,13 +276,14 @@ Item {
             radius: width / 2
             color: "transparent"
             border.width: 2
-            border.color: Theme.alpha(Theme.accent, 0.25)
+            // The spinner's track: the full ring, faint, that the arc runs round.
+            border.color: theme.alpha(theme.palette.accent, 0.25)
         }
         Rectangle {
             width: 5
             height: 5
             radius: 2.5
-            color: Theme.accent
+            color: theme.palette.accent
             x: parent.width / 2 - width / 2
             y: -1
             transformOrigin: Item.Center

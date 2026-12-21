@@ -1,6 +1,7 @@
 import QtQuick
+import Quilt.Style as S
+import Quilt.Controls as C
 import QtQuick.Controls
-import Nocturne
 import App
 import Kroma.Library 1.0
 import "../controls"
@@ -42,14 +43,15 @@ import "TrackColumns.js" as Catalog
  */
 WheelForwarder {
     id: header
+    readonly property S.ThemeInstance theme: S.ThemeScope.instance
 
     property var layout: null
-    property real sideMargin: Theme.gapXl
+    property real sideMargin: theme.metrics.spacingHuge
     property int leadWidth: 0
     property int trailWidth: 0
 
     readonly property var columns: layout ? layout.renderedColumns : []
-    readonly property real gap: Theme.gap
+    readonly property real gap: theme.metrics.spacing
 
     // ------------------------------------------------------------- sorting
 
@@ -141,17 +143,17 @@ WheelForwarder {
     //
     // Fully opaque, not frosted. Rows scroll underneath, and at even 94% the
     // titles and artwork passing behind show through as a smear across the
-    // labels. Theme.bg is the window's own colour, so where the ambient
+    // labels. theme.palette.canvas is the window's own colour, so where the ambient
     // backdrop is dim — which is everywhere in the middle of a list — the band
     // is indistinguishable from what it covers.
     property bool pinned: false
 
     Rectangle {
         anchors.fill: parent
-        color: Theme.bg
+        color: theme.palette.canvas
         opacity: header.pinned ? 1 : 0
         visible: opacity > 0
-        Behavior on opacity { NumberAnimation { duration: Theme.fast } }
+        Behavior on opacity { NumberAnimation { duration: theme.motion.durationFast } }
     }
 
     Rectangle {
@@ -161,7 +163,7 @@ WheelForwarder {
         anchors.leftMargin: header.sideMargin
         anchors.rightMargin: header.sideMargin
         height: 1
-        color: Theme.line
+        color: theme.palette.border
     }
 
     HoverHandler { id: headerHover }
@@ -312,16 +314,23 @@ WheelForwarder {
                     onReleased: if (header.layout) header.layout.endResize()
                     onCanceled: if (header.layout) header.layout.endResize()
 
+                    // Where a column is dropped, the line is the drop marker
+                    // and takes the accent, as the marker below does.
                     Rectangle {
                         anchors.horizontalCenter: parent.horizontalCenter
                         anchors.verticalCenter: parent.verticalCenter
                         width: 1
                         height: parent.height * 0.5
-                        color: header.dropIndex === cell.index ? Theme.accent
-                             : handle.containsMouse ? Theme.alpha(Theme.text, 0.45)
-                             : headerHover.hovered ? Theme.alpha(Theme.text, 0.14)
-                             : "transparent"
-                        Behavior on color { ColorAnimation { duration: Theme.fast } }
+                        color: header.dropIndex === cell.index ? theme.palette.accent : divider.fill
+                        S.Part {
+                            id: divider
+                            name: "columnHandle"
+                            kind: S.Part.Rule
+                            theme: header.theme
+                            showFace: false
+                            hovered: headerHover.hovered
+                            pressed: handle.containsMouse || handle.pressed
+                        }
                     }
                 }
 
@@ -334,7 +343,7 @@ WheelForwarder {
                     anchors.verticalCenter: parent.verticalCenter
                     width: 2
                     height: parent.height * 0.6
-                    color: Theme.accent
+                    color: theme.palette.accent
                     z: 20
                 }
 
@@ -345,7 +354,7 @@ WheelForwarder {
                     anchors.verticalCenter: parent.verticalCenter
                     width: 2
                     height: parent.height * 0.6
-                    color: Theme.accent
+                    color: theme.palette.accent
                     z: 20
                 }
 
@@ -416,7 +425,7 @@ WheelForwarder {
                     hovered: dragArea.containsMouse
                     pressed: dragArea.pressed && !dragArea.dragging
                     opacity: cell.beingDragged ? 0.3 : 1
-                    Behavior on opacity { NumberAnimation { duration: Theme.fast } }
+                    Behavior on opacity { NumberAnimation { duration: theme.motion.durationFast } }
                 }
             }
         }
@@ -432,18 +441,18 @@ WheelForwarder {
         z: 100
         width: ghostLabel.implicitWidth + 18
         height: 20
-        radius: Theme.radiusSm
-        color: Theme.raised
+        radius: theme.metrics.controlRadius
+        color: theme.palette.controlHover
         border.width: 1
-        border.color: Theme.alpha(Theme.accent, 0.5)
+        // The column being carried: half the accent, so it reads as moving, not chosen.
+        border.color: theme.alpha(theme.palette.accent, 0.5)
 
-        Text {
+        C.Label {
             id: ghostLabel
             anchors.centerIn: parent
             text: header.dragLabel
-            color: Theme.text
-            font.family: Theme.fontFamily
-            font.pixelSize: Theme.fzTiny
+            color: theme.palette.text
+            textStyle: "fine"
             font.weight: Font.DemiBold
             font.letterSpacing: 1.4
         }
@@ -451,12 +460,12 @@ WheelForwarder {
 
     // -------------------------------------------------------- visibility menu
 
-    NocturneMenu {
+    S.Menu {
         id: columnMenu
 
         Instantiator {
             model: header.layout ? header.layout.menuItems : []
-            delegate: MenuRow {
+            delegate: ActionMenuItem {
                 required property var modelData
                 text: modelData.label
                 // The checkmark idiom used by the rest of the interface -- see
@@ -482,10 +491,10 @@ WheelForwarder {
             padding: 0
             topPadding: 4
             bottomPadding: 4
-            contentItem: Rectangle { implicitHeight: 1; color: Theme.line }
+            contentItem: Rectangle { implicitHeight: 1; color: theme.palette.border }
         }
 
-        MenuRow {
+        S.MenuItem {
             text: "Reset columns"
             onTriggered: header.layout.reset()
         }
@@ -518,7 +527,7 @@ WheelForwarder {
         readonly property int arrowSize: 10
         readonly property int arrowGap: 4
         readonly property int reserve: active ? arrowSize + arrowGap : 0
-        readonly property int motion: Appearance.reducedMotion ? 0 : Theme.fast
+        readonly property int motion: theme.motion.durationFast
 
         // The direction the chevron shows, held while the label is not the
         // sorted one. Every label is handed the list's direction, and without
@@ -531,7 +540,7 @@ WheelForwarder {
             restoreMode: Binding.RestoreNone
         }
 
-        Text {
+        C.Label {
             id: label
             objectName: "sortLabelText"
             anchors.verticalCenter: parent.verticalCenter
@@ -541,14 +550,13 @@ WheelForwarder {
             width: Math.min(implicitWidth, Math.max(0, parent.width - sortLabel.reserve))
             text: sortLabel.text
             elide: Text.ElideRight
-            color: sortLabel.pressed ? Theme.text
-                 : (sortLabel.active || sortLabel.hovered) ? Theme.dim
-                 : Theme.faint
-            font.family: Theme.fontFamily
-            font.pixelSize: Theme.fzTiny
+            color: sortLabel.pressed ? theme.palette.text
+                 : (sortLabel.active || sortLabel.hovered) ? theme.palette.textSecondary
+                 : theme.palette.textTertiary
+            textStyle: "fine"
             font.weight: Font.DemiBold
             font.letterSpacing: 1.4
-            Behavior on color { ColorAnimation { duration: Theme.fast } }
+            Behavior on color { ColorAnimation { duration: theme.motion.durationFast } }
 
             // The stacked title header renames itself as it moves from one of
             // its keys to the next: out, swap, back in, so the change reads as
@@ -565,16 +573,17 @@ WheelForwarder {
             }
         }
 
-        Icon {
+        S.Icon {
+            theme: S.ThemeScope.instance
             id: arrow
             objectName: "sortArrow"
-            name: "chevronDown"
+            name: "chevron-down"
             size: sortLabel.arrowSize
-            strokeWidth: 2.4
+            strokeWidth: 1.2
             // Fixed rather than following the label's hover tint: Icon's
             // colour is its SVG, and animating it would re-rasterise the glyph
             // every frame of the fade.
-            color: Theme.dim
+            color: theme.palette.textSecondary
             anchors.verticalCenter: label.verticalCenter
             x: sortLabel.alignRight ? label.x - sortLabel.arrowGap - width
                                     : label.x + label.width + sortLabel.arrowGap
@@ -588,12 +597,12 @@ WheelForwarder {
             // direction at once, so it never fades in mid-spin.
             Behavior on rotation {
                 enabled: arrow.opacity === 1
-                NumberAnimation { duration: Appearance.reducedMotion ? 0 : Theme.normal
-                                  easing.type: Theme.easing }
+                NumberAnimation { duration: theme.motion.duration
+                                  easing.type: theme.motion.easing }
             }
             Behavior on opacity { NumberAnimation { duration: sortLabel.motion } }
             Behavior on scale {
-                NumberAnimation { duration: sortLabel.motion; easing.type: Theme.easing }
+                NumberAnimation { duration: sortLabel.motion; easing.type: theme.motion.easing }
             }
         }
     }

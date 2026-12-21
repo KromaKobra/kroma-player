@@ -1,10 +1,12 @@
 import QtQuick
+import Quilt.Style as S
+import Quilt.Controls as C
 import QtQuick.Controls
-import Nocturne
 
 // Shared library heading, summary and responsive action row.
 Item {
     id: root
+    readonly property S.ThemeInstance theme: S.ThemeScope.instance
 
     property string title: ""
     property string summary: ""
@@ -17,11 +19,11 @@ Item {
     property bool showSort: false
     property string primaryActionText: ""
     property string primaryActionIcon: "plus"
-    property int sideMargin: Theme.gapXl
+    property int sideMargin: theme.metrics.spacingHuge
     readonly property alias optionsAnchor: moreButton
     readonly property alias sortAnchor: sortButton
     readonly property bool stacked: width - sideMargin * 2
-                                    < heading.implicitWidth + actions.width + Theme.gapLg
+                                    < heading.implicitWidth + actions.width + theme.metrics.spacingLarge
 
     signal playRequested()
     signal shuffleRequested()
@@ -29,99 +31,53 @@ Item {
     signal optionsRequested()
     signal primaryActionRequested()
 
-    implicitHeight: Theme.gapLg + heading.implicitHeight + Theme.gapXl
-                    + (stacked ? actions.height + Theme.gap : 0)
+    implicitHeight: theme.metrics.spacingLarge + heading.implicitHeight + theme.metrics.spacingHuge
+                    + (stacked ? actions.height + theme.metrics.spacing : 0)
 
     Column {
         id: heading
         x: root.sideMargin
-        y: Theme.gapLg
-        spacing: Theme.gapXs
+        y: theme.metrics.spacingLarge
+        spacing: theme.metrics.spacingTiny
 
-        Text {
+        C.Label {
             objectName: root.actionPrefix + "Title"
             text: root.title
             visible: !root.Window.window?.workspace
-            color: Theme.text
-            font.family: Theme.displayFamily
-            font.pixelSize: Theme.fzHero
+            color: theme.palette.text
+            textStyle: "hero"
             font.weight: Font.Bold
             font.letterSpacing: -0.8
             Accessible.role: Accessible.Heading
         }
 
-        Text {
+        C.Label {
             objectName: root.actionPrefix + "Summary"
             text: root.summary
-            color: Theme.dim
-            font.family: Theme.fontFamily
-            font.pixelSize: Theme.fzBody
+            textStyle: "secondary"
         }
     }
 
     // Native controls provide Tab navigation, Space/Return activation and
     // accessible names. Press feedback is immediate, without an input delay.
-    component HeaderButton: Button {
+    component HeaderButton: C.Button {
         id: button
-        property string iconName: ""
-        property bool primary: false
         property string accessibleLabel: text
-
+        styleName: primary ? "headerPrimary" : "headerButton"
         implicitHeight: text ? 40 : 36
-        implicitWidth: text ? content.implicitWidth + 36 : implicitHeight
+        horizontalPadding: text ? 18 : 9
         anchors.verticalCenter: parent.verticalCenter
-        padding: 0
-        hoverEnabled: true
-        opacity: enabled ? 1 : 0.4
         Accessible.name: accessibleLabel
-        ToolTip.text: accessibleLabel
-        ToolTip.visible: hovered && !text
-        ToolTip.delay: 500
-
-        contentItem: Item {
-            implicitWidth: content.implicitWidth
-            Row {
-                id: content
-                anchors.centerIn: parent
-                spacing: Theme.gapSm
-                Icon {
-                    anchors.verticalCenter: parent.verticalCenter
-                    name: button.iconName
-                    size: 18
-                    rotation: button.iconName === "more" ? 90 : 0
-                    color: button.primary ? Theme.accentInk : Theme.text
-                }
-                Text {
-                    visible: button.text !== ""
-                    anchors.verticalCenter: parent.verticalCenter
-                    text: button.text
-                    color: button.primary ? Theme.accentInk : Theme.text
-                    font.family: Theme.fontFamily
-                    font.pixelSize: Theme.fzBody
-                    font.weight: Font.DemiBold
-                }
-            }
-        }
-
-        background: Rectangle {
-            radius: height / 2
-            color: button.primary
-                   ? (button.down ? Qt.darker(Theme.accent, 1.1)
-                      : button.hovered ? Qt.lighter(Theme.accent, 1.1) : Theme.accent)
-                   : (button.down ? Theme.accentSoft
-                      : button.hovered ? Theme.raised : Theme.alpha(Theme.text, 0.07))
-            border.width: button.visualFocus ? 2 : 0
-            border.color: button.primary ? Theme.text : Theme.accent
-        }
+        S.ToolTip { text: button.accessibleLabel; visible: button.hovered && !button.text }
     }
 
     Row {
         id: actions
         objectName: root.actionPrefix + "Actions"
         x: root.stacked ? root.sideMargin : root.width - root.sideMargin - width
-        y: root.stacked ? heading.y + heading.height + Theme.gap
+        y: root.stacked ? heading.y + heading.height + theme.metrics.spacing
                        : heading.y + heading.height - height
-        spacing: Theme.gapSm
+        spacing: theme.metrics.spacingSmall
 
         HeaderButton {
             objectName: root.actionPrefix + "PrimaryButton"

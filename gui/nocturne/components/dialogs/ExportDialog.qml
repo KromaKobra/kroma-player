@@ -1,7 +1,8 @@
 import QtQuick
+import Quilt.Style as S
+import Quilt.Controls as C
 import QtQuick.Controls
 import QtQuick.Dialogs
-import Nocturne
 import App
 import "../controls"
 
@@ -17,6 +18,7 @@ import "../controls"
 // is what the folder is called either way.
 Popup {
     id: root
+    readonly property S.ThemeInstance theme: S.ThemeScope.instance
 
     // Still `playlistName` after the album learned to export: it is what the
     // card says out loud ("Export “X”", "Files go into a “X” folder"), and both
@@ -41,7 +43,6 @@ Popup {
         playlistName = String(name || "")
         trackCount = count
         _error = ""
-        syncFormat()
         open()
     }
 
@@ -53,15 +54,7 @@ Popup {
         playlistName = String(name || "")
         trackCount = ids ? ids.length : 0
         _error = ""
-        syncFormat()
         open()
-    }
-
-    // Pill assigns to its own currentIndex when clicked, which would destroy a
-    // binding, so the selection is pushed in rather than bound.
-    function syncFormat() {
-        var i = exportVM.formats.indexOf(exportVM.format)
-        formatPill.currentIndex = i < 0 ? 0 : i
     }
 
     modal: true
@@ -79,32 +72,20 @@ Popup {
 
     enter: Transition {
         ParallelAnimation {
-            NumberAnimation { property: "opacity"; from: 0; to: 1; duration: Theme.normal }
+            NumberAnimation { property: "opacity"; from: 0; to: 1; duration: theme.motion.duration }
             NumberAnimation { property: "scale"; from: 0.94; to: 1
-                              duration: Theme.normal; easing.type: Theme.easing }
+                              duration: theme.motion.duration; easing.type: theme.motion.easing }
         }
     }
     exit: Transition {
-        NumberAnimation { property: "opacity"; from: 1; to: 0; duration: Theme.fast }
+        NumberAnimation { property: "opacity"; from: 1; to: 0; duration: theme.motion.durationFast }
     }
 
-    Overlay.modal: Rectangle {
-        color: Theme.scrim
-    }
-
-    background: Rectangle {
-        color: Theme.dialogBg
-        radius: Theme.radiusLg
-        border.width: 1
-        border.color: Theme.lineHard
-    }
+    background: S.Part { name: "dialog"; kind: S.Part.Popup; theme: S.ThemeScope.instance }
 
     Connections {
         target: exportVM
 
-        function onSettings_changed() {
-            root.syncFormat()
-        }
         function onError_occurred(message) {
             // Inline while the card is up: a toast belongs to the view behind
             // it, so the modal dim would bury the one message that matters.
@@ -137,85 +118,79 @@ Popup {
 
     contentItem: Column {
         id: card
-        spacing: Theme.gap
-        topPadding: Theme.gapLg
-        bottomPadding: Theme.gapLg
-        leftPadding: Theme.gapLg
-        rightPadding: Theme.gapLg
+        spacing: theme.metrics.spacing
+        topPadding: theme.metrics.spacingLarge
+        bottomPadding: theme.metrics.spacingLarge
+        leftPadding: theme.metrics.spacingLarge
+        rightPadding: theme.metrics.spacingLarge
 
         // Column padding does not shrink its children, so anything that wants
         // to fill the card has to subtract it by hand.
-        property real innerWidth: width - Theme.gapLg * 2
+        property real innerWidth: width - theme.metrics.spacingLarge * 2
 
-        Text {
+        C.Label {
             width: card.innerWidth
             text: "Export “" + root.playlistName + "”"
-            color: Theme.text
-            font.family: Theme.displayFamily
-            font.pixelSize: Theme.fzLarge
+            color: theme.palette.text
+            textStyle: "heading"
             font.weight: Font.DemiBold
             elide: Text.ElideRight
         }
 
-        Text {
+        C.Label {
             width: card.innerWidth
             text: Fmt.count(root.trackCount, "track") + " will be copied out of the library"
-            color: Theme.dim
-            font.family: Theme.fontFamily
-            font.pixelSize: Theme.fzBody
+            textStyle: "secondary"
         }
 
         // ---------------------------------------------------------- format
 
-        SectionLabel { text: "FORMAT" }
+        C.Label { textStyle: "title"; text: "FORMAT" }
 
         Row {
-            spacing: Theme.gapSm
+            spacing: theme.metrics.spacingSmall
 
-            Pill {
-                id: formatPill
-                options: exportVM.formatLabels
-                onSelected: function (index) {
+            C.SegmentedButton {
+                model: exportVM.formatLabels
+                onEdited: function (value) {
+                    const index = model.indexOf(value)
                     exportVM.format = exportVM.formats[index]
                     root._error = ""
                 }
-                Component.onCompleted: root.syncFormat()
+                value: model[Math.max(0, exportVM.formats.indexOf(exportVM.format))]
             }
 
-            Text {
+            C.Label {
                 anchors.verticalCenter: parent.verticalCenter
                 text: exportVM.format === "opus"
                       ? "Copied as-is — no quality lost"
                       : "Transcoded, then re-tagged"
-                color: Theme.faint
-                font.family: Theme.fontFamily
-                font.pixelSize: Theme.fzSmall
+                textStyle: "meta"
             }
         }
 
-        Text {
+        C.Label {
             width: card.innerWidth
             text: root._error !== "" ? root._error : exportVM.unavailableReason
             visible: text !== ""
-            color: Theme.danger
-            font.family: Theme.fontFamily
-            font.pixelSize: Theme.fzSmall
+            color: theme.palette.error
+            textStyle: "small"
             wrapMode: Text.WordWrap
         }
 
         // ----------------------------------------------------- destination
 
-        SectionLabel { text: "DESTINATION" }
+        C.Label { textStyle: "title"; text: "DESTINATION" }
 
         Rectangle {
             width: card.innerWidth
             height: 38
-            radius: Theme.radius
-            color: Theme.sunken
+            radius: theme.metrics.radius
+            color: theme.palette.well
             border.width: 1
-            border.color: Theme.line
+            border.color: theme.palette.border
 
-            Text {
+            C.Label {
                 anchors.left: parent.left
                 anchors.leftMargin: 12
                 anchors.right: chooseButton.left
@@ -223,47 +198,43 @@ Popup {
                 anchors.verticalCenter: parent.verticalCenter
                 text: exportVM.destination !== "" ? exportVM.destination : "No folder chosen"
                 elide: Text.ElideMiddle
-                color: exportVM.destination !== "" ? Theme.dim : Theme.faint
-                font.family: Theme.fontFamily
-                font.pixelSize: Theme.fzSmall
+                color: exportVM.destination !== "" ? theme.palette.textSecondary : theme.palette.textTertiary
+                textStyle: "small"
             }
 
-            AppButton {
+            C.Button {
                 id: chooseButton
                 anchors.right: parent.right
                 anchors.rightMargin: 4
                 anchors.verticalCenter: parent.verticalCenter
                 text: "Choose…"
                 iconName: "folder"
-                variant: "ghost"
-                fontSize: Theme.fzSmall
-                enabledAction: !exportVM.isRunning
+                flat: true
+                enabled: !exportVM.isRunning
                 onClicked: folderDialog.open()
             }
         }
 
-        Text {
+        C.Label {
             width: card.innerWidth
             visible: exportVM.destination !== ""
             text: "Files go into a “" + root.playlistName + "” folder inside it"
-            color: Theme.faint
-            font.family: Theme.fontFamily
-            font.pixelSize: Theme.fzSmall
+            textStyle: "meta"
             elide: Text.ElideMiddle
         }
 
         // -------------------------------------------------------- progress
 
-        Rectangle {
+        S.Part {
+            name: "card"
+            kind: S.Part.Panel
+            theme: S.ThemeScope.instance
             width: card.innerWidth
             height: 46
-            radius: Theme.radius
-            color: Theme.alpha(Theme.card, 0.72)
-            border.width: 1
-            border.color: Theme.line
+
             visible: exportVM.isRunning || exportVM.processed > 0
 
-            Text {
+            C.Label {
                 anchors.left: parent.left
                 anchors.leftMargin: 12
                 anchors.right: parent.right
@@ -272,9 +243,7 @@ Popup {
                 text: (exportVM.stage !== "" ? exportVM.stage + " · " : "")
                       + exportVM.processed + " of " + exportVM.total
                 elide: Text.ElideRight
-                color: Theme.dim
-                font.family: Theme.fontFamily
-                font.pixelSize: Theme.fzSmall
+                textStyle: "caption"
             }
 
             Rectangle {
@@ -283,23 +252,23 @@ Popup {
                 anchors.margins: 1
                 height: 2
                 radius: 1
-                color: Theme.accent
+                color: theme.palette.accent
                 width: (parent.width - 2) * Math.min(1, exportVM.progress / 100)
 
-                Behavior on width { NumberAnimation { duration: Theme.normal } }
+                Behavior on width { NumberAnimation { duration: theme.motion.duration } }
             }
         }
 
-        Item { width: 1; height: Theme.gapXs }
+        Item { width: 1; height: theme.metrics.spacingTiny }
 
         Row {
             anchors.right: parent.right
-            anchors.rightMargin: Theme.gapLg
-            spacing: Theme.gapSm
+            anchors.rightMargin: theme.metrics.spacingLarge
+            spacing: theme.metrics.spacingSmall
 
-            AppButton {
+            C.Button {
                 text: exportVM.isRunning ? "Stop" : "Close"
-                variant: "ghost"
+                flat: true
                 onClicked: {
                     if (exportVM.isRunning)
                         exportVM.cancel()
@@ -308,12 +277,12 @@ Popup {
                 }
             }
 
-            AppButton {
+            C.Button {
                 text: "Export"
                 iconName: "download"
-                variant: "filled"
+                primary: true
                 visible: !exportVM.isRunning
-                enabledAction: exportVM.canExport && root.trackCount > 0
+                enabled: exportVM.canExport && root.trackCount > 0
                 onClicked: {
                     root._error = ""
                     if (root._trackIds)

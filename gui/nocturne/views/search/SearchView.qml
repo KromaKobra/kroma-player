@@ -1,6 +1,7 @@
 import QtQuick
+import Quilt.Style as S
+import Quilt.Controls as C
 import QtQuick.Controls
-import Nocturne
 import App
 import "../../components/controls"
 import "../../components/search"
@@ -26,6 +27,7 @@ import "../../components/tracks/TrackColumns.js" as Catalog
 // Back and Forward step between them the way they step between pages.
 Item {
     id: root
+    readonly property S.ThemeInstance theme: S.ThemeScope.instance
 
     property bool active: false
     property var columnLayouts: null
@@ -230,11 +232,10 @@ Item {
         title: "Search"
         subtitle: root.subtitle
 
-        AppButton {
+        C.Button {
             objectName: "searchPlayAll"
             text: "Play all"
             iconName: "play"
-            variant: "soft"
             visible: root.showingSongs && searchVM.count > 0
             onClicked: {
                 searchVM.rememberSearch()
@@ -242,11 +243,11 @@ Item {
             }
         }
 
-        IconButton {
+        C.IconButton {
             objectName: "searchShuffle"
             anchors.verticalCenter: parent.verticalCenter
-            icon: "shuffle"
-            tooltip: "Shuffle these songs"
+            iconName: "shuffle"
+            tip: "Shuffle these songs"
             visible: root.showingSongs && searchVM.count > 1
             Accessible.role: Accessible.Button
             Accessible.name: "Shuffle these songs"
@@ -261,12 +262,12 @@ Item {
             }
         }
 
-        AppButton {
+        C.Button {
             id: filterButton
             objectName: "searchFilterButton"
             text: "Filter"
             iconName: "filter"
-            variant: "ghost"
+            flat: true
             Accessible.role: Accessible.Button
             Accessible.name: "Add a filter"
             onClicked: filterPopup.openToAdd(filterButton)
@@ -278,7 +279,7 @@ Item {
         Repeater {
             model: root.sources.concat(root.troubledSources)
 
-            delegate: AppButton {
+            delegate: C.Button {
                 id: sourceButton
                 required property var modelData
                 readonly property bool troubled: modelData.reason !== undefined
@@ -287,14 +288,14 @@ Item {
                 objectName: "searchSourceButton"
                 text: "Search " + modelData.label
                 iconName: troubled ? "warning" : "search"
-                variant: "ghost"
-                enabledAction: ready
+                flat: true
+                enabled: ready
                 Accessible.role: Accessible.Button
                 Accessible.name: text
                 onClicked: root.takeTo(modelData.key)
 
                 HoverHandler { id: sourceHover }
-                NocturneTooltip {
+                S.ToolTip {
                     visible: sourceHover.hovered
                     text: sourceButton.troubled ? sourceButton.modelData.label + " needs attention"
                         : (sourceButton.ready
@@ -318,9 +319,9 @@ Item {
         anchors.topMargin: visible ? 2 : 0
         anchors.left: parent.left
         anchors.right: parent.right
-        anchors.leftMargin: Theme.gapXl
-        anchors.rightMargin: Theme.gapXl
-        spacing: Theme.gapSm
+        anchors.leftMargin: theme.metrics.spacingHuge
+        anchors.rightMargin: theme.metrics.spacingHuge
+        spacing: theme.metrics.spacingSmall
         visible: root.showKinds || root.filtered
         height: visible ? implicitHeight : 0
 
@@ -378,11 +379,11 @@ Item {
     Column {
         id: notes
         anchors.top: scope.bottom
-        anchors.topMargin: visible ? Theme.gapSm : 0
+        anchors.topMargin: visible ? theme.metrics.spacingSmall : 0
         anchors.left: parent.left
         anchors.right: parent.right
-        anchors.leftMargin: Theme.gapXl
-        anchors.rightMargin: Theme.gapXl
+        anchors.leftMargin: theme.metrics.spacingHuge
+        anchors.rightMargin: theme.metrics.spacingHuge
         spacing: 4
         visible: root.filtered && noteRepeater.count > 0
         height: visible ? implicitHeight : 0
@@ -397,20 +398,19 @@ Item {
                 spacing: 6
                 visible: filter !== undefined
 
-                Icon {
+                S.Icon {
+                    theme: S.ThemeScope.instance
                     anchors.verticalCenter: parent.verticalCenter
                     name: "info"
                     size: 14
-                    color: Theme.faint
+                    color: theme.palette.textTertiary
                 }
-                Text {
+                C.Label {
                     anchors.verticalCenter: parent.verticalCenter
                     text: note.filter ? Filters.excludedText(note.filter, note.modelData,
                         function (n) { return Filters.tally(n) + (n === 1 ? " song" : " songs") })
                         : ""
-                    color: Theme.faint
-                    font.family: Theme.fontFamily
-                    font.pixelSize: Theme.fzSmall
+                    textStyle: "meta"
                 }
                 LinkText {
                     visible: note.modelData.unknown > 0
@@ -428,11 +428,11 @@ Item {
         id: table
         objectName: "searchTable"
         anchors.top: notes.bottom
-        anchors.topMargin: Theme.gapSm
+        anchors.topMargin: theme.metrics.spacingSmall
         anchors.left: parent.left
         anchors.right: parent.right
         anchors.bottom: parent.bottom
-        sideMargin: Theme.gapXl
+        sideMargin: theme.metrics.spacingHuge
 
         sourceType: "search"
         mode: "search"
@@ -471,7 +471,7 @@ Item {
             objectName: "searchTopMatches"
             width: table.width
             // The rows below are cards inset 8px from the table's margin.
-            sideMargin: Theme.gapXl - 8
+            sideMargin: theme.metrics.spacingHuge - 8
             matches: root.topMatches
             onOpened: function (kind, id) { root._open(kind, id) }
         }
@@ -499,13 +499,13 @@ Item {
 
         opacity: which !== "" ? 1 : 0
         visible: opacity > 0
-        Behavior on opacity { NumberAnimation { duration: Theme.normal } }
+        Behavior on opacity { NumberAnimation { duration: theme.motion.duration } }
 
         // Nothing typed yet.
         SearchMessage {
             objectName: "searchStartMessage"
             anchors.centerIn: parent
-            anchors.verticalCenterOffset: -Theme.gapLg
+            anchors.verticalCenterOffset: -theme.metrics.spacingLarge
             visible: message.which === "start"
             title: "Search your library"
             description: "Songs, artists, albums and playlists, as you type."
@@ -514,14 +514,13 @@ Item {
                      + root.sources[0].label + " from here."
                    : "")
 
-            Text {
+            C.Label {
                 anchors.horizontalCenter: parent.horizontalCenter
                 visible: recents.count > 0
-                topPadding: Theme.gap
+                topPadding: theme.metrics.spacing
                 text: "RECENT"
-                color: Theme.faint
-                font.family: Theme.fontFamily
-                font.pixelSize: Theme.fzMicro
+                color: theme.palette.textTertiary
+                textStyle: "micro"
                 font.weight: Font.DemiBold
                 font.letterSpacing: 0.8
             }
@@ -554,7 +553,7 @@ Item {
             id: emptyMessage
             objectName: "searchEmptyMessage"
             anchors.centerIn: parent
-            anchors.verticalCenterOffset: -Theme.gapLg
+            anchors.verticalCenterOffset: -theme.metrics.spacingLarge
             visible: message.which === "empty"
 
             readonly property var conflict: (root.summary.conflicts || [])[0]
@@ -587,22 +586,21 @@ Item {
                     anchors.horizontalCenter: parent.horizontalCenter
                     spacing: 6
 
-                    AppButton {
+                    C.Button {
                         objectName: "searchEmptySource"
                         anchors.horizontalCenter: parent.horizontalCenter
-                        variant: "filled"
+                        primary: true
                         iconName: "search"
                         text: "Search " + modelData.label + " for " + root._quoted(
                             root.typed.length > 28 ? root.typed.slice(0, 27) + "…" : root.typed)
                         onClicked: root.takeTo(modelData.key)
                     }
-                    Text {
+                    C.Label {
                         anchors.horizontalCenter: parent.horizontalCenter
                         visible: index === 0 && root.enterTakesElsewhere
                         text: "or press Enter"
-                        color: Theme.faint
-                        font.family: Theme.fontFamily
-                        font.pixelSize: Theme.fzTiny
+                        color: theme.palette.textTertiary
+                        textStyle: "fine"
                     }
                 }
             }
@@ -612,14 +610,14 @@ Item {
             Repeater {
                 model: emptyMessage.conflict ? emptyMessage.conflict
                      : emptyMessage.broaden.slice(0, 3).map(function (b) { return b.index })
-                delegate: AppButton {
+                delegate: C.Button {
                     required property var modelData
                     required property int index
                     readonly property var filter: root.filters[modelData]
                     anchors.horizontalCenter: parent.horizontalCenter
                     objectName: "searchBroaden"
                     visible: filter !== undefined
-                    variant: "ghost"
+                    flat: true
                     text: !filter ? ""
                         : "Remove " + root._quoted(Filters.chipText(filter))
                           + (emptyMessage.conflict ? ""
@@ -646,13 +644,12 @@ Item {
     Toast { id: toast }
 
     // A quiet text action: less than a button, more than a label.
-    component LinkText: Text {
+    component LinkText: C.Label {
         id: link
         signal clicked()
         verticalAlignment: Text.AlignVCenter
-        color: linkHover.containsMouse ? Theme.text : Theme.dim
-        font.family: Theme.fontFamily
-        font.pixelSize: Theme.fzSmall
+        color: linkHover.containsMouse ? theme.palette.text : theme.palette.textSecondary
+        textStyle: "small"
         font.underline: linkHover.containsMouse
         activeFocusOnTab: true
         Accessible.role: Accessible.Button

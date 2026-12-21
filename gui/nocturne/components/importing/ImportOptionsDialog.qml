@@ -1,6 +1,7 @@
 import QtQuick
+import Quilt.Style as S
+import Quilt.Controls as C
 import QtQuick.Controls
-import Nocturne
 import App
 import "../controls"
 import "../settings"
@@ -20,6 +21,7 @@ import "../settings"
 // from the same call.
 Popup {
     id: root
+    readonly property S.ThemeInstance theme: S.ThemeScope.instance
 
     objectName: "importOptionsDialog"
 
@@ -82,58 +84,48 @@ Popup {
 
     enter: Transition {
         ParallelAnimation {
-            NumberAnimation { property: "opacity"; from: 0; to: 1; duration: Theme.normal }
+            NumberAnimation { property: "opacity"; from: 0; to: 1; duration: theme.motion.duration }
             NumberAnimation { property: "scale"; from: 0.94; to: 1
-                              duration: Theme.normal; easing.type: Theme.easing }
+                              duration: theme.motion.duration; easing.type: theme.motion.easing }
         }
     }
     exit: Transition {
-        NumberAnimation { property: "opacity"; from: 1; to: 0; duration: Theme.fast }
+        NumberAnimation { property: "opacity"; from: 1; to: 0; duration: theme.motion.durationFast }
     }
 
-    Overlay.modal: Rectangle { color: Theme.scrim }
-
-    background: Rectangle {
-        color: Theme.dialogBg
-        radius: Theme.radiusLg
-        border.width: 1
-        border.color: Theme.lineHard
-    }
+    background: S.Part { name: "dialog"; kind: S.Part.Popup; theme: S.ThemeScope.instance }
 
     contentItem: Column {
         id: card
-        spacing: Theme.gap
-        topPadding: Theme.gapLg
-        bottomPadding: Theme.gapLg
-        leftPadding: Theme.gapLg
-        rightPadding: Theme.gapLg
+        spacing: theme.metrics.spacing
+        topPadding: theme.metrics.spacingLarge
+        bottomPadding: theme.metrics.spacingLarge
+        leftPadding: theme.metrics.spacingLarge
+        rightPadding: theme.metrics.spacingLarge
 
         // Column padding does not shrink its children, so anything that wants
         // to fill the card has to subtract it by hand.
-        property real innerWidth: width - Theme.gapLg * 2
+        property real innerWidth: width - theme.metrics.spacingLarge * 2
 
-        Text {
+        C.Label {
             width: card.innerWidth
             text: "Import " + Fmt.count(root._total, "file")
-            color: Theme.text
-            font.family: Theme.displayFamily
-            font.pixelSize: Theme.fzLarge
+            color: theme.palette.text
+            textStyle: "heading"
             font.weight: Font.DemiBold
             elide: Text.ElideRight
         }
 
         // ------------------------------------------------------ what is here
 
-        SectionLabel { text: "WHAT WAS FOUND" }
+        C.Label { textStyle: "title"; text: "WHAT WAS FOUND" }
 
-        Text {
+        C.Label {
             objectName: "importMakeupSummary"
             width: card.innerWidth
             wrapMode: Text.WordWrap
             lineHeight: 1.4
-            color: Theme.dim
-            font.family: Theme.fontFamily
-            font.pixelSize: Theme.fzSmall
+            textStyle: "caption"
             // The three identity buckets, then the two that are only worth a
             // line when they are not zero. "have neither" is the sentence the
             // fallback switch below is the answer to, so it is said before the
@@ -156,7 +148,7 @@ Popup {
 
         // ---------------------------------------------------------- formats
 
-        SectionLabel { text: "FILE TYPES" }
+        C.Label { textStyle: "title"; text: "FILE TYPES" }
 
         Column {
             objectName: "importFormatList"
@@ -196,7 +188,8 @@ Popup {
         // Only with something to match against: with no plugin that can
         // identify a track, every file is filed from its own tags, and a switch
         // about how matching behaves would be a switch about nothing.
-        SectionLabel {
+        C.Label {
+            textStyle: "title"
             text: "MATCHING"
             visible: root.canIdentify
         }
@@ -221,42 +214,41 @@ Popup {
         Rectangle {
             width: card.innerWidth
             height: 1
-            color: Theme.line
+            color: theme.palette.border
         }
 
-        Text {
+        C.Label {
             objectName: "importSelectionCount"
             width: card.innerWidth
             wrapMode: Text.WordWrap
-            color: root._selected === 0 ? Theme.danger : Theme.dim
-            font.family: Theme.fontFamily
-            font.pixelSize: Theme.fzSmall
+            color: root._selected === 0 ? theme.palette.error : theme.palette.textSecondary
+            textStyle: "small"
             font.features: ({ "tnum": 1 })
             text: root._selected === 0
                   ? "Nothing left to import — every file is excluded by these options"
                   : root._selected + " of " + root._total + " files will be imported"
         }
 
-        Item { width: 1; height: Theme.gapXs }
+        Item { width: 1; height: theme.metrics.spacingTiny }
 
         Row {
             anchors.right: parent.right
-            anchors.rightMargin: Theme.gapLg
-            spacing: Theme.gapSm
+            anchors.rightMargin: theme.metrics.spacingLarge
+            spacing: theme.metrics.spacingSmall
 
-            AppButton {
+            C.Button {
                 objectName: "importOptionsCancel"
                 text: "Cancel"
-                variant: "ghost"
+                flat: true
                 onClicked: root.close()
             }
 
-            AppButton {
+            C.Button {
                 objectName: "importOptionsConfirm"
                 text: "Import"
                 iconName: "download"
-                variant: "filled"
-                enabledAction: root._selected > 0
+                primary: true
+                enabled: root._selected > 0
                 onClicked: {
                     root._committed = true
                     root.close()

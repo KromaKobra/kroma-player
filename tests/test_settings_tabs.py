@@ -16,12 +16,8 @@ switch's reachability, which ``test_import_clear`` depends on. Laziness is
 bought elsewhere: each tab hangs its backend refresh off its own ``active``, so
 no tab asks the backend anything until it is looked at.
 
-**The second is a control that owns its own index.** ``Pill`` assigns to its own
-``currentIndex`` when clicked, which destroys whatever binding the caller put
-there — that is the whole reason ``ExportDialog`` carries ``syncFormat`` to push
-state back into its pill by hand. ``SettingsTabBar`` is written the way
-``NavRail`` documents instead: it reports the click and draws whatever it is
-handed. If someone later adds ``root.currentIndex = index`` to its
+**The second is a control that owns its own index.** The settings tab bar
+reports clicks and draws the index supplied by the view. If someone later adds ``root.currentIndex = index`` to its
 ``onClicked``, nothing errors — the bar goes on looking right when clicked, and
 the restored-preference path quietly stops working. So the click is raised here
 without the click, and the index has to come back around through the view to

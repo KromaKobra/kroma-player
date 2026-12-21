@@ -1,6 +1,7 @@
 import QtQuick
+import Quilt.Style as S
+import Quilt.Controls as C
 import QtQuick.Controls
-import Nocturne
 import App
 import "../../components/controls"
 import "../../components/settings"
@@ -9,6 +10,7 @@ import "tabs"
 // Searchable categories with persistent pages and responsive navigation.
 Item {
     id: root
+    readonly property S.ThemeInstance theme: S.ThemeScope.instance
     objectName: "settingsView"
 
     property bool active: false
@@ -72,24 +74,21 @@ Item {
         x: 24
         y: 18
         spacing: 5
-        Text {
+        C.Label {
             text: "Settings"
             visible: !root.Window.window?.workspace
-            color: Theme.text
-            font.family: Theme.fontFamily
-            font.pixelSize: 32
+            color: theme.palette.text
+            textStyle: "pageTitle"
             font.weight: Font.Bold
             font.letterSpacing: -0.8
         }
-        Text {
+        C.Label {
             text: "Preferences save as you go."
-            color: Theme.dim
-            font.family: Theme.fontFamily
-            font.pixelSize: Theme.fzSmall
+            textStyle: "caption"
         }
     }
 
-    TextField {
+    C.TextField {
         id: searchField
         objectName: "settingsSearch"
         x: 24
@@ -98,32 +97,10 @@ Item {
         height: 40
         placeholderText: "Search all settings"
         Accessible.name: "Search all settings"
-        selectByMouse: true
-        leftPadding: 34
-        rightPadding: 32
-        color: Theme.text
-        placeholderTextColor: Theme.dim
-        font.family: Theme.fontFamily
-        font.pixelSize: Theme.fzSmall
+        search: true
         onTextChanged: root.search(text)
         onAccepted: if (root.searchResults.length) root.selectResult(root.searchResults[0])
         Keys.onEscapePressed: clear()
-        background: Rectangle {
-            radius: Theme.radius
-            color: Theme.sunken
-            border.color: searchField.activeFocus ? Theme.accent : Theme.line
-        }
-        Icon { x: 11; anchors.verticalCenter: parent.verticalCenter; name: "search"; size: 15; color: Theme.dim }
-        SettingButton {
-            anchors.right: parent.right
-            anchors.verticalCenter: parent.verticalCenter
-            width: 30
-            height: 30
-            text: "×"
-            visible: searchField.text !== ""
-            Accessible.name: "Clear settings search"
-            onClicked: searchField.clear()
-        }
     }
 
     SettingsTabBar {
@@ -242,30 +219,27 @@ Item {
         anchors.fill: pages
         clip: true
         contentWidth: availableWidth
-        ScrollBar.vertical: EdgeScrollBar {}
+        ScrollBar.vertical: PaneScrollBar {}
         Column {
             x: 24
             width: parent.width - 48
             spacing: 12
-            Text {
+            C.Label {
                 text: root.searchResults.length ? root.searchResults.length + " results" : "No settings found"
-                color: Theme.text
-                font.family: Theme.fontFamily
-                font.pixelSize: Theme.fzLarge
+                color: theme.palette.text
+                textStyle: "heading"
                 font.weight: Font.DemiBold
             }
-            Text {
+            C.Label {
                 visible: root.searchResults.length === 0
                 width: parent.width
                 text: "Try a different term, like audio, colour, imports or updates."
                 wrapMode: Text.WordWrap
-                color: Theme.dim
-                font.family: Theme.fontFamily
-                font.pixelSize: Theme.fzBody
+                textStyle: "secondary"
             }
             Repeater {
                 model: root.searchResults
-                delegate: Button {
+                delegate: C.Button {
                     id: result
                     required property var modelData
                     width: parent.width
@@ -273,17 +247,19 @@ Item {
                     padding: 16
                     Accessible.name: modelData.label + ", " + root.tabLabels[modelData.tab]
                     onClicked: root.selectResult(modelData)
-                    background: Rectangle {
-                        radius: Theme.radius
-                        color: result.down || result.hovered ? Theme.raised : Theme.card
-                        border.color: result.visualFocus ? Theme.accent : Theme.lineSoft
+                    background: S.Part {
+                        name: "card"
+                        kind: S.Part.Button
+                        theme: S.ThemeScope.instance
+                        hovered: result.hovered || result.down
+                        focused: result.visualFocus
                     }
                     contentItem: Column {
                         id: resultText
                         spacing: 5
-                        Text { text: root.tabLabels[result.modelData.tab] + (result.modelData.context ? " › " + result.modelData.context : ""); width: parent.width; elide: Text.ElideRight; color: Theme.accent; font.family: Theme.fontFamily; font.pixelSize: Theme.fzTiny }
-                        Text { width: parent.width; wrapMode: Text.WordWrap; text: result.modelData.label; color: Theme.text; font.family: Theme.fontFamily; font.pixelSize: Theme.fzBody; font.weight: Font.DemiBold }
-                        Text { width: parent.width; visible: text !== ""; wrapMode: Text.WordWrap; text: result.modelData.description; color: Theme.dim; font.family: Theme.fontFamily; font.pixelSize: Theme.fzSmall }
+                        C.Label { text: root.tabLabels[result.modelData.tab] + (result.modelData.context ? " › " + result.modelData.context : ""); width: parent.width; elide: Text.ElideRight; color: theme.palette.accent; textStyle: "fine"}
+                        C.Label { width: parent.width; wrapMode: Text.WordWrap; text: result.modelData.label; color: theme.palette.text; textStyle: "bodyStrong"; }
+                        C.Label { width: parent.width; visible: text !== ""; wrapMode: Text.WordWrap; text: result.modelData.description; color: theme.palette.textSecondary; textStyle: "small"}
                     }
                 }
             }

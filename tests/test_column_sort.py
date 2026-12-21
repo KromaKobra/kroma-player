@@ -330,7 +330,7 @@ def test_hiding_the_sorted_column_drops_its_sort(make_header):
     assert requests(window) == [("album", True)]
     # The right-click menu's ALBUM row, triggered as a click on it would.
     rows = [r for r in header.findChildren(QObject)
-            if r.metaObject().className().startswith("MenuRow")
+            if r.inherits("QQuickMenuItem")
             and r.property("text") == "ALBUM"]
     assert rows, "column menu has no ALBUM row"
     rows[0].triggered.emit()

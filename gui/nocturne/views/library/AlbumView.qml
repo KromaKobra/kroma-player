@@ -1,6 +1,6 @@
 import QtQuick
+import Quilt.Style as S
 import QtQuick.Controls
-import Nocturne
 import App
 import "../../components/controls"
 import "../../components/dialogs"
@@ -29,6 +29,8 @@ import "../../components/tracks"
 // its release. Those stay on the Albums tab.
 Item {
     id: root
+    readonly property S.ThemeInstance theme: S.ThemeScope.instance
+    readonly property S.Part artworkShape: S.Part { name: "artwork"; kind: S.Part.Item; theme: S.ThemeScope.instance; showFace: false }
 
     property bool active: false
     property var columnLayouts: null
@@ -153,7 +155,7 @@ Item {
         kicker: root.reorderMode ? "ALBUM · REORDERING" : "ALBUM"
         title: root.source.hasAlbum ? root.source.name : "Album"
         coverHash: root.source.coverHash
-        artRadius: Theme.radiusLg
+        artRadius: artworkShape.style?.radius ?? theme.metrics.radius
         trackCount: root.tracks.trackCount
         totalDuration: root.tracks.totalDuration
         complete: root.source.isComplete
@@ -188,22 +190,22 @@ Item {
     // rename — the name is a field in the editor with a Save behind it — and no
     // delete, which the backend does not offer and an album does not need: it
     // stops existing when its last track does.
-    NocturneMenu {
+    S.Menu {
         id: albumMenu
         objectName: "albumMenu"
 
         PinMenuRow { contentType: "album"; contentId: root.albumId }
         PanelMenuRow { contentType: "album"; contentId: root.albumId }
-        MenuRow {
+        ActionMenuItem {
             objectName: "openFullPage"
             text: "Open full page"
-            iconName: "navAlbum"
+            iconName: "nav-album"
             visible: root.docked
             height: visible ? implicitHeight : 0
             onTriggered: root.openFullRequested()
         }
 
-        MenuRow {
+        ActionMenuItem {
             objectName: "albumEdit"
             text: "Edit album…"
             iconName: "edit"
@@ -216,7 +218,7 @@ Item {
             visible: !root.docked && albumVM.needsAttention
             height: visible ? implicitHeight : 0
             padding: 0; topPadding: 4; bottomPadding: 4
-            contentItem: Rectangle { implicitHeight: 1; color: Theme.line }
+            contentItem: Rectangle { implicitHeight: 1; color: theme.palette.border }
         }
 
         // Two rows rather than one, because the two answers are genuinely
@@ -224,7 +226,7 @@ Item {
         // and the files disagree", Split says "these are two records filed as
         // one". Nothing can work out which from the data, so neither is the
         // default.
-        MenuRow {
+        ActionMenuItem {
             objectName: "albumUnify"
             text: "Unify artwork…"
             iconName: "disc"
@@ -233,11 +235,11 @@ Item {
             enabled: !albumVM.isBusy && albumVM.trackCount > 0
             onTriggered: repairs.item.unify.openForAlbum()
         }
-        MenuRow {
+        ActionMenuItem {
             objectName: "albumSplit"
             text: "Split album…"
             iconName: "target"
-            danger: true
+            styleName: "dangerMenuItem"
             visible: !root.docked && albumVM.needsAttention
             height: visible ? implicitHeight : 0
             enabled: !albumVM.isBusy && albumVM.trackCount > 1
@@ -248,13 +250,13 @@ Item {
             visible: !root.docked && (albumVM.canFindTracks || albumVM.canReorder)
             height: visible ? implicitHeight : 0
             padding: 0; topPadding: 4; bottomPadding: 4
-            contentItem: Rectangle { implicitHeight: 1; color: Theme.line }
+            contentItem: Rectangle { implicitHeight: 1; color: theme.palette.border }
         }
 
         // What the album's id is worth beyond a name and a sleeve: what the
         // release contains, and what order it goes in. Both need a plugin that
         // can list a release's tracks, and are not drawn without one.
-        MenuRow {
+        ActionMenuItem {
             objectName: "albumFindTracks"
             text: "Find tracks"
             // `search`, not the `download` this used to carry, because Export
@@ -275,7 +277,7 @@ Item {
         // Named for where the order comes from, not for what it does — the row
         // below is the other kind of reordering, and "Reorder" on its own would
         // no longer say which.
-        MenuRow {
+        ActionMenuItem {
             objectName: "albumReorder"
             text: "Reorder from " + albumVM.refreshLabel
             iconName: "sort"
@@ -290,12 +292,12 @@ Item {
         // shared rule would vanish on an album that was never matched.
         MenuSeparator {
             padding: 0; topPadding: 4; bottomPadding: 4
-            contentItem: Rectangle { implicitHeight: 1; color: Theme.line }
+            contentItem: Rectangle { implicitHeight: 1; color: theme.palette.border }
         }
 
         // How the page is laid out, rather than what is on it — the two rows
         // that change the album view without changing the album.
-        MenuRow {
+        ActionMenuItem {
             objectName: "albumArtworkToggle"
             text: ViewPrefs.albumArtwork ? "Hide artwork" : "Show artwork"
             // `rows`, not the `disc` this obviously wants: "Unify artwork…" is
@@ -305,7 +307,7 @@ Item {
             iconName: "rows"
             onTriggered: ViewPrefs.albumArtwork = !ViewPrefs.albumArtwork
         }
-        MenuRow {
+        ActionMenuItem {
             objectName: "albumReorderMode"
             text: root.reorderMode ? "Done reordering" : "Reorder"
             iconName: root.reorderMode ? "check" : "grip"
@@ -317,10 +319,10 @@ Item {
 
         MenuSeparator {
             padding: 0; topPadding: 4; bottomPadding: 4
-            contentItem: Rectangle { implicitHeight: 1; color: Theme.line }
+            contentItem: Rectangle { implicitHeight: 1; color: theme.palette.border }
         }
 
-        MenuRow {
+        ActionMenuItem {
             objectName: "albumExport"
             text: "Export…"
             iconName: "download"
@@ -340,11 +342,11 @@ Item {
         // artwork and reorder rules have to be read off this table specifically.
         objectName: "albumTable"
         anchors.top: hero.bottom
-        anchors.topMargin: Theme.gapSm
+        anchors.topMargin: theme.metrics.spacingSmall
         anchors.left: parent.left
         anchors.right: parent.right
         anchors.bottom: parent.bottom
-        sideMargin: root.docked ? Theme.gap : Theme.gapXl
+        sideMargin: root.docked ? theme.metrics.spacing : theme.metrics.spacingHuge
 
         mode: "album"
         listVM: root.tracks

@@ -1,5 +1,5 @@
 import QtQuick
-import Nocturne
+import Quilt.Controls as C
 import "../controls"
 
 Item {
@@ -8,18 +8,18 @@ Item {
     property string actionText: ""
     signal actionRequested()
     implicitHeight: 36
-    SectionLabel {
+    C.Label {
+        textStyle: "title"
         anchors.left: parent.left
         anchors.verticalCenter: parent.verticalCenter
         text: root.title.toUpperCase()
     }
-    AppButton {
+    C.Button {
         anchors.right: parent.right
         anchors.verticalCenter: parent.verticalCenter
         text: root.actionText
         visible: text !== ""
-        variant: "ghost"
-        fontSize: Theme.fzSmall
+        flat: true
         onClicked: root.actionRequested()
     }
 }

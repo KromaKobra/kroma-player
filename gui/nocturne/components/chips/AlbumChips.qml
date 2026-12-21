@@ -1,5 +1,5 @@
 import QtQuick
-import Nocturne
+import Quilt.Style as S
 
 // The track editor's album field: every record this track is on, in the track's
 // own order, the first one the record it belongs to.
@@ -17,6 +17,7 @@ import Nocturne
 // the track count beside each one is what tells them apart.
 Item {
     id: root
+    readonly property S.ThemeInstance theme: S.ThemeScope.instance
 
     readonly property int chipCount: chips.chipCount
     readonly property int labelWidth: chips.labelWidth
@@ -58,7 +59,7 @@ Item {
         placeholderMore: "Add another…"
         // Square, where the artist's is a circle. The same one property that
         // tells a record from a person everywhere else in the interface.
-        avatarRadiusRatio: Theme.radiusSm / 24
+        avatarRadiusRatio: theme.metrics.controlRadius / 24
         imageKey: "coverHash"
         markFirstAsPrimary: true
 

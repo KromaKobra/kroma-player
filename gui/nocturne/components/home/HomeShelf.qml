@@ -1,6 +1,6 @@
 import QtQuick
+import Quilt.Controls as C
 import QtQuick.Controls
-import Nocturne
 
 Column {
     id: root
@@ -27,7 +27,7 @@ Column {
         model: root.isCards ? root.cardModel : root.trackModel
         delegate: root.isCards ? collectionCard : trackCard
         boundsBehavior: Flickable.StopAtBounds
-        ScrollBar.horizontal: ScrollBar { policy: ScrollBar.AsNeeded }
+        ScrollBar.horizontal: C.ScrollBar { policy: ScrollBar.AsNeeded }
         Component {
             id: trackCard
             HomeCard {

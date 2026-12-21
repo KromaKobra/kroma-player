@@ -1,11 +1,13 @@
 import QtQuick
+import Quilt.Style as S
+import Quilt.Controls as C
 import QtQuick.Controls
-import Nocturne
 import "../controls"
 
 // Modal confirmation card. Used before anything destructive.
 Popup {
     id: root
+    readonly property S.ThemeInstance theme: S.ThemeScope.instance
 
     property string title: ""
     property string body: ""
@@ -26,71 +28,59 @@ Popup {
 
     enter: Transition {
         ParallelAnimation {
-            NumberAnimation { property: "opacity"; from: 0; to: 1; duration: Theme.normal }
+            NumberAnimation { property: "opacity"; from: 0; to: 1; duration: theme.motion.duration }
             NumberAnimation { property: "scale"; from: 0.94; to: 1
-                              duration: Theme.normal; easing.type: Theme.easing }
+                              duration: theme.motion.duration; easing.type: theme.motion.easing }
         }
     }
     exit: Transition {
-        NumberAnimation { property: "opacity"; from: 1; to: 0; duration: Theme.fast }
+        NumberAnimation { property: "opacity"; from: 1; to: 0; duration: theme.motion.durationFast }
     }
 
-    Overlay.modal: Rectangle {
-        color: Theme.scrim
-    }
-
-    background: Rectangle {
-        color: Theme.dialogBg
-        radius: Theme.radiusLg
-        border.width: 1
-        border.color: Theme.lineHard
-    }
+    background: S.Part { name: "dialog"; kind: S.Part.Popup; theme: S.ThemeScope.instance }
 
     contentItem: Column {
-        spacing: Theme.gap
-        topPadding: Theme.gapLg
-        bottomPadding: Theme.gapLg
-        leftPadding: Theme.gapLg
-        rightPadding: Theme.gapLg
+        spacing: theme.metrics.spacing
+        topPadding: theme.metrics.spacingLarge
+        bottomPadding: theme.metrics.spacingLarge
+        leftPadding: theme.metrics.spacingLarge
+        rightPadding: theme.metrics.spacingLarge
 
-        Text {
-            width: parent.width - Theme.gapLg * 2
+        C.Label {
+            width: parent.width - theme.metrics.spacingLarge * 2
             text: root.title
-            color: Theme.text
-            font.family: Theme.displayFamily
-            font.pixelSize: Theme.fzLarge
+            color: theme.palette.text
+            textStyle: "heading"
             font.weight: Font.DemiBold
             wrapMode: Text.WordWrap
         }
 
-        Text {
-            width: parent.width - Theme.gapLg * 2
+        C.Label {
+            width: parent.width - theme.metrics.spacingLarge * 2
             text: root.body
             visible: text !== ""
-            color: Theme.dim
-            font.family: Theme.fontFamily
-            font.pixelSize: Theme.fzBody
+            textStyle: "secondary"
             lineHeight: 1.35
             wrapMode: Text.WordWrap
         }
 
-        Item { width: 1; height: Theme.gapXs }
+        Item { width: 1; height: theme.metrics.spacingTiny }
 
         Row {
             anchors.right: parent.right
-            anchors.rightMargin: Theme.gapLg
-            spacing: Theme.gapSm
+            anchors.rightMargin: theme.metrics.spacingLarge
+            spacing: theme.metrics.spacingSmall
 
-            AppButton {
+            C.Button {
                 text: root.cancelText
-                variant: "ghost"
+                flat: true
                 onClicked: root.close()
             }
 
-            AppButton {
+            C.Button {
                 text: root.confirmText
-                variant: "filled"
-                danger: root.danger
+                primary: true
+                styleName: root.danger ? "dangerButton" : ""
                 onClicked: {
                     root.confirmed()
                     root.close()

@@ -1,5 +1,5 @@
 import QtQuick
-import Nocturne
+import Quilt.Style as S
 
 // Scrub bar. The elapsed fill uses the accent gradient; the groove thickens and
 // grows a handle on hover so it stays unobtrusive while still being easy to hit.
@@ -9,11 +9,12 @@ import Nocturne
 // player's tick rate.
 Item {
     id: root
+    readonly property S.ThemeInstance theme: S.ThemeScope.instance
 
     property real position: 0
     property real duration: 0
     property bool interactive: true
-    property int grooveHeight: Theme.grooveHeight
+    property int grooveHeight: theme.metrics.trackThickness
     property int hoverHeight: 6
 
     signal seeked(real seconds)
@@ -32,48 +33,48 @@ Item {
         return Math.min(1, Math.max(0, x / Math.max(1, groove.width)))
     }
 
-    Rectangle {
+    S.Part {
+        name: "seekTrack"
+        kind: S.Part.SliderTrack
+        theme: S.ThemeScope.instance
         id: groove
         anchors.left: parent.left
         anchors.right: parent.right
         anchors.verticalCenter: parent.verticalCenter
         height: root.hot ? root.hoverHeight : root.grooveHeight
-        radius: height / 2
-        color: Theme.groove
 
         Behavior on height {
-            NumberAnimation { duration: Theme.fast; easing.type: Theme.easing }
+            NumberAnimation { duration: theme.motion.durationFast; easing.type: theme.motion.easing }
         }
 
-        Rectangle {
+        S.Part {
+            name: "seekFill"
+            kind: S.Part.SliderFill
+            theme: S.ThemeScope.instance
             id: fill
             anchors.left: parent.left
             anchors.top: parent.top
             anchors.bottom: parent.bottom
             width: parent.width * root.shownFraction
-            radius: height / 2
-            gradient: Gradient {
-                orientation: Gradient.Horizontal
-                GradientStop { position: 0.0; color: Theme.accent }
-                GradientStop { position: 1.0; color: Theme.accentAlt }
-            }
         }
     }
 
-    Rectangle {
+    S.Part {
+        name: "seekThumb"
+        kind: S.Part.SliderThumb
+        theme: S.ThemeScope.instance
         id: handle
         width: root.dragging ? 14 : 12
         height: width
-        radius: width / 2
-        color: Theme.text
+
         anchors.verticalCenter: groove.verticalCenter
         x: groove.width * root.shownFraction - width / 2
         opacity: root.hot ? 1 : 0
         scale: root.dragging ? 1.12 : 1.0
 
-        Behavior on opacity { NumberAnimation { duration: Theme.fast } }
-        Behavior on scale { NumberAnimation { duration: Theme.fast; easing.type: Theme.easing } }
-        Behavior on width { NumberAnimation { duration: Theme.fast } }
+        Behavior on opacity { NumberAnimation { duration: theme.motion.durationFast } }
+        Behavior on scale { NumberAnimation { duration: theme.motion.durationFast; easing.type: theme.motion.easing } }
+        Behavior on width { NumberAnimation { duration: theme.motion.durationFast } }
     }
 
     MouseArea {

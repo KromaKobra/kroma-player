@@ -173,14 +173,14 @@ def test_the_menus_open_them(shell):
     shell.window.openArtist(1)
     settle()
     page = shell.item("artistView")
-    shell.press(next(i for i in below(page) if i.property("icon") == "more"))
+    shell.press(next(i for i in below(page) if i.property("iconName") == "more"))
     shell.choose(page, "openInNewPanel")
     panel, = shell.shown()
     assert panel.property("entity") == 1 and panel.property("kind") == "artist"
     # Opening the full page leaves the preview in place.
     shell.window.goLibrary(0)
     settle()
-    shell.press(next(i for i in below(panel) if i.property("diameter") == 32 and i.property("icon") == "more"))
+    shell.press(next(i for i in below(panel) if i.property("implicitWidth") == 32 and i.property("iconName") == "more"))
     shell.choose(panel, "openFullPage")
     assert shell.window.property("viewIndex") == 9
     assert shell.panel("artist").hasActiveFocus()
@@ -407,7 +407,7 @@ def test_a_deleted_playlist_says_so_and_stays_gone(shell, library):
     assert missing.isVisible()
     assert again >= 1
     shell.press(next(i for i in below(missing) if i.property("text") == "Close panel"
-                     and i.property("variant")))
+                     and i.property("primary") is not None))
     assert shell.ids() == ["browse-2"]
 
 

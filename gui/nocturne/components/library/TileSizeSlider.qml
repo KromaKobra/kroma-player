@@ -1,12 +1,14 @@
 import QtQuick
+import Quilt.Controls as C
+import Quilt.Style as S
 import QtQuick.Controls
-import Nocturne
 
 import App
 // Stops represent column counts, so every movement changes the visible grid.
 // Store the resulting target width so the preference survives window resizing.
 Row {
     id: root
+    readonly property S.ThemeInstance theme: S.ThemeScope.instance
 
     // The current target width, pushed in from the preference. Not written to
     // directly — the owner decides what a request does with it.
@@ -64,14 +66,15 @@ Row {
 
     // ---------------------------------------------------------------- shape
 
-    Icon {
+    S.Icon {
+        theme: S.ThemeScope.instance
         anchors.verticalCenter: parent.verticalCenter
-        name: "tilesSmall"
+        name: "tiles-small"
         size: 14
-        color: Theme.faint
+        color: theme.palette.textTertiary
     }
 
-    Slider {
+    C.Slider {
         id: slider
         objectName: "tileSizeControl"
         width: root.sliderWidth
@@ -82,44 +85,22 @@ Row {
         // before the viewport has finished laying out.
         to: 1
         stepSize: 1 / root._span
-        snapMode: Slider.SnapAlways
         value: root._fraction
         enabled: root.available
         Accessible.name: "Tile size"
         Accessible.description: Fmt.count(root.columns, "across", "across")
-        onMoved: root.applyColumns(root._maxCols - slider.value * root._span)
-
-        background: Rectangle {
-            x: slider.leftPadding
-            y: slider.topPadding + slider.availableHeight / 2 - height / 2
-            width: slider.availableWidth
-            height: Theme.grooveHeight
-            radius: 2
-            color: Theme.groove
-            Rectangle {
-                width: slider.visualPosition * parent.width
-                height: parent.height
-                radius: 2
-                color: Theme.accent
-            }
+        onEdited: value => root.applyColumns(root._maxCols - value * root._span)
+        S.ToolTip {
+            text: Fmt.count(root.columns, "across", "across")
+            visible: slider.hovered || slider.pressed
         }
-        handle: Rectangle {
-            x: slider.leftPadding + slider.visualPosition * (slider.availableWidth - width)
-            y: slider.topPadding + slider.availableHeight / 2 - height / 2
-            width: Theme.thumbSize; height: width; radius: width / 2
-            color: slider.pressed ? Theme.accent : Theme.text
-            border.width: slider.visualFocus ? Theme.focusWidth : 0
-            border.color: Theme.accent
-            opacity: slider.enabled ? 1 : 0.4
-        }
-        ToolTip.text: Fmt.count(root.columns, "across", "across")
-        ToolTip.visible: hovered || pressed
     }
 
-    Icon {
+    S.Icon {
+        theme: S.ThemeScope.instance
         anchors.verticalCenter: parent.verticalCenter
-        name: "tilesLarge"
+        name: "tiles-large"
         size: 14
-        color: Theme.faint
+        color: theme.palette.textTertiary
     }
 }

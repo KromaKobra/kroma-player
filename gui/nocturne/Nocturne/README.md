@@ -1,9 +1,11 @@
 # Nocturne for Quilt
 
 The app and its previews use `Nocturne.qml`. The `Appearance` singleton
-in `App/` owns the specs and installs the page theme on Quilt. Existing
-components still use `Theme.qml`, a read-only map from the old names to
-Quilt's active theme, and `Icons.qml` for legacy SVG images.
+in `App/` owns the specs and installs the page theme on Quilt. Components
+read Quilt's roles through `S.ThemeScope.instance` and name a part or text
+style for anything only Nocturne draws. `Theme.qml`, `Icons.qml` and the old
+controls it compares with Quilt's are kept only for `previews/QuiltPreview.qml` until
+phase 7 of `docs/quilt/theme-migration.md` deletes them.
 
 | To change | Edit |
 | --- | --- |

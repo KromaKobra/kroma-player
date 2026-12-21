@@ -1,6 +1,7 @@
 import QtQuick
+import Quilt.Style as S
+import Quilt.Controls as C
 import QtQuick.Controls
-import Nocturne
 import App
 import "../../components/artwork"
 import "../../components/controls"
@@ -19,12 +20,13 @@ import "../../components/editing"
 // through a plugin, unify its artwork, and split it in two.
 Item {
     id: root
+    readonly property S.ThemeInstance theme: S.ThemeScope.instance
 
     property bool active: false
 
     signal done()
 
-    // Fields are pushed, not bound — a NocturneField owns its own `text` and
+    // Fields are pushed, not bound — a C.TextField owns its own `text` and
     // typing assigns to it, which would destroy a binding we put there and take
     // Revert with it. Same reasoning as ArtistEditView.syncFields().
     function syncFields() {
@@ -91,17 +93,17 @@ Item {
                   : albumVM.isDirty ? "Unsaved changes"
                   : albumVM.name
 
-        AppButton {
+        C.Button {
             text: "Revert"
-            variant: "ghost"
+            flat: true
             visible: albumVM.isDirty
             onClicked: albumVM.revert()
         }
-        AppButton {
+        C.Button {
             text: albumVM.isSaving ? "Saving…" : "Save"
             iconName: "check"
-            variant: "filled"
-            enabledAction: albumVM.canSave && !albumVM.isBusy
+            primary: true
+            enabled: albumVM.canSave && !albumVM.isBusy
             onClicked: albumVM.save()
         }
     }
@@ -110,21 +112,17 @@ Item {
 
     Column {
         anchors.centerIn: parent
-        spacing: Theme.gapSm
+        spacing: theme.metrics.spacingSmall
         visible: !albumVM.hasAlbum
 
-        Icon {
+        EmptyGlyph {
             anchors.horizontalCenter: parent.horizontalCenter
             name: "disc"
-            size: 34
-            color: Theme.alpha(Theme.text, 0.18)
         }
-        Text {
+        C.Label {
             anchors.horizontalCenter: parent.horizontalCenter
             text: "Open an album and choose “Edit” to change its details"
-            color: Theme.faint
-            font.family: Theme.fontFamily
-            font.pixelSize: Theme.fzBody
+            textStyle: "tertiary"
         }
     }
 
@@ -139,44 +137,43 @@ Item {
         anchors.left: parent.left
         anchors.right: parent.right
         anchors.bottom: parent.bottom
-        anchors.bottomMargin: Theme.gap
+        anchors.bottomMargin: theme.metrics.spacing
         visible: albumVM.hasAlbum
         clip: true
-        contentHeight: form.implicitHeight + Theme.gapLg
+        contentHeight: form.implicitHeight + theme.metrics.spacingLarge
         boundsBehavior: Flickable.StopAtBounds
 
-        ScrollBar.vertical: EdgeScrollBar {}
+        ScrollBar.vertical: PaneScrollBar {}
 
         Column {
             id: form
-            x: Theme.gapXl
-            width: flick.width - 2 * Theme.gapXl
-            spacing: Theme.gap
+            x: theme.metrics.spacingHuge
+            width: flick.width - 2 * theme.metrics.spacingHuge
+            spacing: theme.metrics.spacing
 
             // ------------------------------------------- identity card
 
-            Rectangle {
+            S.Part {
+                name: "card"
+                kind: S.Part.Panel
+                theme: S.ThemeScope.instance
                 width: parent.width
-                height: identity.implicitHeight + Theme.gap * 2
-                radius: Theme.radius
-                color: Theme.alpha(Theme.card, 0.72)
-                border.width: 1
-                border.color: Theme.line
+                height: identity.implicitHeight + theme.metrics.spacing * 2
 
                 Row {
                     id: identity
                     anchors.left: parent.left
                     anchors.right: parent.right
                     anchors.verticalCenter: parent.verticalCenter
-                    anchors.leftMargin: Theme.gap
-                    anchors.rightMargin: Theme.gap
-                    spacing: Theme.gap
+                    anchors.leftMargin: theme.metrics.spacing
+                    anchors.rightMargin: theme.metrics.spacing
+                    spacing: theme.metrics.spacing
 
                     CoverArt {
                         id: sleeve
                         width: 76
                         height: 76
-                        radius: Theme.radius
+                        radius: theme.metrics.radius
                         tier: 128
                         hash: albumVM.coverHash
                         placeholderText: albumVM.name
@@ -185,26 +182,23 @@ Item {
 
                     Column {
                         anchors.verticalCenter: parent.verticalCenter
-                        width: parent.width - sleeve.width - Theme.gap
+                        width: parent.width - sleeve.width - theme.metrics.spacing
                         spacing: 4
 
-                        Text {
+                        C.Label {
                             width: parent.width
                             text: albumVM.name
                             elide: Text.ElideRight
-                            color: Theme.text
-                            font.family: Theme.displayFamily
-                            font.pixelSize: Theme.fzLarge
+                            color: theme.palette.text
+                            textStyle: "heading"
                             font.weight: Font.DemiBold
                         }
-                        Text {
+                        C.Label {
                             width: parent.width
                             text: Fmt.count(albumVM.trackCount, "track")
                                   + (albumVM.identifiedLabel !== ""
                                      ? "  ·  Identified on " + albumVM.identifiedLabel : "")
-                            color: Theme.faint
-                            font.family: Theme.fontFamily
-                            font.pixelSize: Theme.fzSmall
+                            textStyle: "meta"
                         }
                     }
                 }
@@ -212,7 +206,7 @@ Item {
 
             // ------------------------------------------------------- album
 
-            SectionLabel { text: "ALBUM" }
+            C.Label { textStyle: "title"; text: "ALBUM" }
 
             EditFieldRow {
                 id: nameRow
@@ -231,7 +225,7 @@ Item {
 
             // Staged like the two fields above it, so this saves with them and
             // Revert takes it back. Bound rather than pushed, unlike them: a
-            // NocturneField owns its text because a binding would fight the
+            // C.TextField owns its text because a binding would fight the
             // cursor, and a tick box has no cursor to fight.
             //
             // Usually the application works this out — "Find tracks" and
@@ -276,26 +270,25 @@ Item {
                     id: lookupRow
                     anchors.left: parent.left
                     anchors.leftMargin: 116     // EditFieldRow.labelWidth
-                    spacing: Theme.gapSm
+                    spacing: theme.metrics.spacingSmall
 
-                    AppButton {
+                    C.Button {
                         text: albumVM.isBusy ? "Identifying…" : "Identify from a track"
                         iconName: "sparkle"
-                        variant: "soft"
                         visible: albumVM.canIdentify
                         // Dimmed with unsaved edits for its neighbour's reason:
                         // this writes and then reloads, which would discard them.
-                        enabledAction: !albumVM.isBusy
+                        enabled: !albumVM.isBusy
                                        && !albumVM.isDirty
                                        && albumVM.trackCount > 0
                         onClicked: albumVM.identifyFromTracks()
                     }
-                    AppButton {
+                    C.Button {
                         text: "Refresh from " + albumVM.refreshLabel
                         iconName: "repeat"
-                        variant: "ghost"
+                        flat: true
                         visible: albumVM.canRefresh && !albumVM.isDirty
-                        enabledAction: !albumVM.isBusy
+                        enabled: !albumVM.isBusy
                         onClicked: overwriteDialog.open()
                     }
                 }
@@ -303,7 +296,7 @@ Item {
 
             // ----------------------------------------------------- artwork
 
-            SectionLabel { text: "ARTWORK" }
+            C.Label { textStyle: "title"; text: "ARTWORK" }
 
             Item {
                 width: parent.width
@@ -314,9 +307,9 @@ Item {
                     anchors.left: parent.left
                     anchors.leftMargin: 116
                     anchors.right: parent.right
-                    spacing: Theme.gapSm
+                    spacing: theme.metrics.spacingSmall
 
-                    Text {
+                    C.Label {
                         width: parent.width
                         wrapMode: Text.WordWrap
                         // The rule stated where the user can see it, because it
@@ -329,23 +322,21 @@ Item {
                               ? "This album's cover comes from the release it is identified as."
                               : "This album's cover comes from the first of its "
                                 + "tracks that has one."
-                        color: Theme.faint
-                        font.family: Theme.fontFamily
-                        font.pixelSize: Theme.fzSmall
+                        textStyle: "meta"
                     }
 
                     Row {
-                        spacing: Theme.gapSm
+                        spacing: theme.metrics.spacingSmall
 
-                        AppButton {
+                        C.Button {
                             text: "Use the first track's artwork"
                             iconName: "disc"
-                            variant: "ghost"
+                            flat: true
                             // Refused while identified, because the stored cover
                             // is the release's own and a file's tag should not
                             // overrule it. The service refuses too; this just
                             // says so before the click.
-                            enabledAction: !albumVM.isBusy && !albumVM.isIdentified
+                            enabled: !albumVM.isBusy && !albumVM.isIdentified
                             onClicked: albumVM.useFirstTrackArtwork()
                         }
                     }
@@ -354,7 +345,7 @@ Item {
 
             // ------------------------------------------------------ repair
 
-            SectionLabel { text: "REPAIR" }
+            C.Label { textStyle: "title"; text: "REPAIR" }
 
             Item {
                 width: parent.width
@@ -365,9 +356,9 @@ Item {
                     anchors.left: parent.left
                     anchors.leftMargin: 116
                     anchors.right: parent.right
-                    spacing: Theme.gapSm
+                    spacing: theme.metrics.spacingSmall
 
-                    Text {
+                    C.Label {
                         width: parent.width
                         wrapMode: Text.WordWrap
                         // Two answers to one symptom, and the page says which
@@ -384,12 +375,11 @@ Item {
                                 + "disagree; split if these are two records "
                                 + "filed as one."
                               : "This album's tracks and cover all agree."
-                        color: albumVM.needsAttention ? Theme.accentAlt : Theme.faint
-                        font.family: Theme.fontFamily
-                        font.pixelSize: Theme.fzSmall
+                        color: albumVM.needsAttention ? theme.palette.accent2 : theme.palette.textTertiary
+                        textStyle: "small"
                     }
 
-                    Text {
+                    C.Label {
                         width: parent.width
                         wrapMode: Text.WordWrap
                         visible: albumVM.visitingTrackIds().length > 0
@@ -400,27 +390,24 @@ Item {
                         text: Fmt.count(albumVM.visitingTrackIds().length, "track")
                               + " here belong to another album, so their artwork "
                               + "is theirs to keep and is not counted."
-                        color: Theme.faint
-                        font.family: Theme.fontFamily
-                        font.pixelSize: Theme.fzSmall
+                        textStyle: "meta"
                     }
 
                     Row {
-                        spacing: Theme.gapSm
+                        spacing: theme.metrics.spacingSmall
 
-                        AppButton {
+                        C.Button {
                             text: "Unify artwork…"
                             iconName: "disc"
-                            variant: "soft"
-                            enabledAction: !albumVM.isBusy && albumVM.trackCount > 0
+                            enabled: !albumVM.isBusy && albumVM.trackCount > 0
                             onClicked: unifyDialog.openForAlbum()
                         }
-                        AppButton {
+                        C.Button {
                             text: "Split album…"
                             iconName: "target"
-                            variant: "ghost"
-                            danger: true
-                            enabledAction: !albumVM.isBusy && albumVM.trackCount > 1
+                            flat: true
+                            styleName: "dangerButton"
+                            enabled: !albumVM.isBusy && albumVM.trackCount > 1
                             onClicked: splitDialog.openForAlbum()
                         }
                     }

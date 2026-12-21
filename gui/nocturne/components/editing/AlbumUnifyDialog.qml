@@ -1,6 +1,7 @@
 import QtQuick
+import Quilt.Style as S
+import Quilt.Controls as C
 import QtQuick.Controls
-import Nocturne
 import App
 import "../artwork"
 import "../controls"
@@ -31,6 +32,7 @@ import "../controls"
 // sit dead, which left the one repair that case wants with no way to ask for it.
 Popup {
     id: root
+    readonly property S.ThemeInstance theme: S.ThemeScope.instance
 
     modal: true
     dim: true
@@ -119,23 +121,16 @@ Popup {
 
     enter: Transition {
         ParallelAnimation {
-            NumberAnimation { property: "opacity"; from: 0; to: 1; duration: Theme.normal }
+            NumberAnimation { property: "opacity"; from: 0; to: 1; duration: theme.motion.duration }
             NumberAnimation { property: "scale"; from: 0.94; to: 1
-                              duration: Theme.normal; easing.type: Theme.easing }
+                              duration: theme.motion.duration; easing.type: theme.motion.easing }
         }
     }
     exit: Transition {
-        NumberAnimation { property: "opacity"; from: 1; to: 0; duration: Theme.fast }
+        NumberAnimation { property: "opacity"; from: 1; to: 0; duration: theme.motion.durationFast }
     }
 
-    Overlay.modal: Rectangle { color: Theme.scrim }
-
-    background: Rectangle {
-        color: Theme.dialogBg
-        radius: Theme.radiusLg
-        border.width: 1
-        border.color: Theme.lineHard
-    }
+    background: S.Part { name: "dialog"; kind: S.Part.Popup; theme: S.ThemeScope.instance }
 
     contentItem: Item {
 
@@ -144,25 +139,22 @@ Popup {
             anchors.top: parent.top
             anchors.left: parent.left
             anchors.right: parent.right
-            anchors.margins: Theme.gapLg
+            anchors.margins: theme.metrics.spacingLarge
             spacing: 4
 
-            Text {
+            C.Label {
                 text: "Unify artwork"
-                color: Theme.text
-                font.family: Theme.displayFamily
-                font.pixelSize: Theme.fzLarge
+                color: theme.palette.text
+                textStyle: "heading"
                 font.weight: Font.DemiBold
             }
-            Text {
+            C.Label {
                 width: parent.width
                 wrapMode: Text.WordWrap
                 text: "Keep one cover for “" + albumVM.name + "”. "
                       + "The album's own sleeve follows whichever you pick. "
                       + "Only the tracks that call this album home are listed."
-                color: Theme.dim
-                font.family: Theme.fontFamily
-                font.pixelSize: Theme.fzSmall
+                textStyle: "caption"
             }
         }
 
@@ -171,12 +163,12 @@ Popup {
         Row {
             id: covers
             anchors.top: header.bottom
-            anchors.topMargin: Theme.gap
+            anchors.topMargin: theme.metrics.spacing
             anchors.left: parent.left
-            anchors.leftMargin: Theme.gapLg
+            anchors.leftMargin: theme.metrics.spacingLarge
             anchors.right: parent.right
-            anchors.rightMargin: Theme.gapLg
-            spacing: Theme.gap
+            anchors.rightMargin: theme.metrics.spacingLarge
+            spacing: theme.metrics.spacing
 
             Repeater {
                 model: root._groups
@@ -193,7 +185,7 @@ Popup {
                         width: 64
                         height: 64
                         anchors.horizontalCenter: parent.horizontalCenter
-                        radius: Theme.radiusSm
+                        radius: theme.metrics.controlRadius
                         tier: 128
                         hash: modelData.coverHash
                         placeholderText: "?"
@@ -204,15 +196,15 @@ Popup {
                         radius: swatch.radius
                         color: "transparent"
                         border.width: 2
-                        border.color: parent.isKeeper ? Theme.accent : "transparent"
-                        Behavior on border.color { ColorAnimation { duration: Theme.fast } }
+                        border.color: parent.isKeeper ? theme.palette.accent : "transparent"
+                        Behavior on border.color { ColorAnimation { duration: theme.motion.durationFast } }
                     }
 
                     // A count for a cover some tracks carry, a name for the
                     // album's own sleeve — which may well be carried by none of
                     // them, and where a bare "0" would read as "nothing here"
                     // rather than "the record's real artwork".
-                    Text {
+                    C.Label {
                         anchors.top: swatch.bottom
                         anchors.topMargin: 5
                         anchors.horizontalCenter: parent.horizontalCenter
@@ -222,9 +214,8 @@ Popup {
                         text: modelData.isAlbumCover && modelData.trackIds.length === 0
                               ? "the sleeve"
                               : String(modelData.trackIds.length)
-                        color: parent.isKeeper ? Theme.accent : Theme.faint
-                        font.family: Theme.fontFamily
-                        font.pixelSize: Theme.fzSmall
+                        color: parent.isKeeper ? theme.palette.accent : theme.palette.textTertiary
+                        textStyle: "small"
                     }
 
                     MouseArea {
@@ -247,18 +238,18 @@ Popup {
             flickDeceleration: 3000
             ScrollGesture { target: trackList }
             anchors.top: covers.bottom
-            anchors.topMargin: Theme.gap
+            anchors.topMargin: theme.metrics.spacing
             anchors.left: parent.left
             anchors.right: parent.right
             anchors.bottom: footer.top
-            anchors.bottomMargin: Theme.gapSm
-            anchors.leftMargin: Theme.gapLg
-            anchors.rightMargin: Theme.gapLg
+            anchors.bottomMargin: theme.metrics.spacingSmall
+            anchors.leftMargin: theme.metrics.spacingLarge
+            anchors.rightMargin: theme.metrics.spacingLarge
             clip: true
             model: root._rows()
             spacing: 2
 
-            ScrollBar.vertical: EdgeScrollBar {}
+            ScrollBar.vertical: PaneScrollBar {}
 
             delegate: CheckRow {
                 required property var modelData
@@ -282,15 +273,15 @@ Popup {
             id: footer
             anchors.bottom: parent.bottom
             anchors.right: parent.right
-            anchors.margins: Theme.gapLg
-            spacing: Theme.gapSm
+            anchors.margins: theme.metrics.spacingLarge
+            spacing: theme.metrics.spacingSmall
 
-            AppButton {
+            C.Button {
                 text: "Cancel"
-                variant: "ghost"
+                flat: true
                 onClicked: root.close()
             }
-            AppButton {
+            C.Button {
                 // Says which of the two repairs this click is. Rewriting audio
                 // files is the one worth being wary of; pointing the album row
                 // at a picture its tracks already carry touches nothing on disk,
@@ -298,13 +289,8 @@ Popup {
                 text: root._coverOnly
                       ? "Use as album cover"
                       : "Rewrite " + Fmt.count(root._checkedIds().length, "track")
-                variant: "soft"
-                danger: !root._coverOnly
-                // `enabledAction`, not `enabled`. AppButton dims itself off the
-                // former; setting the latter kills the clicks while leaving the
-                // button at full opacity, which is a button that looks live and
-                // is not.
-                enabledAction: !root._noop
+                styleName: !root._coverOnly ? "dangerButton" : ""
+                enabled: !root._noop
                 onClicked: root._apply()
             }
         }

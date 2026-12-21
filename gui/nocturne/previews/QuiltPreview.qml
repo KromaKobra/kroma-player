@@ -1,8 +1,8 @@
 pragma ComponentBehavior: Bound
 
 import QtQuick
-import QtQuick.Layouts
 import Nocturne
+import QtQuick.Layouts
 import App
 import Quilt as Q
 import Quilt.Controls as C
@@ -21,6 +21,7 @@ import "../components/settings"
 // `quilt`, which is how tests/test_quilt_theme.py finds them.
 Window {
     id: window
+    readonly property S.ThemeInstance theme: S.ThemeScope.instance
 
     // Stand-ins for a playing track: covers to take the backdrop from, and the
     // palettes extracted from them, in the shape of artworkPaletteVM.palette.
@@ -30,14 +31,14 @@ Window {
 
     // Both themes Quilt was given have Nocturne's colours. Read by the smoke test.
     readonly property bool themed: [S.Theme.palette, appearance.S.ThemeScope.instance.palette].every(
-        palette => Qt.colorEqual(palette.accent, Theme.accent) && Qt.colorEqual(palette.text, Theme.text))
+        palette => Qt.colorEqual(palette.accent, theme.palette.accent) && Qt.colorEqual(palette.text, theme.palette.text))
 
     width: 1180
     height: 760
     minimumWidth: dock.minimumWidth
     minimumHeight: dock.minimumHeight
     visible: true
-    color: Theme.bg
+    color: theme.palette.canvas
     title: "Nocturne on Quilt"
 
     Binding {
@@ -60,10 +61,8 @@ Window {
         color: "transparent"
     }
 
-    component Caption: Text {
-        color: Theme.dim
-        font.family: Theme.fontFamily
-        font.pixelSize: Theme.fzSmall
+    component Caption: C.Label {
+        textStyle: "caption"
     }
 
     // One control, twice.
@@ -72,7 +71,7 @@ Window {
         property string label: ""
         property Item nocturne: null
         property Item quilt: null
-        spacing: Theme.gapLg
+        spacing: theme.metrics.spacingLarge
         Caption { text: pair.label; Layout.preferredWidth: 78 }
         Item {
             data: [pair.nocturne]
@@ -106,26 +105,25 @@ Window {
             S.ThemeScope.spec: Appearance.sidebar
 
             Column {
-                x: Theme.gap
-                y: Theme.gap
+                x: theme.metrics.spacing
+                y: theme.metrics.spacing
                 width: parent.width - 2 * x
-                spacing: Theme.gapSm
+                spacing: theme.metrics.spacingSmall
 
                 Pill {
                     objectName: "modePill"
-                    itemPadding: 13
-                    options: Appearance.modeLabels
-                    currentIndex: Appearance.modeKeys.indexOf(Appearance.themeMode)
-                    onSelected: index => Appearance.setMode(Appearance.modeKeys[index])
+                    model: Appearance.modeLabels
+                    value: model[Appearance.modeKeys.indexOf(Appearance.themeMode)]
+                    onEdited: value => Appearance.setMode(Appearance.modeKeys[model.indexOf(value)])
                 }
                 Flow {
                     width: parent.width
-                    spacing: Theme.gapXs
+                    spacing: theme.metrics.spacingTiny
                     Repeater {
-                        model: Accents.keys
+                        model: Appearance.accentKeys
                         delegate: C.Button {
                             required property string modelData
-                            text: Accents.presets[modelData].label
+                            text: Appearance.accentLabel(modelData)
                             checkable: true
                             checked: Appearance.accent === modelData
                             onClicked: Appearance.setAccent(modelData)
@@ -160,12 +158,12 @@ Window {
             minimumWidth: 600
 
             ColumnLayout {
-                x: Theme.gapLg
-                y: Theme.gapLg
-                spacing: Theme.gap
+                x: theme.metrics.spacingLarge
+                y: theme.metrics.spacingLarge
+                spacing: theme.metrics.spacing
 
                 RowLayout {
-                    spacing: Theme.gapLg
+                    spacing: theme.metrics.spacingLarge
                     SectionLabel { Layout.preferredWidth: 78 }
                     SectionLabel { text: "NOCTURNE"; Layout.preferredWidth: 220 }
                     SectionLabel { text: "QUILT"; Layout.preferredWidth: 220 }
@@ -174,7 +172,7 @@ Window {
                     objectName: "button"
                     label: "Button"
                     nocturne: SettingButton { text: "Rescan" }
-                    quilt: C.Button { text: "Rescan"; font.pixelSize: Theme.fzSmall }
+                    quilt: C.Button { text: "Rescan"; font.pixelSize: theme.type.fontSizeSmall }
                 }
                 Pair {
                     objectName: "primary"
@@ -191,20 +189,20 @@ Window {
                 Pair {
                     objectName: "icon"
                     label: "Icon"
-                    nocturne: IconButton { icon: "settings" }
+                    nocturne: IconButton { iconName: "settings" }
                     quilt: C.IconButton { iconName: "settings"; tip: "Settings" }
                 }
                 Pair {
                     objectName: "field"
                     label: "Text"
-                    nocturne: NocturneField { width: 220; height: Theme.controlHeight; placeholder: "Title" }
+                    nocturne: NocturneField { width: 220; height: theme.metrics.controlHeight; placeholder: "Title" }
                     quilt: C.TextField { width: 220; placeholderText: "Title" }
                 }
                 Pair {
                     objectName: "choice"
                     label: "Choice"
-                    nocturne: ChoiceSetting { width: 220; controlWidth: 220; height: Theme.controlHeight; stacked: false; options: ["Opus", "FLAC", "MP3"]; currentIndex: 0 }
-                    quilt: C.ComboBox { width: 220; model: ["Opus", "FLAC", "MP3"]; currentIndex: 0; font.pixelSize: Theme.fzSmall }
+                    nocturne: ChoiceSetting { width: 220; controlWidth: 220; height: theme.metrics.controlHeight; stacked: false; options: ["Opus", "FLAC", "MP3"]; currentIndex: 0 }
+                    quilt: C.ComboBox { width: 220; model: ["Opus", "FLAC", "MP3"]; currentIndex: 0; font.pixelSize: theme.type.fontSizeSmall }
                 }
                 Pair {
                     objectName: "segments"
@@ -213,7 +211,7 @@ Window {
                     quilt: C.SegmentedButton {
                         property string shown: "Queue"
                         model: ["Queue", "History"]
-                        font.pixelSize: Theme.fzSmall
+                        font.pixelSize: theme.type.fontSizeSmall
                         value: shown
                         onEdited: value => shown = value
                     }
@@ -223,7 +221,7 @@ Window {
                     label: "Switch"
                     nocturne: ToggleSwitch {
                         width: 220
-                        height: Theme.controlHeight
+                        height: theme.metrics.controlHeight
                         label: "Normalise"
                         onToggled: value => checked = value
                     }
@@ -256,7 +254,7 @@ Window {
                     }
                     quilt: C.Button {
                         text: "Open"
-                        font.pixelSize: Theme.fzSmall
+                        font.pixelSize: theme.type.fontSizeSmall
                         onClicked: quiltMenu.popup(this, 0, height + 4)
                         S.Menu {
                             id: quiltMenu
@@ -291,10 +289,10 @@ Window {
                 id: transport
                 property real position: 74
                 property real volume: 0.6
-                x: Theme.gap
-                y: Theme.gapLg
+                x: theme.metrics.spacing
+                y: theme.metrics.spacingLarge
                 width: parent.width - 2 * x
-                spacing: Theme.gap
+                spacing: theme.metrics.spacing
 
                 SeekBar {
                     objectName: "seekBar"
@@ -326,7 +324,7 @@ Window {
 
             ListView {
                 anchors.fill: parent
-                anchors.margins: Theme.gap
+                anchors.margins: theme.metrics.spacing
                 clip: true
                 model: 40
                 C.ScrollBar.vertical: C.ScrollBar { }

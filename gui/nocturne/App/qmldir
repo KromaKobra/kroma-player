@@ -14,3 +14,4 @@ singleton ScrollBarPriority 1.0 ScrollBarPriority.qml
 SizeWhileVisible 1.0 SizeWhileVisible.qml
 WheelSteps       1.0 WheelSteps.qml
 ScrollGesture    1.0 ScrollGesture.qml
+PaneScrollBar 1.0 PaneScrollBar.qml

@@ -1,6 +1,7 @@
 import QtQuick
+import Quilt.Style as S
+import Quilt.Controls as C
 import QtQuick.Effects
-import Nocturne
 
 import App
 // Album art with a graceful placeholder and genuinely rounded corners.
@@ -27,12 +28,13 @@ import App
 // it to all of them.
 Item {
     id: root
+    readonly property S.ThemeInstance theme: S.ThemeScope.instance
 
     property string hash: ""
     property string url: ""
     property string filePath: ""
     property int tier: 128
-    property real radius: Theme.radiusSm
+    property real radius: theme.metrics.controlRadius
     property string placeholderText: ""
     property bool showPlaceholderGlyph: true
 
@@ -52,27 +54,30 @@ Item {
         anchors.fill: parent
         radius: root.radius
         visible: !root.ready
+        // A sleeve with no picture yet: a wash of the accent pair, with the
+        // initial or the disc faded into it so it never competes with real art.
         gradient: Gradient {
-            GradientStop { position: 0.0; color: Theme.alpha(Theme.accent, 0.24) }
-            GradientStop { position: 1.0; color: Theme.alpha(Theme.accentAlt, 0.09) }
+            GradientStop { position: 0.0; color: theme.alpha(theme.palette.accent, 0.24) }
+            GradientStop { position: 1.0; color: theme.alpha(theme.palette.accent2, 0.09) }
         }
 
-        Text {
+        C.Label {
             anchors.centerIn: parent
             visible: root.placeholderText !== ""
             text: Fmt.initial(root.placeholderText)
-            color: Theme.alpha(Theme.text, 0.6)
-            font.family: Theme.displayFamily
-            font.pixelSize: Math.max(11, Math.round(parent.height * 0.38))
-            font.weight: Font.DemiBold
+            color: theme.alpha(theme.palette.text, 0.6)
+            textStyle: "hero"
+            // Scale the initial with its sleeve, including small list thumbnails.
+            scale: Math.max(11, Math.round(parent.height * 0.38)) / font.pixelSize
         }
 
-        Icon {
+        S.Icon {
+            theme: S.ThemeScope.instance
             anchors.centerIn: parent
             visible: root.placeholderText === "" && root.showPlaceholderGlyph
             name: "disc"
             size: Math.max(12, Math.round(parent.height * 0.44))
-            color: Theme.alpha(Theme.text, 0.38)
+            color: theme.alpha(theme.palette.text, 0.38)
         }
     }
 
@@ -131,7 +136,7 @@ Item {
         maskSpreadAtMin: 1.0
 
         opacity: root.ready ? 1 : 0
-        Behavior on opacity { NumberAnimation { duration: Theme.normal } }
+        Behavior on opacity { NumberAnimation { duration: theme.motion.duration } }
     }
 
     // Hairline so pale artwork does not bleed into a pale surface behind it.
@@ -140,6 +145,6 @@ Item {
         radius: root.radius
         color: "transparent"
         border.width: 1
-        border.color: Theme.lineSoft
+        border.color: theme.palette.border
     }
 }

@@ -1,10 +1,12 @@
 import QtQuick
-import Nocturne
+import Quilt.Style as S
+import Quilt.Controls as C
 
 // Mute toggle plus a slider. Clicking the icon mutes and remembers the previous
 // level so unmuting restores it.
 Row {
     id: root
+    readonly property S.ThemeInstance theme: S.ThemeScope.instance
 
     property real volume: 0.5
     property int sliderWidth: 84
@@ -15,15 +17,15 @@ Row {
     spacing: 2
     height: 32
 
-    readonly property string glyph: volume <= 0.001 ? "volumeMute"
-                                  : (volume < 0.5 ? "volumeLow" : "volumeHigh")
+    readonly property string glyph: volume <= 0.001 ? "volume-mute"
+                                  : (volume < 0.5 ? "volume-low" : "volume-high")
 
-    IconButton {
+    C.IconButton {
         anchors.verticalCenter: parent.verticalCenter
-        icon: root.glyph
-        iconSize: 18
-        diameter: 30
-        tooltip: root.volume <= 0.001 ? "Unmute" : "Mute"
+        iconName: root.glyph
+        implicitWidth: 30
+        implicitHeight: implicitWidth
+        tip: root.volume <= 0.001 ? "Unmute" : "Mute"
         onClicked: {
             if (root.volume > 0.001) {
                 root._restore = root.volume
@@ -39,38 +41,42 @@ Row {
         height: root.height
         anchors.verticalCenter: parent.verticalCenter
 
-        Rectangle {
+        S.Part {
+            name: "seekTrack"
+            kind: S.Part.SliderTrack
+            theme: S.ThemeScope.instance
             id: groove
             anchors.left: parent.left
             anchors.right: parent.right
             anchors.verticalCenter: parent.verticalCenter
-            height: slideMouse.containsMouse || slideMouse.pressed ? 5 : Theme.grooveHeight
-            radius: height / 2
-            color: Theme.groove
+            height: slideMouse.containsMouse || slideMouse.pressed ? 5 : theme.metrics.trackThickness
 
-            Behavior on height { NumberAnimation { duration: Theme.fast } }
+            Behavior on height { NumberAnimation { duration: theme.motion.durationFast } }
 
-            Rectangle {
+            S.Part {
+                name: "seekFill"
+                kind: S.Part.SliderFill
+                theme: S.ThemeScope.instance
+                flat: true
+                hovered: slideMouse.containsMouse || slideMouse.pressed
                 anchors.left: parent.left
                 anchors.top: parent.top
                 anchors.bottom: parent.bottom
                 width: parent.width * Math.min(1, Math.max(0, root.volume))
-                radius: height / 2
-                color: slideMouse.containsMouse || slideMouse.pressed
-                       ? Theme.accent : Theme.alpha(Theme.text, 0.62)
-                Behavior on color { ColorAnimation { duration: Theme.fast } }
             }
         }
 
-        Rectangle {
+        S.Part {
+            name: "seekThumb"
+            kind: S.Part.SliderThumb
+            theme: S.ThemeScope.instance
             width: 11
             height: 11
-            radius: 5.5
-            color: Theme.text
+
             anchors.verticalCenter: groove.verticalCenter
             x: groove.width * Math.min(1, Math.max(0, root.volume)) - width / 2
             opacity: slideMouse.containsMouse || slideMouse.pressed ? 1 : 0
-            Behavior on opacity { NumberAnimation { duration: Theme.fast } }
+            Behavior on opacity { NumberAnimation { duration: theme.motion.durationFast } }
         }
 
         MouseArea {

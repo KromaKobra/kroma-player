@@ -1,29 +1,20 @@
 import QtQuick
+import Quilt.Controls as C
 import QtQuick.Controls
-import Nocturne
 
 SettingRow {
     id: root
     property string text: ""
     property string placeholder: ""
     signal edited(string text)
-    TextField {
+    C.TextField {
         width: parent.width
-        height: Theme.controlHeight
+        height: theme.metrics.controlHeight
         text: root.text
         placeholderText: root.placeholder
-        selectByMouse: true
-        color: Theme.text
-        placeholderTextColor: Theme.dim
-        font.family: Theme.fontFamily
-        font.pixelSize: Theme.fzSmall
+        live: true
         Accessible.name: root.label
         Accessible.description: root.description
-        onTextEdited: root.edited(text)
-        background: Rectangle {
-            radius: Theme.radiusSm
-            color: Theme.sunken
-            border.color: parent.activeFocus ? Theme.accent : Theme.line
-        }
+        onEdited: value => root.edited(value)
     }
 }

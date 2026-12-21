@@ -1,7 +1,8 @@
 import QtQuick
+import Quilt.Style as S
+import Quilt.Controls as C
 import QtQuick.Controls
 import QtQuick.Dialogs
-import Nocturne
 import App
 import "TrackColumns.js" as Catalog
 import "../artwork"
@@ -28,6 +29,7 @@ import "../playback"
 // cells over the row's cells — neither computes its own geometry.
 Item {
     id: root
+    readonly property S.ThemeInstance theme: S.ThemeScope.instance
 
     // "queue" | "history" | "search" | "playlist" | "library"
     property string mode: "library"
@@ -40,7 +42,6 @@ Item {
     property int tileSize: 200
     readonly property var songGrid: songGridLoader.item
     readonly property int artworkSize: Math.min(42, Math.max(24, rowHeight - 12))
-
 
     property bool showIndex: false
     // Rows can be dragged by their number: up and down to reorder the list,
@@ -57,8 +58,8 @@ Item {
     // number slot grows one in its place. See `numberSlot.playAction`.
     property bool showArt: true
     property bool sourceMode: false
-    property int rowHeight: Theme.rowHeight
-    property int sideMargin: Theme.gapLg
+    property int rowHeight: 58
+    property int sideMargin: theme.metrics.spacingLarge
 
     // The column profile this list draws with. Without one the list still
     // works — it just shows title and artist and no header.
@@ -179,9 +180,9 @@ Item {
 
     // The two fixed regions either side of the columns. Read by the header as
     // well as the rows, so they cannot disagree.
-    readonly property int leadWidth: (showIndex ? Catalog.NUM_W + Theme.gap : 0)
-                                     + (showArt ? artworkSize + Theme.gap : 0)
-    readonly property int trailWidth: Catalog.MORE_W + Theme.gap
+    readonly property int leadWidth: (showIndex ? Catalog.NUM_W + theme.metrics.spacing : 0)
+                                     + (showArt ? artworkSize + theme.metrics.spacing : 0)
+    readonly property int trailWidth: Catalog.MORE_W + theme.metrics.spacing
 
     // What is left for the columns and the gaps between them. The gaps depend
     // on how many columns end up rendered, which is what the layout is
@@ -191,7 +192,7 @@ Item {
 
     function _pushBudget() {
         if (columnLayout)
-            columnLayout.setBudget(_rawBudget, Theme.gap);
+            columnLayout.setBudget(_rawBudget, theme.metrics.spacing);
     }
 
     // Width alone is not enough to drive this: the queue flips `showIndex`
@@ -385,7 +386,7 @@ Item {
      */
     property real _snap: _dismissArmed ? 1 : 0
     Behavior on _snap {
-        NumberAnimation { duration: Theme.fast; easing.type: Theme.easing }
+        NumberAnimation { duration: theme.motion.durationFast; easing.type: theme.motion.easing }
     }
 
     readonly property real _dragXOffset:
@@ -406,8 +407,8 @@ Item {
         target: root
         property: "_springX"
         to: 0
-        duration: Theme.normal
-        easing.type: Theme.easing
+        duration: theme.motion.duration
+        easing.type: theme.motion.easing
         // The drag is not over until the card is home. Clearing it any earlier
         // would drop `_dragRows` out from under `_cardShiftFor` mid-glide.
         onFinished: {
@@ -587,7 +588,7 @@ Item {
     // twice.
     Timer {
         id: dropTimer
-        interval: Theme.normal
+        interval: theme.motion.duration
         onTriggered: {
             // Read both out before clearing — they are derived from the drag
             // state and go undefined with it.
@@ -627,7 +628,7 @@ Item {
     // interval only has to outlast the exit it is holding an offset for.
     Timer {
         id: dismissForget
-        interval: Theme.slow
+        interval: theme.motion.durationSlow
         onTriggered: root._dismissedShift = ({})
     }
 
@@ -1039,8 +1040,8 @@ Item {
         id: revealScroll
         target: list
         property: "contentY"
-        duration: Theme.slow
-        easing.type: Theme.easing
+        duration: theme.motion.durationSlow
+        easing.type: theme.motion.easing
     }
 
     // Up fast, hold, then a long fade back to nothing. No `from` on either leg:
@@ -1050,13 +1051,13 @@ Item {
         id: flashAnim
         NumberAnimation {
             target: root; property: "_flashLevel"
-            to: 1; duration: Theme.fast
+            to: 1; duration: theme.motion.durationFast
         }
-        PauseAnimation { duration: Theme.slow }
+        PauseAnimation { duration: theme.motion.durationSlow }
         NumberAnimation {
             target: root; property: "_flashLevel"
             to: 0; duration: 900
-            easing.type: Theme.easing
+            easing.type: theme.motion.easing
         }
         onFinished: root._flashUids = new Set()
     }
@@ -1088,7 +1089,7 @@ Item {
     // row is never forgotten while still on its way out.
     Timer {
         id: advanceForget
-        interval: Theme.slow
+        interval: theme.motion.durationSlow
         onTriggered: root._advanceUids = new Set()
     }
 
@@ -1147,7 +1148,7 @@ Item {
         // reaches zero while that row is still on its way out, which would
         // re-anchor the list from under it mid-glide. Eased, it travels with it.
         Behavior on anchors.topMargin {
-            NumberAnimation { duration: Theme.normal; easing.type: Theme.easing }
+            NumberAnimation { duration: theme.motion.duration; easing.type: theme.motion.easing }
         }
         model: root.listVM
         header: root._sticky ? _headerShell : null
@@ -1235,8 +1236,8 @@ Item {
                     property: "x"
                     to: rowExit.underOwnSteam ? 0 : list.width
                     // Zero is the view's way of saying "do not move this".
-                    duration: rowExit.underOwnSteam ? 0 : Theme.normal
-                    // Away, not into place. Theme.easing decelerates, which
+                    duration: rowExit.underOwnSteam ? 0 : theme.motion.duration
+                    // Away, not into place. theme.motion.easing decelerates, which
                     // reads as arriving somewhere; leaving accelerates.
                     easing.type: Easing.InCubic
                 }
@@ -1246,8 +1247,8 @@ Item {
                 NumberAnimation {
                     property: "opacity"
                     to: 0
-                    duration: Theme.normal
-                    easing.type: Theme.easing
+                    duration: theme.motion.duration
+                    easing.type: theme.motion.easing
                 }
             }
         }
@@ -1261,8 +1262,8 @@ Item {
         removeDisplaced: Transition {
             NumberAnimation {
                 properties: "x,y"
-                duration: Theme.normal
-                easing.type: Theme.easing
+                duration: theme.motion.duration
+                easing.type: theme.motion.easing
             }
         }
 
@@ -1285,8 +1286,8 @@ Item {
                 property: "opacity"
                 from: 0
                 to: 1
-                duration: Theme.normal
-                easing.type: Theme.easing
+                duration: theme.motion.duration
+                easing.type: theme.motion.easing
             }
         }
 
@@ -1295,8 +1296,8 @@ Item {
         addDisplaced: Transition {
             NumberAnimation {
                 properties: "x,y"
-                duration: Theme.normal
-                easing.type: Theme.easing
+                duration: theme.motion.duration
+                easing.type: theme.motion.easing
             }
         }
 
@@ -1323,16 +1324,16 @@ Item {
         move: Transition {
             NumberAnimation {
                 properties: "x,y"
-                duration: root._committing ? 0 : Theme.normal
-                easing.type: Theme.easing
+                duration: root._committing ? 0 : theme.motion.duration
+                easing.type: theme.motion.easing
             }
         }
 
         moveDisplaced: Transition {
             NumberAnimation {
                 properties: "x,y"
-                duration: root._committing ? 0 : Theme.normal
-                easing.type: Theme.easing
+                duration: root._committing ? 0 : theme.motion.duration
+                easing.type: theme.motion.easing
             }
         }
 
@@ -1587,8 +1588,8 @@ Item {
                              && (!root._dragging || root._releasing
                                  || rowItem.index !== root._dragAnchor)
                     NumberAnimation {
-                        duration: Theme.normal
-                        easing.type: Theme.easing
+                        duration: theme.motion.duration
+                        easing.type: theme.motion.easing
                     }
                 }
             }
@@ -1714,7 +1715,7 @@ Item {
             // right lands on the same x as on every other row — and the header,
             // which never shifts, stays aligned with all of them.
             readonly property int meterShift:
-                (!root.showIndex && isPlaying) ? (Catalog.NUM_W + Theme.gap) : 0
+                (!root.showIndex && isPlaying) ? (Catalog.NUM_W + theme.metrics.spacing) : 0
 
             // Render a cell's value. This lives here rather than in the catalog
             // because a .pragma library file cannot see the Fmt singleton.
@@ -1816,22 +1817,25 @@ Item {
                 opacity: rowItem.dismissed ? 0 : 1
                 Behavior on opacity {
                     enabled: !rowItem._settling
-                    NumberAnimation { duration: Theme.fast; easing.type: Theme.easing }
+                    NumberAnimation { duration: theme.motion.durationFast; easing.type: theme.motion.easing }
                 }
 
-                Rectangle {
+                S.Part {
+                    name: "removeBed"
+                    kind: S.Part.Item
+                    theme: S.ThemeScope.instance
+                    id: removal
                     width: rowCard.width
                     height: parent.height
-                    radius: Theme.radius
-                    color: Theme.dangerBed
 
                     Row {
                         anchors.left: parent.left
-                        anchors.leftMargin: Theme.gap
+                        anchors.leftMargin: theme.metrics.spacing
                         anchors.verticalCenter: parent.verticalCenter
-                        spacing: Theme.gapSm
+                        spacing: theme.metrics.spacingSmall
 
-                        Icon {
+                        S.Icon {
+                            theme: S.ThemeScope.instance
                             anchors.verticalCenter: parent.verticalCenter
                             name: "trash"
                             size: 18
@@ -1839,19 +1843,18 @@ Item {
                             // This one is read at a glance, mid-gesture, over a
                             // filled panel rather than the page — a hairline
                             // that is right in a toolbar goes thin there.
-                            strokeWidth: 2.2
-                            color: Theme.dangerBedInk
+                            strokeWidth: 1.1
+                            color: removal.ink
                         }
-                        Text {
+                        C.Label {
                             anchors.verticalCenter: parent.verticalCenter
                             text: "REMOVE"
-                            color: Theme.dangerBedInk
-                            font.family: Theme.fontFamily
+                            color: removal.ink
                             // Bigger and heavier than the small-caps labels this
                             // used to borrow from. Those name a section you are
                             // reading past; this one has to land while the strip
                             // it is written on is still growing.
-                            font.pixelSize: Theme.fzBody
+                            textStyle: "body"
                             font.weight: Font.Bold
                             font.letterSpacing: 1.0
                         }
@@ -1899,7 +1902,7 @@ Item {
                     anchors.fill: parent
                     // Interior rows are plain rectangles, including Qt's
                     // automatic antialiasing choice: no rounded geometry.
-                    radius: rowItem.selectionShape === 7 ? 0 : Theme.radius
+                    radius: rowItem.selectionShape === 7 ? 0 : theme.metrics.radius
                     topLeftRadius: (rowItem.selectionShape & 2) ? 0 : radius
                     topRightRadius: topLeftRadius
                     bottomLeftRadius: (rowItem.selectionShape & 4) ? 0 : radius
@@ -1909,22 +1912,29 @@ Item {
                     // impossible to see what is picked. Below that the amber sits
                     // where "transparent" would, and brightens on hover the same
                     // way an ordinary row does.
-                    color: rowItem.selected || rowMouse.pressed ? Theme.accentSoft
-                         : rowItem.activeFocus && !rowItem.mouseFocus ? Theme.alpha(Theme.accent, 0.12)
-                         : rowItem.needsAttention
-                           ? Theme.alpha(Theme.warning, rowHover.hovered ? 0.22 : 0.14)
-                         : (rowHover.hovered ? Theme.alpha(Theme.text, 0.045)
-                                             : "transparent")
+                    // Joined selections need independently squared corners.
+                    color: rowFace.fill
+                    S.Part {
+                        id: rowFace
+                        name: rowItem.needsAttention ? "attentionRow" : "row"
+                        kind: S.Part.Item
+                        theme: root.theme
+                        showFace: false
+                        checked: rowItem.selected
+                        pressed: rowMouse.pressed
+                        focused: rowItem.activeFocus && !rowItem.mouseFocus
+                        hovered: rowHover.hovered
+                    }
                     // Unselected marked rows carry a hairline. Against the ambient
                     // backdrop a low-alpha wash can wash out on a bright frame;
                     // an edge does not, and it is what makes the band read as a
                     // deliberate marking rather than a gradient artefact.
                     border.width: !rowItem.selected && rowItem.needsAttention ? 1 : 0
-                    border.color: Theme.alpha(Theme.warning, 0.38)
+                    border.color: theme.alpha(theme.palette.warning, 0.38)
 
                     Behavior on color {
-                        enabled: !rowItem._settling && !rowMouse.pressed && !Appearance.reducedMotion
-                        ColorAnimation { duration: Theme.fast }
+                        enabled: !rowItem._settling && !rowMouse.pressed
+                        ColorAnimation { duration: theme.motion.durationFast }
                     }
                 }
 
@@ -1939,12 +1949,12 @@ Item {
                 // two seconds either way.
                 Rectangle {
                     anchors.fill: parent
-                    radius: rowItem.selectionShape === 7 ? 0 : Theme.radius
+                    radius: rowItem.selectionShape === 7 ? 0 : theme.metrics.radius
                     topLeftRadius: (rowItem.selectionShape & 2) ? 0 : radius
                     topRightRadius: topLeftRadius
                     bottomLeftRadius: (rowItem.selectionShape & 4) ? 0 : radius
                     bottomRightRadius: bottomLeftRadius
-                    color: Theme.alpha(Theme.accent, 0.28)
+                    color: theme.alpha(theme.palette.accent, 0.28)
                     opacity: rowItem.justAdded ? root._flashLevel : 0
                     // Out of the scene graph when there is nothing to draw:
                     // every list in the app builds these, and only the import
@@ -2041,7 +2051,7 @@ Item {
                     anchors.fill: parent
                     anchors.leftMargin: 8
                     anchors.rightMargin: 8
-                    spacing: Theme.gap
+                    spacing: theme.metrics.spacing
                     visible: rowItem.isTrackRow
 
                     // The content fades, not the card: a receded row still has
@@ -2052,7 +2062,7 @@ Item {
                     opacity: rowItem.stateOpacity
                     Behavior on opacity {
                         enabled: !rowItem._settling
-                        NumberAnimation { duration: Theme.normal }
+                        NumberAnimation { duration: theme.motion.duration }
                     }
 
                     // ------------------------------------------- index / meter
@@ -2107,41 +2117,42 @@ Item {
                         readonly property bool playShown:
                             playAction !== "" && !gripShown && rowHover.hovered
 
-                        Text {
+                        C.Label {
                             anchors.centerIn: parent
                             visible: !rowItem.isPlaying && root.showIndex
                             opacity: numberSlot.gripShown || numberSlot.playShown ? 0 : 1
                             text: rowItem.rowIndex + 1
-                            color: rowItem.selected ? Theme.text : Theme.faint
-                            font.family: Theme.fontFamily
-                            font.pixelSize: Theme.fzSmall
+                            color: rowItem.selected ? theme.palette.text : theme.palette.textTertiary
+                            textStyle: "small"
                             font.features: ({ "tnum": 1 })
-                            Behavior on opacity { NumberAnimation { duration: Theme.fast } }
+                            Behavior on opacity { NumberAnimation { duration: theme.motion.durationFast } }
                         }
 
-                        Icon {
+                        S.Icon {
+                            theme: S.ThemeScope.instance
                             anchors.centerIn: parent
                             name: "grip"
                             size: 16
-                            color: rowItem.inDragBlock ? Theme.accent
-                                 : rowItem.selected ? Theme.text : Theme.dim
+                            color: rowItem.inDragBlock ? theme.palette.accent
+                                 : rowItem.selected ? theme.palette.text : theme.palette.textSecondary
                             opacity: numberSlot.gripShown ? 1 : 0
                             visible: opacity > 0
-                            Behavior on opacity { NumberAnimation { duration: Theme.fast } }
+                            Behavior on opacity { NumberAnimation { duration: theme.motion.durationFast } }
                         }
 
                         // The artwork's hover glyph, in the number's place. Same
                         // two names the overlay picks between, so a row reads the
                         // same either way round.
-                        Icon {
+                        S.Icon {
+                            theme: S.ThemeScope.instance
                             anchors.centerIn: parent
                             name: numberSlot.playAction === "external" ? "external"
                                                                       : "play"
                             size: 16
-                            color: rowItem.selected ? Theme.text : Theme.dim
+                            color: rowItem.selected ? theme.palette.text : theme.palette.textSecondary
                             opacity: numberSlot.playShown ? 1 : 0
                             visible: opacity > 0
-                            Behavior on opacity { NumberAnimation { duration: Theme.fast } }
+                            Behavior on opacity { NumberAnimation { duration: theme.motion.durationFast } }
                         }
 
                         EqualizerBars {
@@ -2152,7 +2163,7 @@ Item {
                             // false there and the meter is never displaced.
                             visible: rowItem.isPlaying && !numberSlot.gripShown
                             playing: playerVM.is_playing
-                            color: Theme.accent
+                            color: theme.palette.accent
                             maxHeight: 13
                         }
 
@@ -2367,21 +2378,19 @@ Item {
                         // Below the hover overlay in z, so hovering to play or open
                         // a row still darkens the badge with everything else rather
                         // than leaving it floating over a dimmed thumbnail.
-                        Rectangle {
+                        S.Part {
+                            name: "warningBadge"
+                            kind: S.Part.Item
+                            theme: S.ThemeScope.instance
                             objectName: "unmatchedBadge"
                             visible: rowItem.needsAttention
                             x: rowArt.x + rowArt.width - width + 4
                             y: rowArt.y - 4
                             width: 18
                             height: 18
-                            radius: 9
-                            color: Theme.warning
-                            border.width: 2
-                            // The row's own backdrop, so the badge reads as sitting
-                            // on the row rather than punched out of the artwork.
-                            border.color: Theme.bg
 
-                            Icon {
+                            S.Icon {
+                                theme: S.ThemeScope.instance
                                 anchors.centerIn: parent
                                 name: rowItem.importState === "needsMetadata"
                                       ? "search" : "warning"
@@ -2390,8 +2399,8 @@ Item {
                                 // `size` — the default 1.7 comes out at well under a
                                 // pixel this small and the glyph collapses into a
                                 // smudge. 2.8 lands back on a visible line.
-                                strokeWidth: 2.8
-                                color: Theme.warningInk
+                                strokeWidth: 1.4
+                                color: parent.ink
                             }
                         }
 
@@ -2418,32 +2427,29 @@ Item {
                     Column {
                         width: root.columnLayout
                                ? Math.max(20, root.columnLayout.titleWidth - rowItem.meterShift)
-                               : parent.width - x - trailing.width - Theme.gap
+                               : parent.width - x - trailing.width - theme.metrics.spacing
                         anchors.verticalCenter: parent.verticalCenter
                         spacing: 3
 
-                        Text {
+                        C.Label {
                             width: parent.width
                             text: rowItem.titleText
                             elide: Text.ElideRight
-                            color: rowItem.isPlaying ? Theme.accent : Theme.text
-                            font.family: Theme.fontFamily
-                            font.pixelSize: Theme.fzMed
+                            color: rowItem.isPlaying ? theme.palette.accent : theme.palette.text
+                            textStyle: "subheading"
                             font.weight: Font.DemiBold
                             Behavior on color {
                                 enabled: !rowItem._settling
-                                ColorAnimation { duration: Theme.fast }
+                                ColorAnimation { duration: theme.motion.durationFast }
                             }
                         }
 
-                        Text {
+                        C.Label {
                             width: parent.width
                             text: rowItem.artistText
                             elide: Text.ElideRight
                             visible: text !== ""
-                            color: Theme.dim
-                            font.family: Theme.fontFamily
-                            font.pixelSize: Theme.fzSmall
+                            textStyle: "caption"
                         }
                     }
 
@@ -2470,7 +2476,7 @@ Item {
                             }
                             height: parent.height
 
-                            Text {
+                            C.Label {
                                 anchors.left: parent.left
                                 anchors.right: parent.right
                                 anchors.verticalCenter: parent.verticalCenter
@@ -2482,9 +2488,7 @@ Item {
                                       cell.colDef.align === "right" ? Text.AlignRight
                                     : cell.colDef.align === "centre" ? Text.AlignHCenter
                                     : Text.AlignLeft
-                                color: Theme.faint
-                                font.family: Theme.fontFamily
-                                font.pixelSize: Theme.fzSmall
+                                textStyle: "meta"
                                 font.features: cell.colDef.numeric ? ({ "tnum": 1 }) : ({})
                             }
 
@@ -2505,16 +2509,16 @@ Item {
                         width: Catalog.MORE_W
                         height: parent.height
 
-                        IconButton {
+                        C.IconButton {
                             anchors.centerIn: parent
-                            icon: "more"
-                            iconSize: 16
-                            diameter: Catalog.MORE_W
+                            iconName: "more"
+                            implicitWidth: Catalog.MORE_W
+                            implicitHeight: implicitWidth
                             opacity: rowHover.hovered ? 1 : 0
-                            enabledAction: rowHover.hovered
-                            tooltip: ""
+                            enabled: rowHover.hovered
+                            tip: ""
                             onClicked: rowItem.openMenu()
-                            Behavior on opacity { NumberAnimation { duration: Theme.fast } }
+                            Behavior on opacity { NumberAnimation { duration: theme.motion.durationFast } }
                         }
                     }
                 }
@@ -2589,8 +2593,8 @@ Item {
                 width: 3
                 height: rowItem.isPlaying ? 26 : 0
                 radius: 2
-                color: Theme.accent
-                Behavior on height { NumberAnimation { duration: Theme.normal; easing.type: Theme.easing } }
+                color: theme.palette.accent
+                Behavior on height { NumberAnimation { duration: theme.motion.duration; easing.type: theme.motion.easing } }
             }
         }
     }
@@ -2666,24 +2670,20 @@ Item {
         opacity: root.count === 0 && root.emptyText !== "" && !root.loading
                  ? 1 : 0
         visible: opacity > 0
-        Behavior on opacity { NumberAnimation { duration: Theme.normal } }
+        Behavior on opacity { NumberAnimation { duration: theme.motion.duration } }
 
         Column {
             anchors.centerIn: parent
-            spacing: Theme.gapSm
+            spacing: theme.metrics.spacingSmall
 
-            Icon {
+            EmptyGlyph {
                 anchors.horizontalCenter: parent.horizontalCenter
                 name: root.mode === "search" ? "search" : "disc"
-                size: 34
-                color: Theme.alpha(Theme.text, 0.18)
             }
-            Text {
+            C.Label {
                 anchors.horizontalCenter: parent.horizontalCenter
                 text: root.emptyText
-                color: Theme.faint
-                font.family: Theme.fontFamily
-                font.pixelSize: Theme.fzBody
+                textStyle: "tertiary"
             }
         }
     }
@@ -2726,11 +2726,11 @@ Item {
 
     // ------------------------------------------------------------ row menu
 
-    NocturneMenu {
+    S.Menu {
         id: rowMenu
         objectName: "trackContextMenu"
 
-        MenuRow {
+        ActionMenuItem {
             text: root._idsForMenu().length > 1
                   ? "Play " + root._idsForMenu().length + " tracks"
                   : (root.mode === "queue" ? "Play" : "Play now")
@@ -2739,7 +2739,7 @@ Item {
             onTriggered: root.playRows(root._rowsForMenu(), root._idsForMenu())
         }
 
-        MenuRow {
+        ActionMenuItem {
             text: "Play next"
             iconName: "next"
             visible: root.mode !== "queue"
@@ -2750,7 +2750,7 @@ Item {
             onTriggered: queueVM.insertNextEntries(root.entriesFor(root._idsForMenu()))
         }
 
-        MenuRow {
+        ActionMenuItem {
             text: root._idsForMenu().length > 1 ? "Add all to queue" : "Add to queue"
             iconName: "plus"
             visible: root.mode !== "queue"
@@ -2775,17 +2775,17 @@ Item {
             padding: 0
             topPadding: 4
             bottomPadding: 4
-            contentItem: Rectangle { implicitHeight: 1; color: Theme.line }
+            contentItem: Rectangle { implicitHeight: 1; color: theme.palette.border }
         }
 
-        MenuRow {
+        ActionMenuItem {
             text: "Add to playlist…"
             iconName: "playlist"
             enabled: root._idsForMenu().length > 0
             onTriggered: addToPlaylist.openFor(root._idsForMenu())
         }
 
-        MenuRow {
+        ActionMenuItem {
             objectName: "generateBackingRow"
             text: root._libraryIdsForMenu().length > 1
                   ? "Generate backing tracks" : "Generate backing track"
@@ -2806,10 +2806,10 @@ Item {
             padding: 0
             topPadding: 4
             bottomPadding: 4
-            contentItem: Rectangle { implicitHeight: 1; color: Theme.line }
+            contentItem: Rectangle { implicitHeight: 1; color: theme.palette.border }
         }
 
-        MenuRow {
+        ActionMenuItem {
             text: root._rowsForMenu().length > 1
                   ? "Remove " + root._rowsForMenu().length + " from queue"
                   : "Remove from queue"
@@ -2819,7 +2819,7 @@ Item {
             onTriggered: queueVM.removeSelected()
         }
 
-        MenuRow {
+        ActionMenuItem {
             text: "Remove from playlist"
             iconName: "x"
             visible: root.mode === "playlist"
@@ -2830,7 +2830,7 @@ Item {
         // Off the album, not out of the library — the same distinction the
         // playlist row above makes, and the reason both say "remove from"
         // rather than "delete".
-        MenuRow {
+        ActionMenuItem {
             text: "Remove from this album"
             iconName: "x"
             visible: root.mode === "album"
@@ -2838,7 +2838,7 @@ Item {
             onTriggered: root.listVM.removeSelectedFromAlbum()
         }
 
-        MenuRow {
+        ActionMenuItem {
             text: root._importRemovable > 1
                   ? "Remove " + root._importRemovable + " from list"
                   : "Remove from list"
@@ -2866,7 +2866,7 @@ Item {
             }
         }
 
-        MenuRow {
+        ActionMenuItem {
             text: "Edit"
             iconName: "edit"
             // One track only. The editor holds a single track's data, and the
@@ -2879,7 +2879,7 @@ Item {
             onTriggered: root.editTrackRequested(root._menuTrackId)
         }
 
-        MenuRow {
+        ActionMenuItem {
             id: importLocalRow
             text: "Import local file…"
             iconName: "stash"
@@ -2907,10 +2907,10 @@ Item {
             }
         }
 
-        MenuRow {
+        ActionMenuItem {
             text: "Delete from library"
             iconName: "trash"
-            danger: true
+            styleName: "dangerMenuItem"
             // Deliberately unavailable on a multi-row selection. Deleting from
             // the library erases the audio file too, and offering that behind
             // one click for a selection the user may not have fully checked is
@@ -2931,7 +2931,7 @@ Item {
 
     Instantiator {
         model: root._menuActions
-        delegate: MenuRow {
+        delegate: ActionMenuItem {
             required property var modelData
             text: String(modelData.label || "")
             iconName: String(modelData.iconName || "")

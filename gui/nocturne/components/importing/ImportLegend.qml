@@ -1,5 +1,6 @@
 import QtQuick
-import Nocturne
+import Quilt.Style as S
+import Quilt.Controls as C
 
 /*
  * What is in the import list, said in words, and a way to act on it.
@@ -43,6 +44,7 @@ import Nocturne
  */
 Item {
     id: root
+    readonly property S.ThemeInstance theme: S.ThemeScope.instance
 
     // Rows in each state, straight from `importVM.stateCounts`.
     property var counts: ({})
@@ -71,7 +73,7 @@ Item {
     }
 
     implicitHeight: shownCount > 0
-                    ? shownCount * chipHeight + (shownCount - 1) * Theme.gapSm
+                    ? shownCount * chipHeight + (shownCount - 1) * theme.metrics.spacingSmall
                     : 0
     visible: shownCount > 0
 
@@ -96,11 +98,11 @@ Item {
     ]
 
     function colorFor(key) {
-        if (key === "inLibrary")     return Theme.positive
-        if (key === "tagsOnly")      return Theme.warning
-        if (key === "needsMetadata") return Theme.warning
-        if (key === "unavailable")   return Theme.danger
-        return Theme.dim
+        if (key === "inLibrary")     return theme.palette.success
+        if (key === "tagsOnly")      return theme.palette.warning
+        if (key === "needsMetadata") return theme.palette.warning
+        if (key === "unavailable")   return theme.palette.error
+        return theme.palette.textSecondary
     }
 
     function countFor(key) {
@@ -113,7 +115,7 @@ Item {
         anchors.top: parent.top
         anchors.left: parent.left
         anchors.right: parent.right
-        spacing: Theme.gapSm
+        spacing: theme.metrics.spacingSmall
 
         Repeater {
             model: root.states
@@ -135,12 +137,14 @@ Item {
                 width: parent.width
                 height: root.chipHeight
                 radius: height / 2
-                color: chipHover.hovered ? Theme.alpha(tint, 0.16)
-                                         : Theme.alpha(tint, 0.09)
+                // Tinted by what the state means (colorFor), so the tone is data,
+                // not a look: no part style can know it in advance.
+                color: chipHover.hovered ? theme.alpha(tint, 0.16)
+                                         : theme.alpha(tint, 0.09)
                 border.width: 1
-                border.color: Theme.alpha(tint, chipHover.hovered ? 0.42 : 0.24)
+                border.color: theme.alpha(tint, chipHover.hovered ? 0.42 : 0.24)
 
-                Behavior on color { ColorAnimation { duration: Theme.fast } }
+                Behavior on color { ColorAnimation { duration: theme.motion.durationFast } }
 
                 HoverHandler { id: chipHover; cursorShape: Qt.PointingHandCursor }
 
@@ -150,7 +154,8 @@ Item {
                 // no column edge for the eye to run down — and a fixed left
                 // inset is what lets the label elide when the rail is narrow
                 // instead of pushing the glyph off it.
-                Icon {
+                S.Icon {
+                    theme: S.ThemeScope.instance
                     id: chipIcon
                     anchors.left: parent.left
                     anchors.leftMargin: 10
@@ -159,11 +164,11 @@ Item {
                     size: 13
                     // Small enough that the default stroke falls under a
                     // pixel, the same reason the artwork badge sets one.
-                    strokeWidth: 2.2
+                    strokeWidth: 1.1
                     color: chip.tint
                 }
 
-                Text {
+                C.Label {
                     anchors.left: chipIcon.right
                     anchors.leftMargin: 6
                     anchors.right: parent.right
@@ -171,9 +176,7 @@ Item {
                     anchors.verticalCenter: parent.verticalCenter
                     text: chip.n + " " + chip.modelData.label
                     elide: Text.ElideRight
-                    color: Theme.text
-                    font.family: Theme.fontFamily
-                    font.pixelSize: Theme.fzSmall
+                    textStyle: "small"
                     font.features: ({ "tnum": 1 })
                 }
 
@@ -182,7 +185,7 @@ Item {
                     onClicked: root.stateChosen(chip.modelData.key)
                 }
 
-                NocturneTooltip {
+                S.ToolTip {
                     text: "Select these " + chip.n + " rows"
                     visible: chipHover.hovered
                 }

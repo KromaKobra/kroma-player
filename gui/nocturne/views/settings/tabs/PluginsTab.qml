@@ -1,7 +1,8 @@
 import QtQuick
+import Quilt.Style as S
+import Quilt.Controls as C
 import QtQuick.Controls
 import QtQuick.Dialogs
-import Nocturne
 import "../../../components/controls"
 import "../../../components/dialogs"
 import "../../../components/settings"
@@ -75,25 +76,22 @@ SettingsPane {
     }
 
     // ============================================================ safe mode
-    Rectangle {
+    S.Part {
+        name: "warningNotice"
+        kind: S.Part.Panel
+        theme: S.ThemeScope.instance
         width: parent.width
         visible: pane.hasPlugins && pluginsVM.safeMode
-        height: visible ? safeText.implicitHeight + Theme.gap * 2 : 0
-        radius: Theme.radius
-        color: Theme.alpha(Theme.warning, 0.10)
-        border.width: 1
-        border.color: Theme.alpha(Theme.warning, 0.4)
+        height: visible ? safeText.implicitHeight + theme.metrics.spacing * 2 : 0
 
-        Text {
+        C.Label {
             id: safeText
             anchors.fill: parent
-            anchors.margins: Theme.gap
+            anchors.margins: theme.metrics.spacing
             wrapMode: Text.WordWrap
             text: "Safe mode: every plugin is off for this session, whatever is "
                 + "set below. Start Kroma Player normally to use them again."
-            color: Theme.text
-            font.family: Theme.fontFamily
-            font.pixelSize: Theme.fzSmall
+            textStyle: "small"
         }
     }
 
@@ -102,39 +100,32 @@ SettingsPane {
         title: "Installed plugins"
         keywords: "install extensions permissions consent search download"
         width: parent.width
-        spacing: Theme.gap
+        spacing: theme.metrics.spacing
 
-
-
-        Text {
+        C.Label {
             width: parent.width
             wrapMode: Text.WordWrap
             text: "Plugins add what Kroma Player does not do on its own — online "
                 + "search, fetching audio, identifying tracks, making backing "
                 + "tracks. Each runs as its own program, and nothing it does "
                 + "reaches your library except through Kroma Player."
-            color: Theme.dim
-            font.family: Theme.fontFamily
-            font.pixelSize: Theme.fzSmall
+            textStyle: "caption"
         }
 
-        AppButton {
+        C.Button {
             objectName: "installPluginButton"
             text: "Install from file…"
             iconName: "plus"
-            variant: "soft"
-            enabledAction: pane.hasPlugins
+            enabled: pane.hasPlugins
             onClicked: kppDialog.open()
         }
 
-        Text {
+        C.Label {
             width: parent.width
             visible: pane.plugins.length === 0
             wrapMode: Text.WordWrap
             text: "No plugins installed."
-            color: Theme.faint
-            font.family: Theme.fontFamily
-            font.pixelSize: Theme.fzSmall
+            textStyle: "meta"
         }
 
         Repeater {
@@ -155,21 +146,16 @@ SettingsPane {
         title: "Provider priority"
         keywords: "order first fallback"
         width: parent.width
-        spacing: Theme.gap
+        spacing: theme.metrics.spacing
         visible: pane.hasPlugins && pluginsVM.contestedKinds.length > 0
         searchAvailable: pane.hasPlugins && pluginsVM.contestedKinds.length > 0
 
-
-
-
-        Text {
+        C.Label {
             width: parent.width
             wrapMode: Text.WordWrap
             text: "Where more than one plugin can do the same thing, the first "
                 + "is asked first."
-            color: Theme.dim
-            font.family: Theme.fontFamily
-            font.pixelSize: Theme.fzSmall
+            textStyle: "caption"
         }
 
         Repeater {
@@ -180,11 +166,9 @@ SettingsPane {
                 width: parent.width
                 spacing: 4
 
-                Text {
+                C.Label {
                     text: kindBlock.modelData.label
-                    color: Theme.text
-                    font.family: Theme.fontFamily
-                    font.pixelSize: Theme.fzBody
+                    textStyle: "body"
                 }
 
                 Repeater {
@@ -193,7 +177,7 @@ SettingsPane {
                         id: orderRow
                         required property var modelData
                         required property int index
-                        spacing: Theme.gapSm
+                        spacing: theme.metrics.spacingSmall
 
                         function move(delta) {
                             var ids = kindBlock.modelData.plugins.map(function (p) { return p.id })
@@ -205,31 +189,29 @@ SettingsPane {
                             pluginsVM.setProviderOrder(kindBlock.modelData.kind, ids)
                         }
 
-                        Text {
+                        C.Label {
                             anchors.verticalCenter: parent.verticalCenter
                             width: 220
                             elide: Text.ElideRight
                             text: (orderRow.index + 1) + ".  " + orderRow.modelData.name
-                            color: Theme.dim
-                            font.family: Theme.fontFamily
-                            font.pixelSize: Theme.fzSmall
+                            textStyle: "caption"
                         }
-                        IconButton {
-                            icon: "chevronLeft"
+                        C.IconButton {
+                            iconName: "chevron-left"
                             rotation: 90
-                            iconSize: 14
-                            diameter: 26
-                            enabledAction: orderRow.index > 0
-                            tooltip: "Ask earlier"
+                            implicitWidth: 26
+                            implicitHeight: implicitWidth
+                            enabled: orderRow.index > 0
+                            tip: "Ask earlier"
                             onClicked: orderRow.move(-1)
                         }
-                        IconButton {
-                            icon: "chevronLeft"
+                        C.IconButton {
+                            iconName: "chevron-left"
                             rotation: -90
-                            iconSize: 14
-                            diameter: 26
-                            enabledAction: orderRow.index < kindBlock.modelData.plugins.length - 1
-                            tooltip: "Ask later"
+                            implicitWidth: 26
+                            implicitHeight: implicitWidth
+                            enabled: orderRow.index < kindBlock.modelData.plugins.length - 1
+                            tip: "Ask later"
                             onClicked: orderRow.move(1)
                         }
                     }
@@ -247,29 +229,28 @@ SettingsPane {
         visible: pane.hasPlugins && pluginsVM.jobs.length > 0
         searchAvailable: pane.hasPlugins && pluginsVM.jobs.length > 0
 
-
-
-
         Repeater {
             model: pane.hasPlugins ? pluginsVM.jobs : []
-            delegate: Text {
+            delegate: C.Label {
                 required property var modelData
                 width: parent.width
                 elide: Text.ElideRight
                 text: modelData.pluginName + " — " + (modelData.label || "working")
                       + (modelData.percent >= 0 ? "  " + Math.round(modelData.percent) + "%" : "")
-                color: Theme.dim
-                font.family: Theme.fontFamily
-                font.pixelSize: Theme.fzSmall
+                textStyle: "caption"
             }
         }
     }
 
-    Item { width: 1; height: Theme.gapLg }
+    Item { width: 1; height: theme.metrics.spacingLarge }
 
     // ============================================================ one plugin
 
-    component PluginCard: Rectangle {
+    component PluginCard: S.Part {
+        name: "card"
+        kind: S.Part.Panel
+        theme: S.ThemeScope.instance
+        checked: highlighted
         id: card
 
         property var plugin: ({})
@@ -286,11 +267,8 @@ SettingsPane {
             : missing ? "Turned on in this library, but not installed on this computer."
             : ""
 
-        height: body.implicitHeight + Theme.gap * 2
-        radius: Theme.radius
-        color: Theme.alpha(Theme.card, 0.72)
-        border.width: 1
-        border.color: highlighted ? Theme.accent : Theme.line
+        height: body.implicitHeight + theme.metrics.spacing * 2
+
         objectName: "plugin:" + String(plugin.id || "")
 
         Column {
@@ -298,8 +276,8 @@ SettingsPane {
             anchors.left: parent.left
             anchors.right: parent.right
             anchors.top: parent.top
-            anchors.margins: Theme.gap
-            spacing: Theme.gapSm
+            anchors.margins: theme.metrics.spacing
+            spacing: theme.metrics.spacingSmall
 
             Item {
                 width: parent.width
@@ -320,23 +298,20 @@ SettingsPane {
                 Column {
                     id: titleColumn
                     anchors.left: pluginIcon.right
-                    anchors.leftMargin: pluginIcon.visible ? Theme.gapSm : 0
+                    anchors.leftMargin: pluginIcon.visible ? theme.metrics.spacingSmall : 0
                     anchors.right: toggle.left
-                    anchors.rightMargin: Theme.gap
+                    anchors.rightMargin: theme.metrics.spacing
                     anchors.verticalCenter: parent.verticalCenter
                     spacing: 2
 
-                    Text {
+                    C.Label {
                         width: parent.width
                         elide: Text.ElideRight
                         text: String(card.plugin.name || card.plugin.id || "")
                               + (card.plugin.version ? "  " + card.plugin.version : "")
-                        color: Theme.text
-                        font.family: Theme.fontFamily
-                        font.pixelSize: Theme.fzBody
-                        font.weight: Font.DemiBold
+                        textStyle: "bodyStrong"
                     }
-                    Text {
+                    C.Label {
                         width: parent.width
                         elide: Text.ElideRight
                         visible: text !== ""
@@ -344,9 +319,8 @@ SettingsPane {
                                card.dev ? "development copy" : "",
                                card.plugin.running ? "running" : ""]
                               .filter(function (s) { return s !== "" }).join("  ·  ")
-                        color: Theme.faint
-                        font.family: Theme.fontFamily
-                        font.pixelSize: Theme.fzTiny
+                        color: theme.palette.textTertiary
+                        textStyle: "fine"
                     }
                 }
 
@@ -363,63 +337,57 @@ SettingsPane {
                 }
             }
 
-            Text {
+            C.Label {
                 width: parent.width
                 visible: text !== ""
                 wrapMode: Text.WordWrap
                 text: String(card.plugin.description || "")
-                color: Theme.dim
-                font.family: Theme.fontFamily
-                font.pixelSize: Theme.fzSmall
+                textStyle: "caption"
             }
 
-            Text {
+            C.Label {
                 width: parent.width
                 visible: text !== ""
                 wrapMode: Text.WordWrap
                 text: card.problem
-                color: Theme.warning
-                font.family: Theme.fontFamily
-                font.pixelSize: Theme.fzSmall
+                color: theme.palette.warning
+                textStyle: "small"
             }
 
-            Text {
+            C.Label {
                 width: parent.width
                 visible: (card.plugin.provides || []).length > 0
                 wrapMode: Text.WordWrap
                 text: "Adds: " + (card.plugin.provides || []).join(", ")
-                color: Theme.faint
-                font.family: Theme.fontFamily
-                font.pixelSize: Theme.fzTiny
+                color: theme.palette.textTertiary
+                textStyle: "fine"
             }
 
-            Text {
+            C.Label {
                 width: parent.width
                 visible: (card.plugin.declares || []).length > 0
                 wrapMode: Text.WordWrap
                 text: pane.describeDeclarations(card.plugin.declares).join(" · ")
-                color: Theme.faint
-                font.family: Theme.fontFamily
-                font.pixelSize: Theme.fzTiny
+                color: theme.palette.textTertiary
+                textStyle: "fine"
             }
 
             // The programs it needs, each with whether this machine has one.
             // Settings → System has the full story and the install commands.
             Flow {
                 width: parent.width
-                spacing: Theme.gapSm
+                spacing: theme.metrics.spacingSmall
                 visible: (card.plugin.programs || []).length > 0
 
                 Repeater {
                     model: card.plugin.programs || []
-                    delegate: Text {
+                    delegate: C.Label {
                         required property var modelData
                         text: modelData.name + (modelData.available
                               ? (modelData.stale ? " — out of date" : " ✓")
                               : " — not found")
-                        color: modelData.available && !modelData.stale ? Theme.dim : Theme.warning
-                        font.family: Theme.fontFamily
-                        font.pixelSize: Theme.fzTiny
+                        color: modelData.available && !modelData.stale ? theme.palette.textSecondary : theme.palette.warning
+                        textStyle: "fine"
                     }
                 }
             }
@@ -515,16 +483,15 @@ SettingsPane {
             }
 
             Row {
-                spacing: Theme.gapSm
+                spacing: theme.metrics.spacingSmall
                 visible: !card.missing && !card.dev
 
-                AppButton {
+                C.Button {
                     text: "Uninstall"
                     iconName: "trash"
-                    variant: "ghost"
-                    danger: true
-                    hPadding: 12
-                    fontSize: Theme.fzSmall
+                    flat: true
+                    styleName: "dangerButton"
+                    horizontalPadding: 12
                     implicitHeight: 30
                     onClicked: {
                         uninstallConfirm.pluginId = card.plugin.id
@@ -590,32 +557,24 @@ SettingsPane {
         anchors.centerIn: parent
         width: 500
 
-        Overlay.modal: Rectangle { color: Theme.scrim }
-
-        background: Rectangle {
-            color: Theme.dialogBg
-            radius: Theme.radiusLg
-            border.width: 1
-            border.color: Theme.lineHard
-        }
+        background: S.Part { name: "dialog"; kind: S.Part.Popup; theme: S.ThemeScope.instance }
 
         contentItem: Column {
-            spacing: Theme.gap
-            padding: Theme.gapLg
+            spacing: theme.metrics.spacing
+            padding: theme.metrics.spacingLarge
 
-            readonly property real inner: trustDialog.width - Theme.gapLg * 2
+            readonly property real inner: trustDialog.width - theme.metrics.spacingLarge * 2
 
-            Text {
+            C.Label {
                 width: parent.inner
                 wrapMode: Text.WordWrap
                 text: "Install " + (trustDialog.info.name || "this plugin") + "?"
-                color: Theme.text
-                font.family: Theme.displayFamily
-                font.pixelSize: Theme.fzLarge
+                color: theme.palette.text
+                textStyle: "heading"
                 font.weight: Font.DemiBold
             }
 
-            Text {
+            C.Label {
                 width: parent.inner
                 wrapMode: Text.WordWrap
                 text: [trustDialog.info.version ? "Version " + trustDialog.info.version : "",
@@ -623,22 +582,18 @@ SettingsPane {
                        trustDialog.info.installedVersion
                        ? "replaces version " + trustDialog.info.installedVersion : ""]
                       .filter(function (s) { return s !== "" }).join("  ·  ")
-                color: Theme.faint
-                font.family: Theme.fontFamily
-                font.pixelSize: Theme.fzSmall
+                textStyle: "meta"
             }
 
-            Text {
+            C.Label {
                 width: parent.inner
                 visible: text !== ""
                 wrapMode: Text.WordWrap
                 text: trustDialog.info.description || ""
-                color: Theme.dim
-                font.family: Theme.fontFamily
-                font.pixelSize: Theme.fzSmall
+                textStyle: "caption"
             }
 
-            Text {
+            C.Label {
                 width: parent.inner
                 wrapMode: Text.WordWrap
                 text: "A plugin runs with your permissions. Only install one "
@@ -651,37 +606,34 @@ SettingsPane {
                     + (trustDialog.info.hasTerms
                        ? "\n\nIt has terms you will be asked to agree to before it is turned on."
                        : "")
-                color: Theme.text
-                font.family: Theme.fontFamily
-                font.pixelSize: Theme.fzSmall
+                textStyle: "small"
                 lineHeight: 1.3
             }
 
-            Text {
+            C.Label {
                 width: parent.inner
                 visible: text !== ""
                 wrapMode: Text.WordWrap
                 text: trustDialog.info.compatible === false ? (trustDialog.info.error || "") : ""
-                color: Theme.warning
-                font.family: Theme.fontFamily
-                font.pixelSize: Theme.fzSmall
+                color: theme.palette.warning
+                textStyle: "small"
             }
 
             Row {
                 anchors.right: parent.right
-                anchors.rightMargin: Theme.gapLg
-                spacing: Theme.gapSm
+                anchors.rightMargin: theme.metrics.spacingLarge
+                spacing: theme.metrics.spacingSmall
 
-                AppButton {
+                C.Button {
                     text: "Cancel"
-                    variant: "ghost"
+                    flat: true
                     onClicked: trustDialog.close()
                 }
-                AppButton {
+                C.Button {
                     objectName: "pluginInstallConfirm"
                     text: "Install"
-                    variant: "filled"
-                    enabledAction: trustDialog.info.compatible !== false
+                    primary: true
+                    enabled: trustDialog.info.compatible !== false
                     onClicked: {
                         trustDialog.close()
                         pluginsVM.install(trustDialog.url)

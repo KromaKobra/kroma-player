@@ -1,7 +1,6 @@
 import QtQuick
 import QtQuick.Controls
 import QtQuick.Window
-import Nocturne
 import App
 import Quilt.Controls as C
 import Quilt.Style as S
@@ -176,7 +175,7 @@ C.ApplicationWindow {
         Rectangle {
             anchors.right: parent.right
             width: 1; height: parent.height
-            color: Theme.panelLine
+            color: theme.palette.border
         }
     }
 
@@ -452,10 +451,6 @@ C.ApplicationWindow {
     // ------------------------------------------------------------------ session
 
     Component.onCompleted: {
-        // `ToolTip.text` on a control shows one stock tooltip that the whole
-        // engine shares. It does not inherit the control's font, so it gets
-        // Nocturne's here, once, for every control that uses it.
-        ToolTip.toolTip.font.family = Theme.fontFamily
         shell.initialize(settingsVM, mainWindow, nav, resetLayout)
         content.focus = true
         if (settingsVM.sessionValue("window.maximized", false))

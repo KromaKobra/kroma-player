@@ -1,6 +1,7 @@
 pragma ComponentBehavior: Bound
 import QtQuick
-import Nocturne
+import Quilt.Style as S
+import Quilt.Controls as C
 import "../controls"
 import "../shell"
 import "Workspace.js" as Workspace
@@ -11,15 +12,16 @@ import "Workspace.js" as Workspace
 //
 Item {
     id: bar
+    readonly property S.ThemeInstance theme: S.ThemeScope.instance
     required property var shell
     required property var pane
     // Short splits keep their space for content. The heading is also the drag handle.
     readonly property bool shortPane: height < 340
     readonly property bool compact: shortPane || width < 420
     readonly property int headingHeight: shortPane ? 40 : compact ? 56 : 72
-    readonly property int margin: compact ? Theme.gap : Theme.gapXl
+    readonly property int margin: compact ? theme.metrics.spacing : theme.metrics.spacingHuge
     // The queue's rows start further out than other pages do.
-    readonly property int inset: key === "queue" ? Theme.gap : margin
+    readonly property int inset: key === "queue" ? theme.metrics.spacing : margin
     readonly property string key: pane.panelId
     readonly property var siblings: {
         const others = shell.group(key).filter(id => id !== key)
@@ -43,7 +45,7 @@ Item {
         anchors.fill: parent
         z: 100
         color: "transparent"
-        border.color: Theme.accent
+        border.color: theme.palette.accent
         border.width: 2
         opacity: 0
         SequentialAnimation {
@@ -58,7 +60,7 @@ Item {
     function ask(last) { (last ? cancel : choose).forceActiveFocus(Qt.TabFocusReason) }
     function nameOf(id) { return shell.panel(id)?.title || id }
 
-    component Action: IconButton {
+    component Action: C.IconButton {
         id: button
         // Given with the keyboard, so the keyboard should show where it went.
         property bool byKey: false
@@ -67,17 +69,17 @@ Item {
             clicked()
             byKey = false
         }
-        diameter: 30
-        iconSize: 16
+        implicitWidth: 30
+        implicitHeight: implicitWidth
         activeFocusOnTab: true
         Accessible.role: Accessible.Button
-        Accessible.name: tooltip
+        Accessible.name: tip
         Accessible.focusable: true
         Accessible.onPressAction: press()
         Keys.onReturnPressed: press()
         Keys.onEnterPressed: press()
         Keys.onSpacePressed: press()
-        Rectangle { anchors.fill: parent; radius: 15; color: "transparent"; visible: button.activeFocus; border.color: Theme.accent }
+        Rectangle { anchors.fill: parent; radius: 15; color: "transparent"; visible: button.activeFocus; border.color: theme.palette.accent }
     }
 
     function openMenu(x, y) {
@@ -108,7 +110,7 @@ Item {
             anchors.fill: parent
             visible: heading.activeFocus
             color: "transparent"
-            border.color: Theme.accent
+            border.color: theme.palette.accent
         }
         objectName: "heading-" + bar.key
         height: bar.headingHeight
@@ -136,15 +138,14 @@ Item {
         // Which of several views local shortcuts are for.
         visible: bar.inUse && !bar.alone
         x: 4; y: (bar.headingHeight - height) / 2; width: 2; height: 16; radius: 1
-        color: Theme.accent
+        color: theme.palette.accent
     }
     component Step: Action {
         property int by
-        enabledAction: !!bar.pane.history && (by < 0 ? bar.pane.history.canGoBack : bar.pane.history.canGoForward)
-        enabled: enabledAction
-        icon: by < 0 ? "chevronLeft" : "chevronRight"
-        tooltip: (by < 0 ? "Back in " : "Forward in ") + bar.pane.title
-        onClicked: if (enabledAction) bar.shell.pages.step(by)
+        enabled: !!bar.pane.history && (by < 0 ? bar.pane.history.canGoBack : bar.pane.history.canGoForward)
+        iconName: by < 0 ? "chevron-left" : "chevron-right"
+        tip: (by < 0 ? "Back in " : "Forward in ") + bar.pane.title
+        onClicked: if (enabled) bar.shell.pages.step(by)
     }
     Row {
         id: steps
@@ -152,30 +153,29 @@ Item {
         enabled: !bar.shell.pending
         // Not the page's own inset: these stay put from one page to the next.
         anchors.right: parent.right
-        anchors.rightMargin: bar.margin - Theme.gapSm
+        anchors.rightMargin: bar.margin - theme.metrics.spacingSmall
         y: (bar.headingHeight - height) / 2
         Step { objectName: "back-" + bar.key; by: -1 }
         Step { objectName: "forward-" + bar.key; by: 1 }
     }
-    Text {
+    C.Label {
         objectName: "title-" + bar.key
         x: bar.inset
         y: Math.round((bar.headingHeight - height) / 2)
-        width: Math.max(0, Math.min(implicitWidth, controls.x - x - Theme.gapSm))
+        width: Math.max(0, Math.min(implicitWidth, controls.x - x - theme.metrics.spacingSmall))
         elide: Text.ElideRight
         text: bar.pane.title
-        color: Theme.text
+        color: theme.palette.text
         Accessible.role: Accessible.Heading
         Accessible.name: text + (bar.inUse && !bar.alone ? ", in use" : "")
-        font.family: Theme.displayFamily
-        font.pixelSize: bar.shortPane ? Theme.fzLarge : bar.compact ? Theme.fzTitle : Theme.fzHero
+        textStyle: bar.shortPane ? "heading" : bar.compact ? "pageTitle" : "hero"
         font.letterSpacing: bar.compact ? 0 : -0.8
         font.bold: true
     }
     Row {
         id: controls
         anchors.right: steps.visible ? steps.left : parent.right
-        anchors.rightMargin: steps.visible ? Theme.gapXs : bar.inset - Theme.gapSm
+        anchors.rightMargin: steps.visible ? theme.metrics.spacingTiny : bar.inset - theme.metrics.spacingSmall
         y: (bar.headingHeight - height) / 2
         enabled: !bar.shell.pending
         readonly property bool revealed: overHeading.hovered || bar.menu?.visible
@@ -188,39 +188,39 @@ Item {
                 required property string modelData
                 readonly property bool toMain: modelData === bar.shell.mainViewId
                 objectName: "switch-" + bar.key + "-" + modelData
-                icon: toMain ? "mainTab" : Workspace.iconOf(modelData, bar.shell.panel(modelData)?.kind)
-                tooltip: toMain ? bar.mainName + " · " + bar.nameOf(modelData) : "Switch to " + bar.nameOf(modelData)
-                Accessible.name: toMain ? bar.mainName : tooltip
+                iconName: toMain ? "main-tab" : Workspace.iconOf(modelData, bar.shell.panel(modelData)?.kind)
+                tip: toMain ? bar.mainName + " · " + bar.nameOf(modelData) : "Switch to " + bar.nameOf(modelData)
+                Accessible.name: toMain ? bar.mainName : tip
                 onClicked: bar.shell.reveal(modelData, sibling.byKey)
             }
         }
         Action {
             visible: bar.pane.floatable && !bar.pane.isPoppedOut
-            icon: "external"; tooltip: "Open in new window"
+            iconName: "external"; tip: "Open in new window"
             onClicked: bar.pane.popOut()
         }
         Action {
             id: closer
             objectName: "close-" + bar.key
             visible: bar.pane.closable
-            icon: "x"; tooltip: "Close " + bar.pane.title
+            iconName: "x"; tip: "Close " + bar.pane.title
             onClicked: bar.shell.dismiss(bar.key, closer.byKey)
         }
     }
 
     // A view in a group is split from it. One by itself goes beside another.
-    component Split: MenuRow {
+    component Split: S.MenuItem {
         property string side
         enabled: bar.siblings.length > 0 || !bar.alone
         onTriggered: bar.shell.request(bar.key, side, bar.siblings.length > 0 ? bar.key : "")
     }
     // Where the main area is settles these, so they never ask.
-    component Move: MenuRow {
+    component Move: S.MenuItem {
         property string side
         property string why
         property bool possible
         enabled: possible && !why
-        shortcutHint: why
+        shortcutText: why
         Accessible.description: why
         onTriggered: bar.shell.moveTo(bar.key, side)
         Connections {
@@ -233,18 +233,18 @@ Item {
         }
     }
     // Built when it is first asked for. Most headings never are.
-    property NocturneMenu menu: null
+    property S.Menu menu: null
     Component {
         id: commands
-        NocturneMenu {
+        S.Menu {
             id: menu
             Instantiator {
                 model: bar.siblings
-                delegate: MenuRow {
+                delegate: S.MenuItem {
                     required property string modelData
                     text: "Switch to " + bar.nameOf(modelData)
-                    shortcutHint: modelData === bar.shell.mainViewId ? bar.mainName : ""
-                    Accessible.description: shortcutHint
+                    shortcutText: modelData === bar.shell.mainViewId ? bar.mainName : ""
+                    Accessible.description: shortcutText
                     onTriggered: bar.shell.reveal(modelData, true)
                 }
                 onObjectAdded: (index, item) => menu.insertItem(index,item)
@@ -254,29 +254,29 @@ Item {
             Move { text: "Move to left"; side: "left" }
             Move { text: "Move above"; side: "top" }
             Move { text: "Move below"; side: "bottom" }
-            MenuRow {
+            S.MenuItem {
                 text: "Move to new tab"
                 visible: bar.isMain && bar.key !== "start"
                 height: visible ? implicitHeight : 0
                 onTriggered: bar.shell.placeByMain(bar.shell.moving(bar.key), "tab")
             }
-            MenuRow { text: "Move to group"; enabled: !bar.alone; onTriggered: bar.shell.request(bar.key, "tab") }
+            S.MenuItem { text: "Move to group"; enabled: !bar.alone; onTriggered: bar.shell.request(bar.key, "tab") }
             Split { text: "Split left"; side: "left" }
             Split { text: "Split above"; side: "top" }
             Split { text: "Split right"; side: "right" }
             Split { text: "Split below"; side: "bottom" }
-            MenuRow { text: "Move earlier"; enabled: bar.siblings.length > 0; onTriggered: bar.shell.reorder(bar.key,-1) }
-            MenuRow { text: "Move later"; enabled: bar.siblings.length > 0; onTriggered: bar.shell.reorder(bar.key,1) }
-            MenuRow { text: "Grow"; enabled: !bar.alone; onTriggered: bar.shell.adjust(bar.key,32,0) }
-            MenuRow { text: "Shrink"; enabled: !bar.alone; onTriggered: bar.shell.adjust(bar.key,-32,0) }
-            MenuRow { text: "Half size"; enabled: !bar.alone; onTriggered: bar.shell.adjust(bar.key,0,.5) }
-            MenuRow {
+            S.MenuItem { text: "Move earlier"; enabled: bar.siblings.length > 0; onTriggered: bar.shell.reorder(bar.key,-1) }
+            S.MenuItem { text: "Move later"; enabled: bar.siblings.length > 0; onTriggered: bar.shell.reorder(bar.key,1) }
+            S.MenuItem { text: "Grow"; enabled: !bar.alone; onTriggered: bar.shell.adjust(bar.key,32,0) }
+            S.MenuItem { text: "Shrink"; enabled: !bar.alone; onTriggered: bar.shell.adjust(bar.key,-32,0) }
+            S.MenuItem { text: "Half size"; enabled: !bar.alone; onTriggered: bar.shell.adjust(bar.key,0,.5) }
+            S.MenuItem {
                 text: "Return all to main window"
                 visible: bar.pane.isPoppedOut
                 height: visible ? implicitHeight : 0
                 onTriggered: bar.Window.window.close()
             }
-            MenuRow {
+            S.MenuItem {
                 text: "Close"
                 visible: bar.pane.closable
                 height: visible ? implicitHeight : 0
@@ -296,17 +296,18 @@ Item {
         Rectangle {
             anchors.fill: parent
             anchors.topMargin: bar.headingHeight
-            color: Theme.alpha(Theme.bg,.84)
+            // Dims the panel's content under the question, not its heading.
+            color: theme.alpha(theme.palette.canvas, .84)
         }
         Rectangle {
             anchors.fill: parent
             color: "transparent"
-            border.color: choose.activeFocus ? Theme.accent : Theme.lineHard
+            border.color: choose.activeFocus ? theme.palette.accent : theme.palette.border
         }
         Column {
             anchors.centerIn: parent
             spacing: 10
-            AppButton {
+            C.Button {
                 id: choose
                 anchors.horizontalCenter: parent.horizontalCenter
                 visible: bar.choice !== ""
@@ -314,7 +315,7 @@ Item {
                 Accessible.name: text + ", " + bar.pane.title
                 Accessible.focusable: true
                 Accessible.onPressAction: clicked()
-                variant: "filled"
+                primary: true
                 activeFocusOnTab: true
                 onActiveFocusChanged: if (bar.shell.pending) bar.shell.aim(activeFocus ? bar.key : "")
                 Keys.onReturnPressed: clicked()
@@ -325,7 +326,7 @@ Item {
                 text: bar.choice
                 onClicked: bar.shell.choose(bar.key)
             }
-            AppButton {
+            C.Button {
                 id: cancel
                 anchors.horizontalCenter: parent.horizontalCenter
                 objectName: "cancel-" + bar.key

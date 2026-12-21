@@ -1,6 +1,6 @@
 import QtQuick
+import Quilt.Controls as C
 import QtQuick.Controls
-import Nocturne
 
 SettingRow {
     id: root
@@ -14,29 +14,19 @@ SettingRow {
     Column {
         width: parent.width
         spacing: 8
-        TextField {
+        C.TextField {
             width: parent.width
-            height: Theme.controlHeight
+            height: theme.metrics.controlHeight
             text: root.path
             placeholderText: root.placeholder
             readOnly: true
-            selectByMouse: true
-            color: Theme.text
-            placeholderTextColor: Theme.dim
-            font.family: Theme.fontFamily
-            font.pixelSize: Theme.fzSmall
             Accessible.name: root.label
-            background: Rectangle {
-                radius: Theme.radiusSm
-                color: Theme.sunken
-                border.color: parent.activeFocus ? Theme.accent : Theme.line
-            }
         }
         Flow {
             width: parent.width
             spacing: 8
-            SettingButton { text: root.actionText; onClicked: root.requested() }
-            SettingButton { text: root.secondaryText; visible: text !== ""; onClicked: root.secondaryRequested() }
+            C.Button { text: root.actionText; onClicked: root.requested() }
+            C.Button { text: root.secondaryText; visible: text !== ""; onClicked: root.secondaryRequested() }
         }
     }
 }

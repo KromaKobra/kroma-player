@@ -1,5 +1,4 @@
 import QtQuick
-import Nocturne
 import App
 import "../docking/Workspace.js" as Workspace
 import "../controls"

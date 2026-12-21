@@ -1,10 +1,12 @@
 import QtQuick
-import Nocturne
+import Quilt.Style as S
+import Quilt.Controls as C
 
 // Transient status message. Slides up from the bottom of its parent and
 // dismisses itself; clicking closes it early.
 Item {
     id: root
+    readonly property S.ThemeInstance theme: S.ThemeScope.instance
 
     property int duration: 3600
     property string message: ""
@@ -25,7 +27,7 @@ Item {
 
     anchors.horizontalCenter: parent ? parent.horizontalCenter : undefined
     anchors.bottom: parent ? parent.bottom : undefined
-    anchors.bottomMargin: shown ? Theme.gapXl : -60
+    anchors.bottomMargin: shown ? theme.metrics.spacingHuge : -60
     width: card.width
     height: card.height
     opacity: shown ? 1 : 0
@@ -33,9 +35,9 @@ Item {
     z: 100
 
     Behavior on anchors.bottomMargin {
-        NumberAnimation { duration: Theme.normal; easing.type: Theme.easing }
+        NumberAnimation { duration: theme.motion.duration; easing.type: theme.motion.easing }
     }
-    Behavior on opacity { NumberAnimation { duration: Theme.normal } }
+    Behavior on opacity { NumberAnimation { duration: theme.motion.duration } }
 
     Timer {
         id: timer
@@ -43,34 +45,32 @@ Item {
         onTriggered: root.shown = false
     }
 
-    Rectangle {
+    S.Part {
+        name: "toast"
+        kind: S.Part.Popup
+        theme: root.theme
+        invalid: root.isError
         id: card
         width: label.implicitWidth + glyph.width + 42
         height: 44
-        radius: Theme.radius
-        color: Theme.toastBg
-        border.width: 1
-        border.color: root.isError ? Theme.alpha(Theme.danger, 0.45) : Theme.lineHard
-
-        Icon {
+        S.Icon {
+            theme: S.ThemeScope.instance
             id: glyph
             anchors.left: parent.left
             anchors.leftMargin: 14
             anchors.verticalCenter: parent.verticalCenter
             name: root.isError ? "info" : "check"
             size: 17
-            color: root.isError ? Theme.danger : Theme.positive
+            color: root.isError ? theme.palette.error : theme.palette.success
         }
 
-        Text {
+        C.Label {
             id: label
             anchors.left: glyph.right
             anchors.leftMargin: 11
             anchors.verticalCenter: parent.verticalCenter
             text: root.message
-            color: Theme.text
-            font.family: Theme.fontFamily
-            font.pixelSize: Theme.fzBody
+            textStyle: "body"
         }
 
         MouseArea {

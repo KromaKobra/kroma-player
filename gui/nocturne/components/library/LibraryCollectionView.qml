@@ -1,11 +1,12 @@
 import QtQuick
+import Quilt.Style as S
 import QtQuick.Window
-import Nocturne
 
 // One live layout per collection. Switching preserves the first visible item;
 // tab navigation retains the entire component and its scroll position.
 Item {
     id: root
+    readonly property S.ThemeInstance theme: S.ThemeScope.instance
     property var controller: null
     property real scrollBarInset: 0
     required property var model
@@ -13,9 +14,9 @@ Item {
     property bool listMode: false
     property bool compact: false
     property int tileSize: 200
-    property int artworkPadding: Theme.gapSm
+    property int artworkPadding: theme.metrics.spacingSmall
     property int labelHeight: 48
-    property real artworkRadius: Theme.radius
+    property real artworkRadius: theme.metrics.radius
     property bool roundArtwork: false
     property string viewObjectName: ""
     readonly property var activeView: layout.item

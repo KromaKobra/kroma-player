@@ -1,5 +1,6 @@
 import QtQuick
-import Nocturne
+import Quilt.Style as S
+import Quilt.Controls as C
 import App
 import "../../../components/controls"
 import "../../../components/settings"
@@ -82,35 +83,31 @@ SettingsPane {
         spacing: 4
 
         Row {
-            spacing: Theme.gapSm
+            spacing: theme.metrics.spacingSmall
 
-            Text {
+            C.Label {
                 anchors.verticalCenter: parent.verticalCenter
                 text: depRow.program
-                color: Theme.text
-                font.family: Theme.fontFamily
-                font.pixelSize: Theme.fzBody
+                textStyle: "body"
             }
-            Text {
+            C.Label {
                 anchors.verticalCenter: parent.verticalCenter
                 text: !depRow.found ? "Not found"
                     : depRow.stale ? "Out of date"
                     : "Installed"
-                color: depRow.found && !depRow.stale ? Theme.positive : Theme.warning
-                font.family: Theme.fontFamily
-                font.pixelSize: Theme.fzTiny
+                color: depRow.found && !depRow.stale ? theme.palette.success : theme.palette.warning
+                textStyle: "fine"
             }
-            Text {
+            C.Label {
                 anchors.verticalCenter: parent.verticalCenter
                 visible: depRow.found && depRow.version !== ""
                 text: depRow.version
-                color: Theme.faint
-                font.family: Theme.fontFamily
-                font.pixelSize: Theme.fzTiny
+                color: theme.palette.textTertiary
+                textStyle: "fine"
             }
         }
 
-        Text {
+        C.Label {
             width: parent.width
             wrapMode: Text.WordWrap
             visible: text !== ""
@@ -121,21 +118,19 @@ SettingsPane {
                 var who = needs.length > 0 ? "Needed by " + needs.join(", ") + ". " : ""
                 return who + depRow.purpose
             }
-            color: Theme.faint
-            font.family: Theme.fontFamily
-            font.pixelSize: Theme.fzTiny
+            color: theme.palette.textTertiary
+            textStyle: "fine"
         }
 
-        Text {
+        C.Label {
             width: parent.width
             wrapMode: Text.WordWrap
             visible: depRow.found && depRow.stale
             text: "This version is too old to work. Update it (with its own "
                 + "updater, or your package manager); "
                 + depRow.minimumVersion + " or newer is needed."
-            color: Theme.warning
-            font.family: Theme.fontFamily
-            font.pixelSize: Theme.fzTiny
+            color: theme.palette.warning
+            textStyle: "fine"
         }
 
         // Where it was found, or the one command that installs it. Selectable
@@ -144,10 +139,10 @@ SettingsPane {
         Rectangle {
             width: parent.width
             height: 34
-            radius: Theme.radius
-            color: Theme.sunken
+            radius: theme.metrics.radius
+            color: theme.palette.well
             border.width: 1
-            border.color: Theme.line
+            border.color: theme.palette.border
 
             TextInput {
                 anchors.left: parent.left
@@ -160,9 +155,9 @@ SettingsPane {
                        : "Install " + depRow.program + " and make sure it is on PATH")
                 readOnly: true
                 selectByMouse: true
-                color: depRow.found ? Theme.dim : Theme.text
-                font.family: depRow.found ? Theme.fontFamily : "Consolas"
-                font.pixelSize: Theme.fzSmall
+                color: depRow.found ? theme.palette.textSecondary : theme.palette.text
+                font.family: depRow.found ? theme.type.fontFamily : "Consolas"
+                font.pixelSize: theme.type.fontSizeSmall
             }
         }
     }
@@ -178,23 +173,19 @@ SettingsPane {
         title: "App updates"
         keywords: "version release upgrade backup"
         width: parent.width
-        spacing: Theme.gapSm
+        spacing: theme.metrics.spacingSmall
         visible: pane.hasUpdates
         searchAvailable: pane.hasUpdates
-
-
 
         // Always, whatever else is on screen. The version is the first thing
         // any bug report needs, and once there is an updater it is the number
         // the whole section turns on.
-        Text {
+        C.Label {
             width: parent.width
             text: "Version " + (pane.hasUpdates ? updatesVM.currentVersion : "")
                 + (pane.hasUpdates && updatesVM.lastChecked !== ""
                    ? " — last checked " + updatesVM.lastChecked : "")
-            color: Theme.dim
-            font.family: Theme.fontFamily
-            font.pixelSize: Theme.fzSmall
+            textStyle: "caption"
         }
 
         // ---------------------------------------------------- not updatable
@@ -202,20 +193,18 @@ SettingsPane {
         // source, managed by a package manager, a portable copy, or switched
         // off for this build — four situations, one of which is somebody
         // else's job and three of which the user can act on.
-        Text {
+        C.Label {
             width: parent.width
             wrapMode: Text.WordWrap
             lineHeight: 1.45
             visible: pane.hasUpdates && !updatesVM.eligible
             text: pane.hasUpdates ? updatesVM.ineligibleReason : ""
-            color: Theme.dim
-            font.family: Theme.fontFamily
-            font.pixelSize: Theme.fzSmall
+            textStyle: "caption"
         }
 
-        AppButton {
+        C.Button {
             text: "Releases on GitHub"
-            variant: "ghost"
+            flat: true
             visible: pane.hasUpdates && !updatesVM.eligible
             onClicked: updatesVM.openReleasePage()
         }
@@ -223,10 +212,10 @@ SettingsPane {
         // -------------------------------------------- the last update failed
         Column {
             width: parent.width
-            spacing: Theme.gapXs
+            spacing: theme.metrics.spacingTiny
             visible: pane.hasUpdates && updatesVM.lastUpdateFailed
 
-            Text {
+            C.Label {
                 width: parent.width
                 wrapMode: Text.WordWrap
                 lineHeight: 1.45
@@ -235,54 +224,50 @@ SettingsPane {
                         + "so this is still " + updatesVM.currentVersion + ". Your "
                         + "library was not changed. The installer's log says why."
                       : ""
-                color: Theme.warning
-                font.family: Theme.fontFamily
-                font.pixelSize: Theme.fzSmall
+                color: theme.palette.warning
+                textStyle: "small"
             }
 
             Row {
-                spacing: Theme.gapSm
+                spacing: theme.metrics.spacingSmall
 
-                AppButton {
+                C.Button {
                     text: "Show install log"
                     iconName: "folder"
-                    variant: "ghost"
+                    flat: true
                     onClicked: updatesVM.revealInstallLog()
                 }
-                AppButton {
+                C.Button {
                     text: "Dismiss"
-                    variant: "ghost"
+                    flat: true
                     onClicked: updatesVM.dismissUpdateFailure()
                 }
             }
         }
 
         // ------------------------------------------------------- up to date
-        Text {
+        C.Label {
             width: parent.width
             visible: pane.hasUpdates && updatesVM.eligible
                      && updatesVM.phase === "up_to_date"
             text: "Kroma Player is up to date."
-            color: Theme.positive
-            font.family: Theme.fontFamily
-            font.pixelSize: Theme.fzSmall
+            color: theme.palette.success
+            textStyle: "small"
         }
 
         // ------------------------------------------------------- an update
         Column {
             width: parent.width
-            spacing: Theme.gapSm
+            spacing: theme.metrics.spacingSmall
             visible: pane.hasUpdates && updatesVM.eligible && updatesVM.updateAvailable
 
-            Text {
+            C.Label {
                 width: parent.width
                 text: "Kroma Player " + (pane.hasUpdates ? updatesVM.latestVersion : "")
                     + " is available"
                     + (pane.hasUpdates && updatesVM.downloadMb > 0
                        ? " (" + Math.round(updatesVM.downloadMb) + " MB)" : "")
-                color: Theme.text
-                font.family: Theme.fontFamily
-                font.pixelSize: Theme.fzBody
+                textStyle: "body"
                 font.weight: Font.Medium
             }
 
@@ -291,10 +276,10 @@ SettingsPane {
             Rectangle {
                 width: parent.width
                 height: Math.min(180, notesText.implicitHeight + 20)
-                radius: Theme.radius
-                color: Theme.sunken
+                radius: theme.metrics.radius
+                color: theme.palette.well
                 border.width: 1
-                border.color: Theme.line
+                border.color: theme.palette.border
                 visible: notesText.text !== ""
 
                 Flickable {
@@ -308,15 +293,13 @@ SettingsPane {
                     clip: true
                     boundsBehavior: Flickable.StopAtBounds
 
-                    Text {
+                    C.Label {
                         id: notesText
                         width: parent.width
                         wrapMode: Text.WordWrap
                         textFormat: Text.MarkdownText
                         text: pane.hasUpdates ? updatesVM.releaseSummary : ""
-                        color: Theme.dim
-                        font.family: Theme.fontFamily
-                        font.pixelSize: Theme.fzSmall
+                        textStyle: "caption"
                         onLinkActivated: function (link) { Qt.openUrlExternally(link) }
                     }
                 }
@@ -327,26 +310,22 @@ SettingsPane {
             // notes predicted.
             Row {
                 width: parent.width
-                spacing: Theme.gapSm
+                spacing: theme.metrics.spacingSmall
 
-                Text {
-                    width: parent.width - backupFirst.width - Theme.gapSm
+                C.Label {
+                    width: parent.width - backupFirst.width - theme.metrics.spacingSmall
                     anchors.verticalCenter: parent.verticalCenter
                     wrapMode: Text.WordWrap
                     text: "Back up your library before you update — it is your "
                         + "way back if anything goes wrong."
-                    color: Theme.dim
-                    font.family: Theme.fontFamily
-                    font.pixelSize: Theme.fzSmall
+                    textStyle: "caption"
                 }
-                AppButton {
+                C.Button {
                     id: backupFirst
                     anchors.verticalCenter: parent.verticalCenter
                     text: "Back up first"
                     iconName: "folder"
-                    variant: "soft"
-                    fontSize: Theme.fzSmall
-                    enabledAction: pane.hasUpdates && !updatesVM.isBusy
+                    enabled: pane.hasUpdates && !updatesVM.isBusy
                     onClicked: pane.backupRequested()
                 }
             }
@@ -354,7 +333,7 @@ SettingsPane {
             // The one-way door, said before the button rather than after it.
             // Once the library is migrated — its layout or its database — every
             // older build refuses to open it.
-            Text {
+            C.Label {
                 width: parent.width
                 wrapMode: Text.WordWrap
                 lineHeight: 1.45
@@ -363,51 +342,50 @@ SettingsPane {
                     + "versions of Kroma Player will not be able to open it "
                     + "afterwards. A copy of the library database is saved before "
                     + "the upgrade, but it does not include your music."
-                color: Theme.warning
-                font.family: Theme.fontFamily
-                font.pixelSize: Theme.fzTiny
+                color: theme.palette.warning
+                textStyle: "fine"
             }
 
             Row {
-                spacing: Theme.gapSm
+                spacing: theme.metrics.spacingSmall
 
                 // One button for the whole thing: download, check, install,
                 // restart. Pressed during a download it is not offered — the
                 // download already knows.
-                AppButton {
+                C.Button {
                     objectName: "systemUpdateNowButton"
                     text: "Update and restart"
-                    variant: "filled"
-                    enabledAction: pane.hasUpdates && !updatesVM.isBusy
+                    primary: true
+                    enabled: pane.hasUpdates && !updatesVM.isBusy
                     onClicked: updatesVM.updateNow()
                 }
 
-                AppButton {
+                C.Button {
                     text: "Skip this version"
-                    variant: "ghost"
-                    enabledAction: pane.hasUpdates && !updatesVM.isBusy
+                    flat: true
+                    enabled: pane.hasUpdates && !updatesVM.isBusy
                     onClicked: updatesVM.skipThisVersion()
                 }
 
-                AppButton {
+                C.Button {
                     text: "Release notes"
-                    variant: "ghost"
+                    flat: true
                     onClicked: updatesVM.openReleasePage()
                 }
             }
         }
 
         // ------------------------------------------------------ downloading
-        Rectangle {
+        S.Part {
+            name: "card"
+            kind: S.Part.Panel
+            theme: S.ThemeScope.instance
             width: parent.width
             height: 46
-            radius: Theme.radius
-            color: Theme.alpha(Theme.card, 0.72)
-            border.width: 1
-            border.color: Theme.line
+
             visible: pane.hasUpdates && updatesVM.phase === "downloading"
 
-            Text {
+            C.Label {
                 anchors.left: parent.left
                 anchors.leftMargin: 12
                 anchors.right: parent.right
@@ -417,9 +395,7 @@ SettingsPane {
                 text: (pane.hasUpdates && updatesVM.stage !== ""
                        ? updatesVM.stage : "Downloading")
                       + (pane.hasUpdates ? "  " + updatesVM.progress + "%" : "")
-                color: Theme.dim
-                font.family: Theme.fontFamily
-                font.pixelSize: Theme.fzSmall
+                textStyle: "caption"
             }
 
             Rectangle {
@@ -429,29 +405,28 @@ SettingsPane {
                 anchors.bottomMargin: 1
                 height: 2
                 radius: 1
-                color: Theme.accent
+                color: theme.palette.accent
                 width: (parent.width - 2)
                        * Math.min(1, (pane.hasUpdates ? updatesVM.progress : 0) / 100)
 
-                Behavior on width { NumberAnimation { duration: Theme.normal } }
+                Behavior on width { NumberAnimation { duration: theme.motion.duration } }
             }
         }
 
-        Text {
+        C.Label {
             width: parent.width
             wrapMode: Text.WordWrap
             visible: pane.hasUpdates && updatesVM.phase === "downloading"
                      && updatesVM.installWhenReady
             text: "Kroma Player will restart to finish the update as soon as the "
                 + "download has been checked."
-            color: Theme.faint
-            font.family: Theme.fontFamily
-            font.pixelSize: Theme.fzTiny
+            color: theme.palette.textTertiary
+            textStyle: "fine"
         }
 
-        AppButton {
+        C.Button {
             text: "Cancel"
-            variant: "ghost"
+            flat: true
             visible: pane.hasUpdates && updatesVM.phase === "downloading"
             onClicked: updatesVM.cancel()
         }
@@ -462,37 +437,36 @@ SettingsPane {
         // throwing it away.
         Column {
             width: parent.width
-            spacing: Theme.gapSm
+            spacing: theme.metrics.spacingSmall
             visible: pane.hasUpdates && updatesVM.phase === "manual"
 
-            Text {
+            C.Label {
                 width: parent.width
                 wrapMode: Text.WordWrap
                 lineHeight: 1.45
                 text: "The update was downloaded and verified, but Kroma Player "
                     + "could not install it for you. Open the folder and run it "
                     + "yourself — everything in your library is untouched."
-                color: Theme.warning
-                font.family: Theme.fontFamily
-                font.pixelSize: Theme.fzSmall
+                color: theme.palette.warning
+                textStyle: "small"
             }
 
-            AppButton {
+            C.Button {
                 text: "Show the file"
-                variant: "ghost"
+                flat: true
                 onClicked: updatesVM.revealDownload()
             }
         }
 
         // ----------------------------------------------------- the controls
-        Item { width: 1; height: Theme.gapXs }
+        Item { width: 1; height: theme.metrics.spacingTiny }
 
-        AppButton {
+        C.Button {
             text: "Check for updates"
             iconName: "sort"
-            variant: "ghost"
+            flat: true
             visible: pane.hasUpdates && updatesVM.eligible
-            enabledAction: pane.hasUpdates && !updatesVM.isBusy
+            enabled: pane.hasUpdates && !updatesVM.isBusy
             onClicked: updatesVM.check()
         }
 
@@ -510,7 +484,7 @@ SettingsPane {
     Rectangle {
         width: parent.width
         height: 1
-        color: Theme.line
+        color: theme.palette.border
         visible: pane.hasUpdates
     }
 
@@ -519,7 +493,7 @@ SettingsPane {
         keywords: "history log problems report privacy crash errors"
         width: parent.width
         visible: typeof activityVM !== "undefined" && typeof activityVM.diagnosticsEnabled !== "undefined"
-        spacing: Theme.gapSm
+        spacing: theme.metrics.spacingSmall
 
         ToggleSwitch {
             objectName: "diagnosticsEnabledToggle"
@@ -529,21 +503,21 @@ SettingsPane {
             checked: typeof activityVM !== "undefined" && activityVM.diagnosticsEnabled === true
             onToggled: function(value) { activityVM.diagnosticsEnabled = value }
         }
-        Text {
+        C.Label {
             width: parent.width
             wrapMode: Text.WordWrap
             text: typeof activityVM !== "undefined" ? activityVM.status : ""
-            color: Theme.dim; font.family: Theme.fontFamily; font.pixelSize: Theme.fzSmall
+            color: theme.palette.textSecondary; textStyle: "small"
         }
-        SectionLabel { text: "RECENT PROBLEMS" }
-        Text {
+        C.Label { textStyle: "title"; text: "RECENT PROBLEMS" }
+        C.Label {
             text: "No recent problems recorded."
             visible: typeof activityVM !== "undefined" && activityVM.recentProblems !== undefined && activityVM.recentProblems.length === 0
-            color: Theme.faint; font.family: Theme.fontFamily; font.pixelSize: Theme.fzSmall
+            color: theme.palette.textTertiary; textStyle: "small"
         }
         Repeater {
             model: typeof activityVM !== "undefined" && activityVM.recentProblems !== undefined ? activityVM.recentProblems : []
-            delegate: Text {
+            delegate: C.Label {
                 required property var modelData
                 width: parent.width
                 wrapMode: Text.WordWrap
@@ -552,31 +526,31 @@ SettingsPane {
                     + (modelData.detail.plugin_id ? " · " + modelData.detail.plugin_id : "")
                     + (modelData.detail.outcome ? " · " + modelData.detail.outcome : "")
                     + (modelData.detail.message ? " · " + modelData.detail.message : "")
-                color: Theme.dim; font.family: Theme.fontFamily; font.pixelSize: Theme.fzSmall
+                color: theme.palette.textSecondary; textStyle: "small"
             }
         }
         Row {
-            spacing: Theme.gapSm
-            AppButton {
+            spacing: theme.metrics.spacingSmall
+            C.Button {
                 objectName: "copyDiagnosticReportButton"
                 text: "Copy diagnostic report"
-                variant: "ghost"
+                flat: true
                 onClicked: activityVM.copyDiagnosticReport()
             }
-            AppButton {
+            C.Button {
                 objectName: "clearDiagnosticsButton"
                 text: "Clear diagnostics…"
-                variant: "ghost"
-                enabledAction: typeof activityVM !== "undefined" && activityVM.available && !activityVM.busy
+                flat: true
+                enabled: typeof activityVM !== "undefined" && activityVM.available && !activityVM.busy
                 onClicked: clearDiagnosticsDialog.open()
             }
         }
-        Text {
+        C.Label {
             width: parent.width
             text: typeof activityVM !== "undefined" ? activityVM.error : ""
             visible: text !== ""
             wrapMode: Text.WordWrap
-            color: Theme.danger; font.family: Theme.fontFamily; font.pixelSize: Theme.fzSmall
+            color: theme.palette.error; textStyle: "small"
         }
     }
     ConfirmDialog {
@@ -596,13 +570,12 @@ SettingsPane {
         title: "Required programs"
         keywords: "ffmpeg ffprobe dependencies tools path install"
         width: parent.width
-        spacing: Theme.gap
+        spacing: theme.metrics.spacing
 
         // The tab holds two sections now, so both carry a heading — the note
         // that used to be here explained why a single-section tab has none.
 
-
-        Text {
+        C.Label {
             width: parent.width
             wrapMode: Text.WordWrap
             text: pane.programs.length > 1
@@ -610,9 +583,7 @@ SettingsPane {
                     + "Player. Everything else works without them."
                   : "One free program is installed separately from Kroma "
                     + "Player. Everything else works without it."
-            color: Theme.dim
-            font.family: Theme.fontFamily
-            font.pixelSize: Theme.fzSmall
+            textStyle: "caption"
         }
 
         Repeater {
@@ -631,7 +602,7 @@ SettingsPane {
             }
         }
 
-        Text {
+        C.Label {
             width: parent.width
             wrapMode: Text.WordWrap
             lineHeight: 1.45
@@ -642,15 +613,14 @@ SettingsPane {
                 + "Windows and back in, then re-check. If you cannot change "
                 + "PATH, put the .exe next to Kroma Player's own and it will "
                 + "be found there."
-            color: Theme.faint
-            font.family: Theme.fontFamily
-            font.pixelSize: Theme.fzTiny
+            color: theme.palette.textTertiary
+            textStyle: "fine"
         }
 
-        AppButton {
+        C.Button {
             text: "Re-check"
             iconName: "sort"
-            variant: "ghost"
+            flat: true
             onClicked: {
                 dependenciesVM.refresh()
                 var missing = pane.missingDependencies()
@@ -662,5 +632,5 @@ SettingsPane {
         }
     }
 
-    Item { width: 1; height: Theme.gapLg }
+    Item { width: 1; height: theme.metrics.spacingLarge }
 }

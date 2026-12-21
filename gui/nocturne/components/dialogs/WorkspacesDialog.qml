@@ -1,8 +1,9 @@
 pragma ComponentBehavior: Bound
 
 import QtQuick
+import Quilt.Style as S
+import Quilt.Controls as C
 import QtQuick.Controls
-import Nocturne
 import App
 import "../controls"
 
@@ -10,6 +11,7 @@ import "../controls"
 // and duplicated. Up, Down and Return choose one, F2 renames and Delete deletes.
 Popup {
     id: root
+    readonly property S.ThemeInstance theme: S.ThemeScope.instance
 
     property var workspaces: null      // the WorkspaceStore
     property string currentId: ""
@@ -37,33 +39,25 @@ Popup {
 
     enter: Transition {
         ParallelAnimation {
-            NumberAnimation { property: "opacity"; from: 0; to: 1; duration: Theme.normal }
+            NumberAnimation { property: "opacity"; from: 0; to: 1; duration: theme.motion.duration }
             NumberAnimation { property: "scale"; from: 0.94; to: 1
-                              duration: Theme.normal; easing.type: Theme.easing }
+                              duration: theme.motion.duration; easing.type: theme.motion.easing }
         }
     }
     exit: Transition {
-        NumberAnimation { property: "opacity"; from: 1; to: 0; duration: Theme.fast }
+        NumberAnimation { property: "opacity"; from: 1; to: 0; duration: theme.motion.durationFast }
     }
 
-    Overlay.modal: Rectangle { color: Theme.scrim }
-
-    background: Rectangle {
-        color: Theme.dialogBg
-        radius: Theme.radiusLg
-        border.width: 1
-        border.color: Theme.lineHard
-    }
+    background: S.Part { name: "dialog"; kind: S.Part.Popup; theme: S.ThemeScope.instance }
 
     contentItem: Item {
-        Text {
+        C.Label {
             id: heading
-            x: Theme.gapLg
-            y: Theme.gapLg
+            x: theme.metrics.spacingLarge
+            y: theme.metrics.spacingLarge
             text: "Workspaces"
-            color: Theme.text
-            font.family: Theme.displayFamily
-            font.pixelSize: Theme.fzLarge
+            color: theme.palette.text
+            textStyle: "heading"
             font.weight: Font.DemiBold
         }
 
@@ -73,12 +67,12 @@ Popup {
             anchors.fill: parent
             anchors.topMargin: 64
             anchors.bottomMargin: 76
-            anchors.leftMargin: Theme.gapSm
-            anchors.rightMargin: Theme.gapSm
+            anchors.leftMargin: theme.metrics.spacingSmall
+            anchors.rightMargin: theme.metrics.spacingSmall
             maximumFlickVelocity: 6000
             flickDeceleration: 3000
             ScrollGesture { target: list }
-            ScrollBar.vertical: EdgeScrollBar { }
+            ScrollBar.vertical: PaneScrollBar { }
             clip: true
             spacing: 2
             // A list given a new model goes back to the top. Renaming one is no
@@ -100,7 +94,7 @@ Popup {
                 event.accepted = true
             }
 
-            delegate: Rectangle {
+            delegate: S.Part {
                 id: row
                 required property var modelData
                 required property int index
@@ -109,9 +103,11 @@ Popup {
                 objectName: "workspaceRow_" + modelData.id
                 width: ListView.view.width
                 height: 44
-                radius: Theme.radiusSm
-                color: hover.hovered ? Theme.raised
-                    : ListView.isCurrentItem && list.activeFocus ? Theme.alpha(Theme.accent, 0.12) : "transparent"
+                name: "listRow"
+                kind: S.Part.Item
+                theme: S.ThemeScope.instance
+                hovered: hover.hovered
+                focused: ListView.isCurrentItem && list.activeFocus
                 Accessible.role: Accessible.ListItem
                 Accessible.name: modelData.name + (current ? ", current" : "")
 
@@ -121,70 +117,64 @@ Popup {
                     cursorShape: Qt.PointingHandCursor
                     onClicked: root.openRequested(row.modelData.id)
                 }
-                Icon {
+                S.Icon {
+                    theme: S.ThemeScope.instance
                     id: mark
                     x: 12
                     anchors.verticalCenter: parent.verticalCenter
                     name: row.current ? "check" : "panel"
                     size: 17
-                    color: row.current ? Theme.accent : Theme.faint
+                    color: row.current ? theme.palette.accent : theme.palette.textTertiary
                 }
-                Text {
+                C.Label {
                     anchors.left: mark.right
                     anchors.leftMargin: 11
                     anchors.right: actions.left
-                    anchors.rightMargin: Theme.gapSm
+                    anchors.rightMargin: theme.metrics.spacingSmall
                     anchors.verticalCenter: parent.verticalCenter
                     text: row.modelData.name
                     elide: Text.ElideRight
-                    color: Theme.text
-                    font.family: Theme.fontFamily
-                    font.pixelSize: Theme.fzBody
+                    textStyle: "body"
                 }
                 Row {
                     id: actions
                     anchors.right: parent.right
                     anchors.rightMargin: 8
                     anchors.verticalCenter: parent.verticalCenter
-                    Text {
+                    C.Label {
                         visible: row.builtIn
                         anchors.verticalCenter: parent.verticalCenter
                         rightPadding: 8
                         text: "Built in"
-                        color: Theme.faint
-                        font.family: Theme.fontFamily
-                        font.pixelSize: Theme.fzSmall
+                        textStyle: "meta"
                     }
-                    IconButton {
+                    C.IconButton {
                         objectName: "duplicateWorkspace"
-                        diameter: 32; iconSize: 16
-                        icon: "copy"; tooltip: "Duplicate"
+                        implicitWidth: 32; implicitHeight: implicitWidth;                        iconName: "copy"; tip: "Duplicate"
                         onClicked: root.duplicateRequested(row.modelData.id)
                     }
-                    IconButton {
+                    C.IconButton {
                         objectName: "renameWorkspace"
                         visible: !row.builtIn
-                        diameter: 32; iconSize: 16
-                        icon: "edit"; tooltip: "Rename"
+                        implicitWidth: 32; implicitHeight: implicitWidth;                        iconName: "edit"; tip: "Rename"
                         onClicked: root.renameRequested(row.modelData.id, row.modelData.name)
                     }
-                    IconButton {
+                    C.IconButton {
                         objectName: "deleteWorkspace"
                         visible: !row.builtIn
-                        diameter: 32; iconSize: 16
-                        icon: "trash"; tooltip: "Delete"
+                        implicitWidth: 32; implicitHeight: implicitWidth;                        iconName: "trash"; tip: "Delete"
                         onClicked: root.deleteRequested(row.modelData.id, row.modelData.name)
                     }
                 }
             }
         }
 
-        AppButton {
+        C.Button {
             anchors.right: parent.right
             anchors.bottom: parent.bottom
-            anchors.margins: Theme.gapLg
+            anchors.margins: theme.metrics.spacingLarge
             text: "Close"
-            variant: "ghost"
+            flat: true
             onClicked: root.close()
         }
     }
