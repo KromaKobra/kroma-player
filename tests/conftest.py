@@ -395,3 +395,50 @@ def qml_settings(qt_app):
     view_model = SettingsViewModel(SettingsStore({}, {}), "nocturne")
     register_settings_singleton(view_model)
     yield view_model
+
+
+# The GUI package the QML tests load. Phase 8 of docs/quilt/theme-migration.md
+# renames it; nothing else in this file names it.
+GUI = REPO_ROOT / "gui" / "nocturne"
+
+# Reading QuiltBridge creates it, and it sets Nocturne as Quilt's theme. The
+# engine keeps a singleton until it is destroyed itself, so the theme outlives
+# the object that read it and every window loaded afterwards, as it does in the
+# application.
+_THEME = b"""import QtQuick
+import "components/docking"
+QtObject { readonly property QtObject bridge: QuiltBridge }
+"""
+
+
+def gui_engine(engine=None, package=GUI):
+    """*engine*, or a new ``QQmlApplicationEngine``, ready to load the GUI's QML.
+
+    The one way a test builds an engine for the GUI. It puts *package* on the
+    import path, then Quilt's modules, as the host does (``_load_gui`` in
+    ``app/main.py``), and sets Nocturne as Quilt's theme. Call it before
+    loading anything: a component that reads ``S.ThemeScope`` draws in no theme
+    at all when nothing has set one, and nothing fails.
+
+    *package* is a folder, or the ``qrc:`` import path of a mounted bundle.
+    Quilt is required, so a checkout without it fails here, saying how to get
+    it, rather than in each test.
+    """
+    from PySide6.QtCore import QUrl
+    from PySide6.QtQml import QQmlApplicationEngine, QQmlComponent
+
+    from app.gui import quilt
+
+    if not (quilt.runtime_root() / "Quilt").is_dir():
+        pytest.fail(f"Quilt is not installed in {quilt.runtime_root()}. Run scripts/fetch-quilt.",
+                    pytrace=False)
+    if engine is None:
+        engine = QQmlApplicationEngine()
+    engine.addImportPath(str(package))
+    quilt.add_import_path(engine)       # after the package: each path goes in front
+    base = QUrl(f"{package}/") if isinstance(package, str) else QUrl.fromLocalFile(f"{package}/")
+    theme = QQmlComponent(engine)
+    theme.setData(_THEME, base.resolved(QUrl("__theme.qml")))
+    if theme.create() is None:
+        pytest.fail(f"Cannot set Nocturne as Quilt's theme: {theme.errorString()}", pytrace=False)
+    return engine

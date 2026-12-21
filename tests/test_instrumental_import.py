@@ -45,6 +45,7 @@ from app.services.backing_track_service import BackingTrackService  # noqa: E402
 from app.utils.binaries import ffmpeg_path  # noqa: E402
 from app.utils.library_paths import track_path  # noqa: E402
 from app.utils.proc import no_window  # noqa: E402
+from nocturne_shell import load_window  # noqa: E402
 
 FFMPEG = ffmpeg_path()
 needs_ffmpeg = pytest.mark.skipif(
@@ -292,7 +293,7 @@ def test_the_button_is_on_the_edit_page_and_follows_the_track(qt_app, tmp_path):
     would simply sit there in its default state forever. This drives the view
     model and watches the button answer.
     """
-    from PySide6.QtCore import QObject, QUrl
+    from PySide6.QtCore import QObject
     from PySide6.QtQml import QQmlApplicationEngine
 
     from app.artwork.cover_provider import CoverImageProvider
@@ -320,8 +321,7 @@ def test_the_button_is_on_the_edit_page_and_follows_the_track(qt_app, tmp_path):
     context = engine.rootContext()
     for qml_name, service in CONTEXT_PROPERTIES.items():
         context.setContextProperty(qml_name, registry.get_service(service))
-    engine.addImportPath(str(directory))
-    engine.load(QUrl.fromLocalFile(str(directory / "main.qml")))
+    load_window(engine, directory)
 
     roots = engine.rootObjects()
     assert roots, "the GUI failed to load"
@@ -852,7 +852,6 @@ def test_make_refuses_a_file_outside_the_folder_it_gave(tmp_path):
 
 def _load_window(qt_app, tmp_path):
     """The real main.qml over the real backend, as the edit-page test loads it."""
-    from PySide6.QtCore import QUrl
     from PySide6.QtQml import QQmlApplicationEngine
 
     from app.artwork.cover_provider import CoverImageProvider
@@ -877,8 +876,7 @@ def _load_window(qt_app, tmp_path):
     context = engine.rootContext()
     for qml_name, service in CONTEXT_PROPERTIES.items():
         context.setContextProperty(qml_name, registry.get_service(service))
-    engine.addImportPath(str(directory))
-    engine.load(QUrl.fromLocalFile(str(directory / "main.qml")))
+    load_window(engine, directory)
     roots = engine.rootObjects()
     assert roots, "the GUI failed to load"
     qt_app.processEvents()

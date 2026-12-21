@@ -42,7 +42,7 @@ if str(REPO_ROOT) not in sys.path:
 from app.importer.media_probe import ProbedFile  # noqa: E402
 from app.library.roles import FIELD_TO_ROLE  # noqa: E402
 from app.viewmodels.import_view_model import ImportViewModel  # noqa: E402
-from tests.conftest import OwnedByIdOnly  # noqa: E402
+from tests.conftest import OwnedByIdOnly, gui_engine  # noqa: E402
 from tests.fakes.providers import FakeAudio, registry_for  # noqa: E402
 from tests.fakes.providers import VIDEO, from_legacy  # noqa: E402
 
@@ -685,7 +685,7 @@ def test_the_cell_offers_a_button_exactly_when_the_backend_accepts_one(
     )
 
     engine = QQmlApplicationEngine()
-    engine.addImportPath(str(nocturne))
+    gui_engine(engine)
     engine.load(QUrl.fromLocalFile(str(source)))
     roots = engine.rootObjects()
     assert roots, "probe failed to load"
@@ -797,7 +797,7 @@ def test_the_list_scrolls_so_the_new_rows_read_as_the_top(qt_app, vm, tmp_path):
     engine.rootContext().setContextProperty("importVM", vm)
     engine.rootContext().setContextProperty("playerVM", _StubPlayer())
     engine.rootContext().setContextProperty("queueVM", _StubPlayer())
-    engine.addImportPath(str(nocturne))
+    gui_engine(engine)
     engine.load(QUrl.fromLocalFile(str(source)))
     roots = engine.rootObjects()
     assert roots, "probe failed to load"

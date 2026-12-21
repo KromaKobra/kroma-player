@@ -23,6 +23,8 @@ from pathlib import Path
 
 import pytest
 
+from conftest import gui_engine
+
 REPO_ROOT = Path(__file__).resolve().parents[1]
 if str(REPO_ROOT) not in sys.path:
     sys.path.insert(0, str(REPO_ROOT))
@@ -49,7 +51,6 @@ QtObject {
 def make_layout(qt_app):
     """Build a budgeted layout for a profile, with nothing persisted."""
     from PySide6.QtCore import QUrl
-    from PySide6.QtQml import QQmlApplicationEngine
 
     from app.gui.gui_paths import bundled_gui_root
 
@@ -62,7 +63,7 @@ def make_layout(qt_app):
         built.append(harness)
 
         warnings: list[str] = []
-        engine = QQmlApplicationEngine()
+        engine = gui_engine()
         engine.warnings.connect(
             lambda errors: warnings.extend(e.toString() for e in errors)
         )

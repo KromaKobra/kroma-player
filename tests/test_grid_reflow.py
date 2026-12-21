@@ -5,6 +5,7 @@ import pytest
 from PySide6.QtCore import QAbstractListModel, QModelIndex, QObject, QPointF, QUrl, QMetaObject, Qt
 from PySide6.QtQml import QQmlApplicationEngine
 from PySide6.QtTest import QTest
+from conftest import gui_engine
 
 
 class LargeModel(QAbstractListModel):
@@ -26,7 +27,7 @@ def wall(qt_app, tmp_path):
 
     directory = bundled_gui_root() / "nocturne"
     engine = QQmlApplicationEngine()
-    engine.addImportPath(str(directory))
+    gui_engine(engine)
     model = LargeModel()
     engine.rootContext().setContextProperty("entries", model)
     warnings = []

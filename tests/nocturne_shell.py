@@ -4,14 +4,14 @@ import os
 from PySide6.QtCore import QEventLoop, QTimer, QUrl
 from PySide6.QtQuick import QQuickItem
 
-from app.gui import quilt
+from conftest import GUI, gui_engine
 
 
-def load_window(engine, directory):
+def load_window(engine, directory=GUI):
+    """Load the GUI's main window into *engine*, in the fixed shell unless
+    KROMA_TEST_QUILT_SHELL=1 asks for Quilt's."""
     candidate = os.environ.get("KROMA_TEST_QUILT_SHELL") == "1"
-    engine.addImportPath(str(directory))
-    if candidate:
-        quilt.add_import_path(engine)
+    gui_engine(engine, directory)
     engine.setInitialProperties({"quiltShell": candidate})
     engine.load(QUrl.fromLocalFile(str(directory / "main.qml")))
     if engine.rootObjects():

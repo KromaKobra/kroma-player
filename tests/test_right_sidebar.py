@@ -6,6 +6,7 @@ from PySide6.QtCore import QPoint, QPointF, QUrl, Qt
 from PySide6.QtQml import QQmlApplicationEngine, QQmlEngine
 from PySide6.QtQuick import QQuickItem
 from PySide6.QtTest import QTest
+from conftest import gui_engine
 
 GUI = Path(__file__).resolve().parents[1] / "gui" / "nocturne"
 
@@ -13,7 +14,7 @@ GUI = Path(__file__).resolve().parents[1] / "gui" / "nocturne"
 @pytest.fixture
 def sidebar(qt_app):
     engine = QQmlApplicationEngine()
-    engine.addImportPath(str(GUI))
+    gui_engine(engine)
     warnings = []
     engine.warnings.connect(lambda messages: warnings.extend(m.toString() for m in messages))
     engine.loadData(b'''

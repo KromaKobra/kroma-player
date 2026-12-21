@@ -37,7 +37,6 @@ def home_gui(qt_app, tmp_path):
     engine = QQmlApplicationEngine()
     engine.addImageProvider('cover', CoverImageProvider(registry.get_service('cover_store')))
     engine.addImageProvider('localart', LocalArtImageProvider())
-    engine.addImportPath(str(directory))
     for name, service in CONTEXT_PROPERTIES.items():
         engine.rootContext().setContextProperty(name, registry.get_service(service))
     warnings = []

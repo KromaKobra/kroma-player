@@ -35,6 +35,7 @@ from PySide6.QtQuick import QQuickItem  # noqa: E402
 
 from app.main import CONTEXT_PROPERTIES  # noqa: E402
 from app.models.track import Artist, Track  # noqa: E402
+from conftest import gui_engine  # noqa: E402
 
 NOCTURNE = REPO_ROOT / "gui" / "nocturne"
 
@@ -66,7 +67,7 @@ def backend(qt_app, tmp_path):
 def chips(qt_app, backend):
     """A laid-out ArtistChips, its `changed` payloads, and the artist ids."""
     engine = QQmlEngine()
-    engine.addImportPath(str(NOCTURNE))
+    gui_engine(engine)
     context = engine.rootContext()
     for qml_name, service in CONTEXT_PROPERTIES.items():
         context.setContextProperty(qml_name, backend.get_service(service))

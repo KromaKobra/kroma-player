@@ -21,6 +21,7 @@ from PySide6.QtQuick import QQuickItem
 from PySide6.QtTest import QTest
 from test_tab_navigation import gui as application_gui  # noqa: F401 (fixture)
 from test_tab_navigation import _call
+from conftest import gui_engine
 
 GUI = Path(__file__).resolve().parents[1] / "gui" / "nocturne"
 PLAYLISTS_VIEW_INDEX = 3
@@ -40,7 +41,7 @@ def _grip(handle):
 @pytest.fixture
 def mask_probe(qt_app):
     engine = QQmlApplicationEngine()
-    engine.addImportPath(str(GUI))
+    gui_engine(engine)
     warnings = []
     engine.warnings.connect(lambda messages: warnings.extend(m.toString() for m in messages))
     engine.loadData(b'''

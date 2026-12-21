@@ -18,7 +18,7 @@ def summarize(directory):
 
     (directory / "runs.json").write_text(json.dumps(runs, indent=2) + "\n")
     lines = [
-        "# Offscreen measurements",
+        "# Measurements",
         "",
         "Each cell gives the median and [minimum, maximum] across five processes. "
         "The p95 rows summarize five separate within-run percentiles. "

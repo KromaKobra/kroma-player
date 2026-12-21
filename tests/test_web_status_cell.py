@@ -18,6 +18,7 @@ from PySide6.QtCore import Property, QObject, QUrl, Signal
 from PySide6.QtQml import QQmlApplicationEngine
 
 from app.gui.gui_paths import bundled_gui_root
+from conftest import gui_engine
 
 
 class _SourceStub(QObject):
@@ -62,7 +63,7 @@ def _cell(qt_app, tmp_path, *, track_id, uid=7):
     )
 
     engine = QQmlApplicationEngine()
-    engine.addImportPath(str(nocturne))
+    gui_engine(engine)
     engine.rootContext().setContextProperty("importVM", None)
     stub = _SourceStub()
     engine.rootContext().setContextProperty("sourceVM", stub)

@@ -30,6 +30,7 @@ import time
 from pathlib import Path
 
 import pytest
+from conftest import gui_engine
 
 REPO_ROOT = Path(__file__).resolve().parents[1]
 if str(REPO_ROOT) not in sys.path:
@@ -122,7 +123,7 @@ Window {
 }
 """
     engine = QQmlApplicationEngine()
-    engine.addImportPath(str(directory))
+    gui_engine(engine)
     engine.loadData(qml.encode(), QUrl.fromLocalFile(str(directory / "probe.qml")))
 
     roots = engine.rootObjects()

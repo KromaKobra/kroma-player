@@ -29,6 +29,7 @@ from PySide6.QtQuick import QQuickItem  # noqa: E402
 
 from app.main import CONTEXT_PROPERTIES  # noqa: E402
 from app.models.track import Album, Artist, Track  # noqa: E402
+from conftest import gui_engine  # noqa: E402
 
 NOCTURNE = REPO_ROOT / "gui" / "nocturne"
 
@@ -65,7 +66,7 @@ def backend(qt_app, tmp_path):
 def chips(qt_app, backend):
     """A laid-out AlbumChips, its `changed` payloads, and the album ids."""
     engine = QQmlEngine()
-    engine.addImportPath(str(NOCTURNE))
+    gui_engine(engine)
     context = engine.rootContext()
     for qml_name, service in CONTEXT_PROPERTIES.items():
         context.setContextProperty(qml_name, backend.get_service(service))
@@ -204,7 +205,7 @@ def test_the_refs_survive_the_crossing_into_the_view_model(qt_app, backend, tmp_
     ids = [int(a.id) for a in track.albums]
 
     engine = QQmlEngine()
-    engine.addImportPath(str(NOCTURNE))
+    gui_engine(engine)
     context = engine.rootContext()
     for qml_name, service in CONTEXT_PROPERTIES.items():
         context.setContextProperty(qml_name, backend.get_service(service))

@@ -12,6 +12,7 @@ from app.artwork import THUMB_SIZE
 from app.artwork.cover_store import CoverStore
 from app.artwork.palette import extract_palette, luminance
 from app.viewmodels.artwork_palette_view_model import ArtworkPaletteViewModel
+from conftest import gui_engine
 
 
 def image_bytes(color):
@@ -82,9 +83,7 @@ def test_worker_delivers_palette_and_theme_toggle_restores_preset(qt_app, tmp_pa
     store = CoverStore(tmp_path / "covers.db")
     store.put("red", THUMB_SIZE, image_bytes("red"))
     vm = ArtworkPaletteViewModel(store)
-    engine = QQmlEngine()
-    from pathlib import Path
-    engine.addImportPath(str(Path(__file__).resolve().parents[1] / "gui/nocturne"))
+    engine = gui_engine(QQmlEngine())
     engine.rootContext().setContextProperty("artworkPaletteVM", vm)
     component = QQmlComponent(engine)
     component.setData(b'''

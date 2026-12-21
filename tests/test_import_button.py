@@ -86,7 +86,6 @@ def gui(qt_app, tmp_path_factory):
 
     warnings: list = []
     engine.warnings.connect(lambda w: warnings.extend(w))
-    engine.addImportPath(str(directory))
     load_window(engine, directory)
 
     roots = engine.rootObjects()

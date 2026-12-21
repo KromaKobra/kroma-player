@@ -17,7 +17,7 @@ from PySide6.QtTest import QTest
 from app.artwork import THUMB_SIZE, LARGE_SIZE
 from app.artwork.cover_provider import CoverImageProvider
 from app.artwork.cover_store import CoverStore
-from app.bootstrap import create_service_registry
+from app.bootstrap import create_service_registry, persist_app_state
 from app.gui.gui_paths import bundled_gui_root
 from app.main import _build_engine, _register_qml_types
 from app.models.track import Album, Track
@@ -186,6 +186,15 @@ QtObject {
     capture("artwork")
     assert results["artwork"]["accent"] != results["dark"]["accent"]
     assert player.current_track_id == 1 and player.is_playing and not changes
+    # The same frame in the other mode, and without the artwork backdrop. Both
+    # put back what they change, so the frames and samples after them are as
+    # they were before these two existed.
+    prefs.setProperty("themeMode", "light")
+    capture("artwork-light")
+    prefs.setProperty("themeMode", "dark")
+    prefs.setProperty("ambient", False)
+    capture("solid")
+    prefs.setProperty("ambient", True)
     prefs.setProperty("followArtwork", False)
     prefs.setProperty("themeMode", "light")
     prefs.setProperty("reducedMotion", True)
@@ -215,5 +224,8 @@ QtObject {
     results["after"] = panel_counts()
     (out / "metrics.json").write_text(json.dumps(results, indent=2) + "\n")
     window.close()
+    # As the application quits: its worker threads stop, or the process aborts
+    # on the way out and the runs after this one never start.
+    persist_app_state(registry)
     import shiboken6
     shiboken6.delete(engine)

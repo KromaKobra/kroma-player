@@ -11,6 +11,7 @@ from PySide6.QtTest import QTest
 from shiboken6 import delete
 
 from app.gui.scroll_gesture import ScrollGestureController, configure_wheel_scrolling
+from conftest import gui_engine
 
 
 @pytest.fixture(params=['list', 'grid'])
@@ -72,7 +73,7 @@ Window {
         'LIBRARY_GEOMETRY', library_geometry).replace('GEOMETRY', geometry).replace(
         'ROWHEIGHT', '150' if grid else '50')
     engine = QQmlApplicationEngine()
-    engine.addImportPath(str(directory))
+    gui_engine(engine)
     warnings = []
     engine.warnings.connect(lambda entries: warnings.extend(w.toString() for w in entries))
     engine.loadData(qml.encode(), QUrl.fromLocalFile(str(directory / '__native_scroll.qml')))
@@ -261,7 +262,7 @@ def test_wheel_stops_at_viewport_boundaries(scrolling, bottom):
 def test_lyrics_ctrl_wheel_zooms_while_plain_wheel_scrolls(qt_app):
     directory = Path(__file__).resolve().parents[1] / 'gui/nocturne'
     engine = QQmlApplicationEngine()
-    engine.addImportPath(str(directory))
+    gui_engine(engine)
     warnings = []
     engine.warnings.connect(lambda entries: warnings.extend(w.toString() for w in entries))
     engine.loadData(b'''
@@ -495,7 +496,7 @@ def nested_surface(qt_app, monkeypatch):
     monkeypatch.setattr(ScrollGestureController, '_needs_release_flick', staticmethod(lambda: True))
     directory = Path(__file__).resolve().parents[1] / 'gui/nocturne'
     engine = QQmlApplicationEngine()
-    engine.addImportPath(str(directory))
+    gui_engine(engine)
     warnings = []
     engine.warnings.connect(lambda entries: warnings.extend(w.toString() for w in entries))
     engine.loadData(b'''

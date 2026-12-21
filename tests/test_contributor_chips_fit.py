@@ -23,6 +23,7 @@ from PySide6.QtCore import QUrl
 from PySide6.QtQml import QQmlApplicationEngine
 
 from app.gui.gui_paths import bundled_gui_root
+from conftest import gui_engine
 
 
 # The chips folder is imported by absolute URL because the harness is
@@ -59,7 +60,7 @@ def harness(qt_app, tmp_path):
     engine = QQmlApplicationEngine()
     warnings: list = []
     engine.warnings.connect(lambda w: warnings.extend(w))
-    engine.addImportPath(str(directory))
+    gui_engine(engine)
     engine.load(QUrl.fromLocalFile(str(source)))
     assert engine.rootObjects(), "\n".join(w.toString() for w in warnings)
 

@@ -22,6 +22,7 @@ import sys
 from pathlib import Path
 
 import pytest
+from conftest import gui_engine
 
 REPO_ROOT = Path(__file__).resolve().parents[1]
 if str(REPO_ROOT) not in sys.path:
@@ -92,7 +93,7 @@ def editor(qt_app, tmp_path_factory):
     context = engine.rootContext()
     for qml_name, service in CONTEXT_PROPERTIES.items():
         context.setContextProperty(qml_name, registry.get_service(service))
-    engine.addImportPath(str(directory))
+    gui_engine(engine)
 
     # Resolve relative imports without writing a test file into the bundle.
     base = QUrl.fromLocalFile(str(directory / "__LyricsEditorHarness.qml"))

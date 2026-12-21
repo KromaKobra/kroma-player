@@ -7,13 +7,14 @@ from PySide6.QtQml import QQmlApplicationEngine
 from PySide6.QtQuick import QQuickItem
 from PySide6.QtTest import QTest
 from test_tab_navigation import gui as application_gui
+from conftest import gui_engine
 
 
 @pytest.fixture
 def header(qt_app):
     directory = Path(__file__).resolve().parents[1] / "gui" / "nocturne"
     engine = QQmlApplicationEngine()
-    engine.addImportPath(str(directory))
+    gui_engine(engine)
     warnings = []
     engine.warnings.connect(lambda errors: warnings.extend(e.toString() for e in errors))
     engine.loadData(b'''

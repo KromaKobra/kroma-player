@@ -38,6 +38,7 @@ if str(REPO_ROOT) not in sys.path:
 
 from test_cover_masks import _block_at  # noqa: E402
 from test_gui_packages import CONTEXT_PROPERTIES, backend  # noqa: E402,F401
+from conftest import gui_engine  # noqa: E402
 
 TRACK_TABLE = REPO_ROOT / "gui" / "nocturne" / "components" / "tracks" / "TrackTable.qml"
 
@@ -227,7 +228,7 @@ def test_the_live_track_list_pools_its_rows(qt_app, backend):
     context.setContextProperty("probeTracks", tracks)
     for qml_name, service in CONTEXT_PROPERTIES.items():
         context.setContextProperty(qml_name, backend.get_service(service))
-    engine.addImportPath(str(nocturne))
+    gui_engine(engine)
 
     warnings: list = []
     engine.warnings.connect(lambda w: warnings.extend(w))

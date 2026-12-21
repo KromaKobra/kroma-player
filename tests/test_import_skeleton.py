@@ -35,6 +35,7 @@ import sys
 from pathlib import Path
 
 import pytest
+from conftest import gui_engine
 
 REPO_ROOT = Path(__file__).resolve().parents[1]
 if str(REPO_ROOT) not in sys.path:
@@ -76,7 +77,7 @@ def _build(qt_app, *, height=600, width=800, active=False, row_height=58,
 
     nocturne = bundled_gui_root() / "nocturne"
     engine = QQmlApplicationEngine()
-    engine.addImportPath(str(nocturne))
+    gui_engine(engine)
 
     warnings: list = []
     engine.warnings.connect(lambda w: warnings.extend(w))

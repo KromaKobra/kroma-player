@@ -8,6 +8,7 @@ from PySide6.QtQuick import QQuickItem
 from PySide6.QtTest import QTest
 from test_album_search_rows import backend, _load
 from test_tab_navigation import _call
+from conftest import gui_engine
 
 GUI = Path(__file__).resolve().parents[1] / "gui" / "nocturne"
 
@@ -27,7 +28,7 @@ def click(window, control):
 @pytest.fixture
 def chrome(qt_app):
     engine = QQmlApplicationEngine()
-    engine.addImportPath(str(GUI))
+    gui_engine(engine)
     warnings = []
     engine.warnings.connect(lambda errors: warnings.extend(e.toString() for e in errors))
     engine.loadData(b'''

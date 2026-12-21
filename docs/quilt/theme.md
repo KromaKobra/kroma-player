@@ -17,7 +17,7 @@ The preview shows each Nocturne control beside the Quilt control themed after it
 
 The showcase puts every public Quilt control in one window, the way an application would use them: a title bar with menus, two sidebars, pages of controls and fields, the palette and type sizes, Quilt's icons, a queue and a property inspector. The player bar across the bottom is Nocturne's own `PlayerBar`, as in the application, playing a stand-in track: its transport is not made of Quilt controls. The Theme menu changes the appearance live. `--showcase --capture DIR` saves each page in each appearance.
 
-Offscreen captures use Qt's software renderer, which leaves Quilt's icons, knobs and spinners unclipped and sometimes where they were first laid out. A real window does not. For faithful pictures, capture in a virtual desktop, for example `kwin_wayland --virtual --socket NAME` and then `--platform wayland` with `WAYLAND_DISPLAY=NAME`.
+Offscreen captures use Qt's software renderer, which leaves Quilt's icons, knobs and spinners unclipped and sometimes where they were first laid out. A real window does not. For faithful pictures, capture in a virtual desktop, for example `kwin_wayland --virtual --socket NAME` and then `--platform wayland` with `WAYLAND_DISPLAY=NAME`. `sh tests/capture-reference.sh DIR` does that for the showcase and the application window together: it takes the reference pictures that [the theme migration](theme-migration.md) compares each phase against.
 
 ## The files
 

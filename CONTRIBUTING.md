@@ -37,7 +37,9 @@ python scripts/test-gui                      # the interface tests, before you s
 ```
 
 Tests need no display and never touch your own library. Use the closest
-[existing test](tests/) as a template for a regression test.
+[existing test](tests/) as a template for a regression test. A test that loads
+the interface's QML builds its engine with `gui_engine` from `tests/conftest.py`,
+which adds the interface and Quilt to the import path and sets Nocturne's theme.
 
 After a QML change, run `python scripts/build-gui`, then try it in the app.
 Check it in light and dark modes, with the window narrow and wide.

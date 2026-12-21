@@ -838,12 +838,14 @@ class LyricsViewModel(QObject):
         self._sweep_worker = None
 
     def shutdown(self) -> None:
-        """Ask a running walk to stop at the next file.
+        """Stop a running walk at the next file, and wait until it has.
 
         The walk is the one job here that can still be going when the window
         closes — a fetch is seconds, a first-run walk over a large library is
         not. It writes nothing itself, so stopping it mid-run loses only the
-        batch in hand.
+        batch in hand. Waited for, not only asked: Python tears the application
+        down as soon as the window has closed, and a thread still running then
+        aborts the process instead of letting it exit.
 
         A retime is dropped for the opposite reason: it holds unsaved work, and
         finishing one on the way out would write a document the user was still
@@ -852,6 +854,9 @@ class LyricsViewModel(QObject):
         self.cancelRetime()
         if self._sweep_worker is not None:
             self._sweep_worker.cancel()
+        if self._sweep_thread is not None:
+            self._sweep_thread.quit()
+            self._sweep_thread.wait(5000)
 
     # ------------------------------------------------------------------
     # Internal

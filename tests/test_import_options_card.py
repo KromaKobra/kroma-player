@@ -59,7 +59,6 @@ def gui(qt_app, tmp_path_factory):
     context = engine.rootContext()
     for qml_name, service in CONTEXT_PROPERTIES.items():
         context.setContextProperty(qml_name, registry.get_service(service))
-    engine.addImportPath(str(directory))
     load_window(engine, directory)
 
     roots = engine.rootObjects()

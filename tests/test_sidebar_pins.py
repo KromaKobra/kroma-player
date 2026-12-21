@@ -19,6 +19,7 @@ from app.repositories.sidebar_pin_repository import SidebarPinRepository
 from app.viewmodels.pins_view_model import PinsViewModel
 from test_sidebar import _visual_item
 from test_album_search_rows import backend, _load  # noqa: F401
+from conftest import gui_engine
 
 GUI = Path(__file__).resolve().parents[1] / "gui" / "nocturne"
 
@@ -161,7 +162,7 @@ def test_invalid_and_missing_targets_do_not_create_shortcuts(pins):
 def pin_ui(pins, qt_app):
     vm, _, _, _, _ = pins
     engine = QQmlApplicationEngine()
-    engine.addImportPath(str(GUI))
+    gui_engine(engine)
     engine.rootContext().setContextProperty("pinsVM", vm)
     warnings = []
     engine.warnings.connect(lambda errors: warnings.extend(e.toString() for e in errors))

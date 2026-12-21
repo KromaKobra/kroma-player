@@ -11,6 +11,7 @@ Read this if you want to run Kroma Player from a checkout.
 - CMake 3.21+ and a C++17 compiler
 - A Qt SDK with Qt Multimedia, from Qt 6.8 up to the version of PySide6 in `requirements.txt`
 - [ffmpeg](install.md), to import audio
+- [Quilt](https://github.com/KromaKobra/quilt), which the interface is built on. It is required, and `scripts/fetch-quilt` downloads it in the steps below
 
 The Qt SDK is only needed to build. The app runs on the Qt that comes with PySide6. With Nix, `nix develop` provides all of this.
 
@@ -34,7 +35,7 @@ python run.py
 
 | Script | Does | Run it again after |
 | --- | --- | --- |
-| `scripts/fetch-quilt` | downloads the pinned [Quilt](https://github.com/KromaKobra/quilt) release | its pin or the Qt version changes |
+| `scripts/fetch-quilt` | downloads the pinned [Quilt](https://github.com/KromaKobra/quilt) release, which the app and its interface tests need | its pin or the Qt version changes |
 | `scripts/build-playback` | compiles the C++ playback controller | changes in `native/playback/` |
 | `scripts/build-gui` | compiles the interface | QML changes |
 

@@ -10,6 +10,7 @@ import pytest
 from PySide6.QtCore import QObject, QPoint, QPointF, QUrl, Qt
 from PySide6.QtQml import QQmlApplicationEngine
 from PySide6.QtTest import QTest
+from conftest import gui_engine
 
 
 SURFACES = {
@@ -78,7 +79,7 @@ Window {
 }
 """.replace("BODY", body)
     engine = QQmlApplicationEngine()
-    engine.addImportPath(str(directory))
+    gui_engine(engine)
     warnings = []
     engine.warnings.connect(lambda entries: warnings.extend(w.toString() for w in entries))
     engine.loadData(qml.encode(), QUrl.fromLocalFile(str(directory / "__scrollbar_test.qml")))

@@ -28,7 +28,7 @@ if str(REPO_ROOT) not in sys.path:
 
 from app.importer import import_workers  # noqa: E402
 from app.viewmodels.import_view_model import ImportViewModel  # noqa: E402
-from tests.conftest import OwnedByIdOnly  # noqa: E402
+from tests.conftest import OwnedByIdOnly, gui_engine  # noqa: E402
 from tests.fakes.providers import FakeAudio, registry_for  # noqa: E402
 from tests.fakes.providers import from_legacy  # noqa: E402
 
@@ -231,7 +231,7 @@ def test_the_status_cell_follows_the_queue(qt_app, vm, tmp_path):
     )
 
     engine = QQmlApplicationEngine()
-    engine.addImportPath(str(nocturne))
+    gui_engine(engine)
     engine.rootContext().setContextProperty("importVM", vm)
     engine.rootContext().setContextProperty("searchVM", None)
     warnings: list = []

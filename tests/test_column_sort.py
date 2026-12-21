@@ -24,6 +24,7 @@ from PySide6.QtQuick import QQuickItem
 from PySide6.QtTest import QTest
 
 from test_tile_size import _load, backend  # noqa: F401
+from conftest import gui_engine
 
 TRACKS_DIR = (Path(__file__).resolve().parents[1]
               / "gui" / "nocturne" / "components" / "tracks")
@@ -188,7 +189,7 @@ def make_header(qt_app):
 
         warnings: list[str] = []
         engine = QQmlApplicationEngine()
-        engine.addImportPath(str(TRACKS_DIR.parents[1]))
+        gui_engine(engine)
         engine.warnings.connect(lambda errors: warnings.extend(e.toString() for e in errors))
         built.append(engine)
         engine.load(QUrl.fromLocalFile(str(harness)))

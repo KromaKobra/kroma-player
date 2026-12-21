@@ -28,7 +28,7 @@ if str(REPO_ROOT) not in sys.path:
     sys.path.insert(0, str(REPO_ROOT))
 
 from app.viewmodels.import_view_model import ImportViewModel  # noqa: E402
-from tests.conftest import OwnedByIdOnly  # noqa: E402
+from tests.conftest import OwnedByIdOnly, gui_engine  # noqa: E402
 from tests.fakes.providers import FakeAudio, registry_for  # noqa: E402
 from tests.fakes.providers import from_legacy  # noqa: E402
 
@@ -191,11 +191,7 @@ def test_matched_only_skips_a_row_with_no_metadata_either(vm):
 def test_the_marks_colour_and_glyph_exist(qt_app, tmp_path):
     """A binding to a colour or icon that is not there fails silently in QML."""
     from PySide6.QtCore import QUrl
-    from PySide6.QtQml import QQmlApplicationEngine
 
-    from app.gui.gui_paths import bundled_gui_root
-
-    nocturne = bundled_gui_root() / "nocturne"
     source = tmp_path / "Probe.qml"
     source.write_text(
         """
@@ -210,8 +206,7 @@ def test_the_marks_colour_and_glyph_exist(qt_app, tmp_path):
         encoding="utf-8",
     )
 
-    engine = QQmlApplicationEngine()
-    engine.addImportPath(str(nocturne))
+    engine = gui_engine()
     engine.load(QUrl.fromLocalFile(str(source)))
     roots = engine.rootObjects()
     assert roots, "probe failed to load"

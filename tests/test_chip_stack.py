@@ -31,6 +31,7 @@ from PySide6.QtGui import QHoverEvent, QMouseEvent
 from PySide6.QtQuick import QQuickItem, QQuickView
 
 from app.gui.gui_paths import bundled_gui_root
+from conftest import gui_engine
 
 
 # The chips folder is imported by absolute URL because the harness is
@@ -85,7 +86,7 @@ def build(qt_app, tmp_path):
 
     def make(entities, width=240, **props):
         view = QQuickView()
-        view.engine().addImportPath(str(directory))
+        gui_engine(view.engine())
         warnings: list = []
         view.engine().warnings.connect(lambda w: warnings.extend(w))
         view.setSource(QUrl.fromLocalFile(str(source)))

@@ -290,6 +290,27 @@ def test_a_track_with_no_tag_anywhere_reads_as_having_no_lyrics(
     assert service.get(track.id) is None
 
 
+def test_shutdown_waits_for_a_running_sweep_to_stop(qt_app, db, service, monkeypatch):
+    """Python tears the application down as soon as the window has closed, and a
+    thread still running then aborts the process instead of letting it exit."""
+    import time
+
+    from app.lyrics import workers
+    from app.viewmodels import lyrics_view_model as module
+
+    # A walk long enough to still be going: 1,200 files at 10 ms each.
+    monkeypatch.setattr(workers, "read_lyrics_tag", lambda path: time.sleep(0.01))
+    track = db.session.query(Track).order_by(Track.id).first()
+    vm = module.LyricsViewModel(_FakePlayer(track), service, LyricsSettings(None))
+    vm._maybe_start_sweep()
+    thread = vm._sweep_thread
+    assert thread is not None and thread.isRunning()
+
+    vm.shutdown()
+
+    assert thread.isFinished()
+
+
 def _FakePlayer(track):  # noqa: N802 — a factory named for what it builds
     """PlayerViewModel's surface, as LyricsViewModel uses it.
 

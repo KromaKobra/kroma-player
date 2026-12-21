@@ -30,9 +30,8 @@ if str(REPO_ROOT) not in sys.path:
 from PySide6.QtCore import QUrl  # noqa: E402
 from PySide6.QtQml import QQmlApplicationEngine, QQmlComponent  # noqa: E402
 
-from conftest import make_track
+from conftest import gui_engine, make_track
 
-from app.gui import quilt  # noqa: E402
 from app.gui.bundle import mount, unmount  # noqa: E402
 from app.gui.compiler import CompilerError, build_bundle  # noqa: E402
 from app.gui.gui_paths import (  # noqa: E402
@@ -116,19 +115,12 @@ def test_every_qml_file_resolves_dependencies(qt_app, backend, gui_name, storage
             assert candidate.loadable, candidate.error
             resolved = ResolvedGui(candidate.manifest, bundle, candidate.build_id, gui_name)
             mount(bundle, resolved.mount_root)
-            engine.addImportPath(resolved.import_path)
-        else:
-            engine.addImportPath(str(source))
-        quilt.add_import_path(engine)
+        gui_engine(engine, resolved.import_path if resolved else source)
 
         # Other GUI tests can write temporary __*Harness.qml files here while
         # pytest-xdist runs. They are not part of the shipped component tree.
         paths = sorted(path for path in source.rglob("*.qml")
                        if not path.name.startswith("__"))
-        # An ordinary checkout has no Quilt. Nothing the window loads needs it:
-        # a file that came to would not be dropped here, and would fail below.
-        if not (quilt.runtime_root() / "Quilt").exists():
-            paths = [path for path in paths if "\nimport Quilt" not in path.read_text(encoding="utf-8")]
         for path in paths:
             relative = path.relative_to(source).as_posix()
             url = (QUrl(f"qrc:{resolved.mount_root}/{relative}") if resolved
@@ -173,7 +165,7 @@ def test_gui_package_loads_against_the_api(qt_app, backend, gui_name):
 
     mount(bundle, resolved.mount_root)
     try:
-        engine.addImportPath(resolved.import_path)
+        gui_engine(engine, resolved.import_path)
         engine.load(resolved.entry_url)
 
         assert engine.rootObjects(), (

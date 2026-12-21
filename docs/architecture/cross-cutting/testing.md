@@ -286,3 +286,4 @@ do not undo it.
 | Add a worker | Extend `tests/test_worker_threads.py` if the ownership wiring is unusual; otherwise test the subsystem |
 | Change something that costs queries | Use the `queries` fixture and assert the count. That is the only way the guarantee survives the next refactor |
 | Test QML | Copy `tests/test_qml_type.py`. It builds a real engine on the offscreen platform |
+| Test a GUI component | Build the engine with `gui_engine()` from `tests/conftest.py`: it adds the GUI package and Quilt to the import path and sets Nocturne's theme, as `tests/test_gui_engine.py` shows |

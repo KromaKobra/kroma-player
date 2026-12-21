@@ -90,7 +90,6 @@ def _load(qt_app, backend, album_id):
     warnings: list = []
     engine.warnings.connect(lambda w: warnings.extend(w))
 
-    engine.addImportPath(str(directory))
     load_window(engine, directory)
     assert engine.rootObjects(), "nocturne failed to load:\n" + "\n".join(
         w.toString() for w in warnings

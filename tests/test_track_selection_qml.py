@@ -7,6 +7,7 @@ from PySide6.QtQml import QQmlApplicationEngine, QQmlProperty
 from PySide6.QtTest import QTest
 
 from app.library.list_model import TrackListModel
+from conftest import gui_engine
 
 
 class CountingModel(TrackListModel):
@@ -66,7 +67,7 @@ def table(qt_app, tmp_path):
     model.set_ids([track_id] * 100, uids=list(range(1000, 1100)))
     engine = QQmlApplicationEngine()
     directory = bundled_gui_root() / "nocturne"
-    engine.addImportPath(str(directory))
+    gui_engine(engine)
     context = engine.rootContext()
     for qml_name, service in CONTEXT_PROPERTIES.items():
         context.setContextProperty(qml_name, registry.get_service(service))
