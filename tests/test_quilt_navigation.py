@@ -838,7 +838,7 @@ def test_the_main_heading_can_be_gone_through_with_the_keyboard(live):
 def test_with_less_motion_it_is_there_at_once(live):
     """Nothing about the browsing tab is told by something moving."""
     theme = QQmlComponent(live.engine)
-    theme.setData(b"import QtQuick\nimport Nocturne\nQtObject { property QtObject prefs: Theme.prefs }", QUrl())
+    theme.setData(b"import QtQuick\nimport App\nQtObject { property QtObject prefs: Appearance }", QUrl())
     holder = theme.create()
     holder.property("prefs").setProperty("reducedMotion", True)
     live.click("nav_Albums")

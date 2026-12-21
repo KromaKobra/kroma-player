@@ -20,8 +20,8 @@ A GUI **declares** a list. It is not handed one.
 ```qml
 TrackQuery {
     id: libraryTracks
-    sortField: Theme.prefs.librarySort
-    sortAscending: Theme.prefs.librarySortAsc
+    sortField: ViewPrefs.librarySort
+    sortAscending: ViewPrefs.librarySortAsc
 }
 ```
 
@@ -199,7 +199,7 @@ fires on whichever thread emitted — for an import stash, a worker thread.
 | `TrackListModel._ids` / `_uids` | the ordered vector, in memory |
 | `TrackRowCache` | up to `DEFAULT_CAPACITY` (4096) rows, LRU, shared by every list |
 | `CoverImageProvider` LRU | up to `DEFAULT_LRU_BYTES` (48 MB) of decoded images |
-| `Theme.prefs.librarySort` etc. | the GUI's own state, in `gui.nocturne.*` |
+| `ViewPrefs.librarySort` etc. | the GUI's own state, in `gui.nocturne.*` |
 
 ---
 

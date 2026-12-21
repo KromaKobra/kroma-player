@@ -2,6 +2,7 @@ import QtQuick
 import QtQuick.Window
 import Nocturne
 
+import App
 // Edge and corner grips for a frameless window. Without these the window would
 // have no way to be resized at all, so they cover all eight directions and are
 // disabled while maximised.

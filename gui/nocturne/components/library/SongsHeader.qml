@@ -1,6 +1,7 @@
 import QtQuick
 import Nocturne
 
+import App
 // TrackQuery supplies cached totals; IDs are requested only for playback.
 LibraryHeader {
     property int songCount: 0

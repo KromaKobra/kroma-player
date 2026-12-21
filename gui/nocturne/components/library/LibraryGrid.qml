@@ -1,6 +1,7 @@
 import QtQuick
 import QtQuick.Controls
 import Nocturne
+import App
 import "../artwork"
 
 // Layout only. Models and delegates retain ownership of collection behavior.

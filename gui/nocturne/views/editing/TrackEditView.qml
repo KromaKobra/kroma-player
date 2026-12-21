@@ -2,6 +2,7 @@ import QtQuick
 import QtQuick.Controls
 import QtQuick.Dialogs
 import Nocturne
+import App
 import "../../components/artwork"
 import "../../components/chips"
 import "../../components/controls"

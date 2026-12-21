@@ -3,6 +3,7 @@ pragma ComponentBehavior: Bound
 import QtQuick
 import QtQuick.Layouts
 import Nocturne
+import App
 import Quilt as Q
 import Quilt.Controls as C
 import Quilt.Style as S
@@ -41,7 +42,7 @@ Window {
     title: "Nocturne on Quilt"
 
     Binding {
-        target: Theme
+        target: Appearance
         property: "artworkPalette"
         value: window.palettes[window.cover] || ({})
     }
@@ -49,7 +50,7 @@ Window {
     AmbientBackdrop {
         anchors.fill: parent
         hash: window.covers[window.cover] || ""
-        intensity: Theme.prefs.ambient ? 1 : 0
+        intensity: Appearance.ambient ? 1 : 0
     }
 
     component Caption: Text {
@@ -106,9 +107,9 @@ Window {
                 Pill {
                     objectName: "modePill"
                     itemPadding: 13
-                    options: Theme.modeLabels
-                    currentIndex: Theme.modeKeys.indexOf(Theme.prefs.themeMode)
-                    onSelected: index => Theme.setMode(Theme.modeKeys[index])
+                    options: Appearance.modeLabels
+                    currentIndex: Appearance.modeKeys.indexOf(Appearance.themeMode)
+                    onSelected: index => Appearance.setMode(Appearance.modeKeys[index])
                 }
                 Flow {
                     width: parent.width
@@ -119,8 +120,8 @@ Window {
                             required property string modelData
                             text: Theme.accentTable[modelData].label
                             checkable: true
-                            checked: Theme.prefs.accent === modelData
-                            onClicked: Theme.setAccent(modelData)
+                            checked: Appearance.accent === modelData
+                            onClicked: Appearance.setAccent(modelData)
                         }
                     }
                 }
@@ -137,8 +138,8 @@ Window {
                         required property var modelData
                         width: parent.width
                         label: modelData[1]
-                        checked: Theme.prefs[modelData[0]]
-                        onToggled: value => Theme.prefs[modelData[0]] = value
+                        checked: Appearance[modelData[0]]
+                        onToggled: value => Appearance[modelData[0]] = value
                     }
                 }
             }
@@ -307,7 +308,7 @@ Window {
                     sliderWidth: 120
                     onVolumeRequested: value => transport.volume = value
                 }
-                EqualizerBars { playing: !Theme.prefs.reducedMotion }
+                EqualizerBars { playing: !Appearance.reducedMotion }
             }
         }
         Q.DockPanel {

@@ -38,7 +38,7 @@ def load_script():
 class Preview:
     def __init__(self, script, engine, window, messages):
         self.script, self.engine, self.window, self.messages = script, engine, window, messages
-        self.prefs = script.theme_prefs(engine)
+        self.prefs = script.appearance(engine)
 
     def set(self, cover=-1, **prefs):
         self.window.setProperty("cover", cover)

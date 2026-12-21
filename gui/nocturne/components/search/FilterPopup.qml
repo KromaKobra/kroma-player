@@ -1,6 +1,7 @@
 import QtQuick
 import QtQuick.Controls
 import Nocturne
+import App
 import "../controls"
 import "Filters.js" as Filters
 
@@ -238,11 +239,11 @@ Popup {
 
     enter: Transition {
         NumberAnimation { property: "opacity"; from: 0; to: 1
-                          duration: Theme.prefs.reducedMotion ? 0 : Theme.fast }
+                          duration: Appearance.reducedMotion ? 0 : Theme.fast }
     }
     exit: Transition {
         NumberAnimation { property: "opacity"; from: 1; to: 0
-                          duration: Theme.prefs.reducedMotion ? 0 : Theme.fast }
+                          duration: Appearance.reducedMotion ? 0 : Theme.fast }
     }
 
     background: Rectangle {

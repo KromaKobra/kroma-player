@@ -2,6 +2,7 @@ import QtQuick
 import QtQuick.Controls
 import Nocturne
 
+import App
 SettingRow {
     id: root
     property string accessibleLabel: label
@@ -38,7 +39,7 @@ SettingRow {
                 radius: 10
                 color: root.checked ? Theme.accentInk : Theme.text
                 Behavior on x {
-                    enabled: !Theme.prefs.reducedMotion
+                    enabled: !Appearance.reducedMotion
                     NumberAnimation { duration: Theme.fast; easing.type: Easing.OutCubic }
                 }
             }

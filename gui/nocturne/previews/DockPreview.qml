@@ -2,6 +2,7 @@ pragma ComponentBehavior: Bound
 
 import QtQuick
 import Nocturne
+import App
 import Quilt as Q
 import Quilt.Style as S
 import Quilt.Controls as C
@@ -103,8 +104,8 @@ Window {
         C.Button { text: "Group tabs"; enabled: root.editing && !root.moving; onClicked: root.groupDetails() }
         C.Button { text: "Reset row"; enabled: root.editing && !root.moving; onClicked: root.resetRow() }
         C.Button {
-            text: Theme.prefs.reducedMotion ? "Motion off" : "Motion on"
-            onClicked: Theme.prefs.reducedMotion = !Theme.prefs.reducedMotion
+            text: Appearance.reducedMotion ? "Motion off" : "Motion on"
+            onClicked: Appearance.reducedMotion = !Appearance.reducedMotion
         }
     }
 
@@ -177,7 +178,7 @@ Window {
         expandedWidth: root.railWidth
         collapsed: root.collapsed
         maximumWidth: Math.min(360, dock.width - 380 - (root.showDetails ? 240 : 0))
-        reducedMotion: !root.standard || Theme.prefs.reducedMotion
+        reducedMotion: !root.standard || Appearance.reducedMotion
         onResizeCommitted: (preferred, collapse) => {
             root.railWidth = preferred
             root.collapsed = collapse
@@ -196,7 +197,7 @@ Window {
         maximumWidth: Math.min(520, dock.width - leftEdge.displayedWidth - 380)
         expandedWidth: root.detailsWidth
         collapsed: !root.showDetails
-        reducedMotion: !root.standard || Theme.prefs.reducedMotion
+        reducedMotion: !root.standard || Appearance.reducedMotion
         // Park only after the closing animation. A held drag can reverse.
         readonly property bool needed: root.showDetails || displayedWidth > 0 || dragging
         onNeededChanged: {

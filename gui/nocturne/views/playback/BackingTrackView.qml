@@ -1,6 +1,7 @@
 import QtQuick
 import QtQuick.Controls
 import Nocturne
+import App
 import "../../components/controls"
 
 // Backing tracks, made here. Not in the navigation rail: you arrive by asking

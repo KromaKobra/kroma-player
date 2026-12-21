@@ -1,5 +1,6 @@
 import QtQuick
 import Nocturne
+import App
 import "../artwork"
 
 // One artist, drawn as a row in a track list.

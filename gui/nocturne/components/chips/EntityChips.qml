@@ -1,5 +1,6 @@
 import QtQuick
 import Nocturne
+import App
 import "../artwork"
 import "../controls"
 

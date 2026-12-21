@@ -89,11 +89,12 @@ def test_worker_delivers_palette_and_theme_toggle_restores_preset(qt_app, tmp_pa
     component.setData(b'''
         import QtQuick
         import Nocturne
+        import App
         QtObject {
             property color accent: Theme.accent
-            property var prefs: Theme.prefs
+            property var prefs: Appearance
             property Binding bridge: Binding {
-                target: Theme
+                target: Appearance
                 property: "artworkPalette"
                 value: artworkPaletteVM.palette
             }

@@ -1,6 +1,7 @@
 import QtQuick
 import Nocturne
 
+import App
 // Navigation for the recovery shell, which has one page on screen at a time.
 // This is the whole of the router from before live workspaces. It is here for
 // `--fixed-shell` and a failed Quilt import, and goes when FixedShell does.
@@ -54,7 +55,7 @@ QtObject {
         if (page) return page.mode === undefined ? String(page.root) : page.root + ":" + page.mode
         if (route.view !== 4) return String(route.view)
         return "4:" + (route.libraryMode !== undefined ? route.libraryMode
-                                                        : Theme.prefs.libraryMode)
+                                                        : Session.libraryMode)
     }
     function depthOf(route) {
         var page = tabPages[route.view]
@@ -70,13 +71,13 @@ QtObject {
         if (view === 14) return sourceVM.source !== ""
         return true
     }
-    function here() { return content.describe(content.viewIndex, Theme.prefs.libraryMode) }
+    function here() { return content.describe(content.viewIndex, Session.libraryMode) }
 
     // Choosing the tab you are on takes you to its root, the way a tab bar
     // does; choosing another returns to the page you left it on, if that page
     // still has something to show.
     function selectTab(view, mode) {
-        if (view === 4 && mode === undefined) mode = Theme.prefs.libraryMode
+        if (view === 4 && mode === undefined) mode = Session.libraryMode
         var root = { view: view, entityId: 0 }
         if (view === 4) root.libraryMode = mode
         var key = tabKeyOf(root)
@@ -123,7 +124,7 @@ QtObject {
             && oldPlaylistId !== entityId
         if (index < 0 && route.view === content.viewIndex
             && !trackChange && !artistChange && !albumChange && !playlistChange
-            && (route.libraryMode === undefined || route.libraryMode === Theme.prefs.libraryMode)
+            && (route.libraryMode === undefined || route.libraryMode === Session.libraryMode)
             && route.query === undefined) return
         if (!how?.approved && ((trackChange && editVM.isDirty)
             || (artistChange && artistVM.isDirty) || (albumChange && albumVM.isDirty))) {
@@ -136,7 +137,7 @@ QtObject {
         // A removed history item must not empty the profile we were on.
         if (!content.load(route)) return
         if (route.view === 4 && route.libraryMode !== undefined)
-            Theme.prefs.libraryMode = route.libraryMode
+            Session.libraryMode = route.libraryMode
 
         var newTab = tabKeyOf(route)
         var newDepth = depthOf(route)
@@ -152,12 +153,12 @@ QtObject {
             content.viewIndex = route.view
             // A page inside a tab is saved as the tab: it needs an entity to
             // show, and only the root can be restored from a number.
-            Theme.prefs.navIndex = tabRootOf(route.view)
+            Session.navIndex = tabRootOf(route.view)
         }
         // After the switch, so the Library behind the page — no longer the
         // one on screen — changes face without refreshing a wall nobody sees.
         var page = tabPages[route.view]
-        if (page && page.mode !== undefined) Theme.prefs.libraryMode = page.mode
+        if (page && page.mode !== undefined) Session.libraryMode = page.mode
         if (route.view === 4 || (page && page.root === 4)) tabTops[newTab] = route.view
         history.update(oldRoute)
         if (index >= 0) {

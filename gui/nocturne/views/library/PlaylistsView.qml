@@ -1,6 +1,7 @@
 import QtQuick
 import QtQuick.Controls
 import Nocturne
+import App
 import "../../components/controls"
 import "../../components/library"
 import "../../components/shell"
@@ -51,7 +52,7 @@ Item {
         anchors.fill: parent
         visible: opacity > 0
         opacity: root.openId < 0 ? 1 : 0
-        Behavior on opacity { NumberAnimation { duration: Theme.prefs.reducedMotion ? 0 : Theme.normal } }
+        Behavior on opacity { NumberAnimation { duration: Appearance.reducedMotion ? 0 : Theme.normal } }
         transform: StackSlide { current: root.openId < 0; direction: root.stackDirection }
 
         LibraryHeader {
@@ -123,7 +124,7 @@ Item {
         anchors.fill: parent
         visible: opacity > 0
         opacity: root.openId >= 0 ? 1 : 0
-        Behavior on opacity { NumberAnimation { duration: Theme.prefs.reducedMotion ? 0 : Theme.normal } }
+        Behavior on opacity { NumberAnimation { duration: Appearance.reducedMotion ? 0 : Theme.normal } }
         transform: StackSlide { current: root.openId >= 0; direction: root.stackDirection }
 
         PlaylistPage {

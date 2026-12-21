@@ -1,5 +1,6 @@
 import QtQuick
 import Nocturne
+import App
 import "../../../components/controls"
 import "../../../components/settings"
 import "../../../components/dialogs"

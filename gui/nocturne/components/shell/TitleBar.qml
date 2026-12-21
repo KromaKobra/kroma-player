@@ -2,6 +2,7 @@ import QtQuick
 import QtQuick.Controls
 import QtQuick.Window
 import Nocturne
+import App
 import "../controls"
 
 // The native drag surface sits behind real controls, also over the sidebars.

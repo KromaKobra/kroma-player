@@ -1,6 +1,7 @@
 import QtQuick
 import Nocturne
 
+import App
 // Opens an artist, an album or a playlist beside whatever is on screen. Only
 // there when the window has a dock to open it in. See BrowsePanels.
 MenuRow {

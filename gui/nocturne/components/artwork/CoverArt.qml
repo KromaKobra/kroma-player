@@ -2,6 +2,7 @@ import QtQuick
 import QtQuick.Effects
 import Nocturne
 
+import App
 // Album art with a graceful placeholder and genuinely rounded corners.
 //
 // Three sources, tried in order: the cached cover hash, a remote URL (web

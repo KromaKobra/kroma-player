@@ -2,6 +2,7 @@ import QtQuick
 import QtQuick.Controls
 import QtQuick.Dialogs
 import Nocturne
+import App
 import "../controls"
 import "../settings"
 

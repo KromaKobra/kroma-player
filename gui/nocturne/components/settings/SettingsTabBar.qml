@@ -2,6 +2,7 @@ import QtQuick
 import QtQuick.Controls
 import Nocturne
 
+import App
 // The parent owns selection and persistence. This navigation adapts to the
 // space left by the app's sidebars without hiding any category.
 Item {

@@ -1,5 +1,6 @@
 import QtQuick
 import Nocturne
+import App
 import "../artwork"
 
 // Persistent transport. Three zones: what is playing, how to control it, and

@@ -190,7 +190,7 @@ def test_the_menus_open_them(shell):
 def test_the_fixed_shell_has_nowhere_to_open_one(shell):
     """The row hides itself where there is no dock."""
     entry = next(i for i in shell.window.findChildren(QQuickItem, "openInNewPanel"))
-    singleton = shell.engine.singletonInstance("Nocturne", "BrowsePanels")
+    singleton = shell.engine.singletonInstance("App", "BrowsePanels")
     assert singleton.property("available")
     singleton.setProperty("dock", None)
     assert not entry.isVisible()
@@ -573,7 +573,7 @@ def test_opening_and_closing_leaves_nothing_behind(shell, library):
         cache.watch(shell.queue)
         return (len(shell.window.findChildren(QObject)),
                 sum(len(handlers) for handlers in bus._subscribers.values()), len(cache._lists),
-                len(js(shell.engine.singletonInstance("Nocturne", "TrackSelection").property("tables"))))
+                len(js(shell.engine.singletonInstance("App", "TrackSelection").property("tables"))))
 
     def cycle():
         one, two = shell.open("artist", 1), shell.open("playlist", 1)

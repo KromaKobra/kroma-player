@@ -1,6 +1,7 @@
 import QtQuick
 import QtQuick.Controls
 import Nocturne
+import App
 import "../../components/controls"
 import "../../components/dialogs"
 import "../../components/editing"
@@ -296,13 +297,13 @@ Item {
         // that change the album view without changing the album.
         MenuRow {
             objectName: "albumArtworkToggle"
-            text: Theme.prefs.albumArtwork ? "Hide artwork" : "Show artwork"
+            text: ViewPrefs.albumArtwork ? "Hide artwork" : "Show artwork"
             // `rows`, not the `disc` this obviously wants: "Unify artwork…" is
             // three rows up wearing `disc` already, and on an album that needs
             // attention both are on screen at once. This one is about the shape
             // of the list, which is what `rows` says.
             iconName: "rows"
-            onTriggered: Theme.prefs.albumArtwork = !Theme.prefs.albumArtwork
+            onTriggered: ViewPrefs.albumArtwork = !ViewPrefs.albumArtwork
         }
         MenuRow {
             objectName: "albumReorderMode"
@@ -363,7 +364,7 @@ Item {
         // permanent state it used to be. TrackTable drives the drag itself and
         // commits it by calling moveRows/removeAtRows on the model above.
         showIndex: true
-        showArt: Theme.prefs.albumArtwork
+        showArt: ViewPrefs.albumArtwork
         reorderable: root.reorderMode
 
         emptyText: root.source.hasAlbum

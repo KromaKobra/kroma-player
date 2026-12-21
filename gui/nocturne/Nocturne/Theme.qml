@@ -1,7 +1,7 @@
 pragma Singleton
 
 import QtQuick
-import Kroma.Settings 1.0
+import App
 
 // Design tokens for Nocturne. One place for every colour, radius, and duration
 // so the whole interface stays coherent.
@@ -11,203 +11,11 @@ import Kroma.Settings 1.0
 // is the rule that keeps light mode working: a hex literal anywhere else is a
 // colour that cannot follow the switch, so there are none.
 //
-// The accent, the mode and the sort orders are user-selectable and persist
-// through the backend's settings store — `Kroma.Settings`, the same object as
-// the `settingsVM` context property, registered as a QML singleton so that a
-// `pragma Singleton` like this one can reach it.
+// Looks only. What the listener chose — the mode, the accent, following the
+// artwork, ambient, reduced motion — lives in App/Appearance.qml, and this file
+// reads it to pick its tones.
 QtObject {
     id: root
-
-    // Guards the writeback below. Every `onXChanged` fires while `prefs` is
-    // being constructed, so without this a first launch would write the whole
-    // set of defaults straight back and materialise a file for settings nobody
-    // has touched. `SettingsStore`'s compare-before-store absorbs the case
-    // where the value was already on disk, but not the fresh-install one.
-    property bool _ready: false
-    Component.onCompleted: _ready = true
-
-    // Deliberately a plain QtObject with real properties rather than reads of
-    // `SettingsStore.value()` at each call site: `value()` is a method, not a
-    // notifying property, so binding to it directly would leave the interface
-    // unable to repaint when the accent changes. These are seeded once and
-    // written back on change, and the ~40 places that read `Theme.prefs.x`
-    // neither know nor care where the value came from.
-    property QtObject prefs: QtObject {
-        // ---------------------------------------------------------- durable
-        // How you like it. Kept in settings.json, so it survives a lost
-        // session and travels in a backup.
-
-        property string accent: SettingsStore.value("accent", "aurora")
-        onAccentChanged: if (root._ready) SettingsStore.setValue("accent", accent)
-
-        property bool followArtwork: SettingsStore.value("followArtwork", true)
-        onFollowArtworkChanged: if (root._ready) SettingsStore.setValue("followArtwork", followArtwork)
-
-        // "dark" | "light" | "system". Defaults to following the desktop:
-        // an interface that opens bright on a dark desktop at midnight is the
-        // one complaint a music player cannot answer for.
-        property string themeMode: SettingsStore.value("themeMode", "system")
-        onThemeModeChanged: if (root._ready) SettingsStore.setValue("themeMode", themeMode)
-
-        property bool ambient: SettingsStore.value("ambient", true)
-        onAmbientChanged: if (root._ready) SettingsStore.setValue("ambient", ambient)
-
-        property bool reducedMotion: SettingsStore.value("reducedMotion", false)
-        onReducedMotionChanged: if (root._ready) SettingsStore.setValue("reducedMotion", reducedMotion)
-
-        // Library track list ordering. `librarySort` is a catalog field key —
-        // see libraryVM.fields for which ones are sortable — or "" for no
-        // chosen sort, which the column headers show as no arrow at all and
-        // LibraryView resolves to newest first: what you just imported is what
-        // you are most likely looking for.
-        property string librarySort: SettingsStore.value("librarySort", "")
-        onLibrarySortChanged: if (root._ready) SettingsStore.setValue("librarySort", librarySort)
-
-        property bool librarySortAsc: SettingsStore.value("librarySortAsc", false)
-        onLibrarySortAscChanged: if (root._ready) SettingsStore.setValue("librarySortAsc", librarySortAsc)
-
-        // The artist wall's ordering, kept apart from the track list's because
-        // the two faces sort by different things and neither answer is the
-        // other's. "trackCount" | "name" | "dateAdded" — see artistsVM.sortField.
-        // Biggest catalogue first by default: the artists a library is actually
-        // about, rather than whoever happens to come first alphabetically.
-        property string artistSort: SettingsStore.value("artistSort", "trackCount")
-        onArtistSortChanged: if (root._ready) SettingsStore.setValue("artistSort", artistSort)
-
-        property bool artistSortAsc: SettingsStore.value("artistSortAsc", false)
-        onArtistSortAscChanged: if (root._ready) SettingsStore.setValue("artistSortAsc", artistSortAsc)
-
-        // The album wall's ordering, kept apart from both of the above for the
-        // same reason they are kept apart from each other. Same three keys —
-        // see albumsVM.sortField — and the same default, because the record you
-        // have most of is the one you are most likely looking for.
-        property string albumSort: SettingsStore.value("albumSort", "trackCount")
-        onAlbumSortChanged: if (root._ready) SettingsStore.setValue("albumSort", albumSort)
-
-        property bool albumSortAsc: SettingsStore.value("albumSortAsc", false)
-        onAlbumSortAscChanged: if (root._ready) SettingsStore.setValue("albumSortAsc", albumSortAsc)
-
-        property string playlistSort: SettingsStore.value("playlistSort", "recentlyModified")
-        onPlaylistSortChanged: if (root._ready) SettingsStore.setValue("playlistSort", playlistSort)
-
-        property bool playlistSortAsc: SettingsStore.value("playlistSortAsc", false)
-        onPlaylistSortAscChanged: if (root._ready) SettingsStore.setValue("playlistSortAsc", playlistSortAsc)
-
-        // How wide a tile on the artist wall wants to be. A target rather than
-        // a measurement: the wall fills its row, so the size actually drawn is
-        // this rounded to whatever column count fits. Stored as a width rather
-        // than as the column count the slider actually steps through, because a
-        // column count only means something next to the window it was chosen
-        // in — a width survives a resize and travels to another machine.
-        // Defaults to the 170 the wall was hard-coded to, so an existing
-        // install opens unchanged. Kept apart from the album wall's for the
-        // same reason `artistSort` and `albumSort` are: two walls of different
-        // things, and neither one's answer is the other's.
-        property int artistTileSize: SettingsStore.value("artistTileSize", 170)
-        onArtistTileSizeChanged: if (root._ready) SettingsStore.setValue("artistTileSize", artistTileSize)
-
-        // The album wall's, defaulting to the 200 it was hard-coded to — a
-        // sleeve is worth seeing larger than a portrait, and that gap is
-        // preserved rather than flattened onto one shared size.
-        property int albumTileSize: SettingsStore.value("albumTileSize", 200)
-        onAlbumTileSizeChanged: if (root._ready) SettingsStore.setValue("albumTileSize", albumTileSize)
-
-        // Display preferences belong to each collection, independently of the
-        // sidebar destination and sort order. Preserve existing opening layouts.
-        property bool songGrid: SettingsStore.value("songGrid", false)
-        onSongGridChanged: if (root._ready) SettingsStore.setValue("songGrid", songGrid)
-        property bool artistGrid: SettingsStore.value("artistGrid", true)
-        onArtistGridChanged: if (root._ready) SettingsStore.setValue("artistGrid", artistGrid)
-        property bool albumGrid: SettingsStore.value("albumGrid", true)
-        onAlbumGridChanged: if (root._ready) SettingsStore.setValue("albumGrid", albumGrid)
-        property bool playlistGrid: SettingsStore.value("playlistGrid", true)
-        onPlaylistGridChanged: if (root._ready) SettingsStore.setValue("playlistGrid", playlistGrid)
-
-        property bool songCompact: SettingsStore.value("songCompact", false)
-        onSongCompactChanged: if (root._ready) SettingsStore.setValue("songCompact", songCompact)
-        property bool artistCompact: SettingsStore.value("artistCompact", false)
-        onArtistCompactChanged: if (root._ready) SettingsStore.setValue("artistCompact", artistCompact)
-        property bool albumCompact: SettingsStore.value("albumCompact", false)
-        onAlbumCompactChanged: if (root._ready) SettingsStore.setValue("albumCompact", albumCompact)
-        property bool playlistCompact: SettingsStore.value("playlistCompact", false)
-        onPlaylistCompactChanged: if (root._ready) SettingsStore.setValue("playlistCompact", playlistCompact)
-
-        property int songTileSize: SettingsStore.value("songTileSize", 200)
-        onSongTileSizeChanged: if (root._ready) SettingsStore.setValue("songTileSize", songTileSize)
-        property int playlistTileSize: SettingsStore.value("playlistTileSize", 200)
-        onPlaylistTileSizeChanged: if (root._ready) SettingsStore.setValue("playlistTileSize", playlistTileSize)
-
-        // Whether the album page repeats the sleeve down its rows. Off by
-        // default: the hero is already showing the cover at 152px, and an album
-        // is the one list where every row would carry the same one. The row that
-        // would have held it holds a play button instead — see TrackTable's
-        // `numberSlot`. Durable rather than session, because it is how you like
-        // the page rather than where you happened to be.
-        property bool albumArtwork: SettingsStore.value("albumArtwork", false)
-        onAlbumArtworkChanged: if (root._ready) SettingsStore.setValue("albumArtwork", albumArtwork)
-
-        // ------------------------------------------------------- disposable
-        // Where you were. Kept in session.json, so deleting it resets the app
-        // to a fresh-looking launch without touching a single preference.
-
-        property int navIndex: SettingsStore.sessionValue("navIndex", 0)
-        onNavIndexChanged: if (root._ready) SettingsStore.setSessionValue("navIndex", navIndex)
-
-        // Which of the Settings page's tabs was last open. Restored for the
-        // same reason `navIndex` is: the app reopens where you left it, and a
-        // sub-page is no different.
-        property int settingsTab: SettingsStore.sessionValue("settingsTab", 0)
-        onSettingsTabChanged: if (root._ready) SettingsStore.setSessionValue("settingsTab", settingsTab)
-
-        // Which face the Library page is showing: 0 = tracks, 1 = artists,
-        // 2 = albums. Albums were added last and took the next index, so a
-        // stored 1 still means artists and no preference had to be migrated. An
-        // index rather than a name because it is a Pill index at both ends, and
-        // a string would need a lookup table in each direction to say the same
-        // thing. Same reasoning as `navIndex` and `settingsTab`.
-        property int libraryMode: SettingsStore.sessionValue("libraryMode", 0)
-        onLibraryModeChanged: if (root._ready) SettingsStore.setSessionValue("libraryMode", libraryMode)
-    }
-
-    // ------------------------------------------------------------------ mode
-
-    readonly property var modeKeys: ["system", "light", "dark"]
-    readonly property var modeLabels: ["System", "Light", "Dark"]
-
-    // Qt reports the desktop's scheme here and re-reports it when the desktop
-    // changes, so "system" follows along live rather than only at startup.
-    readonly property bool _systemLight:
-        Application.styleHints.colorScheme === Qt.ColorScheme.Light
-
-    readonly property bool isLight:
-        prefs.themeMode === "light"
-        || (prefs.themeMode !== "dark" && _systemLight)
-
-    // The mode actually in force, with "system" already resolved.
-    readonly property string mode: isLight ? "light" : "dark"
-
-    function setMode(key) {
-        if (modeKeys.indexOf(key) >= 0)
-            prefs.themeMode = key
-    }
-
-    // Tell Qt which scheme it is drawing for. Nocturne styles its own controls,
-    // but the handful that fall through to QtQuick Controls — scroll bars above
-    // all — take their colours from here, and would otherwise stay dark on a
-    // light interface whose owner had overridden the desktop.
-    //
-    // `Unknown` is Qt's own word for "no override": assigning it hands the
-    // property back to the desktop, which is exactly what "system" means and is
-    // why `_systemLight` above can keep reading the same property without ever
-    // seeing a value of ours.
-    property Binding schemeOverride: Binding {
-        target: Application.styleHints
-        property: "colorScheme"
-        value: root.prefs.themeMode === "light" ? Qt.ColorScheme.Light
-             : root.prefs.themeMode === "dark"  ? Qt.ColorScheme.Dark
-             : Qt.ColorScheme.Unknown
-        restoreMode: Binding.RestoreNone
-    }
 
     // ---------------------------------------------------------------- accents
 
@@ -227,32 +35,13 @@ QtObject {
     })
 
     readonly property var accentKeys: ["aurora", "ember", "bloom", "verdant", "ice", "gold"]
-    // The window bridges the backend into this singleton. Keep the user's
-    // preset intact so switching off artwork restores it immediately.
-    property var artworkPalette: ({})
-    readonly property var _acc: prefs.followArtwork && artworkPalette.a
-        ? artworkPalette : (accentTable[prefs.accent] || accentTable["aurora"])
+    // The cover's pair when following the artwork and there is one, otherwise
+    // the chosen preset's.
+    readonly property var _acc: Appearance.followArtwork && Appearance.artworkPalette.a
+        ? Appearance.artworkPalette : (accentTable[Appearance.accent] || accentTable["aurora"])
 
-    readonly property color accent:    isLight ? _acc.la : _acc.a
-    readonly property color accentAlt: isLight ? _acc.lb : _acc.b
-
-    // For anything that has to paint an accent it has not selected — the
-    // swatches in Settings — so a preview shows the pair that would actually
-    // be used rather than the dark one in every mode.
-    function accentOf(key) {
-        var preset = accentTable[key] || accentTable["aurora"]
-        return isLight ? preset.la : preset.a
-    }
-
-    function accentAltOf(key) {
-        var preset = accentTable[key] || accentTable["aurora"]
-        return isLight ? preset.lb : preset.b
-    }
-
-    function setAccent(key) {
-        if (accentTable[key] !== undefined)
-            prefs.accent = key
-    }
+    readonly property color accent:    Appearance.isLight ? _acc.la : _acc.a
+    readonly property color accentAlt: Appearance.isLight ? _acc.lb : _acc.b
 
     // ------------------------------------------------------------- base tones
 
@@ -362,7 +151,7 @@ QtObject {
         ambientSaturation: 0.42
     })
 
-    readonly property var tones: isLight ? _lightTones : _darkTones
+    readonly property var tones: Appearance.isLight ? _lightTones : _darkTones
 
     readonly property color bg:       tones.bg
     readonly property color surface:  tones.surface
@@ -421,7 +210,7 @@ QtObject {
     readonly property color groove: alpha(text, 0.13)
     // Between a sidebar and the page. Softer over solid panels, which already
     // differ from the page, than over the artwork.
-    readonly property color panelLine: prefs.ambient ? line : lineSoft
+    readonly property color panelLine: Appearance.ambient ? line : lineSoft
 
     // -------------------------------------------------------------- geometry
 

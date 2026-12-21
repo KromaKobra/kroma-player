@@ -205,23 +205,23 @@ def state_sheet(window):
     return sheet
 
 
-def theme_prefs(engine):
-    """Nocturne's Theme.prefs, which is where every appearance setting lives."""
+def appearance(engine):
+    """The App module's Appearance singleton, which is where every appearance setting lives."""
     from PySide6.QtCore import QUrl
     from PySide6.QtQml import QQmlComponent
 
     component = QQmlComponent(engine)
-    component.setData(b"import QtQuick\nimport Nocturne\nQtObject { property QtObject prefs: Theme.prefs }", QUrl())
+    component.setData(b"import QtQuick\nimport App\nQtObject { property QtObject appearance: Appearance }", QUrl())
     holder = component.create()
     holder.setParent(engine)
-    return holder.property("prefs")
+    return holder.property("appearance")
 
 
 def capture(engine, window, out, only=()):
     """One PNG per appearance the theme has to follow, changed live."""
     from PySide6.QtTest import QTest
 
-    prefs = theme_prefs(engine)
+    prefs = appearance(engine)
     out.mkdir(parents=True, exist_ok=True)
 
     def save(image, name):
@@ -255,7 +255,7 @@ def capture_showcase(engine, window, out, only):
 
     if not window.property("themed"):
         sys.exit("The showcase is not in Nocturne's colours.")
-    prefs = theme_prefs(engine)
+    prefs = appearance(engine)
     dock = window.findChild(QObject, "dock")
     out.mkdir(parents=True, exist_ok=True)
     for name, cover_index, mode, plain in (
@@ -300,7 +300,7 @@ def capture_dock(engine, window, out, only):
     save("locked")
     window.toggleDetails()
     save("details")
-    theme_prefs(engine).setProperty("reducedMotion", True)
+    appearance(engine).setProperty("reducedMotion", True)
     window.setWidth(940)
     window.setProperty("editing", True)
     save("edit")

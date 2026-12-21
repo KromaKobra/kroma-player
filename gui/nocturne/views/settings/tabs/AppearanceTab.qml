@@ -1,6 +1,7 @@
 import QtQuick
 import QtQuick.Controls
 import Nocturne
+import App
 import "../../../components/controls"
 import "../../../components/settings"
 
@@ -19,21 +20,21 @@ SettingsPane {
             width: parent.width
             spacing: 10
             Repeater {
-                model: Theme.modeKeys
+                model: Appearance.modeKeys
                 delegate: Button {
                     id: themeCard
                     required property int index
                     required property string modelData
                     width: (parent.width - 20) / 3
                     height: 122
-                    Accessible.name: Theme.modeLabels[index] + " theme"
+                    Accessible.name: Appearance.modeLabels[index] + " theme"
                     Accessible.role: Accessible.RadioButton
-                    Accessible.checked: Theme.prefs.themeMode === modelData
-                    onClicked: Theme.setMode(modelData)
+                    Accessible.checked: Appearance.themeMode === modelData
+                    onClicked: Appearance.setMode(modelData)
                     background: Rectangle {
                         radius: Theme.radius
-                        color: Theme.prefs.themeMode === themeCard.modelData ? Theme.accentSoft : "transparent"
-                        border.color: themeCard.visualFocus || Theme.prefs.themeMode === themeCard.modelData ? Theme.accent : Theme.line
+                        color: Appearance.themeMode === themeCard.modelData ? Theme.accentSoft : "transparent"
+                        border.color: themeCard.visualFocus || Appearance.themeMode === themeCard.modelData ? Theme.accent : Theme.line
                         border.width: 2
                     }
                     contentItem: Item {
@@ -63,7 +64,7 @@ SettingsPane {
                         Text {
                             anchors.horizontalCenter: parent.horizontalCenter
                             y: 87
-                            text: (Theme.prefs.themeMode === themeCard.modelData ? "✓  " : "") + Theme.modeLabels[themeCard.index]
+                            text: (Appearance.themeMode === themeCard.modelData ? "✓  " : "") + Appearance.modeLabels[themeCard.index]
                             color: Theme.text
                             font.family: Theme.fontFamily
                             font.pixelSize: Theme.fzSmall
@@ -81,12 +82,12 @@ SettingsPane {
             width: parent.width
             label: "Follow the artwork"
             description: "Match accents to the playing track’s cover. Your chosen colour is used when artwork is unavailable."
-            checked: Theme.prefs.followArtwork
-            onToggled: function(value) { Theme.prefs.followArtwork = value }
+            checked: Appearance.followArtwork
+            onToggled: function(value) { Appearance.followArtwork = value }
         }
         SettingRow {
             width: parent.width
-            label: Theme.prefs.followArtwork ? "Fallback colour" : "Accent colour"
+            label: Appearance.followArtwork ? "Fallback colour" : "Accent colour"
             description: "Choose the colour used for buttons, selections and highlights."
             keywords: "color accent aurora ember bloom verdant ice gold"
             stacked: true
@@ -101,12 +102,12 @@ SettingsPane {
                         width: 66; height: 66
                         Accessible.name: Theme.accentTable[modelData].label
                         Accessible.role: Accessible.RadioButton
-                        Accessible.checked: Theme.prefs.accent === modelData
-                        onClicked: Theme.setAccent(modelData)
+                        Accessible.checked: Appearance.accent === modelData
+                        onClicked: Appearance.setAccent(modelData)
                         background: Rectangle {
                             radius: Theme.radius
                             color: swatch.down ? Theme.raised : "transparent"
-                            border.color: swatch.visualFocus || Theme.prefs.accent === swatch.modelData ? Theme.accent : "transparent"
+                            border.color: swatch.visualFocus || Appearance.accent === swatch.modelData ? Theme.accent : "transparent"
                         }
                         contentItem: Column {
                             spacing: 6
@@ -115,10 +116,10 @@ SettingsPane {
                                 width: 32; height: 32; radius: 16
                                 gradient: Gradient {
                                     orientation: Gradient.Horizontal
-                                    GradientStop { position: 0; color: Theme.accentOf(swatch.modelData) }
-                                    GradientStop { position: 1; color: Theme.accentAltOf(swatch.modelData) }
+                                    GradientStop { position: 0; color: Appearance.accentOf(swatch.modelData) }
+                                    GradientStop { position: 1; color: Appearance.accentAltOf(swatch.modelData) }
                                 }
-                                Text { anchors.centerIn: parent; text: Theme.prefs.accent === swatch.modelData ? "✓" : ""; color: Theme.accentInk; font.family: Theme.fontFamily }
+                                Text { anchors.centerIn: parent; text: Appearance.accent === swatch.modelData ? "✓" : ""; color: Theme.accentInk; font.family: Theme.fontFamily }
                             }
                             Text { anchors.horizontalCenter: parent.horizontalCenter; text: Theme.accentTable[swatch.modelData].label; color: Theme.text; font.family: Theme.fontFamily; font.pixelSize: Theme.fzTiny }
                         }
@@ -130,8 +131,8 @@ SettingsPane {
             width: parent.width
             label: "Ambient artwork"
             description: "Add a soft wash of the playing track’s cover behind the interface."
-            checked: Theme.prefs.ambient
-            onToggled: function(value) { Theme.prefs.ambient = value }
+            checked: Appearance.ambient
+            onToggled: function(value) { Appearance.ambient = value }
         }
     }
     SettingsGroup {
@@ -141,8 +142,8 @@ SettingsPane {
             width: parent.width
             label: "Reduce motion"
             description: "Switch settings pages and resize sidebars immediately, with less control animation."
-            checked: Theme.prefs.reducedMotion
-            onToggled: function(value) { Theme.prefs.reducedMotion = value }
+            checked: Appearance.reducedMotion
+            onToggled: function(value) { Appearance.reducedMotion = value }
         }
     }
 

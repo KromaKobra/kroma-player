@@ -1,5 +1,6 @@
 import QtQuick
 import Nocturne
+import App
 import Quilt.Style as S
 
 // Nocturne's tokens in the roles Quilt draws with. Every value is a binding on
@@ -23,7 +24,7 @@ S.ThemeSpec {
     look: Component { NocturneLook { sidebar: spec.sidebar; windowDividers: spec.windowDividers } }
 
     light: S.Colors {
-        dark: !Theme.isLight
+        dark: !Appearance.isLight
 
         canvas: Theme.bg
         surface: Theme.surface

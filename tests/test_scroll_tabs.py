@@ -1,7 +1,7 @@
 """Scrolling the navigation rail and the settings tab strip.
 
 Hovering either bar and turning the wheel moves the selection one entry, the way
-it does over a browser's tab strip. The mechanism is ``Nocturne/WheelSteps.qml``:
+it does over a browser's tab strip. The mechanism is ``App/WheelSteps.qml``:
 a wheel event is continuous and a tab change is not, so deltas accumulate and
 what gets tested is the accumulator, not the delta.
 

@@ -1,6 +1,7 @@
 import QtQuick
 import QtQuick.Controls
 import Nocturne
+import App
 import "../controls"
 
 // A newer Kroma Player: what it is, the advice to back up first, and one button

@@ -1,6 +1,7 @@
 import QtQuick
 import Nocturne
 
+import App
 // The glide a page makes as it is pushed onto, or popped off, its tab.
 //
 // Opening something inside a tab — an artist from the Artists wall, its editor
@@ -25,7 +26,7 @@ Translate {
     property bool current: false
     property int direction: 0
 
-    readonly property real distance: Theme.prefs.reducedMotion ? 0 : 12
+    readonly property real distance: Appearance.reducedMotion ? 0 : 12
 
     onCurrentChanged: {
         var start = glide.running ? x : (current ? direction * distance : x)
@@ -41,6 +42,6 @@ Translate {
     property NumberAnimation glide: NumberAnimation {
         target: root
         property: "x"
-        duration: Theme.prefs.reducedMotion ? 0 : Theme.normal
+        duration: Appearance.reducedMotion ? 0 : Theme.normal
     }
 }

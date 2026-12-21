@@ -2,6 +2,7 @@ import QtQuick
 import QtQuick.Controls
 import Nocturne
 
+import App
 // One tab of the Settings page: the scroll surface its controls sit on, and the
 // glide that carries it on and off screen.
 //
@@ -42,7 +43,7 @@ Item {
     // as a flinch rather than a movement — and the direction, which is the only
     // thing the gesture has to say, is lost in the blur. A hint of offset under
     // a cross-fade is what the eye actually reads it from. One page margin.
-    property real slide: Theme.prefs.reducedMotion ? 0 : 12
+    property real slide: Appearance.reducedMotion ? 0 : 12
     property string title: ""
     property string description: ""
 
@@ -93,7 +94,7 @@ Item {
     // leaving accelerates, the rule the rest of the package follows.
     Behavior on x {
         NumberAnimation {
-            duration: Theme.prefs.reducedMotion ? 0 : Theme.normal
+            duration: Appearance.reducedMotion ? 0 : Theme.normal
             easing.type: root.current ? Theme.easing : Easing.InCubic
         }
     }
@@ -105,7 +106,7 @@ Item {
     // or given different durations per direction, that is exactly what happens.
     // Quicker than the travel, so the arriving page is solid well before it
     // finishes moving.
-    Behavior on opacity { NumberAnimation { duration: Theme.prefs.reducedMotion ? 0 : Theme.fast } }
+    Behavior on opacity { NumberAnimation { duration: Appearance.reducedMotion ? 0 : Theme.fast } }
 
     Flickable {
         id: flick

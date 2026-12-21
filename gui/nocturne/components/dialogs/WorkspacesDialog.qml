@@ -3,6 +3,7 @@ pragma ComponentBehavior: Bound
 import QtQuick
 import QtQuick.Controls
 import Nocturne
+import App
 import "../controls"
 
 // Every workspace, with what can be done to each. Built-in ones can be opened

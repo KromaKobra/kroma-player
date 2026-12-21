@@ -193,13 +193,15 @@ Column widths are one key per profile — `columns.queue`, `columns.library`,
 columns: its rows can drop the artwork, which changes the width the columns have
 to share out, and a layout object holds that budget for every table using it.
 
-`Theme.qml` reaches them through `import Kroma.Settings 1.0` rather than
-`settingsVM`, because a `pragma Singleton` cannot see root-context properties.
-`Theme.prefs` stays a real `QtObject` with real properties — `SettingsStore.value()`
-is a method, not a notifying property, so binding the interface to it directly
-would leave nothing able to repaint on an accent change. The properties are seeded
-from the store and written back on change, guarded until `Component.onCompleted`
-so a first launch does not write every default straight back.
+Three singletons in `App/` hold them: `Appearance` the look choices, `ViewPrefs`
+how each collection is shown, and `Session` where you were. They reach the store
+through `import Kroma.Settings 1.0` rather than `settingsVM`, because a
+`pragma Singleton` cannot see root-context properties. Each holds real properties
+— `SettingsStore.value()` is a method, not a notifying property, so binding the
+interface to it directly would leave nothing able to repaint on an accent change.
+The properties are seeded from the store and written back on change, guarded
+until `Component.onCompleted` so a first launch does not write every default
+straight back.
 
 This replaced a `nocturne.ini` inside this folder. That location could not be
 written in a packaged build, was never carried by a backup, and would have shipped
@@ -407,12 +409,18 @@ so opening Settings no longer probes audio devices nobody asked about.
 ```
 main.qml              Window, navigation, view switching, shortcuts, session
 gui.json              Package manifest
-Nocturne/             QML module — design tokens and primitives
+Nocturne/             QML module — design tokens and primitives; looks only
   Theme.qml             dark and light palettes, spacing, type, motion, accents
   Icons.qml             ~40 icons as inline SVG; no image files ship
+  Icon, IconButton, Pill, NocturneTooltip, EdgeScrollBar
+App/                  QML module — the app's own singletons and helpers
+  Appearance.qml        the listener's look choices: mode, accent, artwork, ambient,
+                        reduced motion
+  ViewPrefs.qml         sort orders, tile sizes, grid or list, compact rows
+  Session.qml           last page, settings tab, library face
   Fmt.qml               duration/date/count formatting
   TrackSelection.qml    the visible track lists and the one in use — see Selection
-  Icon, IconButton, Pill, NocturneTooltip
+  BrowsePanels, Clipboard, ScrollBarPriority
   WheelSteps.qml        wheel input read as whole steps, for the rail and tabs
   ScrollGesture.qml     Wayland finger-release momentum using Qt's native flick
   SizeWhileVisible.qml  page sizing that holds while hidden, so resizes skip it

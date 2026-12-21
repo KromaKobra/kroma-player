@@ -1,6 +1,7 @@
 import QtQuick
 import QtQuick.Controls
 import Nocturne
+import App
 import "../artwork"
 
 // The same native, pooled list is also used by TrackTable's specialized rows.

@@ -1,5 +1,6 @@
 import QtQuick
 import Nocturne
+import App
 import "../docking/Workspace.js" as Workspace
 import "../controls"
 import "../tracks"
@@ -36,8 +37,8 @@ FocusScope {
     // destinations or Home (13). Pages opened inside a tab need a loaded entity,
     // so what is saved is the tab's root, and the work pages need an import
     // session, so they are not reopened from only a saved index.
-    property int viewIndex: [13, Workspace.detailsView].includes(Theme.prefs.navIndex) ? Theme.prefs.navIndex
-        : Math.max(0, Math.min(Theme.prefs.navIndex, 5))
+    property int viewIndex: [13, Workspace.detailsView].includes(Session.navIndex) ? Session.navIndex
+        : Math.max(0, Math.min(Session.navIndex, 5))
     onViewIndexChanged: if (workspace?.ready && !_reporting) {
         go(viewIndex)
         live.report()
@@ -173,7 +174,7 @@ FocusScope {
     function go(index, then) {
         const route = { view: index }
         if (index === 3 || modelOf(index)) route.entityId = entityOf(index)
-        if (index === 4) route.libraryMode = Theme.prefs.libraryMode
+        if (index === 4) route.libraryMode = Session.libraryMode
         routes.navigate(route, { then: then })
         if (!workspace && then) then()
     }

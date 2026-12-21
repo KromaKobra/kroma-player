@@ -36,12 +36,13 @@ def wall(qt_app, tmp_path):
     harness.write_text(f'''
 import QtQuick
 import Nocturne
+import App
 import "{(directory / 'components' / 'library').as_uri()}"
 Window {{
     width: 800; height: 600; visible: true
     property bool reducedMotion: false
     property Item mask: grid.artMask
-    Binding {{ target: Theme.prefs; property: "reducedMotion"; value: reducedMotion }}
+    Binding {{ target: Appearance; property: "reducedMotion"; value: reducedMotion }}
     LibraryGrid {{
         id: grid
         objectName: "grid"

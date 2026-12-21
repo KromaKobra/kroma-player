@@ -2,6 +2,7 @@ pragma ComponentBehavior: Bound
 
 import QtQuick
 import Nocturne
+import App
 import Quilt as Q
 import Quilt.Style as S
 // The layout engine Quilt itself runs, from inside its library: what is worked out
@@ -938,7 +939,7 @@ Q.DockArea {
         if (value?.version === 1 && !store.sessionValue(key+".v1",""))
             store.setSessionValue(key+".v1",raw)
         const index = store.sessionValue("navIndex",13)
-        return Workspace.migrate(value, Workspace.destination([0,1,2,3,4,5,13].includes(index)?index:13,Theme.prefs.libraryMode))
+        return Workspace.migrate(value, Workspace.destination([0,1,2,3,4,5,13].includes(index)?index:13,Session.libraryMode))
     }
     function initialize(settings,host,nav) {
         store = settings

@@ -1,6 +1,7 @@
 import QtQuick
 import Nocturne
 
+import App
 // The owner stores only released gestures. Preview state and raw pointer width
 // live here, in one fixed coordinate system for both mirrored edges.
 MouseArea {

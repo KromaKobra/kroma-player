@@ -2,6 +2,7 @@ import QtQuick
 import QtQuick.Controls
 import QtQuick.Dialogs
 import Nocturne
+import App
 import "TrackColumns.js" as Catalog
 import "../artwork"
 import "../controls"
@@ -1922,7 +1923,7 @@ Item {
                     border.color: Theme.alpha(Theme.warning, 0.38)
 
                     Behavior on color {
-                        enabled: !rowItem._settling && !rowMouse.pressed && !Theme.prefs.reducedMotion
+                        enabled: !rowItem._settling && !rowMouse.pressed && !Appearance.reducedMotion
                         ColorAnimation { duration: Theme.fast }
                     }
                 }

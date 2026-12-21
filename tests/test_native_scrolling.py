@@ -501,7 +501,7 @@ def nested_surface(qt_app, monkeypatch):
     engine.warnings.connect(lambda entries: warnings.extend(w.toString() for w in entries))
     engine.loadData(b'''
 import QtQuick
-import Nocturne
+import App
 Window {
     visible: true; width: 600; height: 400
     Flickable {

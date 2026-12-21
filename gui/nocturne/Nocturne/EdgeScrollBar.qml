@@ -2,6 +2,7 @@ import QtQuick
 import QtQuick.Controls
 import Nocturne
 
+import App
 // A slim edge marker with a wider, stable mouse target along the thumb only.
 // Expanding it never changes the viewport or moves the content underneath it.
 ScrollBar {
@@ -42,10 +43,10 @@ ScrollBar {
             radius: width / 2
             color: Theme.alpha(Theme.text, root.pressed ? 0.5 : root.hovered ? 0.34 : 0.18)
             Behavior on width {
-                NumberAnimation { duration: Theme.prefs.reducedMotion ? 0 : Theme.fast; easing.type: Theme.easing }
+                NumberAnimation { duration: Appearance.reducedMotion ? 0 : Theme.fast; easing.type: Theme.easing }
             }
             Behavior on color {
-                ColorAnimation { duration: Theme.prefs.reducedMotion ? 0 : Theme.fast }
+                ColorAnimation { duration: Appearance.reducedMotion ? 0 : Theme.fast }
             }
         }
     }

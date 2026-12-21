@@ -1,6 +1,7 @@
 import QtQuick
 import QtQuick.Controls
 import Nocturne
+import App
 import Kroma.Library 1.0
 import "../controls"
 import "TrackColumns.js" as Catalog
@@ -517,7 +518,7 @@ WheelForwarder {
         readonly property int arrowSize: 10
         readonly property int arrowGap: 4
         readonly property int reserve: active ? arrowSize + arrowGap : 0
-        readonly property int motion: Theme.prefs.reducedMotion ? 0 : Theme.fast
+        readonly property int motion: Appearance.reducedMotion ? 0 : Theme.fast
 
         // The direction the chevron shows, held while the label is not the
         // sorted one. Every label is handed the list's direction, and without
@@ -587,7 +588,7 @@ WheelForwarder {
             // direction at once, so it never fades in mid-spin.
             Behavior on rotation {
                 enabled: arrow.opacity === 1
-                NumberAnimation { duration: Theme.prefs.reducedMotion ? 0 : Theme.normal
+                NumberAnimation { duration: Appearance.reducedMotion ? 0 : Theme.normal
                                   easing.type: Theme.easing }
             }
             Behavior on opacity { NumberAnimation { duration: sortLabel.motion } }

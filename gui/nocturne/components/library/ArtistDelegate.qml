@@ -1,6 +1,7 @@
 import QtQuick
 import Nocturne
 
+import App
 LibraryCard {
     required property int index
     required property var artistId

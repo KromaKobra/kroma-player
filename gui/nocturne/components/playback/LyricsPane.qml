@@ -1,6 +1,7 @@
 import QtQuick
 import QtQuick.Controls
 import Nocturne
+import App
 import "../controls"
 
 // The playing track's words: reading them, editing them, retiming them.

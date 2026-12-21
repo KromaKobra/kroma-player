@@ -2,8 +2,10 @@
 
 Reusable QML lives in folders named for its responsibility. Complete pages live
 in `../views/`, grouped by feature. `../main.qml` composes the window, shell,
-and destinations. The `../Nocturne/` module owns shared theme, icons, formatting,
-selection, clipboard, input helpers, and its existing public primitives.
+and destinations. The `../Nocturne/` module owns the theme, icons and its
+existing public primitives. The `../App/` module owns the listener's choices
+(`Appearance`, `ViewPrefs`, `Session`), formatting, selection, clipboard and
+input helpers.
 
 | Folder | Contents |
 | --- | --- |
@@ -26,7 +28,7 @@ metadata editing belongs in `editing/`; a generally reusable confirmation belong
 in `dialogs/`. Shared collection geometry belongs in `library/`, while track
 selection, row gestures, and column arithmetic belong in `tracks/`.
 
-Import `Nocturne` for the shared foundation. Types in the same directory resolve
+Import `Nocturne` for the theme and `App` for the app's singletons and helpers. Types in the same directory resolve
 automatically; import other component directories explicitly when using their
 types. For example, `tracks/TrackTable.qml` imports `../artwork` for cover art
 and `../library` for shared collection layouts. Views import the component groups

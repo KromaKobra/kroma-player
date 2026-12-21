@@ -2,6 +2,7 @@ import QtQuick
 import QtQuick.Controls
 import QtQuick.Window
 import Nocturne
+import App
 import "components/artwork"
 import "components/controls"
 import "components/dialogs"
@@ -37,11 +38,11 @@ Window {
     Binding {
         target: typeof artworkPaletteVM !== "undefined" ? artworkPaletteVM : null
         property: "coverHash"
-        value: Theme.prefs.followArtwork ? playerVM.current_track_cover_hash : ""
+        value: Appearance.followArtwork ? playerVM.current_track_cover_hash : ""
     }
 
     Binding {
-        target: Theme
+        target: Appearance
         property: "artworkPalette"
         value: typeof artworkPaletteVM !== "undefined" ? artworkPaletteVM.palette : ({})
     }
@@ -104,7 +105,7 @@ Window {
     AmbientBackdrop {
         anchors.fill: parent
         hash: playerVM.current_track_cover_hash
-        intensity: Theme.prefs.ambient ? 1.0 : 0.0
+        intensity: Appearance.ambient ? 1.0 : 0.0
     }
 
     // Pressing the background deselects. Everything the backdrop shows through
@@ -208,8 +209,8 @@ Window {
         onCollapsedChanged: if (mainWindow.workspace) mainWindow.workspace.changed()
         // The tab, not the page: an artist lights Artists, an editor its tab.
         currentIndex: content.routes.tab
-        libraryMode: Theme.prefs.libraryMode
-        reducedMotion: Theme.prefs.reducedMotion
+        libraryMode: Session.libraryMode
+        reducedMotion: Appearance.reducedMotion
         expandedWidth: settingsVM.sessionValue("window.sidebarWidth", 240)
         collapsed: settingsVM.sessionValue("window.sidebarCollapsed", false)
         maximumWidth: Math.min(360, mainWindow.width - (mainWindow.workspace

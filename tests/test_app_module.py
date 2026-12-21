@@ -1,0 +1,196 @@
+"""The listener's choices live in the GUI's ``App`` module, under the keys they always had.
+
+Phase 2 of docs/quilt/theme-migration.md moved them out of Nocturne's
+``Theme.prefs`` into three singletons: ``Appearance``, ``ViewPrefs`` and
+``Session``. Nothing about storage was meant to change, so these tests hold the
+contract the move had to keep: every key and default as before, durable choices
+in settings.json and session state in session.json, and nothing written just
+because the singletons were created.
+"""
+
+import copy
+import re
+from pathlib import Path
+
+import pytest
+from PySide6.QtCore import QUrl
+from PySide6.QtGui import QColor
+from PySide6.QtQml import QQmlComponent
+
+from conftest import GUI, REPO_ROOT, gui_engine
+
+PACKAGE = "nocturne"
+
+# Every key, its default, and the file it is kept in.
+APPEARANCE = {"accent": "aurora", "followArtwork": True, "themeMode": "system",
+              "ambient": True, "reducedMotion": False}
+VIEW_PREFS = {"librarySort": "", "librarySortAsc": False,
+              "artistSort": "trackCount", "artistSortAsc": False,
+              "albumSort": "trackCount", "albumSortAsc": False,
+              "playlistSort": "recentlyModified", "playlistSortAsc": False,
+              "artistTileSize": 170, "albumTileSize": 200, "songTileSize": 200, "playlistTileSize": 200,
+              "songGrid": False, "artistGrid": True, "albumGrid": True, "playlistGrid": True,
+              "songCompact": False, "artistCompact": False, "albumCompact": False, "playlistCompact": False,
+              "albumArtwork": False}
+SESSION = {"navIndex": 0, "settingsTab": 0, "libraryMode": 0}
+
+# Something other than the default for each, as a file written by an earlier run would hold.
+STORED = {
+    "accent": "ember", "followArtwork": False, "themeMode": "light", "ambient": False, "reducedMotion": True,
+    "librarySort": "title", "librarySortAsc": True, "artistSort": "name", "artistSortAsc": True,
+    "albumSort": "dateAdded", "albumSortAsc": True, "playlistSort": "name", "playlistSortAsc": True,
+    "artistTileSize": 150, "albumTileSize": 240, "songTileSize": 180, "playlistTileSize": 260,
+    "songGrid": True, "artistGrid": False, "albumGrid": False, "playlistGrid": False,
+    "songCompact": True, "artistCompact": True, "albumCompact": True, "playlistCompact": True,
+    "albumArtwork": True,
+}
+STORED_SESSION = {"navIndex": 4, "settingsTab": 2, "libraryMode": 1}
+
+HOLDER = b"""import QtQuick
+import Nocturne
+import App
+QtObject {
+    property QtObject appearance: Appearance
+    property QtObject viewPrefs: ViewPrefs
+    property QtObject session: Session
+    property color bg: Theme.bg
+    property color accent: Theme.accent
+    property color panelLine: Theme.panelLine
+}
+"""
+
+
+@pytest.fixture
+def store(qml_settings):
+    """The store behind ``Kroma.Settings``, put back as it was afterwards.
+
+    Every QML test in the process shares it, so this one starts each test from
+    documents of its own and leaves the others' alone.
+    """
+    store = qml_settings.store
+    saved = copy.deepcopy(store._settings), copy.deepcopy(store._session)
+    store._settings, store._session = {}, {}
+    yield store
+    store._settings, store._session = saved
+
+
+@pytest.fixture
+def load(qml_settings):
+    """Build a fresh engine, and with it fresh singletons that read the store anew."""
+    held = []
+    writes = []
+    qml_settings.valueChanged.connect(writes.append)
+
+    def load():
+        engine = gui_engine()
+        component = QQmlComponent(engine)
+        component.setData(HOLDER, QUrl.fromLocalFile(str(GUI / "__app_module.qml")))
+        holder = component.create()
+        assert holder is not None, component.errorString()
+        held.append((engine, component, holder))
+        return holder
+
+    yield load, writes
+    qml_settings.valueChanged.disconnect(writes.append)
+    for engine, component, holder in reversed(held):
+        del holder, component
+        engine.deleteLater()
+
+
+def values(obj, keys):
+    return {key: obj.property(key) for key in keys}
+
+
+def test_a_first_launch_reads_the_defaults_and_writes_nothing(store, load):
+    load, writes = load
+    holder = load()
+
+    assert values(holder.property("appearance"), APPEARANCE) == APPEARANCE
+    assert values(holder.property("viewPrefs"), VIEW_PREFS) == VIEW_PREFS
+    assert values(holder.property("session"), SESSION) == SESSION
+    assert writes == []
+    assert (store._settings, store._session) == ({}, {})
+
+
+def test_a_launch_over_existing_files_reads_them_and_leaves_them_unchanged(store, load):
+    load, writes = load
+    for key, value in STORED.items():
+        store.gui_set(PACKAGE, key, value)
+    for key, value in STORED_SESSION.items():
+        store.session_gui_set(PACKAGE, key, value)
+    before = copy.deepcopy(store._settings), copy.deepcopy(store._session)
+
+    holder = load()
+
+    assert values(holder.property("appearance"), APPEARANCE) == {k: STORED[k] for k in APPEARANCE}
+    assert values(holder.property("viewPrefs"), VIEW_PREFS) == {k: STORED[k] for k in VIEW_PREFS}
+    assert values(holder.property("session"), SESSION) == STORED_SESSION
+    assert writes == []
+    assert (store._settings, store._session) == before
+
+
+@pytest.mark.parametrize("singleton, key, value, session", [
+    ("appearance", "accent", "bloom", False),
+    ("appearance", "reducedMotion", True, False),
+    ("viewPrefs", "albumTileSize", 260, False),
+    ("viewPrefs", "artistSortAsc", True, False),
+    ("session", "navIndex", 5, True),
+    ("session", "libraryMode", 2, True),
+])
+def test_a_change_is_kept_under_its_key_in_its_file(store, load, singleton, key, value, session):
+    load, _ = load
+    holder = load()
+
+    holder.property(singleton).setProperty(key, value)
+
+    kept, other = (store.session_gui_get, store.gui_get) if session else (store.gui_get, store.session_gui_get)
+    assert kept(PACKAGE, key) == value
+    assert other(PACKAGE, key) is None
+
+
+def test_theme_draws_with_the_listeners_choices(store, load):
+    """Theme holds looks only, and picks its tones from Appearance."""
+    load, _ = load
+    holder = load()
+    appearance = holder.property("appearance")
+    appearance.setProperty("followArtwork", False)
+
+    appearance.setProperty("themeMode", "dark")
+    assert holder.property("bg") == QColor("#08090D")
+    appearance.setProperty("themeMode", "light")
+    assert appearance.property("isLight")
+    assert holder.property("bg") == QColor("#F1F2F7")
+
+    appearance.setProperty("accent", "ember")
+    assert holder.property("accent") == QColor("#D2451A")
+    appearance.setProperty("artworkPalette", {"a": "#112233", "b": "#223344", "la": "#334455", "lb": "#445566"})
+    assert holder.property("accent") == QColor("#D2451A"), "not following the artwork"
+    appearance.setProperty("followArtwork", True)
+    assert holder.property("accent") == QColor("#334455")
+
+    appearance.setProperty("ambient", True)
+    over_artwork = holder.property("panelLine")
+    appearance.setProperty("ambient", False)
+    assert holder.property("panelLine").alphaF() < over_artwork.alphaF(), "softer over solid panels"
+
+
+def test_theme_prefs_appears_nowhere():
+    """A guard from the migration plan: the choices left Theme for good.
+
+    It covers the GUI package, the tests and the scripts. The design notes
+    under docs/ describe earlier code and may still quote it.
+    """
+    roots = [GUI, REPO_ROOT / "tests", REPO_ROOT / "scripts"]
+    found = [str(path.relative_to(REPO_ROOT))
+             for root in roots for path in root.rglob("*")
+             if path.is_file() and path.suffix in {".qml", ".js", ".py", ".md", ""}
+             and path != Path(__file__) and "__pycache__" not in path.parts
+             and "Theme.prefs" in path.read_text(encoding="utf-8", errors="ignore")]
+    assert found == []
+
+
+def test_the_theme_module_keeps_no_settings():
+    """Nocturne holds looks. Storing a choice is App's job."""
+    found = [path.name for path in (GUI / "Nocturne").glob("*.qml")
+             if re.search(r"^import Kroma\.Settings", path.read_text(encoding="utf-8"), re.M)]
+    assert found == []

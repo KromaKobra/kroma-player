@@ -1,6 +1,7 @@
 import QtQuick
 import Kroma.Library 1.0
 import Nocturne
+import App
 import "../docking/Workspace.js" as Workspace
 
 // Navigation for live workspaces, where every page is a panel of its own. Nothing
@@ -57,8 +58,8 @@ QtObject {
         // The start page is only there for lack of Home, and has no entry.
         const root = Workspace.viewOf(dock.inUse === "start" ? "home"
             : Workspace.collection(dock.browserAt(dock.inUse)?.kind ?? dock.inUse))
-        tab = Theme.prefs.navIndex = root.view
-        if (root.libraryMode !== undefined) Theme.prefs.libraryMode = root.libraryMode
+        tab = Session.navIndex = root.view
+        if (root.libraryMode !== undefined) Session.libraryMode = root.libraryMode
     }
 
     // ------------------------------------------------------------ what shows what
@@ -67,7 +68,7 @@ QtObject {
         return route.entityId > 0 ? Workspace.kindOf(route.view) : ""
     }
     function pageOf(route) {
-        return Workspace.destination(route.view, route.libraryMode ?? Theme.prefs.libraryMode)
+        return Workspace.destination(route.view, route.libraryMode ?? Session.libraryMode)
     }
     function entityIn(id) {
         return dock.browserAt(id)?.entity ?? content.entityOf(Workspace.viewOf(id)?.view ?? -1)

@@ -66,11 +66,13 @@ backend may accept, normalise, or reject a change; it remains authoritative.
 Numeric editors support typing, Up/Down, bounds, and Escape to discard an edit.
 Switches, buttons, choices, and sliders support native keyboard interaction.
 Descriptions are also exposed to accessibility APIs. Setting transitions and
-switch motion respect `Theme.prefs.reducedMotion`.
+switch motion respect `Appearance.reducedMotion`.
 
 Keep a restart requirement or prerequisite close to the setting it affects.
 Do not add controls for behaviour the backend does not implement. GUI-only
-preferences belong to `Theme.prefs`; playback, import, plugins, and system
+preferences belong to the singletons in `App/`: `Appearance` for how the app
+looks, `ViewPrefs` for how a collection is shown, `Session` for where you were.
+Playback, import, plugins, and system
 settings go through their existing view models.
 
 ## Verification

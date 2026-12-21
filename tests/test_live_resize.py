@@ -47,7 +47,7 @@ def mask_probe(qt_app):
     engine.loadData(b'''
 import QtQuick
 import QtQuick.Window
-import Nocturne
+import App
 import "components/artwork"
 Window {
     id: probe

@@ -1,6 +1,7 @@
 import QtQuick
 import Nocturne
 
+import App
 // Who is on a record, as a stack of faces, in the hero beside the track count.
 //
 // An album has no artist of its own — the backend is emphatic about why it must

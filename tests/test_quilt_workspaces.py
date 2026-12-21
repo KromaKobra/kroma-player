@@ -776,7 +776,7 @@ def test_switching_over_and_over_leaves_nothing_behind(shell, library):
     shell.open("playlist", 1)
     shell.dock.saveWorkspace("Panels")
     bus, cache = library.get_service("event_bus"), library.get_service("row_cache")
-    priority = shell.engine.singletonInstance("Nocturne", "ScrollBarPriority")
+    priority = shell.engine.singletonInstance("App", "ScrollBarPriority")
     # ScrollBarPriority.covers reads Window.window only for visible bars.
     # Create that lazy attached object for every bar at both measurements,
     # independent of which scrollbar has received a hit test by then.
@@ -792,7 +792,7 @@ def test_switching_over_and_over_leaves_nothing_behind(shell, library):
         assert not attach.hasError(), attach.error().toString()
         return (len(shell.window.findChildren(QObject)),
                 sum(len(handlers) for handlers in bus._subscribers.values()), len(cache._lists),
-                len(js(shell.engine.singletonInstance("Nocturne", "TrackSelection").property("tables"))))
+                len(js(shell.engine.singletonInstance("App", "TrackSelection").property("tables"))))
 
     def cycle():
         for name in ("listening", "own-1", "library", "default"):

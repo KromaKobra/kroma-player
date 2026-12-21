@@ -1,6 +1,7 @@
 import QtQuick
 import QtQuick.Controls
 import Nocturne
+import App
 import "../../components/controls"
 import "../../components/settings"
 import "tabs"
@@ -26,7 +27,7 @@ Item {
             return
         searchField.clear()
         currentTab = index
-        Theme.prefs.settingsTab = index
+        Session.settingsTab = index
     }
 
     // Owned here and nowhere else. SettingsTabBar draws this and asks for
@@ -36,7 +37,7 @@ Item {
     // Clamped on the way in, the way main.qml clamps navIndex: a hand-edited
     // ini, or a downgrade from a Nocturne with more tabs than this one.
     property int currentTab: Math.max(
-        0, Math.min(tabLabels.length - 1, Theme.prefs.settingsTab))
+        0, Math.min(tabLabels.length - 1, Session.settingsTab))
 
     readonly property bool compact: width < 850
     property var searchResults: []
@@ -139,7 +140,7 @@ Item {
         onSelected: function(index) {
             searchField.clear()
             root.currentTab = index
-            Theme.prefs.settingsTab = index
+            Session.settingsTab = index
         }
     }
 

@@ -3,6 +3,7 @@ pragma ComponentBehavior: Bound
 import QtQuick
 import QtQuick.Layouts
 import Nocturne
+import App
 import Quilt as Q
 import Quilt.Controls as C
 import Quilt.Style as S
@@ -52,7 +53,7 @@ Window {
     title: "Nocturne on Quilt · Showcase"
 
     Binding {
-        target: Theme
+        target: Appearance
         property: "artworkPalette"
         value: window.palettes[window.cover] || ({})
     }
@@ -146,7 +147,7 @@ Window {
     AmbientBackdrop {
         anchors.fill: parent
         hash: window.covers[window.cover] || ""
-        intensity: Theme.prefs.ambient ? 1 : 0
+        intensity: Appearance.ambient ? 1 : 0
     }
 
     // -------------------------------------------------------------- title bar
@@ -202,14 +203,14 @@ Window {
                 id: modeMenu
                 title: "Mode"
                 Instantiator {
-                    model: Theme.modeKeys
+                    model: Appearance.modeKeys
                     delegate: S.Action {
                         required property string modelData
                         required property int index
-                        text: Theme.modeLabels[index]
+                        text: Appearance.modeLabels[index]
                         checkable: true
-                        checked: Theme.prefs.themeMode === modelData
-                        onTriggered: Theme.setMode(modelData)
+                        checked: Appearance.themeMode === modelData
+                        onTriggered: Appearance.setMode(modelData)
                     }
                     onObjectAdded: (index, object) => modeMenu.insertAction(index, object as S.Action)
                 }
@@ -223,8 +224,8 @@ Window {
                         required property string modelData
                         text: Theme.accentTable[modelData].label
                         checkable: true
-                        checked: Theme.prefs.accent === modelData
-                        onTriggered: Theme.setAccent(modelData)
+                        checked: Appearance.accent === modelData
+                        onTriggered: Appearance.setAccent(modelData)
                     }
                     onObjectAdded: (index, object) => accentMenu.insertAction(index, object as S.Action)
                 }
@@ -233,20 +234,20 @@ Window {
             S.Action {
                 text: "Follow the artwork"
                 checkable: true
-                checked: Theme.prefs.followArtwork
-                onTriggered: Theme.prefs.followArtwork = !Theme.prefs.followArtwork
+                checked: Appearance.followArtwork
+                onTriggered: Appearance.followArtwork = !Appearance.followArtwork
             }
             S.Action {
                 text: "Ambient backdrop"
                 checkable: true
-                checked: Theme.prefs.ambient
-                onTriggered: Theme.prefs.ambient = !Theme.prefs.ambient
+                checked: Appearance.ambient
+                onTriggered: Appearance.ambient = !Appearance.ambient
             }
             S.Action {
                 text: "Reduce motion"
                 checkable: true
-                checked: Theme.prefs.reducedMotion
-                onTriggered: Theme.prefs.reducedMotion = !Theme.prefs.reducedMotion
+                checked: Appearance.reducedMotion
+                onTriggered: Appearance.reducedMotion = !Appearance.reducedMotion
             }
             S.MenuSeparator { }
             S.Action {
@@ -297,9 +298,9 @@ Window {
                 C.SegmentedButton {
                     objectName: "mode"
                     width: parent.width
-                    model: Theme.modeKeys.map((key, i) => ({ text: Theme.modeLabels[i], value: key }))
-                    value: Theme.prefs.themeMode
-                    onEdited: key => Theme.setMode(key)
+                    model: Appearance.modeKeys.map((key, i) => ({ text: Appearance.modeLabels[i], value: key }))
+                    value: Appearance.themeMode
+                    onEdited: key => Appearance.setMode(key)
                 }
 
                 SectionLabel { text: "ACCENT"; topPadding: Theme.gap }
@@ -307,8 +308,8 @@ Window {
                     objectName: "accent"
                     width: parent.width
                     model: Theme.accentKeys.map(key => ({ text: Theme.accentTable[key].label, value: key }))
-                    value: Theme.prefs.accent
-                    onEdited: key => Theme.setAccent(key)
+                    value: Appearance.accent
+                    onEdited: key => Appearance.setAccent(key)
                 }
 
                 SectionLabel { text: "BACKDROP"; topPadding: Theme.gap }
@@ -326,8 +327,8 @@ Window {
                         required property var modelData
                         width: parent.width
                         text: modelData[1]
-                        checked: Theme.prefs[modelData[0]]
-                        onEdited: value => Theme.prefs[modelData[0]] = value
+                        checked: Appearance[modelData[0]]
+                        onEdited: value => Appearance[modelData[0]] = value
                     }
                 }
                 Caption {
@@ -650,7 +651,7 @@ Window {
                     C.ColorField {
                         Layout.preferredWidth: 280
                         value: track.tint
-                        swatches: Theme.accentKeys.map(key => Theme.accentOf(key))
+                        swatches: Theme.accentKeys.map(key => Appearance.accentOf(key))
                         onEdited: colour => track.tint = colour
                     }
                     Name { text: "Date" }
@@ -880,7 +881,7 @@ Window {
                 id: inspector
                 anchors.fill: parent
                 // The fades at either end, over the sidebar's material.
-                background: Theme.prefs.ambient ? "transparent" : Theme.panelBg
+                background: Appearance.ambient ? "transparent" : Theme.panelBg
 
                 C.PropertyRow {
                     label: "Title"
@@ -962,7 +963,7 @@ Window {
                         label: "Tint"
                         C.ColorField {
                             value: track.tint
-                            swatches: Theme.accentKeys.map(key => Theme.accentOf(key))
+                            swatches: Theme.accentKeys.map(key => Appearance.accentOf(key))
                             onEdited: colour => track.tint = colour
                         }
                     }

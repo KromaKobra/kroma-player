@@ -1,6 +1,7 @@
 import QtQuick
 import QtQuick.Controls
 import Nocturne
+import App
 import "../controls"
 import "../tracks"
 import "../tracks/TrackColumns.js" as Catalog
@@ -68,10 +69,10 @@ Item {
         onOpenRequested: root.openRequested(root.menuEntity.id, root.menuEntity.coverHash)
         onEditRequested: root.editRequested(root.menuEntity.id)
     }
-    readonly property int headerHeight: !Theme.prefs[viewKey + "Grid"] && columnLayout && count > 0 ? 24 : 0
+    readonly property int headerHeight: !ViewPrefs[viewKey + "Grid"] && columnLayout && count > 0 ? 24 : 0
     readonly property real leadWidth: Catalog.NUM_W + Theme.gap
         + (activeView && activeView.listMode ? activeView.artSize
-           : Theme.prefs[viewKey + "Compact"] ? 30 : 48) + Theme.gap
+           : ViewPrefs[viewKey + "Compact"] ? 30 : 48) + Theme.gap
     function pushBudget() {
         if (columnLayout) columnLayout.setBudget(collection.width - 16 - leadWidth, Theme.gap)
     }
@@ -83,7 +84,7 @@ Item {
     property bool roundArtwork: false
     property real artworkRadius: Theme.radiusLg
     readonly property int count: collection.count
-    readonly property int tileSize: Math.max(120, Math.min(300, Theme.prefs[viewKey + "TileSize"]))
+    readonly property int tileSize: Math.max(120, Math.min(300, ViewPrefs[viewKey + "TileSize"]))
     function openOptions(anchor) { options.openFor(anchor) }
     function openSort(anchor) { sortMenu.openFor(anchor) }
 
@@ -94,8 +95,8 @@ Item {
         root.model.refresh()
     }
 
-    Binding { target: root.model; property: "sortField"; value: Theme.prefs[root.viewKey + "Sort"] }
-    Binding { target: root.model; property: "sortAscending"; value: Theme.prefs[root.viewKey + "SortAsc"] }
+    Binding { target: root.model; property: "sortField"; value: ViewPrefs[root.viewKey + "Sort"] }
+    Binding { target: root.model; property: "sortAscending"; value: ViewPrefs[root.viewKey + "SortAsc"] }
 
     ViewOptionsMenu {
         id: options
@@ -125,11 +126,11 @@ Item {
         titleFields: root.viewKey === "album" ? ["name", "primaryArtists"] : ["name"]
         sortDirections: ({name: true, primaryArtists: true, trackCount: false,
                           totalDuration: false, isComplete: false, releaseDate: false})
-        sortField: Theme.prefs[root.viewKey + "Sort"]
-        sortAscending: Theme.prefs[root.viewKey + "SortAsc"]
+        sortField: ViewPrefs[root.viewKey + "Sort"]
+        sortAscending: ViewPrefs[root.viewKey + "SortAsc"]
         onSortRequested: function(field, ascending) {
-            Theme.prefs[root.viewKey + "SortAsc"] = ascending
-            Theme.prefs[root.viewKey + "Sort"] = field
+            ViewPrefs[root.viewKey + "SortAsc"] = ascending
+            ViewPrefs[root.viewKey + "Sort"] = field
         }
         target: root.activeView && root.activeView.listMode ? root.activeView : null
     }
@@ -149,8 +150,8 @@ Item {
         delegate: root.delegate
         viewObjectName: root.viewKey + "CollectionView"
         scrollBarInset: Theme.gapXl
-        listMode: !Theme.prefs[root.viewKey + "Grid"]
-        compact: Theme.prefs[root.viewKey + "Compact"]
+        listMode: !ViewPrefs[root.viewKey + "Grid"]
+        compact: ViewPrefs[root.viewKey + "Compact"]
         tileSize: root.tileSize
         artworkRadius: root.artworkRadius
         roundArtwork: root.roundArtwork

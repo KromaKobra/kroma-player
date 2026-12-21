@@ -2,6 +2,7 @@ import QtQuick
 import QtQuick.Controls
 import QtQuick.Dialogs
 import Nocturne
+import App
 import "../controls"
 
 // Copying a collection's audio out to a folder the user owns. Format,

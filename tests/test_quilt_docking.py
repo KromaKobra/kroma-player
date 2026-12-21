@@ -18,7 +18,7 @@ script = load_script()
 @pytest.fixture
 def preview(qt_app, rcc, tmp_path):  # noqa: F811
     engine, window = script.build_engine(tmp_path, dock=True)
-    prefs = script.theme_prefs(engine)
+    prefs = script.appearance(engine)
     original = prefs.property("reducedMotion")
     prefs.setProperty("reducedMotion", True)
     window.requestActivate()

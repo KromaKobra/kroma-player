@@ -2,6 +2,7 @@ import QtQuick
 import QtQuick.Controls
 import Kroma.Library 1.0
 import Nocturne
+import App
 import "../../components/controls"
 import "../../components/library"
 import "../../components/tracks"
@@ -29,14 +30,14 @@ Item {
     signal openAlbumRequested(int albumId)
 
     // Sidebar collection identity is independent of each display preference.
-    readonly property bool artistsMode: !workspace && Theme.prefs.libraryMode === 1
-    readonly property bool albumsMode: !workspace && Theme.prefs.libraryMode === 2
+    readonly property bool artistsMode: !workspace && Session.libraryMode === 1
+    readonly property bool albumsMode: !workspace && Session.libraryMode === 2
     // Collection identity is independent of its display layout.
     readonly property bool collectionMode: artistsMode || albumsMode
 
     // Sidebar destinations can switch library faces while this page is active.
     Connections {
-        target: Theme.prefs
+        target: Session
         function onLibraryModeChanged() {
             if (root.active && root.artistsMode && artistCollection)
                 artistCollection.refresh()
@@ -58,13 +59,13 @@ Item {
     // apart from the chosen sort rather than stored as one, so the headers can
     // tell "sorted by date added" (an arrow) from "not sorted" (none).
     readonly property string defaultSort: "stashedDate"
-    readonly property bool sortChosen: Theme.prefs.librarySort !== ""
-    readonly property string effectiveSort: sortChosen ? Theme.prefs.librarySort : defaultSort
-    readonly property bool effectiveAscending: sortChosen && Theme.prefs.librarySortAsc
+    readonly property bool sortChosen: ViewPrefs.librarySort !== ""
+    readonly property string effectiveSort: sortChosen ? ViewPrefs.librarySort : defaultSort
+    readonly property bool effectiveAscending: sortChosen && ViewPrefs.librarySortAsc
 
     function chooseSort(field, ascending) {
-        Theme.prefs.librarySortAsc = ascending
-        Theme.prefs.librarySort = field
+        ViewPrefs.librarySortAsc = ascending
+        ViewPrefs.librarySort = field
     }
 
     // The library's own list, declared here rather than borrowed from searchVM:
@@ -103,7 +104,7 @@ Item {
             onPlayRequested: playerVM.replaceQueueAndPlayEntries(libraryTable.entriesFor(libraryTracks.trackIds()))
             onShuffleRequested: playerVM.replaceQueueAndPlayEntries(
                                     libraryTable.entriesFor(root.shuffled(libraryTracks.trackIds())))
-            showSort: Theme.prefs.songGrid || !libraryTable.columnLayout
+            showSort: ViewPrefs.songGrid || !libraryTable.columnLayout
             onSortRequested: sortMenu.popup(sortAnchor,
                                             sortAnchor.width - sortMenu.width,
                                             sortAnchor.height + Theme.gapXs)
@@ -145,15 +146,15 @@ Item {
         mode: "library"
         activationAction: "edit"
         gridAvailable: true
-        gridMode: Theme.prefs.songGrid
-        tileSize: Theme.prefs.songTileSize
-        rowHeight: Theme.prefs.songCompact ? 40 : Theme.rowHeight
+        gridMode: ViewPrefs.songGrid
+        tileSize: ViewPrefs.songTileSize
+        rowHeight: ViewPrefs.songCompact ? 40 : Theme.rowHeight
         listVM: libraryTracks
         showIndex: true
         // The catalog is constant, so this is worked out once.
         sortDirections: Catalog.sortDirections(libraryVM.fields)
-        sortField: Theme.prefs.librarySort
-        sortAscending: Theme.prefs.librarySortAsc
+        sortField: ViewPrefs.librarySort
+        sortAscending: ViewPrefs.librarySortAsc
         onSortRequested: (field, ascending) => root.chooseSort(field, ascending)
         // Not just about painting: TrackTable claims TrackSelection on becoming
         // active, so a table left active behind the grid would keep Escape,
@@ -167,7 +168,7 @@ Item {
 
         opacity: root.collectionMode ? 0 : 1
         visible: opacity > 0
-        Behavior on opacity { NumberAnimation { duration: Theme.prefs.reducedMotion ? 0 : Theme.normal } }
+        Behavior on opacity { NumberAnimation { duration: Appearance.reducedMotion ? 0 : Theme.normal } }
     }
     SizeWhileVisible { target: libraryTable; width: root.width; height: root.height - header.height }
 
@@ -212,7 +213,7 @@ Item {
 
         opacity: root.workspace || root.artistsMode ? 1 : 0
         visible: opacity > 0
-        Behavior on opacity { NumberAnimation { duration: Theme.prefs.reducedMotion ? 0 : Theme.normal } }
+        Behavior on opacity { NumberAnimation { duration: Appearance.reducedMotion ? 0 : Theme.normal } }
     }
     SizeWhileVisible { target: artistCollection; width: artistCollection.parent?.width ?? 0; height: root.workspace ? (artistCollection.parent?.height ?? 0) - artistHeader.height : root.height - header.height }
 
@@ -255,7 +256,7 @@ Item {
 
         opacity: root.workspace || root.albumsMode ? 1 : 0
         visible: opacity > 0
-        Behavior on opacity { NumberAnimation { duration: Theme.prefs.reducedMotion ? 0 : Theme.normal } }
+        Behavior on opacity { NumberAnimation { duration: Appearance.reducedMotion ? 0 : Theme.normal } }
     }
     SizeWhileVisible { target: albumCollection; width: albumCollection.parent?.width ?? 0; height: root.workspace ? (albumCollection.parent?.height ?? 0) - albumHeader.height : root.height - header.height }
 

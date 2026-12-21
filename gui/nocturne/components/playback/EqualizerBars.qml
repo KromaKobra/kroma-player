@@ -1,6 +1,7 @@
 import QtQuick
 import Nocturne
 
+import App
 // Animated three-bar level meter marking the row that is playing. Pauses with
 // the music, which makes the paused state readable at a glance.
 Row {
@@ -33,7 +34,7 @@ Row {
             height: root.maxHeight * modelData.min
 
             SequentialAnimation on height {
-                running: root.playing && root.visible && !Theme.prefs.reducedMotion
+                running: root.playing && root.visible && !Appearance.reducedMotion
                 loops: Animation.Infinite
                 alwaysRunToEnd: false
 
@@ -60,7 +61,7 @@ Row {
             }
 
             Behavior on height {
-                enabled: !root.playing && !Theme.prefs.reducedMotion
+                enabled: !root.playing && !Appearance.reducedMotion
                 NumberAnimation { duration: Theme.normal; easing.type: Theme.easing }
             }
         }

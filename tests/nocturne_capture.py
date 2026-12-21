@@ -107,8 +107,9 @@ def test_capture(qt_app, db, isolated_library_root, monkeypatch):
     probe = QQmlComponent(engine)
     probe.setData(b'''import QtQuick
 import Nocturne
+import App
 QtObject {
-    property QtObject prefs: Theme.prefs
+    property QtObject prefs: Appearance
     property color accent: Theme.accent
     property bool moving: LiveResize.active
 }''', QUrl())

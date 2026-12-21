@@ -1,6 +1,7 @@
 import QtQuick
 import QtQuick.Controls
 import Nocturne
+import App
 import "../../components/artwork"
 import "../../components/controls"
 import "../../components/dialogs"

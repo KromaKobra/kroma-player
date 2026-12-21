@@ -2,6 +2,7 @@ import QtQuick
 import QtQuick.Controls
 import Nocturne
 
+import App
 // Stops represent column counts, so every movement changes the visible grid.
 // Store the resulting target width so the preference survives window resizing.
 Row {

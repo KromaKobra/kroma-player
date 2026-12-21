@@ -2,6 +2,7 @@ import QtQuick
 import QtQuick.Controls
 import Nocturne
 
+import App
 // Text input with an optional leading icon and a clear button.
 Item {
     id: root

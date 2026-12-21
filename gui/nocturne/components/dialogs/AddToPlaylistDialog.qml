@@ -1,6 +1,7 @@
 import QtQuick
 import QtQuick.Controls
 import Nocturne
+import App
 import "../controls"
 
 // Pick a playlist for the given tracks, or type a name to create one.

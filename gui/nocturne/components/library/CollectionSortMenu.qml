@@ -1,6 +1,7 @@
 import QtQuick
 import QtQuick.Controls
 import Nocturne
+import App
 import "../controls"
 
 // The same collection sorts are available from grid menus and list headers.
@@ -19,57 +20,57 @@ NocturneMenu {
     MenuRow {
         objectName: root.viewKey + "Sort_trackCount"
         text: "Most tracks"
-        iconName: Theme.prefs[root.viewKey + "Sort"] === "trackCount" ? "check" : ""
-        onTriggered: Theme.prefs[root.viewKey + "Sort"] = "trackCount"
+        iconName: ViewPrefs[root.viewKey + "Sort"] === "trackCount" ? "check" : ""
+        onTriggered: ViewPrefs[root.viewKey + "Sort"] = "trackCount"
     }
     MenuRow {
         objectName: root.viewKey + "Sort_name"
         text: "Name"
-        iconName: Theme.prefs[root.viewKey + "Sort"] === "name" ? "check" : ""
-        onTriggered: Theme.prefs[root.viewKey + "Sort"] = "name"
+        iconName: ViewPrefs[root.viewKey + "Sort"] === "name" ? "check" : ""
+        onTriggered: ViewPrefs[root.viewKey + "Sort"] = "name"
     }
     MenuRow {
         objectName: root.viewKey + "Sort_dateAdded"
         text: "Date added"
-        iconName: Theme.prefs[root.viewKey + "Sort"] === "dateAdded" ? "check" : ""
-        onTriggered: Theme.prefs[root.viewKey + "Sort"] = "dateAdded"
+        iconName: ViewPrefs[root.viewKey + "Sort"] === "dateAdded" ? "check" : ""
+        onTriggered: ViewPrefs[root.viewKey + "Sort"] = "dateAdded"
     }
     MenuRow {
         objectName: root.viewKey + "Sort_recentlyModified"
         text: "Recently modified"
         visible: root.viewKey === "playlist"; height: visible ? implicitHeight : 0
-        iconName: Theme.prefs[root.viewKey + "Sort"] === "recentlyModified" ? "check" : ""
+        iconName: ViewPrefs[root.viewKey + "Sort"] === "recentlyModified" ? "check" : ""
         onTriggered: {
-            Theme.prefs[root.viewKey + "SortAsc"] = false
-            Theme.prefs[root.viewKey + "Sort"] = "recentlyModified"
+            ViewPrefs[root.viewKey + "SortAsc"] = false
+            ViewPrefs[root.viewKey + "Sort"] = "recentlyModified"
         }
     }
     MenuRow {
         objectName: root.viewKey + "Sort_totalDuration"
         text: "Total time"
-        iconName: Theme.prefs[root.viewKey + "Sort"] === "totalDuration" ? "check" : ""
-        onTriggered: Theme.prefs[root.viewKey + "Sort"] = "totalDuration"
+        iconName: ViewPrefs[root.viewKey + "Sort"] === "totalDuration" ? "check" : ""
+        onTriggered: ViewPrefs[root.viewKey + "Sort"] = "totalDuration"
     }
     MenuRow {
         objectName: root.viewKey + "Sort_primaryArtists"
         text: "Primary artists"
         visible: root.viewKey === "album"; height: visible ? implicitHeight : 0
-        iconName: Theme.prefs[root.viewKey + "Sort"] === "primaryArtists" ? "check" : ""
-        onTriggered: Theme.prefs[root.viewKey + "Sort"] = "primaryArtists"
+        iconName: ViewPrefs[root.viewKey + "Sort"] === "primaryArtists" ? "check" : ""
+        onTriggered: ViewPrefs[root.viewKey + "Sort"] = "primaryArtists"
     }
     MenuRow {
         objectName: root.viewKey + "Sort_isComplete"
         text: "Complete albums"
         visible: root.viewKey === "album"; height: visible ? implicitHeight : 0
-        iconName: Theme.prefs[root.viewKey + "Sort"] === "isComplete" ? "check" : ""
-        onTriggered: Theme.prefs[root.viewKey + "Sort"] = "isComplete"
+        iconName: ViewPrefs[root.viewKey + "Sort"] === "isComplete" ? "check" : ""
+        onTriggered: ViewPrefs[root.viewKey + "Sort"] = "isComplete"
     }
     MenuRow {
         objectName: root.viewKey + "Sort_releaseDate"
         text: "Release date"
         visible: root.viewKey === "album"; height: visible ? implicitHeight : 0
-        iconName: Theme.prefs[root.viewKey + "Sort"] === "releaseDate" ? "check" : ""
-        onTriggered: Theme.prefs[root.viewKey + "Sort"] = "releaseDate"
+        iconName: ViewPrefs[root.viewKey + "Sort"] === "releaseDate" ? "check" : ""
+        onTriggered: ViewPrefs[root.viewKey + "Sort"] = "releaseDate"
     }
     MenuSeparator {}
     MenuRow {
@@ -77,17 +78,17 @@ NocturneMenu {
         ButtonGroup.group: directions
         text: "Ascending"
         checkable: true
-        checked: Theme.prefs[root.viewKey + "SortAsc"]
+        checked: ViewPrefs[root.viewKey + "SortAsc"]
         iconName: checked ? "check" : ""
-        onTriggered: Theme.prefs[root.viewKey + "SortAsc"] = true
+        onTriggered: ViewPrefs[root.viewKey + "SortAsc"] = true
     }
     MenuRow {
         objectName: root.viewKey + "SortDescending"
         ButtonGroup.group: directions
         text: "Descending"
         checkable: true
-        checked: !Theme.prefs[root.viewKey + "SortAsc"]
+        checked: !ViewPrefs[root.viewKey + "SortAsc"]
         iconName: checked ? "check" : ""
-        onTriggered: Theme.prefs[root.viewKey + "SortAsc"] = false
+        onTriggered: ViewPrefs[root.viewKey + "SortAsc"] = false
     }
 }

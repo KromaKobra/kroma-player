@@ -1,6 +1,7 @@
 import QtQuick
 import QtQuick.Controls
 import Nocturne
+import App
 import "../controls"
 
 // Owners declare their existing actions normally. Append display controls once
@@ -9,7 +10,7 @@ NocturneMenu {
     id: root
     required property string viewKey
     property real viewportWidth: 0
-    readonly property bool gridMode: Theme.prefs[viewKey + "Grid"]
+    readonly property bool gridMode: ViewPrefs[viewKey + "Grid"]
     // Whether anything the owner declared is showing above the display
     // controls. Off, the separator between the two goes too, rather than
     // opening the menu on a rule with nothing above it.
@@ -30,7 +31,7 @@ NocturneMenu {
         objectName: root.viewKey + "LayoutOption"
         text: root.gridMode ? "Switch to list view" : "Switch to grid view"
         iconName: root.gridMode ? "navPlaylist" : "library"
-        onTriggered: Theme.prefs[root.viewKey + "Grid"] = !root.gridMode
+        onTriggered: ViewPrefs[root.viewKey + "Grid"] = !root.gridMode
     }
     property MenuItem compactOption: MenuRow {
         objectName: root.viewKey + "CompactOption"
@@ -38,9 +39,9 @@ NocturneMenu {
         visible: !root.gridMode
         height: visible ? implicitHeight : 0
         checkable: true
-        checked: Theme.prefs[root.viewKey + "Compact"]
+        checked: ViewPrefs[root.viewKey + "Compact"]
         iconName: checked ? "check" : ""
-        onTriggered: Theme.prefs[root.viewKey + "Compact"] = !Theme.prefs[root.viewKey + "Compact"]
+        onTriggered: ViewPrefs[root.viewKey + "Compact"] = !ViewPrefs[root.viewKey + "Compact"]
     }
     property Item sizeOption: Item {
         visible: root.gridMode
@@ -59,9 +60,9 @@ NocturneMenu {
             x: 13; y: 27
             sliderWidth: 162
             viewportWidth: root.viewportWidth
-            tileSize: Math.max(120, Math.min(300, Theme.prefs[root.viewKey + "TileSize"]))
+            tileSize: Math.max(120, Math.min(300, ViewPrefs[root.viewKey + "TileSize"]))
             visible: true
-            onSizeRequested: function(size) { Theme.prefs[root.viewKey + "TileSize"] = size }
+            onSizeRequested: function(size) { ViewPrefs[root.viewKey + "TileSize"] = size }
         }
     }
     Component.onCompleted: {

@@ -1,6 +1,7 @@
 import QtQuick
 import QtQuick.Controls
 import Nocturne
+import App
 import "../../components/controls"
 import "../../components/search"
 import "../../components/tracks"

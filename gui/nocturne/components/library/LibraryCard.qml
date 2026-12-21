@@ -2,6 +2,7 @@ import QtQuick
 import QtQuick.Window
 import QtQuick.Controls
 import Nocturne
+import App
 import "../artwork"
 import "../playback"
 import "../tracks/TrackColumns.js" as Catalog
@@ -69,7 +70,7 @@ FocusScope {
         view: root.view
         active: root.visible && !root.pooled && !root.listMode && root.view !== null
                 && root.Window.window && root.Window.window.visible
-                && !Theme.prefs.reducedMotion
+                && !Appearance.reducedMotion
     }
     activeFocusOnTab: true
     Accessible.role: Accessible.ListItem

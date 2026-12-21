@@ -1,5 +1,6 @@
 import QtQuick
 import Nocturne
+import App
 import "../library"
 
 // Songs adapt track roles and actions to the same card as the other library tabs.

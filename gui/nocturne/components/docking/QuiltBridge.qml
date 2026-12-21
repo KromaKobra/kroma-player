@@ -2,6 +2,7 @@ pragma Singleton
 
 import QtQuick
 import Nocturne
+import App
 import Quilt.Style as S
 
 // Makes Nocturne the theme Quilt draws with. Give a window's DockArea the page
@@ -14,7 +15,7 @@ import Quilt.Style as S
 //     }
 //
 // One way only. S.Theme is written here and nowhere else, and nothing reads a
-// preference back from it, so Theme.prefs stays the only store.
+// preference back from it, so App's singletons stay the only store.
 //
 // A singleton because Quilt's controls read their spec until they are gone: one
 // owned by the window can be destroyed before them, and closing then crashes.
@@ -32,7 +33,7 @@ QtObject {
 
     readonly property list<QtObject> _bindings: [
         Binding { target: S.Theme; property: "spec"; value: root.page },
-        Binding { target: S.Theme; property: "reduceMotion"; value: Theme.prefs.reducedMotion },
+        Binding { target: S.Theme; property: "reduceMotion"; value: Appearance.reducedMotion },
         Binding { target: S.Theme; property: "toolTipDelay"; value: Theme.tooltipDelay }
     ]
 }

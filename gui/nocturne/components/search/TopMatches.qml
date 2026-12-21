@@ -1,5 +1,6 @@
 import QtQuick
 import Nocturne
+import App
 import "../artwork"
 
 // The few artists, albums and playlists whose *name* is what was typed
