@@ -46,7 +46,10 @@ def home_gui(qt_app, tmp_path):
     window = engine.rootObjects()[0]
     window.setProperty('viewIndex', 13)
     home = registry.get_service('home_view_model')
-    wait_for(lambda: home.state == 'ready' and bool(home.sections))
+    wait_for(lambda: home.state == 'ready' and any(one['filled'] for one in home.widgets.arrangement))
+    # Laid out as well, which a window does as it draws. A click that comes before goes nowhere.
+    scroll, last = (visual(window.contentItem(), name) for name in ('homeScroll', 'homeWidget_recently_added'))
+    wait_for(lambda: scroll.property('contentHeight') > last.y() + last.height() > 100)
     yield window, registry, ids, warnings
     persist_app_state(registry)
     window.close()
@@ -72,8 +75,8 @@ def visual(parent, name):
 
 def test_home_cold_start_and_card_play(home_gui):
     window, registry, ids, warnings = home_gui
-    assert visual(window.contentItem(), 'homeShelf_recently_added') is not None
-    assert visual(window.contentItem(), 'homeShelf_recently_played') is None
+    assert visual(window.contentItem(), 'homeWidget_recently_added').isVisible()
+    assert not visual(window.contentItem(), 'homeWidget_jump_back_in').isVisible()
     card = visual(window.contentItem(), 'homeTrack_recently_added_0')
     assert card is not None
     assert card.property('cardTitle')
@@ -165,12 +168,12 @@ def test_populated_home_cards_keep_collection_context_and_refresh_after_clear(ho
             store.finalize_play(p)
     store.conn.close()
     home = registry.get_service('home_view_model')
+    home.widgets.move('jump_back_in', 0)    # to where it can be clicked
     home.invalidate()
     home.refresh()
-    wait_for(lambda: bool(home.cards('jump_back_in')))
+    wait_for(lambda: home.cards('jump_back_in').rowCount() > 0)
     QTest.qWait(100)  # let the new shelves complete their layout before clicking
-    assert visual(window.contentItem(), 'homeShelf_recently_played') is not None
-    card = visual(window.contentItem(), 'homeCollection_0')
+    card = visual(window.contentItem(), 'homeCollection_jump_back_in_0')
     assert card is not None
     play_button = card.findChild(QQuickItem, 'homeCardPlay')
     QTest.mouseClick(window, Qt.LeftButton, Qt.NoModifier,
@@ -182,9 +185,9 @@ def test_populated_home_cards_keep_collection_context_and_refresh_after_clear(ho
     assert [e['id'] for e in registry.get_service('queue_manager').queue_entries()] == expected
     activity = registry.get_service('activity_view_model')
     activity.clearHistory('everything')
-    wait_for(lambda: not activity.busy and not home.cards('jump_back_in'))
-    wait_for(lambda: home._thread is None)
-    assert [s['key'] for s in home.sections] == ['recently_added']
+    wait_for(lambda: not activity.busy and not home.cards('jump_back_in').rowCount())
+    wait_for(lambda: not home.busy and any(one['filled'] for one in home.widgets.arrangement))
+    assert [one['name'] for one in home.widgets.arrangement if one['filled']] == ['continue_listening', 'recently_added']
     assert not warnings, warnings
 
 

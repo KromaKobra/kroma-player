@@ -5,7 +5,8 @@ SURFACES = frozenset(('search', 'library', 'queue', 'history', 'home', 'statisti
 #: The parts of Home that can start something, as an entry's ``surface``.
 HOME_WIDGETS = frozenset((
     'jump_back_in', 'recently_played', 'on_rotation', 'recently_added', 'rediscover', 'overlooked',
-    'more_from_artists', 'from_playlists', 'albums_on_rotation', 'weekly_recap'))
+    'more_from_artists', 'from_playlists', 'albums_on_rotation', 'weekly_recap', 'continue_listening',
+    'last_7_days', 'top_artists', 'library_explored', 'when_you_listen'))
 
 
 def saved_entry(value):

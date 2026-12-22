@@ -1129,6 +1129,21 @@ def test_the_parts_follow_every_change_to_the_rows(named):
     assert named.looked_up == [("album", 7)], "it is only looked up when it changes"
 
 
+def test_the_current_song_is_a_list_of_its_own(named):
+    """For a page that shows only that, also after a restart, when nothing is loaded."""
+    vm, current = named.vm, named.vm.current
+    resets = []
+    current.modelReset.connect(lambda: resets.append(current.track_ids()))
+    assert current.track_ids() == [ids(named.mgr)[0]] == [1]
+    vm.appendEntries(songs(11, 12))
+    vm.removeAtRows([2])
+    assert resets == [], "it is still the same song"
+    vm.notify_played(None, named.mgr.play_at([3], listened=False).queue_moved)
+    assert current.track_ids() == ids(named.mgr)[:1] != [1] and len(resets) == 1
+    vm.clearAll()
+    assert current.track_ids() == []
+
+
 def test_clearing_up_next_is_shown_as_rows_leaving_and_moving(named):
     view = Follower(named.vm)
     named.vm.appendEntries(songs(11, 12))
@@ -1171,7 +1186,9 @@ def test_a_renamed_album_is_called_by_its_new_name(named):
     ({"sourceType": "artist", "sourceId": 7}, ""),
     ({"sourceType": "library"}, "Songs"),
     ({"sourceType": "search"}, "your search"),
-    ({"sourceType": "home"}, ""),
+    ({"sourceType": "home"}, "Home"),
+    ({"sourceType": "statistics"}, "Statistics"),
+    ({"sourceType": "history"}, ""),
     ({}, ""),
 ])
 def test_what_a_collection_is_called(named, entry, name):

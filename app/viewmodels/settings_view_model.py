@@ -16,11 +16,17 @@ from __future__ import annotations
 from typing import Any, Optional
 
 from PySide6.QtCore import QObject, QTimer, Signal, Slot
+from PySide6.QtQml import QJSValue
 
 from app.settings.store import SettingsStore
 
 # A column drag emits a value per frame; none of them deserve a file write.
 FLUSH_DELAY_MS = 750
+
+
+def _plain(value: Any) -> Any:
+    """A list or an object made in QML as Python's own, which JSON can hold."""
+    return value.toVariant() if isinstance(value, QJSValue) else value
 
 
 class SettingsViewModel(QObject):
@@ -66,7 +72,7 @@ class SettingsViewModel(QObject):
     @Slot(str, "QVariant")
     def setValue(self, key: str, value: Any) -> None:  # noqa: N802
         """Store *value* under *key*. Written to disk shortly afterwards."""
-        self._store.gui_set(key, value)
+        self._store.gui_set(key, _plain(value))
         self.valueChanged.emit(key)
         self._flush_timer.start()
 
@@ -87,7 +93,7 @@ class SettingsViewModel(QObject):
     @Slot(str, "QVariant")
     def setSessionValue(self, key: str, value: Any) -> None:  # noqa: N802
         """Store *value* as session state — kept only until it is superseded."""
-        self._store.session_gui_set(key, value)
+        self._store.session_gui_set(key, _plain(value))
         self.valueChanged.emit(key)
         self._flush_timer.start()
 

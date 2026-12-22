@@ -42,6 +42,10 @@ Item {
             statsVM.showLastWeek()
             content.from("home", () => content.navigate({view: Workspace.statisticsView}))
         }
+        onStatisticsRequested: day => {
+            if (day) statsVM.showDay(day)
+            content.from("home", () => content.navigate({view: Workspace.statisticsView}))
+        }
         onRecentlyAddedRequested: content.from("home", () => content.navigate({view: 2, query: "", kind: "tracks",
             filters: [{field: "stashedDate", op: "last", value: "30d"}], sort: "", sortAscending: false}))
         onOpenArtistRequested: function(id) { content.from("home", () => content.openArtist(id)) }

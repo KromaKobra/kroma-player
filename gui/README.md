@@ -418,12 +418,13 @@ Nocturne/             QML module — the Quilt theme and nothing else; see Noctu
 App/                  QML module — the app's own singletons and helpers
   Appearance.qml        owns the Quilt specs and the choices for mode, accent, artwork, ambient,
                         reduced motion
-  ViewPrefs.qml         sort orders, tile sizes, grid or list, compact rows
+  ViewPrefs.qml         sort orders, tile sizes, grid or list, compact rows, Home's widgets
   Session.qml           last page, settings tab, library face
   Fmt.qml               duration/date/count formatting
   TrackSelection.qml    the visible track lists and the one in use — see Selection
   BrowsePanels, Clipboard, ScrollBarPriority
   WheelSteps.qml        wheel input read as whole steps, for the rail and tabs
+  FocusReveal.qml       scrolls a page to what the keyboard is at
   ScrollGesture.qml     Wayland finger-release momentum using Qt's native flick
   SizeWhileVisible.qml  page sizing that holds while hidden, so resizes skip it
   LiveResize.qml        whether a sidebar edge is moving, for size-sensitive layers
@@ -661,8 +662,12 @@ Settings → System has local diagnostics (collection toggle, Recent problems,
 Copy diagnostic report and confirmed Clear diagnostics). The backup dialog has
 the optional listening-history/diagnostics snapshot.
 
-Home has daily-seeded rediscovery and curation shelves, explanatory track cards,
-and a button that opens Statistics at last week. Statistics (`statsVM`) shows a week,
+Home is a list of widgets that the listener arranges, in two columns from 720 px.
+`HomeGrid` places them: two halves in a row share it, and one by itself fills it. *Edit
+Home* swaps each widget's own buttons for Move, Resize and Hide and makes the card
+draggable. Alt with the arrow keys moves the one that has the keyboard. The arrangement
+is `ViewPrefs.homeWidgets`. `App/FocusReveal` scrolls this page and Statistics to what the
+keyboard is at. Statistics (`statsVM`) shows a week,
 month, year or all time in charts, and leads to the Listening history page, with
 paginated plays and JSON export. Session queue entries retain their origin and
-intent across restarts; the weekly stat strip also reports open and focus time.
+intent across restarts; the weekly recap on Home also reports open and focus time.

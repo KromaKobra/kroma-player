@@ -65,7 +65,7 @@ def titles(rows):
 
 def listed(stats):
     model = stats.list
-    return [{name: model.data(model.index(row, 0), role) for role, name in model.ROLES.items()}
+    return [{bytes(name).decode(): model.data(model.index(row, 0), role) for role, name in model.roleNames().items()}
             for row in range(model.rowCount())]
 
 
@@ -251,6 +251,19 @@ def test_last_week_for_the_recap(make):
     stats.showLastWeek()
     settle(stats)
     assert stats.range == 'week' and stats.title == 'Dec 14 – 20, 2026'
+
+
+def test_one_day_from_a_bar_on_home(make, listener):
+    song = listener.song('Song', 'A')
+    listener.listen(song, at(13))
+    listener.listen(song, at(16))
+    stats = make()
+    stats.showDay('2026-12-13')         # a Sunday, at the end of the week before last
+    settle(stats)
+    assert stats.range == 'week' and stats.focusTitle == 'Sunday, December 13'
+    assert stats.totals['listened_ms'] == 60000 and stats.timeline[6]['ms'] == 60000
+    stats.showDay('nonsense')
+    assert stats.focusTitle == 'Sunday, December 13'
 
 
 def test_selecting_a_bar_and_letting_go_of_it(make, listener):

@@ -5,30 +5,18 @@ from datetime import date, timedelta
 from PySide6.QtCore import QLocale, QObject, Property, QTime, QTimer, Signal, Slot
 
 from app.activity.stats import KINDS, Song, StatsSnapshot, build_stats, period, ranked, songs_at
-from app.activity.stats_model import StatsListModel
+from app.viewmodels.days import day_span, full_day
 from app.viewmodels.reader import Reader
+from app.viewmodels.rows_model import RowsModel
 
 TOP = 8     # of a ranking are on the page; the rest is one press away
 RANKED = {'artists': 'Artists', 'songs': 'Songs', 'albums': 'Albums'}
 START_NAMES = {
     'picked': 'You picked it', 'queued': 'You queued it', 'collection': 'Album, artist or playlist',
     'list': 'Song lists and search', 'autoplay': 'Autoplay'}
+ROW = ('title', 'subtitle', 'coverHash', 'listenedMs', 'plays', 'share', 'kind', 'available')
 LIBRARY_EVENTS = ('track.added', 'track.updated', 'track.deleted', 'artist.updated', 'artist.deleted',
                   'album.created', 'album.updated', 'album.deleted')
-
-
-def _full(day):
-    return f'{day:%B} {day.day}, {day.year}'
-
-
-def _span(first, last, year=True):
-    """"Dec 21 – 27, 2026", saying no month or year twice."""
-    if first.year != last.year:
-        return f'{first:%b} {first.day}, {first.year} – {last:%b} {last.day}, {last.year}'
-    text = f'{first:%b} {first.day}'
-    if last != first:
-        text += f' – {last.day}' if last.month == first.month else f' – {last:%b} {last.day}'
-    return f'{text}, {last.year}' if year else text
 
 
 def _hour_name(hour):
@@ -67,7 +55,7 @@ class StatsViewModel(QObject):
         self._state = 'loading'
         self._by, self._ranked_kind = 'time', 'artists'
         self._ranked = []
-        self._list, self._listed, self._list_title, self._list_note = StatsListModel(self), [], '', ''
+        self._list, self._listed, self._list_title, self._list_note = RowsModel(ROW, self), [], '', ''
         self._active, self._stale, self._closed = False, True, False
         self._today = date.today()
         self._hour_names = [_hour_name(hour) for hour in range(24)]
@@ -175,8 +163,8 @@ class StatsViewModel(QObject):
         first, last = self._page.first, self._page.last
         if first is None:
             return ''
-        return {'week': lambda: _span(first, last), 'month': lambda: f'{first:%B} {first.year}',
-                'year': lambda: str(first.year), 'all': lambda: f'Since {_full(first)}'}[self._page.kind]()
+        return {'week': lambda: day_span(first, last), 'month': lambda: f'{first:%B} {first.year}',
+                'year': lambda: str(first.year), 'all': lambda: f'Since {full_day(first)}'}[self._page.kind]()
 
     def _asked_period(self):
         """The first and last day of what is asked for, which may not be shown yet."""
@@ -200,9 +188,9 @@ class StatsViewModel(QObject):
     def canGoForward(self):
         return self._beside(1) is not None
 
-    def _go(self, kind, day):
-        """*day* is any in the period wanted."""
-        self._kind, self._focus = kind, None
+    def _go(self, kind, day, focus=None):
+        """*day* is any in the period wanted, and *focus* the first of a bar in it."""
+        self._kind, self._focus = kind, focus
         current = day is None or kind == 'all' or period(kind, day)[1] >= date.today()
         self._day = None if current else day
         self.refresh()
@@ -226,6 +214,15 @@ class StatsViewModel(QObject):
     def showLastWeek(self):
         today = date.today()
         self._go('week', today - timedelta(days=today.weekday()+1))
+
+    @Slot(str)
+    def showDay(self, day):
+        """One day of its week, as in ``2026-12-13``."""
+        try:
+            day = date.fromisoformat(day)
+        except ValueError:
+            return
+        self._go('week', day, focus=day)
 
     @Slot(int)
     def selectBar(self, index):
@@ -264,7 +261,7 @@ class StatsViewModel(QObject):
     @Property('QVariantMap', notify=changed)
     def change(self):
         change = self._page.change
-        return dict(ms=change['ms'], range=_span(change['first'], change['last'], change['last'].year != date.today().year)
+        return dict(ms=change['ms'], range=day_span(change['first'], change['last'], change['last'].year != date.today().year)
                     ) if change else {}
 
     def _bar_name(self, bar):
@@ -336,11 +333,11 @@ class StatsViewModel(QObject):
     @Property('QVariantMap', notify=changed)
     def explored(self):
         explored = self._page.explored
-        return dict(explored, since=_full(explored['since']), unplayed=len(explored['unplayed'])) if explored else {}
+        return dict(explored, since=full_day(explored['since']), unplayed=len(explored['unplayed'])) if explored else {}
 
     @Property(str, notify=changed)
     def clearedBefore(self):
-        return _full(self._page.cleared_before) if self._page.cleared_before else ''
+        return full_day(self._page.cleared_before) if self._page.cleared_before else ''
 
     # ------------------------------------------------------------- most played
 

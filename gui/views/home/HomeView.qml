@@ -1,23 +1,46 @@
 import QtQuick
+import QtQuick.Controls
 import Quilt.Style as S
 import Quilt.Controls as C
-import QtQuick.Controls
+import App
 import "../../components/controls"
 import "../../components/home"
-import "../../components/library"
+import "../../components/statistics"
 
+// Where to go on from. A page of widgets that the listener chooses and arranges:
+// `homeVM` says what is in them, and `ViewPrefs` keeps the arrangement.
+//
+// Nothing here moves by itself while the pointer or the keyboard is on it.
 Item {
     id: root
     readonly property S.ThemeInstance theme: S.ThemeScope.instance
     property bool active: false
+    property bool editing: false
     signal settingsRequested()
     signal weekRequested()
+    signal statisticsRequested(string day)      // "" for as it is
     signal recentlyAddedRequested()
     signal openArtistRequested(int id)
     signal openAlbumRequested(int id)
     signal openPlaylistRequested(int id)
-    onActiveChanged: homeVM.setActive(active)
-    Component.onCompleted: homeVM.setActive(active)
+
+    readonly property real margin: width < 480 ? theme.metrics.spacing : theme.metrics.spacingHuge
+    readonly property bool unrecorded: !activityVM.enabled || activityVM.privateSession || !activityVM.available
+    readonly property var arrangement: homeVM.widgets.arrangement
+    readonly property bool held: active && (hover.hovered || keyboard.keyed)
+
+    property bool _restored: false
+    Component.onCompleted: {
+        homeVM.widgets.restore(ViewPrefs.homeWidgets)
+        _restored = true
+        homeVM.setActive(active)
+        homeVM.setHeld(held)
+    }
+    onActiveChanged: {
+        if (!active) editing = false
+        if (_restored) homeVM.setActive(active)
+    }
+    onHeldChanged: if (_restored) homeVM.setHeld(held)
     Connections {
         target: homeVM
         function onOpen_requested(kind, id) {
@@ -26,109 +49,140 @@ Item {
             else if (kind === "playlist") root.openPlaylistRequested(id)
         }
     }
+    Connections {
+        target: homeVM.widgets
+        function onEdited() { ViewPrefs.homeWidgets = homeVM.widgets.saved }
+    }
+
+    Keys.onEscapePressed: event => {
+        event.accepted = editing
+        if (grid.lifting) grid.cancelDrag()
+        else if (editing) {
+            editing = false
+            edit.forceActiveFocus(Qt.ShortcutFocusReason)
+        }
+    }
+
     ViewHeader {
         id: header
         width: parent.width
+        sideMargin: root.margin
         title: "Home"
-        subtitle: "Your library, picked up where you left it."
+        subtitle: root.editing ? "Drag to move, or use Alt and the arrow keys" : "Your library, picked up where you left it"
         C.Button {
             text: "Refresh"
             visible: homeVM.state === "error"
             onClicked: homeVM.refresh()
         }
+        C.Button {
+            id: edit
+            objectName: "homeEdit"
+            text: root.editing ? "Done" : "Edit Home"
+            primary: root.editing
+            onClicked: root.editing = !root.editing
+        }
     }
-    ScrollView {
+
+    FocusReveal {
+        id: keyboard
+        flickable: scroll
+        active: root.active
+    }
+    Flickable {
+        id: scroll
+        objectName: "homeScroll"
         anchors.top: header.bottom; anchors.bottom: parent.bottom
-        anchors.left: parent.left; anchors.right: parent.right
+        width: parent.width
+        contentHeight: page.implicitHeight + theme.metrics.spacingHuge
         clip: true
-        contentWidth: availableWidth
+        maximumFlickVelocity: 6000
+        flickDeceleration: 3000
+        boundsBehavior: Flickable.StopAtBounds
+        acceptedButtons: root.editing ? Qt.NoButton : Qt.LeftButton
+        ScrollBar.vertical: PaneScrollBar {}
+        ScrollGesture { target: scroll }
+        HoverHandler { id: hover }
+
         Column {
-            width: parent.width
-            padding: theme.metrics.spacingHuge
-            spacing: theme.metrics.spacingLarge
-            Rectangle {
-                width: parent.width - 2 * theme.metrics.spacingHuge
-                implicitHeight: 72
-                radius: theme.metrics.radius
-                color: theme.palette.well
-                visible: queueVM.count > 0 && !playerVM.is_playing
-                C.Label {
-                    anchors.left: parent.left; anchors.leftMargin: 16
-                    anchors.verticalCenter: parent.verticalCenter
-                    text: "Continue listening"
-                    color: theme.palette.text; textStyle: "subheading"
-                }
+            id: page
+            x: root.margin
+            width: scroll.width - 2 * x
+            spacing: theme.metrics.spacing
+
+            // The chart says this, if it is there.
+            StatsCard {
+                objectName: "homeNotice"
+                width: parent.width
+                visible: root.unrecorded && !root.arrangement.some(one => one.name === "last_7_days" && one.filled)
+                title: "Listening history"
+                note: activityVM.status
                 C.Button {
-                    objectName: "homeContinue"
-                    anchors.right: parent.right; anchors.rightMargin: 16
-                    anchors.verticalCenter: parent.verticalCenter
-                    text: "Play"
-                    onClicked: homeVM.continueListening()
+                    objectName: "homeNoticeSettings"
+                    text: "History settings"
+                    onClicked: root.settingsRequested()
                 }
             }
-            C.Label {
-                width: parent.width - 2 * theme.metrics.spacingHuge
-                visible: !activityVM.enabled || activityVM.privateSession || !activityVM.available
-                text: activityVM.status
-                wrapMode: Text.WordWrap
-                color: theme.palette.textSecondary; textStyle: "small"
+            HomeGrid {
+                id: grid
+                width: parent.width
+                visible: shown > 0
+                wide: root.width >= 720
+                editing: root.editing
+                scroller: scroll
+                contents: ({ "continue": continuing, week: week, tracks: tracks, cards: collections,
+                             artists: artists, explored: explored, hours: hours, recap: recap })
+                onRearranged: keyboard.reveal()
+                onEmptied: edit.forceActiveFocus(Qt.TabFocusReason)
             }
-            Repeater {
-                model: homeVM.sections
-                delegate: HomeShelf {
-                    required property var modelData
-                    width: parent.width - 2 * theme.metrics.spacingHuge
-                    sectionKey: modelData.key
-                    objectName: "homeShelf_" + sectionKey
-                    title: modelData.title
-                    isCards: modelData.kind === "cards"
-                    reasonMap: homeVM.reasons[sectionKey] || ({})
-                    // sections changes after the id vectors, keeping cached row data live.
-                    trackModel: isCards ? null : homeVM.tracks(sectionKey)
-                    cardModel: isCards ? homeVM.cards(sectionKey) : []
-                    onSeeAllRequested: root.recentlyAddedRequested()
+            StatsCard {
+                objectName: "homeNothing"
+                width: parent.width
+                visible: homeVM.state === "ready" && grid.shown === 0
+                title: root.arrangement.length > 0 ? "Nothing to show yet" : "Home is empty"
+                note: root.editing ? "Add a widget below." : root.arrangement.length > 0
+                    ? "Add some music, and what is new and what you play will be here." : "Edit Home to choose what is on it."
+            }
+            HomeGallery {
+                id: gallery
+                objectName: "homeGallery"
+                width: parent.width
+                visible: root.editing
+                onEmptied: edit.forceActiveFocus(Qt.TabFocusReason)
+                HoverHandler { id: choosing }
+                // What is added goes above it. It stays where it is, to add another.
+                property real was: 0
+                onYChanged: {
+                    if (visible && choosing.hovered) scroll.contentY = Math.max(0, scroll.contentY + y - was)
+                    was = y
                 }
             }
-            C.Button {
-                objectName: "weeklyRecapButton"
-                text: "Your weekly recap"
-                visible: Object.keys(homeVM.recap).length > 0
-                onClicked: root.weekRequested()
-            }
-            HomeStatStrip {
-                objectName: "homeStats"
-                width: parent.width - 2 * theme.metrics.spacingHuge
-                stats: homeVM.stats
-                trackingSince: activityVM.trackingSince
-            }
-            Rectangle {
+            StatsCard {
                 objectName: "historyExplainer"
-                width: parent.width - 2 * theme.metrics.spacingHuge
-                implicitHeight: explainer.implicitHeight + 32
-                radius: theme.metrics.radius
-                color: theme.palette.selection
+                width: parent.width
                 visible: !activityVM.explainerDismissed
-                Column {
-                    id: explainer
-                    x: 16; y: 16; width: parent.width - 32
-                    spacing: 12
-                    C.Label {
-                        width: parent.width; wrapMode: Text.WordWrap
-                        text: "A Home that grows with your listening"
-                        color: theme.palette.text; textStyle: "subheading"
-                    }
-                    C.Label {
-                        width: parent.width; wrapMode: Text.WordWrap
-                        text: "Listening history stays on this computer, in your vault. It helps you find your favourites again. You can pause recording, listen privately, or clear history in Playback settings."
-                        color: theme.palette.textSecondary; textStyle: "body"
-                    }
-                    Row {
-                        spacing: 8
-                        C.Button { text: "History settings"; onClicked: root.settingsRequested() }
-                        C.Button { text: "Got it"; flat: true; onClicked: activityVM.dismissExplainer() }
-                    }
+                title: "A Home that grows with your listening"
+                note: "Listening history stays on this computer, in your vault. It helps you find your favourites again. You can pause recording, listen privately, or clear history in Playback settings."
+                Row {
+                    spacing: theme.metrics.spacingSmall
+                    C.Button { text: "History settings"; onClicked: root.settingsRequested() }
+                    C.Button { text: "Got it"; flat: true; onClicked: activityVM.dismissExplainer() }
                 }
             }
         }
     }
+
+    Component { id: continuing; HomeContinue {} }
+    Component {
+        id: week
+        HomeWeek {
+            onDayRequested: day => root.statisticsRequested(day)
+            onSettingsRequested: root.settingsRequested()
+        }
+    }
+    Component { id: recap; HomeRecap { onWeekRequested: root.weekRequested() } }
+    Component { id: tracks; HomeShelf { onSeeAllRequested: root.recentlyAddedRequested() } }
+    Component { id: collections; HomeShelf { collections: true } }
+    Component { id: artists; HomeArtists {} }
+    Component { id: explored; HomeExplored {} }
+    Component { id: hours; HomeHours {} }
 }

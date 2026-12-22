@@ -3,6 +3,7 @@ from datetime import date, datetime, time, timedelta
 import sqlite3
 import pytest
 from app.activity.home import ActivityPaths, build_home, open_reader, play_buckets
+from app.activity.stats import build_stats
 from app.activity.store import ActivityStore
 from app.database.connection import DatabaseManager
 from app.models.track import Artist, Track
@@ -63,13 +64,12 @@ def record(fixture, track, days_ago=0, listened=40000, intent='direct', context=
 def test_cold_start_and_unavailable_history_keep_library_useful(home_library):
     fixture = home_library
     snapshot = build_home(fixture['paths'], TODAY)
-    assert [s['key'] for s in snapshot.sections] == ['recently_added', 'from_playlists']
+    assert snapshot.filled == ['continue_listening', 'recently_added', 'from_playlists', 'library_explored']
     assert len(snapshot.tracks['recently_added']) == 20
-    assert snapshot.stats['plays'] == snapshot.stats['week_ms'] == 0
     missing = ActivityPaths(fixture['paths'].activity.with_name('missing.db'), fixture['paths'].library)
     fallback = build_home(missing, TODAY)
     assert list(fallback.tracks) == ['recently_added']
-    assert 'from_playlists' not in fallback.tracks
+    assert fallback.filled == ['continue_listening', 'recently_added']
     assert fallback.status['reason']
 
 
@@ -103,7 +103,7 @@ def test_rotation_gates_score_and_cross_shelf_deduplication(home_library):
     assert snapshot.tracks['on_rotation'][-1] == ids[0]  # passive plays weigh half
     flattened = [i for ids_ in snapshot.tracks.values() for i in ids_]
     assert len(flattened) == len(set(flattened))
-    assert build_home(f['paths'], TODAY, seed=99) == snapshot
+    assert build_home(f['paths'], TODAY, seed=99).tracks == snapshot.tracks
     # Two recent passive skips suppress one candidate; direct skips do not.
     record(f, ids[1], listened=5000, intent='context', serial=20)
     record(f, ids[1], listened=5000, intent='context', serial=21)
@@ -152,29 +152,131 @@ def test_context_cards_require_three_tracks_and_live_collection(home_library):
     assert not build_home(f['paths'], TODAY).cards
 
 
-def test_week_stats_include_partials_and_deleted_listening(home_library):
+def tracking(f, days):
+    stamp = int(datetime.combine(TODAY-timedelta(days=days), time.min).astimezone().timestamp()*1000)
+    with f['store'].conn:
+        f['store'].conn.execute("UPDATE meta SET value=? WHERE key='tracking_since'", (str(stamp),))
+
+
+# ------------------------------------------------------- one widget at a time
+
+
+def test_only_the_widgets_on_home_are_built_and_from_the_top(home_library):
     f = home_library
-    record(f, f['ids'][0], listened=5000)  # Tuesday
-    record(f, f['ids'][1], days_ago=1)  # Monday
-    record(f, f['ids'][2], days_ago=2)  # Sunday, previous week
-    snapshot = build_home(f['paths'], TODAY)
-    assert snapshot.stats == dict(today_ms=5000, week_ms=45000, plays=1, distinct_tracks=1, top_artist='Artist', open_ms=0, foreground_ms=0, launches=0)
+    for identifier in f['ids'][:6]:
+        record(f, identifier)
+    shelves = ['recently_added', 'recently_played', 'last_7_days']
+    snapshot = build_home(f['paths'], TODAY, widgets=shelves)
+    assert snapshot.filled == shelves and list(snapshot.tracks) == shelves[:2]
+    assert not snapshot.cards and not snapshot.recap and not snapshot.artists and not snapshot.hours and not snapshot.explored
+    assert build_home(f['paths'], TODAY, widgets=[]).filled == []
+    assert build_home(f['paths'], TODAY, widgets=['concerts_nearby', 'recently_added']).filled == ['recently_added']
 
 
-def test_top_artist_is_the_first_one_credited_as_in_the_weekly_recap(home_library):
+def test_a_song_is_on_the_upper_of_two_shelves(home_library):
+    f = home_library
+    for identifier in f['ids'][:6]:
+        record(f, identifier)
+    for above, below in (('recently_played', 'recently_added'), ('recently_added', 'recently_played')):
+        shown = build_home(f['paths'], TODAY, widgets=[above, below]).tracks
+        assert not set(shown[above]) & set(shown.get(below, ()))
+        assert len(shown[above]) == (6 if above == 'recently_played' else 20)
+
+
+def test_the_last_seven_days_match_statistics(home_library):
+    f = home_library
+    tracking(f, 40)
+    for n, (days_ago, listened) in enumerate(((0, 5000), (0, 40000), (1, 60000), (6, 90000), (7, 100000), (13, 20000), (14, 70000))):
+        record(f, f['ids'][n], days_ago=days_ago, listened=listened)
+    f['session'].delete(f['session'].get(Track, f['ids'][2]))     # its time was still spent
+    f['session'].commit()
+    week = build_home(f['paths'], TODAY, widgets=['last_7_days']).week
+    assert [(day['day'], day['ms']) for day in week['days']] == [
+        (TODAY-timedelta(days=n), ms) for n, ms in ((6, 90000), (5, 0), (4, 0), (3, 0), (2, 0), (1, 60000), (0, 45000))]
+    assert week['listened_ms'] == 195000 and week['before_ms'] == 120000
+    page = build_stats(f['paths'], 'all', today=TODAY)
+    assert page.unit == 'day'
+    bars = {bar['first']: bar['ms'] for bar in page.timeline}
+    assert all(bars[day['day']] == day['ms'] for day in week['days'])
+
+
+def test_the_last_seven_days_are_compared_only_with_seven_whole_ones(home_library):
+    f = home_library
+    tracking(f, 13)
+    record(f, f['ids'][0])
+    assert build_home(f['paths'], TODAY, widgets=['last_7_days']).week['before_ms'] == 0
+    tracking(f, 12)
+    assert build_home(f['paths'], TODAY, widgets=['last_7_days']).week['before_ms'] is None
+    tracking(f, 3)
+    days = build_home(f['paths'], TODAY, widgets=['last_7_days']).week['days']
+    assert [day['state'] for day in days] == ['before']*3 + ['']*4
+
+
+def test_the_chart_stays_after_a_week_without_music(home_library):
+    f = home_library
+    assert build_home(f['paths'], TODAY, widgets=['last_7_days']).filled == [], 'nobody has listened yet'
+    record(f, f['ids'][0], days_ago=9)
+    snapshot = build_home(f['paths'], TODAY, widgets=['last_7_days'])
+    assert snapshot.filled == ['last_7_days'] and snapshot.week['listened_ms'] == 0
+
+
+def test_four_weeks_of_artists_and_hours(home_library):
     f = home_library
     names = {}
-    for name in ('First', 'Guest', 'Other'):
+    for name in ('First', 'Other', 'Guest'):
         names[name] = Artist(name=name)
         f['session'].add(names[name])
-    for identifier, credited in zip(f['ids'], (('First', 'Guest'), ('Other', 'Guest'), ('First',))):
+    for identifier, credited in zip(f['ids'], (('First', 'Guest'), ('Other', 'Guest'), ('First',), ('Other',))):
         f['session'].get(Track, identifier).artists = [names[name] for name in credited]
     f['session'].commit()
     record(f, f['ids'][0])
     record(f, f['ids'][1])
-    record(f, f['ids'][2], listened=5000)
+    record(f, f['ids'][2], days_ago=27, listened=5000)
+    record(f, f['ids'][3], days_ago=28, listened=90000)
+    snapshot = build_home(f['paths'], TODAY, widgets=['top_artists', 'when_you_listen'])
     # Guest is on 80 seconds of it, and First on 45. Only First's was theirs.
-    assert build_home(f['paths'], TODAY).stats['top_artist'] == 'First'
+    assert [(a.name, a.listened_ms) for a in snapshot.artists] == [('First', 45000), ('Other', 40000)]
+    assert snapshot.artists[0].id == names['First'].id
+    assert sum(map(sum, snapshot.hours)) == 85000
+    weekdays = {TODAY.weekday(), (TODAY-timedelta(days=27)).weekday()}
+    assert {day for day in range(7) if any(snapshot.hours[day])} == weekdays
+
+
+def test_library_explored_and_everything_there_is_to_play(home_library):
+    f = home_library
+    record(f, f['ids'][0])
+    record(f, f['ids'][1], listened=5000)
+    with f['store'].conn:
+        f['store'].conn.execute('INSERT INTO playback_failures VALUES(?,1)', (f['ids'][2],))
+    snapshot = build_home(f['paths'], TODAY, widgets=['library_explored', 'continue_listening'])
+    assert (snapshot.explored['played'], snapshot.explored['total']) == (1, 60)
+    assert len(snapshot.explored['unplayed']) == 50 and not {f['ids'][0], f['ids'][2]} & set(snapshot.explored['unplayed'])
+    assert snapshot.library == [i for i in f['ids'] if i != f['ids'][2]]
+
+
+def test_an_empty_library_fills_nothing(tmp_path):
+    manager = DatabaseManager.from_path(tmp_path / 'tracks.db')
+    manager.create_session().close()
+    store = ActivityStore(tmp_path / 'activity.db')
+    assert build_home(ActivityPaths(tmp_path / 'activity.db', tmp_path / 'tracks.db'), TODAY).filled == []
+    store.conn.close()
+    manager.engine.dispose()
+
+
+def test_an_album_is_on_one_of_two_rows_of_cards(home_library):
+    from app.models.track import Album
+    f = home_library
+    album = Album(name='Album')
+    f['session'].add(album)
+    f['session'].flush()
+    for identifier in f['ids'][:4]:
+        f['session'].get(Track, identifier).albums.append(album)
+    f['session'].commit()
+    for identifier in f['ids'][:4]:
+        record(f, identifier, context=('album', int(album.id)))
+    for above, below in (('jump_back_in', 'albums_on_rotation'), ('albums_on_rotation', 'jump_back_in')):
+        cards = build_home(f['paths'], TODAY, widgets=[above, below]).cards
+        assert [card['id'] for card in cards[above]] == [album.id] and below not in cards
 
 
 def test_buckets_exclude_tombstones_and_missing_library_rows(home_library):
@@ -294,7 +396,7 @@ def test_unreadable_history_falls_back_without_modifying_the_file(home_library, 
     before = path.read_bytes()
     snapshot = build_home(ActivityPaths(path, f['paths'].library), TODAY)
     assert snapshot.status['reason']
-    assert [s['key'] for s in snapshot.sections] == ['recently_added']
+    assert snapshot.filled == ['continue_listening', 'recently_added']
     assert path.read_bytes() == before
 
 

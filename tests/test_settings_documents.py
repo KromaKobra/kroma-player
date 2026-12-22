@@ -241,6 +241,25 @@ def test_a_gui_write_lands_in_nocturnes_scope(qt_app, store):
     assert _read(session_path())["gui"][PACKAGE]["navIndex"] == 3
 
 
+def test_a_list_from_qml_is_kept_as_plain_data(qt_app, store):
+    """With one value in it that JSON cannot hold, the whole file is no longer saved."""
+    from PySide6.QtQml import QJSEngine
+
+    from app.viewmodels.settings_view_model import SettingsViewModel
+
+    vm = SettingsViewModel(store)
+    engine = QJSEngine()
+    made = engine.evaluate("([{ name: 'last_7_days', size: 'half' }, { name: 'recently_added' }])")
+    assert made.isArray()
+    vm.setValue("homeWidgets", made)
+    vm.setSessionValue("open", made)
+    store.flush()
+
+    kept = [{"name": "last_7_days", "size": "half"}, {"name": "recently_added"}]
+    assert _read(settings_path())["gui"][PACKAGE]["homeWidgets"] == kept
+    assert _read(session_path())["gui"][PACKAGE]["open"] == kept
+
+
 @pytest.mark.parametrize("key", [
     "downloads_allowed",
     "app.downloads_allowed",

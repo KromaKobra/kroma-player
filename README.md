@@ -34,7 +34,7 @@ Your library lives in one folder, called a vault. Imported songs are copied ther
 - **Panels:** keep lyrics, the queue or artwork beside your library, and [save the layout as a workspace](docs/quilt/shell/README.md). Built with [Quilt](https://github.com/KromaKobra/quilt).
 - **Search:** results as you type, with filters such as `bpm>120`.
 - **Lyrics:** find them online or write your own. Click a synced line to jump to it.
-- **Home page:** made from your listening history, which stays on your computer.
+- **Home page:** widgets you can arrange, made from your listening history, which stays on your computer.
 - **Backup and export:** back up the whole vault, or export songs as MP3 or Opus.
 - **Plugins:** add online sources and tools, or [write your own](docs/PLUGIN_API.md).
 

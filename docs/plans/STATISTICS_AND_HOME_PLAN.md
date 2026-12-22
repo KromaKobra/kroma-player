@@ -1,6 +1,6 @@
 # Statistics, Home and what Kroma learns
 
-> **Status: phases 1 and 2 are done (2026-12-22).** Phases 3 to 5 are approved and not built.
+> **Status: phases 1 to 3 are done (2026-12-22).** Phases 4 and 5 are approved and not built.
 
 Read this if you are deciding what Kroma records about listening, how it shows it, or how it should adapt, or if you are building any of that.
 
@@ -277,11 +277,19 @@ No summary tables. With 300,000 simulated plays, about 14 years at your pace, th
 4. Add *Play all* to song shelves.
 5. Until phase 4, *Picks for today* and *Album for today* are absent and today's suggestion shelves stay in the default.
 
+Some things turned out differently from the first version of this plan:
+
+- **The weekly recap is in the default until phase 4,** beside the chart, where *Album for today* will go. It also has the time open and in focus, so the "This week" strip is gone.
+- **Recently played, On rotation and Albums on rotation are no longer in the default.** They are in the list to add, as the table above says.
+- **A half with nothing beside it fills its row,** except while Home is being edited. A narrow page shows everything in one column.
+- **Move is also a button with a menu,** for anyone who cannot drag. Alt works with all four arrow keys.
+- **The page waits for the pointer or the keyboard to leave** before it shows what new plays have changed. The 7 days, the hours and *Library explored* go on, because they keep their place.
+
 **Done when**
-- [ ] Moving, resizing, hiding, adding and resetting work by mouse and keyboard, and survive a restart.
-- [ ] Hiding a shelf lets its songs appear in others.
-- [ ] Bars for the last 7 days match Statistics.
-- [ ] Playing music never moves the page under the pointer.
+- [x] Moving, resizing, hiding, adding and resetting work by mouse and keyboard, and survive a restart.
+- [x] Hiding a shelf lets its songs appear in others.
+- [x] Bars for the last 7 days match Statistics.
+- [x] Playing music never moves the page under the pointer.
 
 ### 4. Suggestions that learn
 

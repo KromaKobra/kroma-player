@@ -22,7 +22,9 @@ class Activity(QObject):
     history_changed = Signal()
     cleared_all = Signal()
     clear_finished = Signal(str)
+    changed = Signal()
     trackingSince = ''
+    enabled, privateSession = True, False
     def update_status(self, status):
         self.status = status
 
@@ -40,7 +42,7 @@ def test_changes_during_build_queue_one_fresh_build(qt_app, home_library, monkey
     f = home_library
     entered, release = threading.Event(), threading.Event()
     calls = []
-    def build(paths, include_home, cancel):
+    def build(paths, include_home, cancel, widgets):
         calls.append(len(calls))
         if len(calls) == 1:
             entered.set()
@@ -79,7 +81,9 @@ def test_playing_from_home_names_the_widget(qt_app, home_library, monkeypatch):
     shelves, collections = list(home._models), ['jump_back_in', 'albums_on_rotation']
     snapshot = HomeSnapshot(tracks={key: [f['ids'][0]] for key in shelves},
                             cards={key: [dict(id=1, kind='album')] for key in collections},
-                            recap=dict(tracks=[dict(id=f['ids'][0])]))
+                            recap=dict(start='2026-11-09', end='2026-11-15', busiest_day='20261112', listened_ms=1, plays=1,
+                                       first_heard=0, artists=[], open_ms=0, foreground_ms=0,
+                                       tracks=[dict(id=f['ids'][0], title='', plays=1)]))
     monkeypatch.setattr(workers, 'build_home', lambda *args, **kwargs: snapshot)
     try:
         home.setActive(True)
@@ -114,8 +118,8 @@ def test_what_home_suggests_is_kept_unless_the_session_is_private(qt_app, home_l
             kept = conn.execute("""SELECT surface,library_id FROM suggestions JOIN items USING(item_id)
                 ORDER BY position""").fetchall()
         shown = [('from_playlists', i) for i in home.tracks('from_playlists').track_ids()]
-        assert len(shown) == 4
-        assert kept == ([] if private else shown)
+        assert len(shown) == (0 if private else 4)
+        assert kept == shown
     finally:
         home.shutdown()
         activity.shutdown()

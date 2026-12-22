@@ -14,7 +14,7 @@ from __future__ import annotations
 import logging
 from typing import Callable, Mapping, Optional
 
-from PySide6.QtCore import Property, QModelIndex, Signal, Slot
+from PySide6.QtCore import Property, QModelIndex, QObject, Signal, Slot
 
 from app.events.event_bus import EventBus
 from app.library.list_model import TrackListModel
@@ -25,7 +25,7 @@ from app.queue.queue_manager import QueueManager, Wanted
 logger = logging.getLogger(__name__)
 
 # What a collection is called when it is not an album, an artist or a playlist.
-_PLACES = {"library": "Songs", "search": "your search", "mixed": "your selection"}
+_PLACES = {"library": "Songs", "search": "your search", "home": "Home", "statistics": "Statistics", "mixed": "your selection"}
 
 
 class QueueViewModel(TrackListModel):
@@ -70,8 +70,25 @@ class QueueViewModel(TrackListModel):
                 event_bus.subscribe(f"{kind}.{action}", self._on_renamed)
         self._pull()
         self.refresh_parts()
+        self._current = TrackListModel(self._cache, parent=self)
+        self._follow_current()
         for changed in (self.rowsInserted, self.rowsRemoved, self.rowsMoved, self.modelReset):
             changed.connect(self.refresh_parts)
+            changed.connect(self._follow_current)
+
+    @Property(QObject, constant=True)
+    def current(self) -> QObject:
+        """The first row by itself: the track that plays, or would.
+
+        Known as soon as the queue is, so also after a restart, when the player
+        has nothing loaded yet.
+        """
+        return self._current
+
+    def _follow_current(self, *_args) -> None:
+        first = self._ids[:1]
+        if self._current.track_ids() != first:
+            self._current.set_ids(first)
 
     # ------------------------------------------------------------------
     # The parts of the queue
@@ -150,8 +167,8 @@ class QueueViewModel(TrackListModel):
             ending = "reshuffle" if manager.shuffle else "repeat"
         else:
             ending = "similar" if manager.goes_on else "stop"
-        # Being on the Songs page is nothing to be similar to.
-        similar_to = "" if manager.source[0] == "library" else name
+        # Being on a page is nothing to be similar to.
+        similar_to = "" if manager.source[0] in ("library", "home", "statistics") else name
         parts = (up_next, rest, similar, name, similar_to, ending, self._rows_of(sizes))
         if parts != self._parts:
             self._parts = parts

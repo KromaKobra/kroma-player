@@ -114,4 +114,14 @@ QtObject {
     // the page rather than where you happened to be.
     property bool albumArtwork: SettingsStore.value("albumArtwork", false)
     onAlbumArtworkChanged: if (root._ready) SettingsStore.setValue("albumArtwork", albumArtwork)
+
+    // Home's widgets from the top, each with its size, the way `homeVM.widgets`
+    // hands them over. Null until the listener arranges them: nothing is stored
+    // then, so that Home goes on being whatever this version comes with.
+    property var homeWidgets: SettingsStore.value("homeWidgets", null)
+    onHomeWidgetsChanged: {
+        if (!root._ready) return
+        if (homeWidgets) SettingsStore.setValue("homeWidgets", homeWidgets)
+        else SettingsStore.remove("homeWidgets")
+    }
 }

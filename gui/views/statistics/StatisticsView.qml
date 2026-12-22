@@ -36,25 +36,7 @@ Item {
         }
     }
 
-    // Tab and the arrow keys can go to something that is scrolled out of sight.
-    Connections {
-        target: root.Window.window
-        enabled: root.active
-        function onActiveFocusItemChanged() { Qt.callLater(root.reveal) }
-    }
-    function reveal() {
-        const item = root.Window.window?.activeFocusItem
-        if (!item || !(item.visualFocus || item.keyed)) return
-        let above = item
-        while (above && above !== page) above = above.parent
-        if (!above) return
-        // A little room around it, if there is any to spare.
-        const room = Math.max(0, Math.min(theme.metrics.spacing, (scroll.height - item.height) / 2))
-        const top = item.mapToItem(page, 0, 0).y - room, bottom = top + item.height + 2 * room
-        const to = bottom - top > scroll.height || top < scroll.contentY ? top
-            : bottom > scroll.contentY + scroll.height ? bottom - scroll.height : scroll.contentY
-        scroll.contentY = Math.max(0, Math.min(to, scroll.contentHeight - scroll.height))
-    }
+    FocusReveal { flickable: scroll; active: root.active }
 
     StatsListDialog { }
 

@@ -160,7 +160,7 @@ def test_the_recap_on_home_opens_last_week(page):
     page.item('weeklyRecapButton').clicked.emit()
     page.settle()
     assert page.view == STATISTICS and page.stats.range == 'week'
-    assert page.stats.totals['listened_ms'] == home.recap['listened_ms'] == 12*180000
+    assert page.stats.totals['listened_ms'] == home.recap['ms'] == 12*180000
     assert not page.window.findChildren(QObject, 'weeklyRecapDialog')
 
 

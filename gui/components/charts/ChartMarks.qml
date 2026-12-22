@@ -48,6 +48,7 @@ Item {
     }
     onCountChanged: { hovered = -1; if (current >= count) current = count - 1 }
     onVisibleChanged: hovered = -1
+    onEnabledChanged: hovered = -1
 
     Accessible.role: Accessible.Chart
     Accessible.focusable: true
@@ -55,8 +56,9 @@ Item {
     Accessible.description: reading
     Accessible.onPressAction: pick(current)
 
-    Keys.onLeftPressed: move(-1)
-    Keys.onRightPressed: move(1)
+    // With Ctrl they are the player's, for the song before and after.
+    Keys.onLeftPressed: event => { if (event.modifiers & Qt.ControlModifier) event.accepted = false; else move(-1) }
+    Keys.onRightPressed: event => { if (event.modifiers & Qt.ControlModifier) event.accepted = false; else move(1) }
     Keys.onUpPressed: event => { if (columns < count) move(-columns); else event.accepted = false }
     Keys.onDownPressed: event => { if (columns < count) move(columns); else event.accepted = false }
     Keys.onReturnPressed: pick(current)
@@ -69,12 +71,15 @@ Item {
         event.accepted = true
     }
 
+    // Unlike the keyboard, these would go on in a chart that is disabled.
     HoverHandler {
+        enabled: root.enabled
         cursorShape: root.hovered >= 0 && root.canActivate(root.hovered) ? Qt.PointingHandCursor : Qt.ArrowCursor
         onPointChanged: root.hovered = hovered ? root.markAt(point.position.x, point.position.y) : -1
         onHoveredChanged: if (!hovered) root.hovered = -1
     }
     TapHandler {
+        enabled: root.enabled
         gesturePolicy: TapHandler.ReleaseWithinBounds
         onTapped: point => {
             const index = root.markAt(point.position.x, point.position.y)

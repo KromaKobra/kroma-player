@@ -9,13 +9,7 @@ from sqlalchemy import text
 from app.activity.home import build_home
 from app.models.track import Artist, Album
 from conftest import make_track
-from test_home_queries import home_library, record, TODAY  # noqa: F401
-
-
-def tracking(f, days):
-    stamp = int(datetime.combine(TODAY-timedelta(days=days), day_time.min).astimezone().timestamp()*1000)
-    with f['store'].conn:
-        f['store'].conn.execute("UPDATE meta SET value=? WHERE key='tracking_since'", (str(stamp),))
+from test_home_queries import home_library, record, tracking, TODAY  # noqa: F401
 
 
 @pytest.fixture
@@ -267,3 +261,43 @@ def test_a_suggestion_goes_when_it_no_longer_fits(lived_in):
     after = offer(f).tracks
     assert after['overlooked'][:11] == [i for i in before['overlooked'] if i != deleted]
     assert after['from_playlists'][:11] == [i for i in before['from_playlists'] if i != unlisted]
+
+
+@pytest.mark.parametrize('hidden', SUGGESTED)
+def test_hiding_a_shelf_lets_its_songs_appear_in_others(lived_in, hidden):
+    """Also on a day when that shelf has suggested them already."""
+    f = lived_in
+    with f['store'].conn:
+        f['store'].conn.execute('DELETE FROM suggestions')
+    # Every song is in the playlist, so all of them could be on more than one shelf.
+    f['session'].execute(text("""INSERT OR IGNORE INTO playlist_tracks(track_id,playlist_id,position)
+        SELECT id,:p,1000+id FROM tracks"""), dict(p=f['playlist_id']))
+    f['session'].commit()
+    before = offer(f).tracks
+    others = [key for key in SUGGESTED if key != hidden]
+    after = build_home(f['paths'], TODAY, widgets=others).tracks
+    assert hidden not in after
+    # What was suggested today stays, and the places that come free can go to them.
+    assert all(after[key] == before[key] for key in others)
+    for song in [i for key in others for i in after[key]]:
+        record(f, song)
+    freed = build_home(f['paths'], TODAY, widgets=others).tracks
+    assert set(before[hidden]) & {i for ids in freed.values() for i in ids}
+
+
+def test_moving_a_shelf_leaves_what_the_others_suggested(lived_in):
+    f = lived_in
+    before = offer(f).tracks
+    for order in (SUGGESTED[::-1], SUGGESTED[1:] + SUGGESTED[:1]):
+        after = build_home(f['paths'], TODAY, widgets=order).tracks
+        assert list(after) == list(order) and all(after[key] == before[key] for key in SUGGESTED)
+
+
+def test_the_recap_says_how_long_the_app_was_open(personal):
+    f = personal
+    tracking(f, 20)
+    record(f, f['ids'][0], days_ago=3, listened=1900000)
+    with f['store'].conn:
+        f['store'].conn.execute('UPDATE daily_stats SET open_ms=7200000,foreground_ms=600000')
+    recap = build_home(f['paths'], TODAY, widgets=['weekly_recap']).recap
+    assert (recap['open_ms'], recap['foreground_ms']) == (7200000, 600000)

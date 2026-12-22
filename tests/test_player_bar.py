@@ -397,10 +397,10 @@ def test_play_on_a_home_card_follows_the_switch(bar):
     """A card names no order, so a lit shuffle button has to mean something here."""
     home, manager = bar.registry.get_service("home_view_model"), bar.player.queue_manager
     lions = _ids(bar.registry, Artist)[0]
-    home._cards["shelf"] = [{"kind": "artist", "id": lions}]
+    home.cards("jump_back_in").set_rows([dict(kind="artist", id=lions, title="Lions", subtitle="", coverHash="")])
     bar.queue.appendEntries([{"id": 4}])
 
-    home.playCard("shelf", 0)
+    home.playCard("jump_back_in", 0)
     in_order = [e["id"] for e in manager.queue_entries() if e.get("via") != "queued"]
     assert len(in_order) == 3 and bar.player.shuffle is False
     assert bar.queue.trackIds()[1] == 4, "added by hand, so still there"
@@ -409,7 +409,7 @@ def test_play_on_a_home_card_follows_the_switch(bar):
     bar.player.shuffle = True
     orders = set()
     for _ in range(30):
-        home.playCard("shelf", 0)
+        home.playCard("jump_back_in", 0)
         assert bar.player.shuffle is True
         orders.add(tuple(e["id"] for e in manager.queue_entries() if e.get("via") != "queued"))
     assert len(orders) > 1 and all(sorted(order) == sorted(in_order) for order in orders)

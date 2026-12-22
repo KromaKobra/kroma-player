@@ -31,7 +31,7 @@ import is needed. `CONTEXT_PROPERTIES` in `app/main.py` is the list.
 
 | Object | Purpose |
 |---|---|
-| `homeVM` | The Home page: its shelves, the week's figures and the weekly recap |
+| `homeVM` | The Home page: its widgets, how they are arranged and what is in them |
 | `statsVM` | The Statistics page: totals, charts and rankings for a week, a month, a year or all time |
 | `activityVM` | Listening history, private sessions and diagnostics |
 | `playerVM` | Playback: transport, position, volume, current track |
@@ -431,25 +431,50 @@ What each shelf holds and why is in [Activity](architecture/03-components/activi
 
 | Property | Type |
 |---|---|
-| `sections` | list of `{key, title, kind, count}` in display order. `kind` is `"tracks"` or `"cards"` |
-| `reasons` | map from a shelf's key to `{track id: sentence}`. The ids are strings |
-| `stats` | map — `today_ms`, `week_ms`, `plays`, `distinct_tracks`, `top_artist`, `open_ms`, `foreground_ms`, `launches` |
+| `widgets` | list model of the widgets on Home, from the top. See below |
+| `reasons` | map from a shelf's name to `{track id: sentence}`. The ids are strings |
+| `week` | map — `days`, a list of seven `{label, name, ms, state, day}` ending with today, `ms` for all of them, and `change` against the seven before if `compared` |
+| `hours` | list of 168 numbers of milliseconds over the last 4 weeks, from midnight on Monday |
+| `explored` | map — `played`, `total` and `unplayed` songs, and `since` |
+| `artists` | list of `{title, coverHash, listenedMs, share, available}`, the last 4 weeks |
 | `recap` | map — the last complete week, or empty when there is too little to summarise |
+| `libraryCount` | int — the songs that can be played |
 | `state` | string — `"ready"`, or `"error"` with the reason in `activityVM.status` |
 | `trackingSince` | string — a date, or `""` |
 
 | Slot | Effect |
 |---|---|
-| `tracks(key)` | The list model of a `"tracks"` shelf |
-| `cards(key)` | A `"cards"` shelf: `{id, kind, title, coverHash, …}` |
-| `setActive(bool)` | Whether Home is showing. Shelves are only built while it is |
-| `refresh()` | Rebuild now |
-| `playTrack(key, row)` · `playCard(key, index)` · `playRecapTrack(row)` | Play from a shelf |
-| `openCard(key, index)` | Emits `open_requested` |
+| `tracks(name)` | The list model of a widget with songs |
+| `cards(name)` | The list model of a widget with albums, artists and playlists: `id`, `kind`, `title`, `subtitle`, `coverHash` |
+| `setActive(bool)` | Whether Home is showing. Widgets are only built while it is |
+| `setHeld(bool)` | Whether the pointer or the keyboard is on the page. Until it leaves, new plays change nothing that could move |
+| `refresh()` | Rebuild now, and show it at once |
+| `playTrack(name, row)` · `playCard(name, index)` · `playRecapTrack(row)` | Play one thing |
+| `playShelf(name)` · `playUnplayed()` · `shuffleAll()` | Play all of a shelf, 50 unplayed songs drawn at random, or the whole library shuffled |
+| `openCard(name, index)` · `openArtist(index)` | Emits `open_requested` |
 | `continueListening()` | Resume the current track |
 
 Signals: `changed`, `open_requested(kind, id)`. The backend does not navigate: the
 QML opens the artist, album or playlist.
+
+**`homeVM.widgets`** has a row for each widget, with the roles `name`, `title`, `about`,
+`kind`, `size` (`"half"` or `"full"`), `resizable` and `filled`. A widget that is not
+filled has nothing to show. One that moves keeps its row, so its delegate and the
+keyboard focus in it stay.
+
+| Property | Type |
+|---|---|
+| `arrangement` | list of `{name, size, filled}`, for working out where each one goes |
+| `addable` | list of `{name, title, about}`, the widgets that are not on Home |
+| `arrangedByHand` | bool — whether there is anything to reset |
+| `saved` | what to keep, or null when Home is as it comes |
+
+| Slot | Effect |
+|---|---|
+| `restore(saved)` | The arrangement of last time. Call it before `homeVM.setActive(true)` |
+| `move(name, to)` · `resize(name)` · `hide(name)` · `add(name)` · `reset()` | Arrange. `add` puts it at the end |
+
+`edited` says when to keep `saved` again. The page keeps it in `ViewPrefs.homeWidgets`.
 
 ### `statsVM` — the Statistics page
 
@@ -472,7 +497,7 @@ Times are in milliseconds.
 | Slot | Effect |
 |---|---|
 | `setActive(bool)` | Whether the page is showing. It is only read while it is |
-| `setRange(kind)` · `step(by)` · `showLastWeek()` | Another period |
+| `setRange(kind)` · `step(by)` · `showLastWeek()` · `showDay("YYYY-MM-DD")` | Another period. The last one is a week with that day chosen |
 | `selectBar(index)` · `clearFocus()` | One bar on its own. The same bar again goes back to all of them |
 | `refresh()` | Read it again now |
 
@@ -734,6 +759,7 @@ left of the album or playlist being played, and then the similar tracks Autoplay
 | Property | Meaning |
 |---|---|
 | `count` | How many rows there are. |
+| `current` | List model with only row 0. It has the track after a restart too, before `playerVM` has loaded one. |
 | `upNextCount` | How many of them are up next: rows `1` to `upNextCount`. |
 | `restCount` | How many follow those from the album or playlist. |
 | `similarCount` | How many Autoplay found. They are always the last rows, and stay counted here once they start playing. |
@@ -742,7 +768,7 @@ left of the album or playlist being played, and then the similar tracks Autoplay
 | `similarTo` | What the similar rows are similar to. The same name, or empty if there is nothing to call it. |
 | `ending` | What follows the last row: `"stop"`, `"repeat"`, `"reshuffle"` or `"similar"`. |
 
-All but `count` notify through `parts_changed`. A queue built by hand is one plain
+All but `count` and `current` notify through `parts_changed`. A queue built by hand is one plain
 list, so there `upNextCount` and `restCount` are 0 and both names are empty.
 
 `ending` is `"similar"` for as long as Autoplay may still find something. When it has

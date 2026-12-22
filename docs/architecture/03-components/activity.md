@@ -55,9 +55,9 @@ KROMA_ACTIVITY_DEBUG=1 logs each final play without its title.
 
 ## Phase 2: Home and controls
 
-`homeVM` (HomeViewModel) exposes sections, tracks(key), cards(key), stats,
-trackingSince and state. Track shelves are TrackListModel instances using the
-shared TrackRowCache. Continue uses the existing queue/player state in QML.
+`homeVM` (HomeViewModel) exposes the widgets and what is in them, see
+[Home](#home). Track shelves are TrackListModel instances using the
+shared TrackRowCache. Continue listening uses the queue/player state in QML.
 Collection cards open or play the live artist, album or playlist; collection plays
 carry sourceType/sourceId and context intent. Track cards play with direct intent.
 
@@ -76,8 +76,7 @@ Its score gives plays that came with a collection half weight. Repeated skips of
 songs that were not picked temporarily suppress a rotation candidate until another
 counted play. Track shelves do not
 repeat ids shown higher. Recently added uses the existing stashedDate last 30d
-search filter. Weekly stats include partial listening time and label tracking age.
-No random shelves exist in v1, so the reserved seed does not affect results.
+search filter.
 
 Only one read worker runs at a time. Changes debounce for two seconds, with one
 pending rebuild if they arrive during work. Generation checks discard stale
@@ -219,8 +218,8 @@ v1.4.0 has activity schema 1. The numbers 2 and 3 in the review gates below and 
 were development steps that never shipped; they were folded into version 1 before
 v1.4.0, which is the first release with a history database.
 
-Personalization lives in personalization.py. The v1 shelves retain their order;
-new shelves follow Recently added and cannot repeat track ids shown above them.
+Personalization lives in personalization.py. A shelf cannot repeat track ids shown
+above it.
 Rediscover requires 60 days of tracking, four counted plays, two completions and
 45 days since the last play. It samples twelve from the top sixty by the planned
 play-count/absence score, with two per credited artist. Overlooked requires 21
@@ -315,8 +314,8 @@ twenty selected songs.
 **`plays.surface`** is the Home widget a play was started from. `HomeViewModel` puts
 it on the queue entries, `saved_entry()` in `app/queue/entries.py` keeps it over a
 restart if it is in `HOME_WIDGETS`, and `PlaybackTracker` copies it. Every song of an
-album started from Home has it. A new widget that can play something has to be added
-to that set.
+album started from Home has it. That set has every name in `app/activity/widgets.py`,
+and a test compares the two.
 
 **`plays.shuffled`** is whether shuffle was on, for plays with context intent. It is
 empty for others, where shuffle had no part in it, and both columns are empty for
@@ -379,6 +378,46 @@ for a month, 0.2 s for a year and 0.6 s for all time.
 
 What is played from here has `sourceType` `statistics`, and `surface` stays empty: that
 column is for Home's widgets.
+
+## Home
+
+Phase 3 of the [plan](../../plans/STATISTICS_AND_HOME_PLAN.md). Home is a list of
+widgets that the listener arranges.
+
+| Part | File | Does |
+| --- | --- | --- |
+| The widgets | `app/activity/widgets.py`, no Qt | `WIDGETS` is all there are, `DEFAULT` the ones Home comes with. `Layout` is an arrangement |
+| What is in them | `app/activity/shelves.py`, no Qt | `Shelves` has a method for each widget, named after it |
+| The arrangement | `app/viewmodels/home_widgets_model.py` | `homeVM.widgets`: moving, resizing, hiding, adding and resetting |
+| View model | `app/viewmodels/home_view_model.py` | `homeVM`: reads, holds still, and plays |
+| Page | `gui/views/home/HomeView.qml`, `gui/components/home/` | `HomeGrid` places the widgets and drags them. The page says which component draws which `kind` |
+
+**They are built from the top down, and only the ones on Home.** A song in one shelf is
+left out of those below it, and so are the albums, artists and playlists in cards. Hiding
+a shelf therefore frees its songs for the others, and moving one up gives it first choice.
+
+**The arrangement is a list of `{name, size}`** in the settings, as
+`ViewPrefs.homeWidgets`. Nothing is stored until something is changed, so an untouched
+Home follows the default of the version that runs. Names a version does not know are
+kept and not shown, so going back a version loses nothing. A widget added in a later
+version shows up in the list to add, and moves nothing.
+
+**Nothing moves under the pointer.** While the pointer or the keyboard is on the page, an
+answer that came because music played waits until they leave. Only `week`, `hours` and
+`explored` go on, since they stay as large as they are. What the listener does is shown
+at once: arranging, clearing history, a private session, and coming to the page.
+
+**Suggestions need recording.** With history off or in a private session the four
+suggestion shelves are left out, because what they offered cannot be saved and they would
+change with every play. The chart says that nothing is recorded, or a notice does if the
+chart is not there.
+
+**A new widget** needs an entry in `WIDGETS`, its name in `HOME_WIDGETS`, a method in
+`Shelves`, and a component in `HomeView.contents` if its `kind` is new. Never change a
+name or use it again: names are in the settings and in the history.
+
+On a library of 5,700 songs, the default takes about 50 ms to build and all 15 widgets
+about 70 ms, off the UI thread.
 
 
 ## Phase 4 review gate — 2026-11-18

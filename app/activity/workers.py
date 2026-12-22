@@ -14,9 +14,10 @@ class HomeBuildWorker(QObject):
     failed = Signal(str)
     done = Signal()
 
-    def __init__(self, paths, include_home=True, generation=0):
+    def __init__(self, paths, include_home=True, generation=0, widgets=None):
         super().__init__()
         self.paths = paths
+        self.widgets = widgets
         self.include_home = include_home
         self.generation = generation
         self.snapshot = None
@@ -28,7 +29,8 @@ class HomeBuildWorker(QObject):
     @Slot()
     def run(self):
         try:
-            self.snapshot = build_home(self.paths, include_home=self.include_home, cancel=self._stop.is_set)
+            self.snapshot = build_home(self.paths, include_home=self.include_home, cancel=self._stop.is_set,
+                                       widgets=self.widgets)
             if not self._stop.is_set():
                 self.finished.emit()
         except Exception as exc:

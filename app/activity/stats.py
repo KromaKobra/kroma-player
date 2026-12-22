@@ -27,6 +27,7 @@ _START = f"""CASE WHEN {PICKED} THEN 'picked' WHEN NOT {CAME_WITH} THEN 'queued'
     WHEN context_kind IN ('album','artist','playlist') THEN 'collection'
     WHEN context_kind='autoplay' THEN 'autoplay' ELSE 'list' END"""
 _HOUR = '(p.started_at + p.utc_offset_min*60000)/3600000%24'
+_DAYS = 'p.local_day BETWEEN ? AND ?'
 
 
 @dataclass(slots=True)
@@ -230,13 +231,72 @@ def _years(songs):
     return list(bars.values()), undated
 
 
-def _explored(conn, tracking):
+def explored(conn, today):
+    """How much of the library has been played for as long as there is history, and some that has not."""
+    tracking = _kept(conn, today)[0]
     played = "SELECT i.library_id FROM history.item_stats s JOIN history.items i USING(item_id) WHERE i.kind='track' AND s.play_count>0"
     total, heard = conn.execute(f'''SELECT COUNT(*),COALESCE(SUM(id IN ({played} AND i.library_id IS NOT NULL)),0)
         FROM library.tracks''').fetchone()
     unplayed = [r[0] for r in conn.execute(f'''SELECT t.id FROM library.tracks t WHERE {_eligible(conn)}
         AND t.id NOT IN ({played} AND i.library_id IS NOT NULL) ORDER BY RANDOM() LIMIT {UNPLAYED_LIMIT}''')]
-    return dict(played=heard, total=total, since=tracking, unplayed=unplayed)
+    return dict(played=heard, total=total, since=date.fromtimestamp(tracking/1000) if tracking else today, unplayed=unplayed)
+
+
+# ------------------------------------------------- what Home shows some of as well
+
+
+def _kept(conn, today):
+    """When tracking began and up to when detail was cleared, as stamps or 0, and the first day with any."""
+    meta = {r['key']: int(r['value']) for r in conn.execute(
+        "SELECT key,value FROM history.meta WHERE key IN ('tracking_since','detail_pruned_before')")}
+    tracking, cleared = meta.get('tracking_since', 0), meta.get('detail_pruned_before', 0)
+    since = max(tracking, cleared)
+    began = date.fromtimestamp(since/1000) if since else today
+    # Where the listener was when it began, the day can have been another one.
+    oldest = conn.execute('SELECT MIN(local_day) FROM history.plays INDEXED BY plays_day').fetchone()[0]
+    return tracking, cleared, min(began, today, _date(oldest) if oldest else today)
+
+
+def _state(ms, first, last, began, today):
+    """Why a bar is empty, if that is not for want of listening.
+
+    After flying west there can be plays from a day still to come here.
+    """
+    return '' if ms else 'before' if last < began else 'future' if first > today else ''
+
+
+def listening(conn, first, last):
+    """The time of each day, and of each hour of the week from midnight on Monday."""
+    by_day, by_hour = defaultdict(int), [[0]*24 for _ in range(7)]
+    for r in conn.execute(f'''SELECT p.local_day day,{_HOUR} hour,SUM(p.listened_ms) ms
+            FROM history.plays p INDEXED BY plays_day WHERE {_DAYS} AND p.finalized=1
+            GROUP BY p.local_day,hour''', (_day(first), _day(last))):
+        day = _date(r['day'])
+        by_day[day] += r['ms']
+        by_hour[day.weekday()][r['hour']] += r['ms']
+    return by_day, by_hour
+
+
+def _listened(conn, first, last):
+    return conn.execute(f'''SELECT COALESCE(SUM(p.listened_ms),0) FROM history.plays p INDEXED BY plays_day
+        WHERE {_DAYS} AND p.finalized=1''', (_day(first), _day(last))).fetchone()[0]
+
+
+def last_days(conn, today, count=7):
+    """The days up to today, and what as many before them came to if all of that is known."""
+    tracking, cleared, began = _kept(conn, today)
+    first, since = today - timedelta(days=count-1), max(tracking, cleared)
+    by_day = listening(conn, first, today)[0]
+    days = [first + timedelta(days=n) for n in range(count)]
+    known = since and since <= _midnight(first - timedelta(days=count))
+    return dict(days=[dict(day=day, ms=by_day[day], state=_state(by_day[day], day, day, began, today)) for day in days],
+                listened_ms=sum(by_day[day] for day in days),
+                before_ms=_listened(conn, first - timedelta(days=count), first - timedelta(days=1)) if known else None)
+
+
+def most_played(conn, first, last):
+    """The artists of those days, the most listened first."""
+    return _artists(conn, _songs(conn, _DAYS, (_day(first), _day(last))))
 
 
 # -------------------------------------------------------------------- the page
@@ -253,14 +313,8 @@ def build_stats(paths, kind='month', day=None, focus=None, today=None, cancel=No
         page = StatsSnapshot(kind=kind, reason=reason)
         if not _has_history(conn):
             return page
-        meta = {r['key']: int(r['value']) for r in conn.execute(
-            "SELECT key,value FROM history.meta WHERE key IN ('tracking_since','detail_pruned_before')")}
-        tracking, cleared = meta.get('tracking_since', 0), meta.get('detail_pruned_before', 0)
+        tracking, cleared, began = _kept(conn, today)
         since = max(tracking, cleared)
-        began = date.fromtimestamp(since/1000) if since else today
-        # Where the listener was when it began, the day can have been another one.
-        oldest = conn.execute('SELECT MIN(local_day) FROM history.plays INDEXED BY plays_day').fetchone()[0]
-        began = min(began, today, _date(oldest) if oldest else today)
         if cleared > tracking:
             page.cleared_before = date.fromtimestamp(cleared/1000)
 
@@ -271,26 +325,16 @@ def build_stats(paths, kind='month', day=None, focus=None, today=None, cancel=No
         page.unit, bars = _bars(kind, first, last)
         page.focus = next((n for n, bar in enumerate(bars) if bar[0] == focus), -1)
 
-        by_day, by_hour = defaultdict(int), defaultdict(int)
-        for r in conn.execute(f'''SELECT p.local_day day,{_HOUR} hour,SUM(p.listened_ms) ms
-                FROM history.plays p INDEXED BY plays_day WHERE p.local_day BETWEEN ? AND ? AND p.finalized=1
-                GROUP BY p.local_day,hour''', (_day(first), _day(last))):
-            by_day[_date(r['day'])] += r['ms']
-            by_hour[_date(r['day']), r['hour']] = r['ms']
+        by_day, page.hours = listening(conn, first, last)
         for a, b in bars:
             ms = sum(by_day[a + timedelta(days=n)] for n in range((b - a).days + 1))
-            # After flying west there can be plays from a day still to come here.
-            state = '' if ms else 'before' if b < began else 'future' if a > today else ''
-            page.timeline.append(dict(first=a, last=b, ms=ms, state=state))
+            page.timeline.append(dict(first=a, last=b, ms=ms, state=_state(ms, a, b, began, today)))
 
         # From here on, the bar that was chosen or all of them.
         if page.focus >= 0:
             first, last = bars[page.focus]
+            page.hours = listening(conn, first, last)[1]
         days = (_day(first), _day(last))
-        page.hours = [[0]*24 for _ in range(7)]
-        for (when, hour), ms in by_hour.items():
-            if first <= when <= last:
-                page.hours[when.weekday()][hour] += ms
 
         within = 'FROM history.plays p INDEXED BY plays_day WHERE p.local_day BETWEEN ? AND ? AND p.finalized=1'
         starts = {r['start']: r for r in conn.execute(f'''SELECT {_START} start,SUM(listened_ms) ms,SUM(counted) plays,
@@ -302,7 +346,7 @@ def build_stats(paths, kind='month', day=None, focus=None, today=None, cancel=No
         lists = [starts[key] for key in ('collection', 'list') if key in starts]
         page.shuffle = dict(on_ms=sum(r['shuffled'] for r in lists), known_ms=sum(r['known'] for r in lists))
 
-        page.songs = _songs(conn, 'p.local_day BETWEEN ? AND ?', days)
+        page.songs = _songs(conn, _DAYS, days)
         page.artists = _artists(conn, page.songs)
         page.albums = _albums(conn, page.songs)
         page.genres = _genres(conn, page.songs)
@@ -322,10 +366,10 @@ def build_stats(paths, kind='month', day=None, focus=None, today=None, cancel=No
         if kind != 'all' and page.focus < 0 and first >= began:
             start, end = _compared(kind, first, elapsed)
             if since and since <= _midnight(start):
-                earlier = conn.execute(f'SELECT COALESCE(SUM(p.listened_ms),0) {within}', (_day(start), _day(end))).fetchone()[0]
-                page.change = dict(first=start, last=end, ms=page.totals['listened_ms'] - earlier)
-        page.explored = _explored(conn, date.fromtimestamp(tracking/1000) if tracking else today)
+                page.change = dict(first=start, last=end, ms=page.totals['listened_ms'] - _listened(conn, start, end))
+        page.explored = explored(conn, today)
         return page
 
 
-__all__ = ['KINDS', 'Entry', 'Song', 'StatsSnapshot', 'build_stats', 'period', 'ranked', 'songs_at']
+__all__ = ['KINDS', 'Entry', 'Song', 'StatsSnapshot', 'build_stats', 'explored', 'last_days', 'listening', 'most_played',
+           'period', 'ranked', 'songs_at']
