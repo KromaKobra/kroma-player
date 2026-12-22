@@ -28,7 +28,7 @@ FocusScope {
     LiveRoutes { id: live; content: scope; pages: pages }
 
     // The last active view. Setting it asks the dock to navigate.
-    property int viewIndex: [13, Workspace.detailsView].includes(Session.navIndex) ? Session.navIndex
+    property int viewIndex: [13, Workspace.detailsView, Workspace.statisticsView].includes(Session.navIndex) ? Session.navIndex
         : Math.max(0, Math.min(Session.navIndex, 5))
     onViewIndexChanged: if (workspace?.ready && !_reporting) {
         go(viewIndex)

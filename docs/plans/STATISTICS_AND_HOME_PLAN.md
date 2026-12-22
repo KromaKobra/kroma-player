@@ -1,6 +1,6 @@
 # Statistics, Home and what Kroma learns
 
-> **Status: phase 1 is done (2026-12-22).** Phases 2 to 5 are approved and not built.
+> **Status: phases 1 and 2 are done (2026-12-22).** Phases 3 to 5 are approved and not built.
 
 Read this if you are deciding what Kroma records about listening, how it shows it, or how it should adapt, or if you are building any of that.
 
@@ -253,14 +253,21 @@ A heart in the player bar and the song menu marks a favorite. *Suggest less* is 
 5. In `DockShell.qml`, leave a closed `statistics` panel out of saved layouts, as is done for `start`. Otherwise an older version rejects the layout.
 6. Remove the recap dialog and point its button here.
 
+Four things turned out differently from the first version of this plan:
+
+- **All time has a bar per day for the first two months,** then per month, and per year after three years.
+- **The hour grid starts at midnight.**
+- **The meter is Quilt's own progress bar,** so there are three new charts and not four.
+- **Tests set `QV4_GC_TIMELIMIT=0`,** because loading many windows in one process could crash inside Qt. See [testing](../architecture/cross-cutting/testing.md).
+
 No summary tables. With 300,000 simulated plays, about 14 years at your pace, the slowest of the six queries I tried took 278 ms. They run off the main thread.
 
 **Done when**
-- [ ] The parts of *How songs started* and *When you listen* each add up to the total.
-- [ ] Ranges are right across midnight, a clock change and a change of time zone.
-- [ ] The page is correct with no history, with old detail cleared, and with deleted songs.
-- [ ] Every chart works by keyboard, in light and dark, at 320 pixels wide.
-- [ ] A saved workspace from v1.4.0 opens unchanged.
+- [x] The parts of *How songs started* and *When you listen* each add up to the total.
+- [x] Ranges are right across midnight, a clock change and a change of time zone.
+- [x] The page is correct with no history, with old detail cleared, and with deleted songs.
+- [x] Every chart works by keyboard, in light and dark, at 320 pixels wide.
+- [x] A saved workspace from v1.4.0 opens unchanged.
 
 ### 3. Home widgets
 

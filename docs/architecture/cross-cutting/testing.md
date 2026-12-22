@@ -22,24 +22,29 @@ next two sections are why.
 
 ## The headless convention
 
-`tests/conftest.py` sets two environment variables **before importing anything
-from `app`**, and both have to be set that early to work:
+`tests/conftest.py` sets three environment variables **before importing anything
+from `app`**, and all of them have to be set that early to work:
 
 ```python
 # Must be set before any Qt application is constructed, so the QML tests can
 # build a real engine without needing a display.
-os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
+if os.environ.get("KROMA_TEST_ONSCREEN") != "1":
+    os.environ["QT_QPA_PLATFORM"] = "offscreen"
 
 # Read by app.utils.library_paths: it turns the "fall back to the configured
 # vault" behaviour into a hard error, so an unset library root can never quietly
 # resolve to the developer's real music library.
 os.environ["KROMA_TESTING"] = "1"
+
+# Each QML garbage collection is done in one go.
+os.environ.setdefault("QV4_GC_TIMELIMIT", "0")
 ```
 
 `QT_QPA_PLATFORM=offscreen` is what lets tests build a genuine
 `QQmlApplicationEngine` and load real QML on a machine with no display —
 `tests/test_qml_type.py` and `tests/test_nocturne_loads.py` do exactly that. It is
-`setdefault` so a developer can override it to watch a test render.
+forced, because a desktop session often exports the variable itself. To watch a
+window-manager bug, set `KROMA_TEST_ONSCREEN=1`.
 
 `KROMA_TESTING=1` is the more interesting one. `library_root()` normally falls
 back to the configured vault when nothing has pinned a root, which under test
@@ -53,6 +58,13 @@ with a message pointing at the fixture:
 
 **This happened once, before the guard existed.** The guard and the autouse
 fixture below are both consequences of it.
+
+`QV4_GC_TIMELIMIT=0` prevents a crash inside Qt. By default Qt collects QML's
+garbage a few milliseconds at a time. In a process that has already had about seven
+full windows, each with its own engine, that sometimes freed a value that a
+`WeakMap` in Quilt's `Style/Icons.js` still held, and loading the next window ended
+the process with a segmentation fault. The application has one engine, and does not
+set this.
 
 The whole suite being able to run headless rests on one design property: **the
 list models never depend on an event loop to be correct.** The coalescing flush

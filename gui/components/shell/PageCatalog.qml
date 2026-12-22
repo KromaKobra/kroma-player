@@ -12,6 +12,8 @@ import "../../views/playback"
 import "../../views/search"
 import "../../views/sources"
 import "../../views/settings"
+import "../../views/statistics"
+import "../docking/Workspace.js" as Workspace
 
 // A single owner for stateful views. Each page has its own visual parent, which
 // is a dock panel's body.
@@ -36,7 +38,10 @@ Item {
         active: content.shows("home")
         visible: active
         onSettingsRequested: content.from("home", () => content.openSettings("Playback"))
-        onHistoryRequested: content.from("home", () => content.navigate({view: 15}))
+        onWeekRequested: {
+            statsVM.showLastWeek()
+            content.from("home", () => content.navigate({view: Workspace.statisticsView}))
+        }
         onRecentlyAddedRequested: content.from("home", () => content.navigate({view: 2, query: "", kind: "tracks",
             filters: [{field: "stashedDate", op: "last", value: "30d"}], sort: "", sortAscending: false}))
         onOpenArtistRequested: function(id) { content.from("home", () => content.openArtist(id)) }
@@ -44,6 +49,18 @@ Item {
         onOpenPlaylistRequested: function(id) { content.from("home", () => content.openPlaylist(id)) }
     }
     SizeWhileVisible { target: homePage; width: homePage.parent?.width ?? 0; height: homePage.parent?.height ?? 0 }
+
+    StatisticsView {
+        id: statisticsPage
+        objectName: "statisticsView"
+        parent: content.host("statistics")
+        active: content.shows("statistics")
+        visible: active
+        onHistoryRequested: content.from("statistics", () => content.navigate({view: 15}))
+        onOpenArtistRequested: function(id) { content.from("statistics", () => content.openArtist(id)) }
+        onOpenAlbumRequested: function(id) { content.from("statistics", () => content.openAlbum(id)) }
+    }
+    SizeWhileVisible { target: statisticsPage; width: statisticsPage.parent?.width ?? 0; height: statisticsPage.parent?.height ?? 0 }
 
     ActivityHistoryView {
         id: activityHistoryPage

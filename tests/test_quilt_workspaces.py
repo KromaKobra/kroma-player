@@ -209,7 +209,9 @@ def test_saving_renaming_duplicating_and_deleting(shell):
     mixing, = shell.stored()
     # Quilt's layout is as Quilt wrote it, and what it is called is beside it.
     layout = js(shell.dock.saveLayout())
-    layout["closed"].remove("start")
+    # Closed panels an earlier version would not know are left out of it.
+    for unknown in ("start", "statistics"):
+        layout["closed"].remove(unknown)
     assert mixing["layout"] == layout and mixing["mainView"] == "home"
     assert set(mixing["layout"]) == {"version", "main", "windows", "closed"}
     assert mixing["panels"] == [dict(id="browse-1", kind="artist", entity=1)]

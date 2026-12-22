@@ -101,7 +101,7 @@ import "components/shell"
 Window {
     id: probe
     width: 200
-    height: 600
+    height: 640     // enough for every entry: with less, the wheel scrolls the rail
     visible: true
 
     // The owner, playing main.qml's part: the rail reports and this assigns.
@@ -217,16 +217,16 @@ def test_a_notch_over_the_rail_moves_one_destination(gui):
     point = _centre(rail, y=100)
 
     _notch(window, qt_app, point, -1)
-    assert window.property("viewIndex") == 1, (
+    assert window.property("viewIndex") == 21, (
         "a notch down over the rail did not move to the next destination — "
         "either the wheel never reached NavRail, or the step was not reported"
     )
 
     _notch(window, qt_app, point, -1)
-    assert window.property("viewIndex") == 2
+    assert window.property("viewIndex") == 1
 
     _notch(window, qt_app, point, +1)
-    assert window.property("viewIndex") == 1, "a notch up should go back one"
+    assert window.property("viewIndex") == 21, "a notch up should go back one"
 
 
 def test_the_rail_stops_at_its_ends(gui):

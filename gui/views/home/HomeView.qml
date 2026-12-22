@@ -11,7 +11,7 @@ Item {
     readonly property S.ThemeInstance theme: S.ThemeScope.instance
     property bool active: false
     signal settingsRequested()
-    signal historyRequested()
+    signal weekRequested()
     signal recentlyAddedRequested()
     signal openArtistRequested(int id)
     signal openAlbumRequested(int id)
@@ -32,17 +32,11 @@ Item {
         title: "Home"
         subtitle: "Your library, picked up where you left it."
         C.Button {
-            objectName: "homeHistoryButton"
-            text: "Listening history"
-            onClicked: root.historyRequested()
-        }
-        C.Button {
             text: "Refresh"
             visible: homeVM.state === "error"
             onClicked: homeVM.refresh()
         }
     }
-    WeeklyRecapDialog { id: recapDialog; recap: homeVM.recap }
     ScrollView {
         anchors.top: header.bottom; anchors.bottom: parent.bottom
         anchors.left: parent.left; anchors.right: parent.right
@@ -99,7 +93,7 @@ Item {
                 objectName: "weeklyRecapButton"
                 text: "Your weekly recap"
                 visible: Object.keys(homeVM.recap).length > 0
-                onClicked: recapDialog.open()
+                onClicked: root.weekRequested()
             }
             HomeStatStrip {
                 objectName: "homeStats"

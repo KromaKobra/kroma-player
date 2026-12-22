@@ -1,7 +1,7 @@
 """The persistable queue contract. No queries, labels, paths, or transient uids."""
 COLLECTIONS = frozenset(('album', 'artist', 'playlist'))
 AUTOPLAY = 'autoplay'  # nobody picked it: the app did, to follow a collection
-SURFACES = frozenset(('search', 'library', 'queue', 'history', 'home', AUTOPLAY))
+SURFACES = frozenset(('search', 'library', 'queue', 'history', 'home', 'statistics', AUTOPLAY))
 #: The parts of Home that can start something, as an entry's ``surface``.
 HOME_WIDGETS = frozenset((
     'jump_back_in', 'recently_played', 'on_rotation', 'recently_added', 'rediscover', 'overlooked',

@@ -95,6 +95,7 @@ def test_discarded_registry_closes_activity_database(qt_app, tmp_path):
     writer = registry.get_service('activity_recorder').writer
     # Retaining a view model, as a QML engine does, must not retain the container.
     home = registry.get_service('home_view_model')
+    stats = registry.get_service('stats_view_model')
     activity = registry.get_service('activity_view_model')
     tracker = registry.get_service('playback_tracker')
     reference = weakref.ref(registry)
@@ -103,6 +104,6 @@ def test_discarded_registry_closes_activity_database(qt_app, tmp_path):
     writer.join(2)
     assert reference() is None
     assert not writer.is_alive()
-    assert not home._calendar.isActive()
+    assert not home._calendar.isActive() and not stats._calendar.isActive()
     assert not activity._health.isActive()
     assert not tracker.timer.isActive()

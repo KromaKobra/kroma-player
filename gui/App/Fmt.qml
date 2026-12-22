@@ -36,11 +36,21 @@ QtObject {
         var s = Math.max(0, Math.floor(Number(seconds) || 0))
         if (s < 60)
             return s + " sec"
-        var h = Math.floor(s / 3600)
-        var m = Math.round((s % 3600) / 60)
+        // To whole minutes first, or 1 hr 59.5 min comes out as 1 hr 60 min.
+        var minutes = Math.round(s / 60)
+        var h = Math.floor(minutes / 60)
+        var m = minutes % 60
         if (h > 0)
             return h + " hr" + (m > 0 ? " " + m + " min" : "")
         return m + " min"
+    }
+
+    // Seconds → "60h 37m" / "48m", where there is room for no more.
+    function briefDuration(seconds) {
+        var minutes = Math.round(Math.max(0, Number(seconds) || 0) / 60)
+        var h = Math.floor(minutes / 60)
+        var m = minutes % 60
+        return h === 0 ? m + "m" : h + "h" + (m > 0 ? " " + m + "m" : "")
     }
 
     // The backend stores release dates as an integer YYYYMMDD, using 00 for

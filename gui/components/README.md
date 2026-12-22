@@ -10,17 +10,20 @@ input helpers.
 | Folder | Contents |
 | --- | --- |
 | `artwork/` | `CoverArt`, `CornerMask` |
+| `charts/` | `BarChart`, `HourGrid` and `RankedBars`, drawn from rectangles. `ChartMarks` is what the first two share: pointing, the keyboard and the tooltip |
 | `chips/` | `EntityChips`, artist/album pickers, `ChipStack`, `ContributorChips` |
 | `controls/` | `ElasticResizeHandle`, `CheckRow`, `InfoRow`, `EmptyGlyph`, menu items (`ActionMenuItem`, `PanelMenuRow`, `PinMenuRow`), `ViewHeader`, `Toast` |
 | `docking/` | The Quilt shell: `DockShell` (placement, undo, session), `PanelChrome` (a view's heading), `BrowsePanel`, `WorkspaceStore` (named workspaces), and `Workspace.js` (what a saved layout may hold, and the built-in ones) |
 | `dialogs/` | Shared prompts and playlist, backup, export, consent, update dialogs, `WorkspacesDialog` |
 | `editing/` | Metadata field/slider rows, external IDs, album split/unify dialogs |
+| `home/` | Home's shelves, cards and week figures |
 | `importing/` | Import sources, split button, status legend, scan options dialog |
 | `library/` | Collection grids/lists, cards/delegates, detail hero, badges, display options, `PlaylistActions` (one playlist's menu and dialogs) |
 | `playback/` | Player bar, seek/volume, `LyricsPane` (reading, editing, retiming), its timeline, `ArtworkPane`, equalizer, focus handle |
 | `search/` | `SearchChip`, `FilterPopup`, `TopMatches`, `SearchMessage`, and `Filters.js` (all filter wording) |
 | `settings/` | Searchable setting controls, page/tab layout, vault move guide |
 | `shell/` | Commands (`RouteScope`), routing (`LiveRoutes`), the pages (`PageCatalog`), title bar tools, navigation/history, sidebars/details, `WorkspaceActions` (the workspace menu and its dialogs) |
+| `statistics/` | `StatTile`, `StatsCard` and `StatsListDialog`, for the Statistics page |
 | `tracks/` | Track table/delegates, column layouts/header/catalog, status cell, skeletons |
 
 Keep a component with the feature that owns its behavior. A dialog used only by
@@ -98,6 +101,11 @@ animate, and initialization, pooling and Reduce motion reset presentation in pla
 Collection tables reuse the track column header/catalog/layout with separate
 `artistCollection`, `albumCollection`, and `playlistCollection` preference keys.
 Index, artwork and name remain pinned; data columns can sort, resize, move and hide.
+
+A chart is one stop for Tab. The arrow keys, Home and End move between its marks, Enter
+or Space picks one, and what it stands for shows in a tooltip however it was reached. A
+new chart built on `ChartMarks` gives it `markAt()`, `boxOf()` and `readingOf()`. Say in
+`readingOf()` everything the mark shows, since a screen reader has only that.
 
 `tracks/RowDivider` puts a heading in the gap above one row of a `TrackTable`. Give
 it the `table`, the `row`, a `text` and whether it is `shown`. It follows its row when

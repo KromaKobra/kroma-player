@@ -248,7 +248,8 @@ tracked week with thirty minutes of listening. It includes time, plays, five
 tracks, three primary artists, busiest day, first-heard tracks and the change
 from the prior complete tracked week. Frozen local_day drives week membership,
 including both DST transitions. A week whose detail has been pruned is hidden
-rather than showing incomplete top lists. The dialog is opened from Home.
+rather than showing incomplete top lists. Its button on Home opens that week in
+Statistics.
 
 UsageMeter shares PlaybackTracker's 30-second heartbeat, using monotonic deltas.
 A tick credits at most thirty seconds, drops gaps over forty-five seconds and
@@ -262,7 +263,8 @@ Range clearing clips overlapping usage intervals and subtracts the same totals
 transactionally; clear-all removes usage too. Pruning retains lifetime daily
 usage counters; listening-stat rebuilds preserve those usage counters.
 
-The Listening history page is reached from Home (view 15, under the Home tab).
+The Listening history page is reached from Statistics (view 15, under its entry in
+the sidebar).
 ActivityHistoryModel exposes finalized instances, including partials and skips,
 with live titles/artists and last-known deleted-item names. Deleted tracks cannot
 play. Page cursors are started_at/play_key pairs, avoiding duplicates at equal
@@ -332,6 +334,51 @@ Like plays, nothing is written in a private session or with history off. Shelves
 then hold still because plays are not recorded either. While history is being
 cleared nothing is written, because the reasons on the way may say what was in it.
 Clearing a period and pruning go by when a suggestion was made. Exports include them.
+
+## Statistics
+
+Phase 2 of the [plan](../../plans/STATISTICS_AND_HOME_PLAN.md). It reads what is
+recorded already and writes nothing.
+
+| Part | File | Does |
+| --- | --- | --- |
+| Queries | `app/activity/stats.py`, no Qt | `build_stats()` makes one `StatsSnapshot` for a period. `songs_at()` finds the songs of one hour |
+| Reading off the UI thread | `app/viewmodels/reader.py` | `Reader` runs one job at a time. Asking again cancels the one running, and its answer is dropped |
+| View model | `app/viewmodels/stats_view_model.py` | `statsVM`: the period, the words, the rankings, and playing them |
+| Charts | `gui/components/charts/` | Rectangles, since releases leave out Qt's chart modules |
+| Page | `gui/views/statistics/StatisticsView.qml` | View 21 |
+
+**Days are the listener's own.** A play belongs to `local_day`, and to the hour on the
+clock where it was, from `utc_offset_min`. Neither a clock change nor a move to another
+time zone moves it later. An hour in the grid is the hour a play started in.
+
+**Everything adds up to one total.** *How songs started* and *When you listen* are the
+same listening time, split two ways. Time goes to the first credited artist, and to one
+album per song.
+
+**Periods.** A week starts on Monday. *All time* starts at the first day of detail, and
+has a bar for each day under 62 days, each month under 36 months, and each year after
+that. The change compares the days so far with as many days of the period before, and is
+left out when history does not go back that far.
+
+**Choosing a bar** makes everything but the timeline about it.
+
+**What it leaves out, and why:**
+
+* **Genres**, until songs with one make up 60% of the listening time.
+* **Albums with fewer than three songs** in the library.
+* **Details that were cleared or pruned.** The page says from which day. Lifetime
+  totals are not mixed in, except in *Library explored*, which counts songs with a play
+  at any time.
+
+**Deleted songs** stay, under the title they had, and cannot be played.
+
+It is read again when a play is recorded, the library changes or the day does, and only
+while it is showing. A synthetic history of 300,000 plays over 60,000 songs takes 0.04 s
+for a month, 0.2 s for a year and 0.6 s for all time.
+
+What is played from here has `sourceType` `statistics`, and `surface` stays empty: that
+column is for Home's widgets.
 
 
 ## Phase 4 review gate — 2026-11-18

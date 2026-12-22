@@ -162,6 +162,7 @@ Q.DockArea {
     ViewPanel { panelId: "albumEditor" }
     ViewPanel { panelId: "source" }
     ViewPanel { panelId: "history" }
+    ViewPanel { panelId: "statistics" }
     ViewPanel { panelId: "start" }
 
     ViewPanel { panelId: "details"; minimumWidth: 240 }
@@ -785,9 +786,10 @@ Q.DockArea {
                 if (one.selected.length > Workspace.selectionLimit) one.selected = []
             })
         }
-        // Nor is the start page there without a reason, and an earlier version
-        // would not know it.
-        state.layout.closed = state.layout.closed.filter(id => id !== "start" && !id.startsWith("browse-"))
+        // Nor is the start page there without a reason. An earlier version turns
+        // down a layout that names a panel it does not know, so neither is named
+        // unless it is open.
+        state.layout.closed = state.layout.closed.filter(id => !["start", "statistics"].includes(id) && !id.startsWith("browse-"))
         return state
     }
 

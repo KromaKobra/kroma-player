@@ -32,6 +32,7 @@ import is needed. `CONTEXT_PROPERTIES` in `app/main.py` is the list.
 | Object | Purpose |
 |---|---|
 | `homeVM` | The Home page: its shelves, the week's figures and the weekly recap |
+| `statsVM` | The Statistics page: totals, charts and rankings for a week, a month, a year or all time |
 | `activityVM` | Listening history, private sessions and diagnostics |
 | `playerVM` | Playback: transport, position, volume, current track |
 | `artworkPaletteVM` | Asynchronous cover colours for artwork-following themes |
@@ -449,6 +450,60 @@ What each shelf holds and why is in [Activity](architecture/03-components/activi
 
 Signals: `changed`, `open_requested(kind, id)`. The backend does not navigate: the
 QML opens the artist, album or playlist.
+
+### `statsVM` — the Statistics page
+
+What each number means is in [Activity](architecture/03-components/activity.md#statistics).
+Times are in milliseconds.
+
+**Which days it is about:**
+
+| Property | Type |
+|---|---|
+| `range` | string — `"week"`, `"month"`, `"year"` or `"all"`. Change it with `setRange()` |
+| `title` | string — the days shown, like `"December 2026"` |
+| `canGoBack` · `canGoForward` | bool |
+| `focus` · `focusTitle` | int, string — the bar everything but the timeline is about, or `-1` and `""` |
+| `state` | string — `"loading"`, `"ready"`, `"unavailable"` or `"error"` |
+| `message` | string — why there is nothing to show, for the last two |
+| `empty` | bool — nothing was played in these days |
+| `clearedBefore` | string — a date, if older detail was cleared, or `""` |
+
+| Slot | Effect |
+|---|---|
+| `setActive(bool)` | Whether the page is showing. It is only read while it is |
+| `setRange(kind)` · `step(by)` · `showLastWeek()` | Another period |
+| `selectBar(index)` · `clearFocus()` | One bar on its own. The same bar again goes back to all of them |
+| `refresh()` | Read it again now |
+
+**What it shows:**
+
+| Property | Type |
+|---|---|
+| `totals` | map — `listened_ms`, `plays`, `skipped_early`, `left_partway`, `different`, `once`, `first_plays`, `days` |
+| `change` | map — `{ms, range}`, more or less than the same days of the period before, or empty |
+| `timeline` · `unit` | list of `{label, name, ms, state}`, and `"day"`, `"month"` or `"year"`. A `state` of `"before"` or `"future"` has nothing to show |
+| `starts` · `shuffle` | list of `{key, name, ms, percent}`, and map `{on_ms, known_ms}` |
+| `hours` · `dayNames` · `hourNames` · `busiest` | 168 numbers from midnight on Monday, what to call them, and a sentence |
+| `years` · `undatedMs` | list of `{name, label, ms}` by release year, and the time with no year |
+| `genres` | rows as in `ranking`. Empty while most listening has no genre |
+| `explored` | map — `{played, total, since, unplayed}` |
+
+**Most played, and the lists:** `rankedKind` **(writable)** is `"artists"`, `"songs"` or
+`"albums"`, and `rankedBy` **(writable)** is `"time"` or `"plays"`. `ranking` holds the
+first eight of `rankingCount` as `{title, subtitle, coverHash, listenedMs, plays, share,
+kind, available}`. `share` is of the first one. A deleted item stays, with `available`
+off.
+
+`showRanking()`, `showYear(index)`, `showGenre(index)` and `showHour(weekday, hour)`
+fill `list`, a list model with the fields above as roles, along with `listTitle`,
+`listNote` and `listPlayable`. `list_ready` follows, and `list_closed` when what it
+showed has been cleared.
+
+`activateRanked(index)` and `activateRow(row)` play a song, or emit `open_requested`
+for an artist or album. `playRanking()`, `playList()` and `playUnplayed()` play many.
+
+Signals: `changed`, `list_ready`, `list_closed`, `open_requested(kind, id)`.
 
 ### `activityVM` — listening history and diagnostics
 
@@ -2783,6 +2838,6 @@ scrollbar drag reading every page it crosses.
 
 - [`gui/README.md`](../gui/README.md) — how the QML is organised
 - [`app/viewmodels/`](../app/viewmodels) — the Python side of every object here
-- [Activity](architecture/03-components/activity.md) — `homeVM` and `activityVM`
+- [Activity](architecture/03-components/activity.md) — `homeVM`, `statsVM` and `activityVM`
 - [`app/library/fields.py`](../app/library/fields.py) — the field catalog every role derives from
 - [`app/library/roles.py`](../app/library/roles.py) — the field-to-Qt-role adapter

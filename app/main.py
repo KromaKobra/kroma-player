@@ -52,6 +52,7 @@ DESKTOP_FILE_NAME = "kroma-player"
 # to the application: the QML ships with it, so the two change together.
 CONTEXT_PROPERTIES = {
     "homeVM":           "home_view_model",
+    "statsVM":          "stats_view_model",
     "activityVM":       "activity_view_model",
     "playerVM":         "player_view_model",
     "artworkPaletteVM": "artwork_palette_view_model",

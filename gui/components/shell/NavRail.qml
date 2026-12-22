@@ -55,6 +55,7 @@ Item {
 
     readonly property var mainItems: [
         { view: 13, icon: "nav-home", label: "Home" },
+        { view: Workspace.statisticsView, icon: "nav-statistics", label: "Statistics" },
         { view: 1, icon: "nav-queue", label: "Queue" },
         { view: 2, icon: "nav-search", label: "Search" },
         { view: 0, icon: "stage-mic", label: "Lyrics" },

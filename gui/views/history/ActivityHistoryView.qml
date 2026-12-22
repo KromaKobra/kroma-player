@@ -19,7 +19,7 @@ Item {
         width: parent.width
         title: "Listening history"
         subtitle: activityVM.status
-        C.Button { text: "Back to Home"; flat: true; onClicked: root.backRequested() }
+        C.Button { text: "Back to Statistics"; flat: true; onClicked: root.backRequested() }
         C.Button { text: "Refresh"; enabled: !activityVM.historyLoading; onClicked: activityVM.refreshHistory() }
         C.Button {
             objectName: "exportHistoryButton"

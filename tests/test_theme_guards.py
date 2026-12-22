@@ -205,7 +205,7 @@ import Quilt.Themes.{theme}
 
 # Every page the router knows, by its view index. The pages for one artist,
 # album or track need one to show, and the router stays where it is without.
-PAGES = range(16)
+PAGES = [*range(16), 21]
 
 
 @pytest.mark.parametrize("theme", ["Soft", "Bauhaus"])

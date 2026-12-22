@@ -4,15 +4,15 @@
 // browse-N and a separate descriptor. Quilt's tree format stays at v1.
 const routes = ["lyrics","queue","search","playlists","songs","settings","backing",
                 "trackEditor","import","artist","artistEditor","album","albumEditor",
-                "home","source","history","artists","albums","details","artwork","start"]
+                "home","source","history","artists","albums","details","artwork","start","statistics"]
 const titles = ["Lyrics","Queue","Search","Playlists","Songs","Settings","Backing tracks",
                 "Edit track","Import","Artist","Edit artist","Album","Edit album",
-                "Home","Source","Listening history","Artists","Albums","Details","Artwork","Library"]
+                "Home","Source","Listening history","Artists","Albums","Details","Artwork","Library","Statistics"]
 const icons = ["stage-mic","nav-queue","nav-search","nav-playlist","nav-song","nav-settings","stage-mic",
                "nav-song","nav-import","nav-artist","nav-artist","nav-album","nav-album",
-               "nav-home","nav-search","nav-home","nav-artist","nav-album","info","disc","panel"]
+               "nav-home","nav-search","nav-home","nav-artist","nav-album","info","disc","panel","nav-statistics"]
 function iconOf(id, kind) { return icons[routes.indexOf(kind || id)] || (kind === "playlist" ? "nav-playlist" : "panel") }
-const detailsView = routes.indexOf("details")
+const detailsView = routes.indexOf("details"), statisticsView = routes.indexOf("statistics")
 const detachable = ["lyrics","artwork"]
 const modes = ["songs","artists","albums"]
 function destination(view, mode) {
@@ -30,7 +30,7 @@ function viewOf(id) {
 // the main window.
 //
 // Anything with a page can be in it. Left to choose one, these come first.
-const browsing = ["home","songs","artists","albums","playlists","artist","album","search","source","history","start"]
+const browsing = ["home","songs","artists","albums","playlists","artist","album","search","source","history","statistics","start"]
 // Older layouts used these as companion panels. Preserve their positions
 // when recovering a layout that did not identify a browsing tab.
 const editing = ["trackEditor","artistEditor","albumEditor"]
@@ -39,7 +39,7 @@ function isPage(id) { return !!viewOf(id) || /^browse-/.test(id) }
 // Where a page came out of, for one that was opened with nothing behind it and
 // for the sidebar entry it lights.
 const parents = { artist: "artists", artistEditor: "artists", album: "albums", albumEditor: "albums",
-                  trackEditor: "songs", source: "search", history: "home", playlist: "playlists" }
+                  trackEditor: "songs", source: "search", history: "statistics", playlist: "playlists" }
 function collection(id) { return parents[id] || id }
 // The pages that show one record each, and which editor shares its model.
 const records = { playlists: 3, trackEditor: 7, artist: 9, artistEditor: 10, album: 11, albumEditor: 12 }

@@ -430,6 +430,7 @@ App/                  QML module — the app's own singletons and helpers
 components/           Reusable pieces, grouped by responsibility
   artwork/              covers, shared corner masks, ambient background
   chips/                artist/album pickers and contributor chip stacks
+  charts/               bars, an hour grid and ranked rows, drawn with rectangles
   controls/             tick rows, info rows, menu items, page headers, toast,
                         empty-page glyph
   docking/              the Quilt shell, its headings, saved layouts, browse panels
@@ -444,6 +445,7 @@ components/           Reusable pieces, grouped by responsibility
   settings/             searchable controls, pane, tab bar, SettingsSearch.js, vault
                         move guide
   shell/                commands and routing, pages, title bar tools, navigation
+  statistics/           cards, tiles and the full list of the Statistics page
   tracks/               TrackTable, rows, columns, skeletons, TrackColumns.js
 previews/             development windows; scripts/preview-quilt opens QuiltPreview
                       (Quilt's controls with live appearance settings), and with
@@ -457,6 +459,7 @@ views/                Complete destinations, grouped by feature
   playback/             DetailsView, QueueView, BackingTrackView
   search/               SearchView
   sources/              SourceView — any plugin track source's page
+  statistics/           StatisticsView
   settings/             SettingsView owns category selection and search
     tabs/                 Appearance, Playback, Backing, Library, Plugins, System, About
 ```
@@ -659,6 +662,7 @@ Copy diagnostic report and confirmed Clear diagnostics). The backup dialog has
 the optional listening-history/diagnostics snapshot.
 
 Home has daily-seeded rediscovery and curation shelves, explanatory track cards,
-a complete-week recap, and a link to a Listening history page with
+and a button that opens Statistics at last week. Statistics (`statsVM`) shows a week,
+month, year or all time in charts, and leads to the Listening history page, with
 paginated plays and JSON export. Session queue entries retain their origin and
 intent across restarts; the weekly stat strip also reports open and focus time.

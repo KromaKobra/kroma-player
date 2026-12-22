@@ -28,6 +28,12 @@ if os.environ.get("KROMA_TEST_ONSCREEN") != "1":
 # resolve to the developer's real music library. See isolated_library_root.
 os.environ["KROMA_TESTING"] = "1"
 
+# Qt collects QML's garbage a few milliseconds at a time. In a process that has had
+# many QML engines, as a test file has and the application does not, that can free a
+# value Quilt's Icons.js still has in a WeakMap, and loading the next window crashes.
+# At a time limit of 0 each collection is done in one go, and it does not happen.
+os.environ.setdefault("QV4_GC_TIMELIMIT", "0")
+
 REPO_ROOT = Path(__file__).resolve().parents[1]
 if str(REPO_ROOT) not in sys.path:
     sys.path.insert(0, str(REPO_ROOT))

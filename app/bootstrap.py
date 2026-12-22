@@ -92,10 +92,11 @@ class ServiceRegistry:
         return name in self._services
 
 
-def _release_activity(autoplay, home, activity, tracker):
+def _release_activity(autoplay, home, stats, activity, tracker):
     """Release activity resources with their main-thread DI container."""
     autoplay.shutdown()
     home.shutdown()
+    stats.shutdown()
     activity.shutdown()
     tracker.shutdown()
 
@@ -341,19 +342,22 @@ def create_service_registry() -> ServiceRegistry:
     from app.viewmodels.activity_view_model import ActivityViewModel
     from app.viewmodels.autoplay import Autoplay
     from app.viewmodels.home_view_model import HomeViewModel
+    from app.viewmodels.stats_view_model import StatsViewModel
     activity_vm = ActivityViewModel(activity_settings, recorder, tracker, settings_store,
                                     paths=ActivityPaths(activity_db_path(), tracks_db_path()), player=player_vm)
     search_vm.private_session = lambda: recorder.private
     home_vm = HomeViewModel(ActivityPaths(activity_db_path(), tracks_db_path()), row_cache,
                             event_bus, activity_vm, search_vm, player_vm,
                             album_service, artist_service, playlist_service)
+    stats_vm = StatsViewModel(ActivityPaths(activity_db_path(), tracks_db_path()), event_bus, activity_vm, player_vm)
     # Reads the listening history only while there is one being kept.
     autoplay = Autoplay(ActivityPaths(activity_db_path(), tracks_db_path()), queue_manager,
                         queue_vm, player_vm, lambda: activity_settings.enabled and not recorder.private)
     registry.register('autoplay', autoplay)
     registry.register('activity_view_model', activity_vm)
     registry.register('home_view_model', home_vm)
-    weakref.finalize(registry, _release_activity, autoplay, home_vm, activity_vm, tracker)
+    registry.register('stats_view_model', stats_vm)
+    weakref.finalize(registry, _release_activity, autoplay, home_vm, stats_vm, activity_vm, tracker)
 
     def clear_navigation_history():
         queue_manager.set_history([])
@@ -556,6 +560,10 @@ def persist_app_state(registry: ServiceRegistry) -> None:
     home_vm = registry.get_service('home_view_model')
     if home_vm is not None:
         home_vm.shutdown()
+
+    stats_vm = registry.get_service('stats_view_model')
+    if stats_vm is not None:
+        stats_vm.shutdown()
 
     activity_vm = registry.get_service('activity_view_model')
     if activity_vm is not None:

@@ -207,7 +207,7 @@ def test_clear_button_requires_confirmation(home_gui):
     assert not warnings, warnings
 
 
-def test_listening_history_page_loads_instances_and_keeps_home_navigation(home_gui, tmp_path):
+def test_listening_history_page_loads_instances_and_goes_back_to_statistics(home_gui, tmp_path):
     from app.activity.store import ActivityStore
     from app.utils.library_paths import activity_db_path
     from test_activity_store import play
@@ -217,7 +217,8 @@ def test_listening_history_page_loads_instances_and_keeps_home_navigation(home_g
         item = store.resolve_item('track', ids[-1], 'History song', duration_s=180)
         store.finalize_play(play(store, item=item, start=int(time.time()*1000)))
     store.conn.close()
-    page = window.findChild(QQuickItem, 'homeView')
+    window.setProperty('viewIndex', 21)
+    page = window.findChild(QQuickItem, 'statisticsView')
     page.historyRequested.emit()
     activity = registry.get_service('activity_view_model')
     wait_for(lambda: activity.historyModel.rowCount() == 1 and not activity.historyLoading)
@@ -226,38 +227,5 @@ def test_listening_history_page_loads_instances_and_keeps_home_navigation(home_g
     assert listing.property('count') == 1
     history_page = window.findChild(QQuickItem, 'activityHistoryView')
     history_page.backRequested.emit()
-    assert window.property('viewIndex') == 13
-    assert not warnings, warnings
-
-
-def test_weekly_recap_dialog_renders_real_snapshot(home_gui):
-    from datetime import datetime, timedelta, time as day_time
-    from app.activity.store import ActivityStore
-    from app.activity.semantics import local_day
-    from app.utils.library_paths import activity_db_path
-    from test_activity_store import play
-    window, registry, ids, warnings = home_gui
-    today = date.today()
-    start = today-timedelta(days=today.weekday()+7)
-    stamp = int(datetime.combine(start, day_time(12)).astimezone().timestamp()*1000)
-    store = ActivityStore(activity_db_path())
-    with store.conn:
-        store.conn.execute("UPDATE meta SET value=? WHERE key='tracking_since'", (str(stamp-14*86400000),))
-        for n in range(10):
-            item = store.resolve_item('track', ids[n % len(ids)], 'Recap song', duration_s=180)
-            p = play(store, key=f'recap:{n}', item=item, listened=180000, start=stamp+n*200000)
-            p.update(local_day=local_day(p['started_at'])[0])
-            store.finalize_play(p)
-    store.conn.close()
-    home = registry.get_service('home_view_model')
-    home.invalidate()
-    home.refresh()
-    wait_for(lambda: bool(home.recap))
-    button = visual(window.contentItem(), 'weeklyRecapButton')
-    assert button.property('visible')
-    button.clicked.emit()
-    QTest.qWait(50)
-    dialog = window.findChild(QObject, 'weeklyRecapDialog')
-    assert dialog.property('visible')
-    assert dialog.property('recap')['listened_ms'] == 1800000
+    assert window.property('viewIndex') == 21
     assert not warnings, warnings
