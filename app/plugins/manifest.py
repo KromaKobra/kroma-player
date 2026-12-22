@@ -6,11 +6,11 @@ what it needs installed, and what it asks the user to agree to. Nothing here
 starts a process. A plugin that never runs still appears in Settings → Plugins
 with its name, its programs and — when it cannot load — the reason why.
 
-Mirrors ``app/gui/manifest.py`` deliberately: the same ``*ManifestError`` for
-anything that makes the package unusable, the same ``is_compatible`` /
-``incompatibility_reason()`` pair for anything that merely makes it unusable *by
-this build*. The second is not an error, because an incompatible plugin should
-be listed with a reason rather than vanish from the list.
+A ``PluginManifestError`` is for anything that makes the package unusable, and the
+``is_compatible`` / ``incompatibility_reason()`` pair for anything that merely
+makes it unusable *by this build*. The second is not an error, because an
+incompatible plugin should be listed with a reason rather than vanish from the
+list.
 
 What is checked, and why each one is a refusal rather than a warning:
 

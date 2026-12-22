@@ -213,7 +213,7 @@ def test_lines_with_no_timecodes_come_back_as_plain_text(qt_app, track, service,
 
 
 def test_an_unreadable_timecode_is_refused_and_nothing_is_written(qt_app, track, service, db):
-    """Refused, not discarded — the rule docs/GUI_API.md states for the track editor.
+    """Refused, not discarded — the same rule as the track editor.
 
     Treating "quarter past" as a request to clear the field would throw away a
     line's timing because of a typo somewhere else on the screen.

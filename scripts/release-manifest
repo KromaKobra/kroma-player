@@ -46,8 +46,6 @@ if str(REPO_ROOT) not in sys.path:
 from app.database.schema import SCHEMA_VERSION  # noqa: E402
 from app.versions import (  # noqa: E402
     APP_VERSION,
-    GUI_API_VERSION,
-    MIN_GUI_API_VERSION,
     VAULT_VERSION,
     version_report,
 )
@@ -144,8 +142,6 @@ def build(directory: Path) -> tuple[dict, str]:
         "version": APP_VERSION,
         "vault_version": VAULT_VERSION,
         "schema_version": SCHEMA_VERSION,
-        "gui_api_version": GUI_API_VERSION,
-        "min_gui_api_version": MIN_GUI_API_VERSION,
         "assets": assets,
         # The rest of the registry, for diagnostics and for whatever the next
         # question turns out to be. Costs a few hundred bytes and means a

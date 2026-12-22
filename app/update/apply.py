@@ -18,9 +18,8 @@ the first.
 **Either way, the new build starts with a clean environment.** It inherits this
 process's, and some of what is in there describes *this* build:
 PyInstaller's ``_PYI_*`` variables tell a bootloader it is a child of an
-already-unpacked application, and ``QML_DISK_CACHE_PATH`` points at the
-compiled QML of the build being replaced. :func:`handoff_environment` is what
-the installer — and through it the relaunched app — is given instead.
+already-unpacked application. :func:`handoff_environment` is what the
+installer — and through it the relaunched app — is given instead.
 
 Every failure here falls back to *manual*: the view model opens the download
 folder and names the file. Fifteen lines, and they are what stands between a
@@ -87,11 +86,8 @@ SCOPE_SWITCHES = {"user": "/CURRENTUSER", "machine": "/ALLUSERS"}
 # Variables that describe the running build and must not reach the next one.
 # PyInstaller's bootloader exports `_PYI_*` to mark its children as children —
 # a relaunched copy that inherits them believes it is running inside this
-# process's unpacked bundle. QML_DISK_CACHE_PATH is set by app.main to a cache
-# keyed by *this* build's id, and an existing value is deliberately honoured, so
-# a new build that inherited it would reuse bytecode compiled by the old one.
+# process's unpacked bundle.
 HANDOFF_DROPPED_PREFIXES = ("_PYI_",)
-HANDOFF_DROPPED = ("QML_DISK_CACHE_PATH",)
 
 # PyInstaller's own "start over" switch, read by recent bootloaders: one that
 # sees it treats itself as a fresh top-level process whatever else it
@@ -112,7 +108,6 @@ def handoff_environment(base: dict[str, str] | None = None) -> dict[str, str]:
         key: value
         for key, value in source.items()
         if not key.upper().startswith(HANDOFF_DROPPED_PREFIXES)
-        and key.upper() not in HANDOFF_DROPPED
     }
     key, value = HANDOFF_RESET
     environment[key] = value

@@ -8,6 +8,23 @@ import subprocess
 import sys
 import tempfile
 
+ROOT = Path(__file__).resolve().parents[1]
+
+
+def compare_with_checkout(package):
+    """Stop if the package's QML is not what this checkout tracks, name for name."""
+    shipped = ("gui", "app/vault", "packaging")
+    listed = subprocess.run(["git", "ls-files", "-z", "gui", "app/vault/*.qml", "packaging/quilt/probe"],
+                            cwd=ROOT, check=True, stdout=subprocess.PIPE).stdout.decode("utf-8")
+    tracked = {name for name in listed.split("\0") if name and not name.endswith(".md")}
+    internal = package / "_internal"
+    packaged = {file.relative_to(internal).as_posix() for folder in shipped
+                for file in (internal / folder).rglob("*") if file.is_file()}
+    if not tracked or tracked != packaged:
+        sys.exit("The package's interface files are not the ones git tracks.\n"
+                 f"Missing: {sorted(tracked - packaged)}\nNot tracked: {sorted(packaged - tracked)}")
+
+
 parser = argparse.ArgumentParser(description=__doc__)
 parser.add_argument("package", nargs="?", type=Path, help="frozen dist/kroma-player folder")
 parser.add_argument("--shell", action="store_true", help="require the live Quilt shell in the main window")
@@ -24,16 +41,17 @@ if package:
     stale = [str(file) for file in package.rglob("*") if file.name.endswith((".kpi", ".kpi.json"))]
     if stale:
         sys.exit(f"The package has interface bundles in it: {stale}")
+    compare_with_checkout(package)
     command = [package / ("kroma-player.exe" if windows else "kroma-player")]
 else:
-    command = [sys.executable, Path(__file__).resolve().parents[1] / "run.py"]
+    command = [sys.executable, ROOT / "run.py"]
 
 if args.shell:
     command.append("--quilt-shell")
 
 env = os.environ.copy()
 for key in ("QML_IMPORT_PATH", "QML2_IMPORT_PATH", "QT_PLUGIN_PATH", "QT_QPA_PLATFORM_PLUGIN_PATH",
-            "LD_LIBRARY_PATH", "PYTHONPATH", "KROMA_GUI", "KROMA_GUI_DIR"):
+            "LD_LIBRARY_PATH", "PYTHONPATH"):
     env.pop(key, None)
 env.update(QT_QPA_PLATFORM="offscreen", QT_QUICK_BACKEND="software", PYTHONFAULTHANDLER="1")
 with tempfile.TemporaryDirectory() as work:

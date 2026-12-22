@@ -84,6 +84,14 @@ def test_the_manifest_carries_the_versions_the_updater_warns_about(script, relea
     assert manifest["versions"]["schema"] == SCHEMA_VERSION
 
 
+def test_the_manifest_says_nothing_about_an_interface_api(script, release_dir):
+    """There is none any more. ``test_update_release`` reads the manifests of
+    releases that still had one."""
+    manifest, _sums = script.build(release_dir)
+
+    assert not [key for key in (*manifest, *manifest["versions"]) if "gui" in key or "kpi" in key]
+
+
 def test_the_hashes_and_sums_describe_the_files(script, release_dir):
     manifest, sums = script.build(release_dir)
 

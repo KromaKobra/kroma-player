@@ -46,12 +46,6 @@
         ];
         qtPluginPath = pkgs.lib.makeSearchPath "lib/qt-6/plugins" qtModules;
         qmlImportPath = pkgs.lib.makeSearchPath "lib/qt-6/qml" qtModules;
-
-        # rcc compiles gui/<name>/ into the .kpi bundle the app actually loads
-        # (scripts/build-gui, and the automatic rebuild in app/gui/installer.py).
-        # It is a Qt build tool rather than a runtime library, so nothing above
-        # brings it in: qtbase keeps it in libexec/, which is on nobody's PATH.
-        qtTools = "${pkgs.qt6.qtbase}/libexec";
       in
       {
         devShells.default = pkgs.mkShell {
@@ -74,7 +68,6 @@
           shellHook = ''
             export QT_PLUGIN_PATH="${qtPluginPath}''${QT_PLUGIN_PATH:+:$QT_PLUGIN_PATH}"
             export QML2_IMPORT_PATH="${qmlImportPath}''${QML2_IMPORT_PATH:+:$QML2_IMPORT_PATH}"
-            export PATH="${qtTools}''${PATH:+:$PATH}"
 
             # direnv re-evaluates this on every cd into the tree, so the banner
             # is only worth printing for an explicit `nix develop`.

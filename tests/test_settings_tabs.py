@@ -70,6 +70,8 @@ def gui(qt_app, tmp_path_factory):
 
     directory = gui_root()
     engine = QQmlApplicationEngine()
+    warnings = []
+    engine.warnings.connect(lambda found: warnings.extend(w.toString() for w in found))
     engine.addImageProvider(
         "cover", CoverImageProvider(registry.get_service("cover_store"))
     )
@@ -84,6 +86,8 @@ def gui(qt_app, tmp_path_factory):
     qt_app.processEvents()
 
     yield roots[0], qt_app
+    # Nothing any of these tests opened had a broken binding.
+    assert warnings == []
 
     del engine
 
@@ -173,6 +177,20 @@ def test_exactly_one_tab_reports_itself_current(gui):
         assert current == [TAB_OBJECT_NAMES[wanted]], (
             f"with tab {wanted} selected, {current} reported themselves current"
         )
+
+
+def test_every_tab_draws_on_screen(gui):
+    """With Settings itself showing, which is when a tab asks the backend for what
+    it lists. The fixture holds that no binding failed on the way."""
+    from PySide6.QtCore import QObject, Q_ARG, QMetaObject, Qt
+
+    window, qt_app = gui
+    assert QMetaObject.invokeMethod(window, "go", Qt.DirectConnection, Q_ARG("QVariant", SETTINGS_VIEW_INDEX))
+
+    for index, name in enumerate(TAB_OBJECT_NAMES):
+        _go(window, qt_app, index)
+        tab = window.findChild(QObject, name)
+        assert tab.property("visible") and tab.property("width") > 0, name
 
 
 def test_the_waiting_tabs_sit_on_the_side_they_live_on(gui):

@@ -42,10 +42,8 @@ Nothing here writes a file. Everything a search finds goes through
 then the tag, in that order.
 
 The QML surface (``active``, ``has_lyrics``, ``is_synced``, ``plain_text``,
-``synced_lines``, ``current_line_index``) is unchanged by any of it — a GUI
-written against the old file-reading version keeps working. Everything the
-editor needs is *added* alongside it, which is why none of this bumps
-``GUI_API_VERSION``.
+``synced_lines``, ``current_line_index``) is unchanged by any of it. Everything
+the editor needs is *added* alongside it.
 """
 from __future__ import annotations
 

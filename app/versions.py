@@ -13,27 +13,14 @@ from __future__ import annotations
 # half of it, which is the half that can be checked offline.
 APP_VERSION = "1.4.0"
 
-# 18 adds personalized Home, history/export, usage and persisted provenance.
-# 17 adds journal diagnostics and the optional backup history control.
-# 16 adds Home and activity controls; 15 remains supported.
-# 15 reworked `searchVM` and removed members a GUI could bind (see "What
-# changed in version 15" in docs/GUI_API.md), so a GUI written for 14 is
-# refused with the reason rather than opened onto a page that cannot work.
-GUI_API_VERSION = 18
-MIN_GUI_API_VERSION = 15
-
-# Its own pair, no longer an alias of the GUI's. The two contracts used to move
-# together; the search rework broke the GUI's and left the plugin protocol
-# exactly as it was, and a plugin refused for a change it was never part of is
-# a feature gone for nothing. Bump these when the protocol itself changes.
+# The plugin protocol, docs/PLUGIN_API.md. Bump these when the protocol itself
+# changes, and for nothing else: a plugin refused for a change it was never part
+# of is a feature gone for nothing.
 PLUGIN_API_VERSION = 14
 MIN_PLUGIN_API_VERSION = 13
 
 VAULT_VERSION = 1
 MIN_VAULT_VERSION = 1
-
-KPI_FORMAT_VERSION = 1
-MIN_KPI_FORMAT_VERSION = 1
 
 KPP_FORMAT_VERSION = 1
 MIN_KPP_FORMAT_VERSION = 1
@@ -48,8 +35,9 @@ def version_report() -> dict:
     This exists so a diagnostics view or a backup manifest can report the whole
     set without knowing where each constant lives.
 
-    The imports are inside the function deliberately. ``app.gui.gui_paths``
-    imports this module, and that happens very early; pulling the settings,
+    The imports are inside the function deliberately. ``app.backup.manifest``
+    and others here import this module themselves, and a release build reads
+    ``APP_VERSION`` from it before anything is installed; pulling the settings,
     session, database and backup packages in at import time would turn this into
     a hub that most of the application transitively depends on.
     """
@@ -65,12 +53,8 @@ def version_report() -> dict:
         # Identity
         "app": APP_VERSION,
         # Contracts owned here
-        "gui_api": GUI_API_VERSION,
-        "min_gui_api": MIN_GUI_API_VERSION,
         "vault": VAULT_VERSION,
         "min_vault": MIN_VAULT_VERSION,
-        "kpi_format": KPI_FORMAT_VERSION,
-        "min_kpi_format": MIN_KPI_FORMAT_VERSION,
         "plugin_api": PLUGIN_API_VERSION,
         "min_plugin_api": MIN_PLUGIN_API_VERSION,
         "kpp_format": KPP_FORMAT_VERSION,

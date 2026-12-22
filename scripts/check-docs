@@ -128,7 +128,7 @@ def python_files() -> list[Path]:
     # symbols the build ADR cites.
     out.extend(REPO_ROOT.glob("*.spec"))
     # And the extensionless scripts under scripts/, which are Python with a
-    # shebang rather than a suffix — `build-gui`, `check-docs`,
+    # shebang rather than a suffix — `check-docs`, `fetch-quilt`,
     # `release-manifest`. They define symbols the docs cite by name, and without
     # this those citations would be unresolvable no matter how correct they are.
     # Identified by the shebang rather than by a list, so a new one is covered

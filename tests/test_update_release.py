@@ -58,8 +58,6 @@ def _manifest(**overrides) -> dict:
     payload = {
         "version": "1.2.0",
         "vault_version": 1,
-        "gui_api_version": 11,
-        "min_gui_api_version": 2,
         "assets": [
             {"name": INSTALLER, "kind": "windows_installer", "arch": "x86_64",
              "size": 118293504, "sha256": DIGEST},
@@ -215,6 +213,18 @@ def test_no_usable_schema_version_reads_as_zero(monkeypatch, manifest):
     """Zero can only under-warn: the comparison is `>`."""
     _both(monkeypatch, manifest=manifest)
     assert rel.fetch_latest_release().schema_version == 0
+
+
+def test_the_interface_versions_in_older_manifests_change_nothing(monkeypatch):
+    """Releases up to 1.4.0 also listed the interface API and its bundle format."""
+    versions = {"schema": 8, "vault": 1}
+    _both(monkeypatch, manifest=_manifest(schema_version=8, versions=versions))
+    without = rel.fetch_latest_release()
+    _both(monkeypatch, manifest=_manifest(
+        schema_version=8, gui_api_version=18, min_gui_api_version=15,
+        versions={**versions, "gui_api": 18, "min_gui_api": 15, "kpi_format": 1, "min_kpi_format": 1}))
+    assert without is not None and rel.fetch_latest_release() == without
+    assert without.asset_for(InstallKind.APPIMAGE) and without.asset_for(InstallKind.WINDOWS_INSTALLER)
 
 
 def test_the_manifests_hashes_reach_the_assets(monkeypatch):

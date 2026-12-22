@@ -1,9 +1,8 @@
 // First-run vault picker.
 //
-// Unlike the rest of the interface this window is built into the application
-// rather than shipped in a swappable GUI package: it runs before any GUI has
-// been resolved, and the vault it picks is where GUI packages are installed.
-// Keep it dependency-free — `vaultSetup` is the only context property it gets.
+// Not part of the interface under gui/, which needs the backend: this window
+// runs before there is a vault to build one on. Keep it dependency-free —
+// `vaultSetup` is the only context property it gets.
 
 import QtQuick
 import QtQuick.Controls

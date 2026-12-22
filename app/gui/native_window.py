@@ -1,6 +1,6 @@
-"""Native window management for GUI packages that draw their own title bar.
+"""Native window management for a window that draws its own title bar.
 
-A GUI declares "I draw my own chrome" by asking for ``Qt.FramelessWindowHint``.
+The GUI declares "I draw my own chrome" by asking for ``Qt.FramelessWindowHint``.
 On Windows that hint costs far more than the frame. Qt maps it onto a bare
 ``WS_POPUP`` — no ``WS_THICKFRAME``, no ``WS_MINIMIZEBOX``, no
 ``WS_MAXIMIZEBOX`` — and Windows keys its window management off exactly those
@@ -41,12 +41,10 @@ Taking the work area verbatim is simpler and more correct than subtracting
 frame metrics: it follows the taskbar to whichever edge it is on, and needs no
 DPI arithmetic of its own.
 
-This belongs to the backend rather than to a GUI package because QML cannot
-reach the native handle, and because every frameless GUI — including ones
-nobody has written yet — needs the same repair. On X11 and Wayland the window
-manager already drives frameless windows through ``startSystemMove`` and
-``startSystemResize``, which is what a GUI calls anyway, so everywhere other
-than Windows this module does nothing.
+This belongs to the backend rather than to the GUI because QML cannot reach the
+native handle. On X11 and Wayland the window manager already drives frameless
+windows through ``startSystemMove`` and ``startSystemResize``, which is what the
+GUI calls anyway, so everywhere other than Windows this module does nothing.
 """
 
 from __future__ import annotations
@@ -282,7 +280,7 @@ def enable_native_frameless(window: QWindow) -> bool:
 
 
 def enable_for_root_objects(root_objects) -> None:
-    """Adopt every frameless top-level window a GUI package created."""
+    """Adopt every frameless top-level window the GUI created."""
     for obj in root_objects:
         if isinstance(obj, QWindow):
             enable_native_frameless(obj)

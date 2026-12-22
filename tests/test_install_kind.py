@@ -273,8 +273,8 @@ def test_the_real_folder_comparison_sees_through_spelling(tmp_path):
 def test_the_environment_switch_beats_everything(monkeypatch, tmp_path):
     """One line for a packager to put in a derivation.
 
-    Mirrors KROMA_NO_GUI_BUILD: a distribution that ships Kroma should be able
-    to switch the feature off without patching Python.
+    A distribution that ships Kroma should be able to switch the feature off
+    without patching Python.
     """
     image = tmp_path / "kroma-player.AppImage"
     image.write_bytes(b"ELF")

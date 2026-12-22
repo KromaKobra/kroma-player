@@ -29,7 +29,6 @@ cd kroma-player
 python -m pip install -r requirements.txt
 python scripts/fetch-quilt
 python scripts/build-playback
-python scripts/build-gui
 python run.py
 ```
 
@@ -37,9 +36,8 @@ python run.py
 | --- | --- | --- |
 | `scripts/fetch-quilt` | downloads the pinned [Quilt](https://github.com/KromaKobra/quilt) release, which the app and its interface tests need | its pin or the Qt version changes |
 | `scripts/build-playback` | compiles the C++ playback controller | changes in `native/playback/` |
-| `scripts/build-gui` | compiles the interface | QML changes |
 
-Run all three before the tests or PyInstaller.
+Run both before the tests or PyInstaller. The interface needs no building: `run.py` loads the QML in `gui/` as it is.
 
 ## More
 

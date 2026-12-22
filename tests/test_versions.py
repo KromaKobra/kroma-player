@@ -4,8 +4,8 @@ Two of them, and they are the whole model:
 
 - a contract's supported range is never empty and never inverted, so
   ``MIN_X <= X`` for every one of them;
-- a GUI is loadable exactly while its ``api_version`` is inside that range, and
-  outside it the reason says which way it went wrong and what to do.
+- a plugin is loadable exactly while its ``api`` is inside that range.
+  ``test_plugin_manifest`` holds what it is told when it is not.
 
 Both are the kind of thing that is obviously true right up until somebody bumps
 one constant and not the other.
@@ -21,22 +21,21 @@ REPO_ROOT = Path(__file__).resolve().parents[1]
 if str(REPO_ROOT) not in sys.path:
     sys.path.insert(0, str(REPO_ROOT))
 
-from app.gui.manifest import GuiManifest  # noqa: E402
 from app.versions import (  # noqa: E402
     APP_VERSION,
-    GUI_API_VERSION,
-    KPI_FORMAT_VERSION,
-    MIN_GUI_API_VERSION,
-    MIN_KPI_FORMAT_VERSION,
+    KPP_FORMAT_VERSION,
+    MIN_KPP_FORMAT_VERSION,
+    MIN_PLUGIN_API_VERSION,
     MIN_VAULT_VERSION,
+    PLUGIN_API_VERSION,
     VAULT_VERSION,
     version_report,
 )
 
 CONTRACTS = (
-    ("GUI API", MIN_GUI_API_VERSION, GUI_API_VERSION),
+    ("plugin API", MIN_PLUGIN_API_VERSION, PLUGIN_API_VERSION),
     ("vault layout", MIN_VAULT_VERSION, VAULT_VERSION),
-    (".kpi format", MIN_KPI_FORMAT_VERSION, KPI_FORMAT_VERSION),
+    (".kpp format", MIN_KPP_FORMAT_VERSION, KPP_FORMAT_VERSION),
 )
 
 
@@ -104,41 +103,6 @@ def test_no_changelog_is_newer_than_the_app_version():
     )
 
 
-def _gui(api_version: int) -> GuiManifest:
-    return GuiManifest(
-        name="probe", title="Probe", version="1.0.0",
-        api_version=api_version, entry="main.qml",
-    )
-
-
-def test_a_gui_inside_the_range_is_compatible_and_silent():
-    for api_version in (MIN_GUI_API_VERSION, GUI_API_VERSION):
-        manifest = _gui(api_version)
-        assert manifest.is_compatible
-        assert manifest.incompatibility_reason() == ""
-
-
-def test_a_gui_from_the_future_says_to_update_the_app():
-    manifest = _gui(GUI_API_VERSION + 1)
-    reason = manifest.incompatibility_reason()
-
-    assert not manifest.is_compatible
-    assert str(GUI_API_VERSION + 1) in reason
-    assert str(GUI_API_VERSION) in reason
-    assert "update kroma player" in reason.lower()
-
-
-def test_a_gui_from_the_past_says_it_is_no_longer_supported():
-    manifest = _gui(MIN_GUI_API_VERSION - 1)
-    reason = manifest.incompatibility_reason()
-
-    assert not manifest.is_compatible
-    assert str(MIN_GUI_API_VERSION - 1) in reason
-    assert "no longer supports" in reason
-    # Never the "update the app" advice — a newer build will not help.
-    assert "update Kroma Player" not in reason
-
-
 def test_the_report_names_every_version_in_the_system():
     """The registry has to keep gathering the versions that live elsewhere.
 
@@ -149,12 +113,14 @@ def test_the_report_names_every_version_in_the_system():
     report = version_report()
 
     for key in (
-        "app", "gui_api", "min_gui_api", "vault", "min_vault",
-        "kpi_format", "min_kpi_format", "schema", "session", "settings",
+        "app", "vault", "min_vault", "schema", "session", "settings",
         "config", "identity", "backup_manifest", "activity_schema",
         "plugin_api", "min_plugin_api", "kpp_format", "min_kpp_format",
     ):
         assert key in report, f"version_report() is missing '{key}'"
+
+    # The interface is part of the app, so it has no version of its own.
+    assert not [key for key in report if "gui" in key or "kpi" in key]
 
     assert report["app"] == APP_VERSION
     assert report["vault"] == VAULT_VERSION
@@ -163,21 +129,14 @@ def test_the_report_names_every_version_in_the_system():
     ), "the report has to be JSON-serialisable — it is stamped into backups"
 
 
-def test_the_plugin_api_moves_on_its_own():
-    """The GUI API broke at 15; the plugin protocol did not.
+def test_the_oldest_supported_plugin_api_stays_where_it_is():
+    """Raising it refuses every installed plugin written before the new one.
 
-    They were once aliases, and bumping the GUI's minimum would then have
-    refused every installed plugin for a change none of them is part of.
-    Pinned at 13 until the protocol itself changes.
+    Pinned at 13 until the protocol itself changes. The interface's API once
+    shared this number, and neither its last change nor its removal touched the
+    protocol.
     """
-    from app.versions import (
-        MIN_PLUGIN_API_VERSION,
-        PLUGIN_API_VERSION,
-    )
-
     assert MIN_PLUGIN_API_VERSION == 13
-    assert PLUGIN_API_VERSION >= MIN_PLUGIN_API_VERSION
-    assert MIN_PLUGIN_API_VERSION < MIN_GUI_API_VERSION, "no longer an alias"
 
 
 @pytest.mark.parametrize("api", [13, 14])

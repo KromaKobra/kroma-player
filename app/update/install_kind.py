@@ -51,10 +51,9 @@ from pathlib import Path
 
 logger = logging.getLogger(__name__)
 
-# Set to anything non-empty to switch the feature off entirely. Mirrors
-# ``KROMA_NO_GUI_BUILD`` in :mod:`app.gui.compiler`: one line for a packager to
-# put in a derivation, so a distribution that ships Kroma does not have to patch
-# Python to stop the app offering updates it cannot install.
+# Set to anything non-empty to switch the feature off entirely. One line for a
+# packager to put in a derivation, so a distribution that ships Kroma does not
+# have to patch Python to stop the app offering updates it cannot install.
 ENV_NO_UPDATE = "KROMA_NO_UPDATE"
 
 # Prefixes that mean something else installed this. ``/app`` is where Flatpak

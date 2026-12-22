@@ -125,23 +125,23 @@ def test_run_installer_passes_scope_and_log_through(popen_calls, tmp_path):
 
 
 def test_the_handoff_drops_what_belongs_to_this_build():
-    """`_PYI_*` would tell the relaunched copy it is a child of this one, and
-    QML_DISK_CACHE_PATH would hand it this build's compiled QML."""
+    """`_PYI_*` would tell the relaunched copy it is a child of this one.
+    Everything else is the user's, a QML cache folder of their own included."""
     base = {
         "PATH": r"C:\Windows",
         "_PYI_APPLICATION_HOME_DIR": r"C:\Kroma\_internal",
         "_PYI_PARENT_PROCESS_LEVEL": "1",
         "_pyi_lowercase_too": "x",
-        "QML_DISK_CACHE_PATH": r"C:\vault\.data\gui\.cache\abc",
-        "KROMA_GUI_DIR": "kept",
+        "QML_DISK_CACHE_PATH": r"D:\cache",
+        "KROMA_NO_UPDATE": "1",
     }
 
     environment = ap.handoff_environment(base)
 
     assert environment["PATH"] == r"C:\Windows"
-    assert environment["KROMA_GUI_DIR"] == "kept"
+    assert environment["KROMA_NO_UPDATE"] == "1"
+    assert environment["QML_DISK_CACHE_PATH"] == r"D:\cache"
     assert not any(key.upper().startswith("_PYI_") for key in environment)
-    assert "QML_DISK_CACHE_PATH" not in environment
     assert environment["PYINSTALLER_RESET_ENVIRONMENT"] == "1"
     assert "_PYI_PARENT_PROCESS_LEVEL" in base, "the caller's mapping is left alone"
 
@@ -158,13 +158,11 @@ def test_the_handoff_defaults_to_this_processs_environment(monkeypatch):
 
 def test_the_installer_is_given_the_handoff_environment(popen_calls, monkeypatch, tmp_path):
     monkeypatch.setenv("_PYI_ARCHIVE_FILE", "kroma-player.exe")
-    monkeypatch.setenv("QML_DISK_CACHE_PATH", str(tmp_path))
 
     ap.run_installer(tmp_path / "setup.exe")
 
     env = popen_calls[0]["env"]
     assert "_PYI_ARCHIVE_FILE" not in env
-    assert "QML_DISK_CACHE_PATH" not in env
     assert env["PYINSTALLER_RESET_ENVIRONMENT"] == "1"
 
 

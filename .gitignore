@@ -39,8 +39,7 @@ assets/gui-concept/*
 .codex/*
 .claude/*
 
-# Compiled GUI bundles. Build products of gui/<name>/, rebuilt automatically by
-# a checkout when the QML changes and by scripts/build-gui before packaging —
-# 400 KB of binary that would otherwise churn in history on every QML edit.
+# Bundles older versions compiled the interface into. Nothing builds or reads
+# them now, but a checkout from then still has them lying here.
 gui/*.kpi
 gui/*.kpi.json

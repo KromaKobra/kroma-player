@@ -37,11 +37,43 @@ def and_quit(engine):
             window, = engine.rootObjects()
             source = engine.contextForObject(window).baseUrl().toLocalFile()
             print("LOADED", json.dumps([source, window.objectName(), window.isVisible()]), flush=True)
-            QGuiApplication.instance().quit()
+            try:
+                exec(os.environ.get("KROMA_TEST_STEPS", ""), {"engine": engine, "window": window})
+            finally:
+                QGuiApplication.instance().quit()
         QTimer.singleShot(700, leave)
     return loaded
 main._load_nocturne = and_quit
 sys.exit(main.main())
+"""
+
+# Further steps for a launch: change what KROMA_TEST_CHANGE names, as the
+# interface itself does, then say how everything stands.
+STATE = """
+import os
+from PySide6.QtCore import QUrl
+from PySide6.QtQml import QQmlComponent
+from PySide6.QtQuick import QQuickItem
+component = QQmlComponent(engine)
+component.setData(b'''
+import QtQml
+import App
+QtObject {
+    function run(window, dock, content, text) {
+        const change = JSON.parse(text), columns = content.columnLayouts.library
+        if (change.accent) Appearance.accent = change.accent
+        if (change.themeMode) Appearance.setMode(change.themeMode)
+        if (change.workspace) dock.openWorkspace(change.workspace)
+        if (change.column) columns.toggle(change.column)
+        return JSON.stringify({
+            accent: Appearance.accent, themeMode: Appearance.themeMode, workspace: dock.workspaceId,
+            width: window.width, columns: columns.order })
+    }
+}''', QUrl())
+steps = component.create()
+assert steps, component.errorString()
+dock, content = (window.findChild(QQuickItem, name) for name in ("nocturneDock", "contentArea"))
+print("STATE", steps.run(window, dock, content, os.environ["KROMA_TEST_CHANGE"]), flush=True)
 """
 
 
@@ -98,6 +130,15 @@ def loaded(process):
     return json.loads(line.removeprefix("LOADED "))
 
 
+def state(machine, **change):
+    """How Nocturne stands after a launch that makes *change* and quits."""
+    process = machine.launch(KROMA_TEST_STEPS=STATE, KROMA_TEST_CHANGE=json.dumps(change))
+    loaded(process)
+    _, found, answer = process.stdout.partition("STATE ")
+    assert found, process.stderr
+    return json.loads(answer.splitlines()[0])
+
+
 def digests(folder):
     return {path.relative_to(folder).as_posix(): hashlib.sha256(path.read_bytes()).hexdigest()
             for path in folder.rglob("*") if path.is_file()}
@@ -144,6 +185,45 @@ def test_what_older_versions_left_changes_nothing_and_is_left_alone(machine):
     assert session["selected_gui"] == "someone-elses" and session["gui"]["someone-elses"] == {"navIndex": 5}
     assert settings["app"]["backup_guis"] is True and settings["gui"]["someone-elses"] == {"accent": "bloom"}
     assert settings["gui"]["nocturne"]["accent"] == "ember"
+
+
+# Another interface's own state, under the names Nocturne uses for the same things.
+OTHER_SETTINGS = {"accent": "gold", "themeMode": "dark", "columns.library": '{"v": 1, "order": ["isrc"], "widths": {}}'}
+OTHER_SESSION = {"window.width": 999, "window.workspace": "not Nocturne's", "navIndex": 5}
+
+
+def test_what_the_user_changes_is_there_after_a_restart(machine):
+    machine.write("settings.json", {
+        "version": 1, "app": {"updates_check_on_launch": False, "from_elsewhere": "kept"},
+        "gui": {"someone-elses": OTHER_SETTINGS, "nocturne": {
+            "accent": "ember", "themeMode": "light", "from_elsewhere": "kept",
+            "columns.library": json.dumps({"v": 1, "order": ["album", "duration"], "widths": {"album": 200}})}}})
+    machine.write("session.json", {
+        "version": 2, "app": {"from_elsewhere": "kept"},
+        "gui": {"someone-elses": OTHER_SESSION, "nocturne": {"window.width": 1111, "from_elsewhere": "kept"}}})
+    seeded = {"accent": "ember", "themeMode": "light", "workspace": "default", "width": 1111,
+              "columns": ["album", "duration"]}
+    assert state(machine) == seeded
+
+    changed = {**seeded, "accent": "bloom", "themeMode": "dark", "workspace": "listening",
+               "columns": ["album", "duration", "bpm"]}
+    assert state(machine, accent="bloom", themeMode="dark", workspace="listening", column="bpm") == changed
+    assert state(machine) == changed
+
+    settings, session = machine.read("settings.json"), machine.read("session.json")
+    assert settings["gui"]["someone-elses"] == OTHER_SETTINGS and session["gui"]["someone-elses"] == OTHER_SESSION
+    for scope in (settings["app"], settings["gui"]["nocturne"], session["app"], session["gui"]["nocturne"]):
+        assert scope["from_elsewhere"] == "kept"
+
+
+def test_another_interfaces_state_is_not_taken_for_nocturnes(machine):
+    machine.write("settings.json", {"version": 1, "app": {"updates_check_on_launch": False},
+                                    "gui": {"someone-elses": OTHER_SETTINGS}})
+    machine.write("session.json", {"version": 2, "gui": {"someone-elses": OTHER_SESSION}})
+    assert state(machine) == {"accent": "aurora", "themeMode": "system", "workspace": "default", "width": 1280,
+                              "columns": ["album", "stashedDate", "duration"]}
+    assert machine.read("settings.json")["gui"]["someone-elses"] == OTHER_SETTINGS
+    assert machine.read("session.json")["gui"]["someone-elses"] == OTHER_SESSION
 
 
 def test_old_interfaces_survive_a_backup_and_restoring_it(machine, tmp_path):
