@@ -149,7 +149,6 @@ class AlbumEditViewModel(QObject):
         }
         self._staged = dict(self._baseline)
 
-    @Slot()
     def reload(self) -> None:
         if self._album_id > 0:
             self.load(self._album_id)
@@ -555,8 +554,7 @@ class AlbumEditViewModel(QObject):
 
         ``imageHash`` and not ``coverHash``, matching the object ``artistsVM``
         hands out. Both keys point into the same content-addressed store, so
-        one ``CoverArt`` reads either — but a GUI that already knows what an
-        artist looks like should not have to learn a second name for it here.
+        one ``CoverArt`` reads either.
         """
         return contributor_rows(self._service, self._album_id)
 
@@ -705,11 +703,6 @@ class AlbumEditViewModel(QObject):
             self.reload()
             self.unify_completed.emit(changed)
 
-    @Slot()
-    def cancelUnify(self) -> None:  # noqa: N802
-        if self._unify_worker is not None:
-            self._unify_worker.cancel()
-
     def shutdown(self) -> None:
         """Stop any run and wait for it, before the window goes.
 
@@ -805,11 +798,6 @@ class AlbumEditViewModel(QObject):
 
     @Property(bool, notify=fetching_changed)
     def isBusy(self) -> bool:  # noqa: N802
-        return self._worker_thread is not None
-
-    @Property(bool, notify=fetching_changed)
-    def isFetching(self) -> bool:  # noqa: N802
-        """The same slot as ``isBusy``, under the name every editor shares."""
         return self._worker_thread is not None
 
     @Property(int, notify=unify_progress)

@@ -176,8 +176,8 @@ A release that exists but ships nothing for this system reports an error rather
 than claiming "up to date" — saying up to date would be a lie, and the user can
 act on the truth by opening the release page.
 
-`willMigrateVault` is `release.vault_version > VAULT_VERSION`, read from
-`release.json` because the GitHub API has nowhere to put it. The pane shows it
+`willMigrate` is whether the release's vault or database version is above this
+build's, read from `release.json` because the GitHub API has nowhere to put it. The pane shows it
 **above** the install button: after the update, `check_vault()` refuses the vault
 to every older build.
 

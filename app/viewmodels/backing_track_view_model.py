@@ -351,15 +351,6 @@ class BackingTrackViewModel(QAbstractListModel):
         self.endResetModel()
         self.queue_changed.emit()
 
-    @Slot()
-    def clearAll(self) -> None:
-        """Empty the list, cancelling anything in flight."""
-        self.cancel()
-        self.beginResetModel()
-        self._jobs = []
-        self.endResetModel()
-        self.queue_changed.emit()
-
     # ==================================================================
     # Running
     # ==================================================================

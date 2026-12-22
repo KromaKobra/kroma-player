@@ -26,14 +26,13 @@ Popup {
     // brings this back afterwards.
     signal backupRequested()
 
-    readonly property bool hasUpdates: typeof updatesVM !== "undefined"
-    readonly property string phase: hasUpdates ? updatesVM.phase : "idle"
-    readonly property bool available: hasUpdates && updatesVM.updateAvailable
-    readonly property bool failed: hasUpdates && updatesVM.lastUpdateFailed
+    readonly property string phase: updatesVM.phase
+    readonly property bool available: updatesVM.updateAvailable
+    readonly property bool failed: updatesVM.lastUpdateFailed
     readonly property bool downloading: phase === "downloading"
     readonly property bool applying: phase === "applying"
     readonly property bool manual: phase === "manual"
-    readonly property bool busy: hasUpdates && updatesVM.isBusy
+    readonly property bool busy: updatesVM.isBusy
 
     property string _error: ""
 
@@ -67,7 +66,7 @@ Popup {
     background: S.Part { name: "dialog"; kind: S.Part.Popup; theme: S.ThemeScope.instance }
 
     Connections {
-        target: root.hasUpdates ? updatesVM : null
+        target: updatesVM
         // Inline while the card is up — the toast behind the dim would bury it.
         function onError_occurred(message) {
             if (root.visible)
@@ -106,11 +105,9 @@ Popup {
         C.Label {
             width: card.innerWidth
             visible: root.available
-            text: root.hasUpdates
-                  ? "You have " + updatesVM.currentVersion
-                    + (updatesVM.downloadMb > 0
-                       ? " · " + Math.round(updatesVM.downloadMb) + " MB download" : "")
-                  : ""
+            text: "You have " + updatesVM.currentVersion
+                  + (updatesVM.downloadMb > 0
+                     ? " · " + Math.round(updatesVM.downloadMb) + " MB download" : "")
             textStyle: "caption"
         }
 
@@ -135,12 +132,10 @@ Popup {
 
                 C.Label {
                     width: parent.width
-                    text: root.hasUpdates
-                          ? "Kroma Player tried to update to " + updatesVM.failedVersion
-                            + ", but this is still " + updatesVM.currentVersion
-                            + ". Your library was not changed. The installer's log "
-                            + "says what stopped it."
-                          : ""
+                    text: "Kroma Player tried to update to " + updatesVM.failedVersion
+                          + ", but this is still " + updatesVM.currentVersion
+                          + ". Your library was not changed. The installer's log "
+                          + "says what stopped it."
                     textStyle: "small"
                     lineHeight: 1.35
                     wrapMode: Text.WordWrap
@@ -190,7 +185,7 @@ Popup {
                 C.Label {
                     id: notesText
                     width: parent.width - 10
-                    text: root.hasUpdates ? updatesVM.releaseSummary : ""
+                    text: updatesVM.releaseSummary
                     textFormat: Text.MarkdownText
                     textStyle: "caption"
                     lineHeight: 1.3
@@ -252,7 +247,7 @@ Popup {
         // The one-way door, said before the button rather than after it.
         C.Label {
             width: card.innerWidth
-            visible: root.available && root.hasUpdates && updatesVM.willMigrate
+            visible: root.available && updatesVM.willMigrate
             text: "This update upgrades how your library is stored. Older versions "
                   + "of Kroma Player will not be able to open it afterwards. Kroma "
                   + "Player saves a copy of the library database before upgrading "
@@ -283,9 +278,9 @@ Popup {
                 elide: Text.ElideRight
                 text: root.applying
                       ? "Installing — Kroma Player will close and reopen in a moment"
-                      : (root.hasUpdates && updatesVM.stage !== ""
+                      : (updatesVM.stage !== ""
                          ? updatesVM.stage : "Downloading")
-                        + (root.hasUpdates ? "  " + updatesVM.progress + "%" : "")
+                        + "  " + updatesVM.progress + "%"
                 textStyle: "caption"
             }
 
@@ -298,7 +293,7 @@ Popup {
                 radius: 1
                 color: theme.palette.accent
                 width: (parent.width - 2) * (root.applying ? 1
-                       : Math.min(1, (root.hasUpdates ? updatesVM.progress : 0) / 100))
+                       : Math.min(1, updatesVM.progress / 100))
 
                 Behavior on width { NumberAnimation { duration: theme.motion.duration } }
             }
@@ -306,7 +301,7 @@ Popup {
 
         C.Label {
             width: card.innerWidth
-            visible: root.downloading && root.hasUpdates && updatesVM.installWhenReady
+            visible: root.downloading && updatesVM.installWhenReady
             text: "Kroma Player will restart to finish the update as soon as the "
                   + "download has been checked."
             textStyle: "meta"

@@ -201,16 +201,6 @@ Item {
         onTriggered: searchVM.query = root.query
     }
 
-    Connections {
-        target: searchVM
-        // The backend moved the text itself — `reset()` or `applyRecent()`.
-        // The box follows.
-        function onQuery_changed() {
-            if (!debounce.running && searchVM.query !== root.query)
-                root.query = searchVM.query
-        }
-    }
-
     Shortcut {
         sequences: ["Ctrl+Return", "Ctrl+Enter"]
         enabled: root.active && root.canTakeElsewhere

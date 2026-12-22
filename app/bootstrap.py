@@ -36,7 +36,6 @@ from app.viewmodels.albums_view_model import AlbumsViewModel
 from app.viewmodels.artist_edit_view_model import ArtistEditViewModel
 from app.viewmodels.artists_view_model import ArtistsViewModel
 from app.viewmodels.track_edit_view_model import TrackEditViewModel
-from app.viewmodels.database_view_model import DatabaseViewModel
 from app.viewmodels.library_view_model import LibraryViewModel
 from app.viewmodels.import_view_model import ImportViewModel
 from app.viewmodels.settings_view_model import SettingsViewModel
@@ -369,7 +368,7 @@ def create_service_registry() -> ServiceRegistry:
         queue_manager.set_history([])
         history_vm.notify_reset()
         history_vm.refresh_selection()
-        search_vm.clearRecent()
+        search_vm.clear_recent()
     activity_vm.cleared_all.connect(clear_navigation_history)
 
 
@@ -382,12 +381,9 @@ def create_service_registry() -> ServiceRegistry:
     )
     registry.register('track_source_view_model', source_vm)
 
-    db_vm = DatabaseViewModel(track_service)
-    registry.register('database_view_model', db_vm)
-
-    # What a GUI needs to build its own track lists: the field catalog and the
-    # filter vocabulary. The lists themselves it declares as TrackQuery objects.
-    library_vm = LibraryViewModel(track_service)
+    # The field catalog and where the vault is. The track lists themselves are
+    # TrackQuery objects, declared by the pages that show them.
+    library_vm = LibraryViewModel()
     registry.register('library_view_model', library_vm)
 
     import_vm = ImportViewModel(
@@ -508,9 +504,8 @@ def create_service_registry() -> ServiceRegistry:
 def persist_app_state(registry: ServiceRegistry) -> None:
     """Write the state the backend owns, and flush anything the GUI stored.
 
-    Called on shutdown. Deliberately not something the GUI has to ask for: the
-    old arrangement hung queue persistence off a GUI's window-closing handler,
-    so a GUI that did not call it silently stopped saving the queue.
+    Called on shutdown. Deliberately not something the GUI has to ask for, so
+    the queue is saved however the window goes.
     """
     # Before anything else: every plugin process. Their pending calls fail
     # first, so a worker blocked on one — a fetch, an identify — wakes now and

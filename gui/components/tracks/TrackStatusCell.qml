@@ -163,7 +163,6 @@ Item {
     readonly property bool downloading:
         isSource
         && uid !== null
-        && typeof sourceVM !== "undefined"
         && Number(sourceVM.downloadingUid) === Number(uid)
 
     /* A different track is downloading, so this row's button is not available.
@@ -171,15 +170,14 @@ Item {
      * Downloads run one at a time; the backend refuses a second one outright
      * (TrackSourceViewModel.downloadRow). Dimming the button here is only so the
      * refusal is visible before it is provoked — the rule is not enforced by
-     * this binding, and a GUI that ignored it would simply be told no. */
+     * this binding. */
     readonly property bool otherDownloadRunning:
         isSource && !downloading
-        && typeof sourceVM !== "undefined"
         && sourceVM.isDownloading
 
     /* Whether the import queue is on this row right now.
      *
-     * Derived from the view model rather than latched from `stash_started`,
+     * Derived from the view model rather than latched when the row starts,
      * because this cell lives in a list delegate: scroll it past the cache
      * buffer and it is destroyed, scroll back and a fresh one appears with
      * every local flag at its default. A latched spinner would vanish partway
@@ -189,7 +187,6 @@ Item {
     readonly property bool stashing:
         statusMode === "import"
         && uid !== null
-        && typeof importVM !== "undefined"
         && Number(importVM.stashingUid) === Number(uid)
 
     // Either this row asked and is waiting to be picked up, or the queue has

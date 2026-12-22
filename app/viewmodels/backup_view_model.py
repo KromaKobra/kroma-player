@@ -24,7 +24,6 @@ from pathlib import Path
 from typing import Optional
 
 from PySide6.QtCore import Property, QObject, QThread, QUrl, Signal, Slot
-from PySide6.QtGui import QDesktopServices
 
 from app.backup.locator import is_backup, suggest_destination
 from app.backup.plan import BackupOptions, BackupPlan, BackupResult, Identity
@@ -128,8 +127,7 @@ class BackupViewModel(QObject):
         self.destination = str(chosen)
         return str(chosen)
 
-    @Property(bool, notify=settings_changed)
-    def destinationValid(self) -> bool:
+    def _destination_valid(self) -> bool:
         """Whether the remembered folder is somewhere we could write.
 
         Checked rather than assumed: the last backup very likely went to a drive
@@ -143,20 +141,17 @@ class BackupViewModel(QObject):
         # that is the "create a new one" case.
         return path.is_dir() or path.parent.is_dir()
 
-    @Property(bool, notify=settings_changed)
-    def destinationIsBackup(self) -> bool:
-        """Whether the chosen folder already holds a backup.
-
-        Drives the action button's wording: syncing an existing backup and
-        creating a new one are the same operation, but they are not the same
-        promise, and the button should not claim otherwise.
-        """
-        directory = self._settings.directory
-        return bool(directory) and is_backup(Path(directory))
-
     @Property(str, notify=settings_changed)
     def actionLabel(self) -> str:
-        return "Sync backup" if self.destinationIsBackup else "Create backup"
+        """The action button's wording: whether the folder already holds a backup.
+
+        Syncing an existing backup and creating a new one are the same
+        operation, but they are not the same promise, and the button should not
+        claim otherwise.
+        """
+        directory = self._settings.directory
+        exists = bool(directory) and is_backup(Path(directory))
+        return "Sync backup" if exists else "Create backup"
 
     # -- the option toggles --------------------------------------------
 
@@ -220,7 +215,7 @@ class BackupViewModel(QObject):
     def canScan(self) -> bool:
         return (
             self._phase in (PHASE_IDLE, PHASE_DONE)
-            and self.destinationValid
+            and self._destination_valid()
             and (self._settings.tracks or self._settings.backing or self._settings.history)
         )
 
@@ -258,10 +253,6 @@ class BackupViewModel(QObject):
     # ==================================================================
     # The plan
     # ==================================================================
-
-    @Property(bool, notify=plan_changed)
-    def hasPlan(self) -> bool:
-        return self._plan is not None
 
     @Property(int, notify=plan_changed)
     def addedCount(self) -> int:
@@ -301,11 +292,6 @@ class BackupViewModel(QObject):
     def freeMb(self) -> float:
         return self._mb(self._plan.free_bytes) if self._plan else 0.0
 
-    @Property(str, notify=plan_changed)
-    def identity(self) -> str:
-        """``"new"``, ``"match"``, ``"absent"`` or ``"mismatch"``."""
-        return self._plan.identity.value if self._plan else ""
-
     @Property(bool, notify=plan_changed)
     def identityMismatch(self) -> bool:
         return bool(self._plan and self._plan.identity is Identity.MISMATCH)
@@ -341,10 +327,6 @@ class BackupViewModel(QObject):
         if self._plan is None or self._phase != PHASE_REVIEW:
             return False
         return not self._current_plan().is_blocked
-
-    @Property(str, notify=plan_changed)
-    def vaultPath(self) -> str:
-        return str(library_root())
 
     # -- the result -----------------------------------------------------
 
@@ -421,12 +403,6 @@ class BackupViewModel(QObject):
             return
         self._discard_plan()
         self._set_phase(PHASE_IDLE)
-
-    @Slot()
-    def revealDestination(self) -> None:
-        """Open the backup folder in the file manager."""
-        if self._settings.directory:
-            QDesktopServices.openUrl(QUrl.fromLocalFile(self._settings.directory))
 
     def shutdown(self) -> None:
         """Stop the backup before the app exits.

@@ -187,8 +187,8 @@ def test_is_stashable_follows_the_state(vm):
 def test_the_unmatched_prompt_counts_exactly_the_tags_only_rows(vm):
     """The number the "import the files that matched nothing?" choice turns on.
 
-    Not `notFoundCount`: a file with nothing to name it is unmatched too, and no
-    answer the user gives changes what happens to it.
+    Not every unmatched row: a file with nothing to name it is unmatched too, and
+    no answer the user gives changes what happens to it.
     """
     vm._on_search_finished([
         _row(not_found=True, source_id="", source_path="/m/a.mp3"),
@@ -196,7 +196,7 @@ def test_the_unmatched_prompt_counts_exactly_the_tags_only_rows(vm):
              source_path="/m/b.mp3"),
     ])
 
-    assert vm.notFoundCount == 2
+    assert vm.result_count == 2
     assert vm.unmatchedImportableCount == 1
 
 

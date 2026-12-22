@@ -1,8 +1,7 @@
 """Field catalog — the single source of truth for what a track exposes.
 
 This module deliberately contains no presentation. No labels, no colours, no
-widths, no icons, no renderers: those are the GUI's business and live in the GUI
-package. What is here is the *data* contract — which fields exist, what type
+widths, no icons, no renderers: those are the GUI's business and live in ``gui/``. What is here is the *data* contract — which fields exist, what type
 each carries, whether it can be sorted or filtered on, and how expensive it is
 to read.
 
@@ -15,7 +14,7 @@ This module imports no Qt. Qt role numbers are an adapter detail and live in
 ``roles``, so the repository layer can describe the library without depending
 on the toolkit that happens to draw it.
 
-To add a field: append one ``Field`` here. That is the whole change — roles,
+To add a field: add one ``Field`` here. That is the whole change — roles,
 role names, the QML catalog and the cache all follow from it.
 """
 from __future__ import annotations
@@ -54,7 +53,6 @@ class Field:
     filterable: bool = False
 
 
-# Declaration order fixes the role numbers, so only ever append.
 FIELDS: tuple[Field, ...] = (
     # --- identity and per-row state: the model supplies these, never the DB ---
     Field("trackId",       "int",      Tier.ROW),
@@ -63,11 +61,7 @@ FIELDS: tuple[Field, ...] = (
 
     # --- columns on `tracks` ---
     Field("title",         "string",   Tier.SCALAR, Track.title,            sortable=True, filterable=True),
-    # Was a `tracks` column until albums became rows of their own; it stays in
-    # this slot because declaration order fixes the role numbers, and a GUI that
-    # cached "album is role N" must keep getting the album at role N. Only the
-    # tier moved, which is invisible from above: `tiers_for_keys` now fetches it
-    # through the join, and the value arriving is the *primary* album's name.
+    # Fetched through the join; the value is the *primary* album's name.
     Field("album",         "string",   Tier.ALBUMS,                         sortable=True, filterable=True),
     Field("duration",      "seconds",  Tier.SCALAR, Track.duration_seconds, sortable=True, filterable=True),
     Field("bpm",           "int",      Tier.SCALAR, Track.bpm,              sortable=True, filterable=True),
@@ -116,8 +110,6 @@ FIELDS: tuple[Field, ...] = (
     # --- rows that are an album rather than a track ---
     #
     # The same mechanism again, for the same reason, under `rowKind == "album"`.
-    # Appended rather than filed beside `album` above, because declaration order
-    # fixes the role numbers and a GUI that cached one must keep getting it.
     #
     # Note `albumCoverHash` rather than reusing `coverHash`: that one is a
     # SCALAR read off the `tracks` row, and a row with no track behind it cannot

@@ -16,11 +16,10 @@ Item {
     signal openArtistRequested(int id)
     signal openAlbumRequested(int id)
     signal openPlaylistRequested(int id)
-    readonly property bool hasHome: typeof homeVM !== "undefined"
-    onActiveChanged: if (hasHome) homeVM.setActive(active)
-    Component.onCompleted: if (hasHome) homeVM.setActive(active)
+    onActiveChanged: homeVM.setActive(active)
+    Component.onCompleted: homeVM.setActive(active)
     Connections {
-        target: root.hasHome ? homeVM : null
+        target: homeVM
         function onOpen_requested(kind, id) {
             if (kind === "artist") root.openArtistRequested(id)
             else if (kind === "album") root.openAlbumRequested(id)
@@ -39,11 +38,11 @@ Item {
         }
         C.Button {
             text: "Refresh"
-            visible: root.hasHome && homeVM.state === "error"
+            visible: homeVM.state === "error"
             onClicked: homeVM.refresh()
         }
     }
-    WeeklyRecapDialog { id: recapDialog; recap: root.hasHome ? homeVM.recap : ({}) }
+    WeeklyRecapDialog { id: recapDialog; recap: homeVM.recap }
     ScrollView {
         anchors.top: header.bottom; anchors.bottom: parent.bottom
         anchors.left: parent.left; anchors.right: parent.right
@@ -58,7 +57,7 @@ Item {
                 implicitHeight: 72
                 radius: theme.metrics.radius
                 color: theme.palette.well
-                visible: typeof queueVM !== "undefined" && queueVM.count > 0 && !playerVM.is_playing
+                visible: queueVM.count > 0 && !playerVM.is_playing
                 C.Label {
                     anchors.left: parent.left; anchors.leftMargin: 16
                     anchors.verticalCenter: parent.verticalCenter
@@ -70,18 +69,18 @@ Item {
                     anchors.right: parent.right; anchors.rightMargin: 16
                     anchors.verticalCenter: parent.verticalCenter
                     text: "Play"
-                    onClicked: if (root.hasHome) homeVM.continueListening()
+                    onClicked: homeVM.continueListening()
                 }
             }
             C.Label {
                 width: parent.width - 2 * theme.metrics.spacingHuge
-                visible: typeof activityVM !== "undefined" && (!activityVM.enabled || activityVM.privateSession || !activityVM.available)
-                text: typeof activityVM !== "undefined" ? activityVM.status : ""
+                visible: !activityVM.enabled || activityVM.privateSession || !activityVM.available
+                text: activityVM.status
                 wrapMode: Text.WordWrap
                 color: theme.palette.textSecondary; textStyle: "small"
             }
             Repeater {
-                model: root.hasHome ? homeVM.sections : []
+                model: homeVM.sections
                 delegate: HomeShelf {
                     required property var modelData
                     width: parent.width - 2 * theme.metrics.spacingHuge
@@ -99,14 +98,14 @@ Item {
             C.Button {
                 objectName: "weeklyRecapButton"
                 text: "Your weekly recap"
-                visible: root.hasHome && Object.keys(homeVM.recap).length > 0
+                visible: Object.keys(homeVM.recap).length > 0
                 onClicked: recapDialog.open()
             }
             HomeStatStrip {
                 objectName: "homeStats"
                 width: parent.width - 2 * theme.metrics.spacingHuge
-                stats: root.hasHome ? homeVM.stats : ({})
-                trackingSince: typeof activityVM !== "undefined" ? activityVM.trackingSince : ""
+                stats: homeVM.stats
+                trackingSince: activityVM.trackingSince
             }
             Rectangle {
                 objectName: "historyExplainer"
@@ -114,7 +113,7 @@ Item {
                 implicitHeight: explainer.implicitHeight + 32
                 radius: theme.metrics.radius
                 color: theme.palette.selection
-                visible: typeof activityVM !== "undefined" && !activityVM.explainerDismissed
+                visible: !activityVM.explainerDismissed
                 Column {
                     id: explainer
                     x: 16; y: 16; width: parent.width - 32

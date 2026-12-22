@@ -139,35 +139,6 @@ class TrackService:
             if kind.write_tag and kind.write_tag not in CORE_TAGS
         }
 
-    def get_library_stats(self) -> dict:
-        """Return track count, id holes, and file-size totals for the Database tab."""
-        import os
-        from app.utils.library_paths import track_path, library_root
-
-        stats = self.track_repo.get_stats()
-
-        total_bytes = 0
-        for track_id in self.track_repo.get_all_ids():
-            try:
-                total_bytes += os.path.getsize(track_path(track_id))
-            except OSError:
-                pass
-
-        vault_bytes = 0
-        try:
-            vault_bytes = sum(
-                f.stat().st_size
-                for f in library_root().rglob("*")
-                if f.is_file()
-            )
-        except OSError:
-            pass
-
-        stats["track_bytes"] = total_bytes
-        stats["vault_bytes"] = vault_bytes
-        stats["vault_path"]  = str(library_root())
-        return stats
-
     def get_all_tracks(self) -> List[Track]:
         """Get all tracks (paginated)."""
         return self.track_repo.get_all()

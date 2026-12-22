@@ -1027,11 +1027,11 @@ def test_any_one_option_is_enough_to_back_up_and_none_is_not(qt_app, vm, old):
 def test_toggling_an_option_drops_a_stale_plan(qt_app, vm):
     vm.scan()
     _pump(qt_app, vm, lambda: vm.phase == "review")
-    assert vm.hasPlan
+    assert vm.canConfirm
 
     vm.includeBacking = not vm.includeBacking
 
-    assert not vm.hasPlan, "the numbers no longer describe what confirm would do"
+    assert not vm.canConfirm and vm.addedCount == 0, "the numbers no longer describe what confirm would do"
 
 
 def test_the_review_toggles_change_the_plan_without_rescanning(qt_app, vm, vault, backup):

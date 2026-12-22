@@ -13,15 +13,12 @@ SettingsPane {
     title: "System"
     description: "Keep Kroma and its supporting tools ready to play."
 
-    readonly property bool hasUpdates: typeof updatesVM !== "undefined"
-
     // "Back up first" opens the shared backup dialog and returns to the update.
     signal backupRequested()
 
     // Every program worth checking, as the backend lists them: ffmpeg, which
     // Kroma needs itself, then whatever the enabled plugins need.
-    readonly property var programs:
-        typeof dependenciesVM !== "undefined" ? dependenciesVM.programs : []
+    readonly property var programs: dependenciesVM.programs
 
     // The Re-check toast's list.
     function missingDependencies() {
@@ -38,23 +35,21 @@ SettingsPane {
             return
         // Cheap, and it means the page is never showing an answer from before
         // the user went off and installed something.
-        if (typeof dependenciesVM !== "undefined")
-            dependenciesVM.refresh()
+        dependenciesVM.refresh()
         // Eligibility and the last-checked stamp, both read off this machine.
         // Deliberately *not* a check: firing one here would put a network
         // request behind every visit to this tab. Automatic checks belong to
         // launch and the 24 h gate, and the button below belongs to the user.
-        if (pane.hasUpdates)
-            updatesVM.refresh()
+        updatesVM.refresh()
     }
 
     Connections {
-        target: pane.hasUpdates ? updatesVM : null
+        target: updatesVM
         function onError_occurred(message) { pane.notify(message, true) }
     }
 
     Connections {
-        target: typeof activityVM !== "undefined" && typeof activityVM.diagnosticsEnabled !== "undefined" ? activityVM : null
+        target: activityVM
         function onDiagnostic_report_copied() { pane.notify("Diagnostic report copied", false) }
     }
 
@@ -164,25 +159,19 @@ SettingsPane {
 
     // ================================================= kroma player
     // Whether this build is the current one, and one button to make it so.
-    //
-    // Every reference is guarded with `typeof updatesVM !== "undefined"`, so a
-    // test or a preview can load this page without the whole backend. The section
-    // is then absent rather than broken, as in every other tab.
     SettingsGroup {
         title: "App updates"
         keywords: "version release upgrade backup"
         width: parent.width
         spacing: theme.metrics.spacingSmall
-        visible: pane.hasUpdates
-        searchAvailable: pane.hasUpdates
 
         // Always, whatever else is on screen. The version is the first thing
         // any bug report needs, and once there is an updater it is the number
         // the whole section turns on.
         C.Label {
             width: parent.width
-            text: "Version " + (pane.hasUpdates ? updatesVM.currentVersion : "")
-                + (pane.hasUpdates && updatesVM.lastChecked !== ""
+            text: "Version " + updatesVM.currentVersion
+                + (updatesVM.lastChecked !== ""
                    ? " — last checked " + updatesVM.lastChecked : "")
             textStyle: "caption"
         }
@@ -196,15 +185,15 @@ SettingsPane {
             width: parent.width
             wrapMode: Text.WordWrap
             lineHeight: 1.45
-            visible: pane.hasUpdates && !updatesVM.eligible
-            text: pane.hasUpdates ? updatesVM.ineligibleReason : ""
+            visible: !updatesVM.eligible
+            text: updatesVM.ineligibleReason
             textStyle: "caption"
         }
 
         C.Button {
             text: "Releases on GitHub"
             flat: true
-            visible: pane.hasUpdates && !updatesVM.eligible
+            visible: !updatesVM.eligible
             onClicked: updatesVM.openReleasePage()
         }
 
@@ -212,17 +201,15 @@ SettingsPane {
         Column {
             width: parent.width
             spacing: theme.metrics.spacingTiny
-            visible: pane.hasUpdates && updatesVM.lastUpdateFailed
+            visible: updatesVM.lastUpdateFailed
 
             C.Label {
                 width: parent.width
                 wrapMode: Text.WordWrap
                 lineHeight: 1.45
-                text: pane.hasUpdates
-                      ? "The update to " + updatesVM.failedVersion + " did not finish, "
-                        + "so this is still " + updatesVM.currentVersion + ". Your "
-                        + "library was not changed. The installer's log says why."
-                      : ""
+                text: "The update to " + updatesVM.failedVersion + " did not finish, "
+                      + "so this is still " + updatesVM.currentVersion + ". Your "
+                      + "library was not changed. The installer's log says why."
                 color: theme.palette.warning
                 textStyle: "small"
             }
@@ -247,7 +234,7 @@ SettingsPane {
         // ------------------------------------------------------- up to date
         C.Label {
             width: parent.width
-            visible: pane.hasUpdates && updatesVM.eligible
+            visible: updatesVM.eligible
                      && updatesVM.phase === "up_to_date"
             text: "Kroma Player is up to date."
             color: theme.palette.success
@@ -258,13 +245,13 @@ SettingsPane {
         Column {
             width: parent.width
             spacing: theme.metrics.spacingSmall
-            visible: pane.hasUpdates && updatesVM.eligible && updatesVM.updateAvailable
+            visible: updatesVM.eligible && updatesVM.updateAvailable
 
             C.Label {
                 width: parent.width
-                text: "Kroma Player " + (pane.hasUpdates ? updatesVM.latestVersion : "")
+                text: "Kroma Player " + updatesVM.latestVersion
                     + " is available"
-                    + (pane.hasUpdates && updatesVM.downloadMb > 0
+                    + (updatesVM.downloadMb > 0
                        ? " (" + Math.round(updatesVM.downloadMb) + " MB)" : "")
                 textStyle: "body"
                 font.weight: Font.Medium
@@ -297,7 +284,7 @@ SettingsPane {
                         width: parent.width
                         wrapMode: Text.WordWrap
                         textFormat: Text.MarkdownText
-                        text: pane.hasUpdates ? updatesVM.releaseSummary : ""
+                        text: updatesVM.releaseSummary
                         textStyle: "caption"
                         onLinkActivated: function (link) { Qt.openUrlExternally(link) }
                     }
@@ -324,7 +311,7 @@ SettingsPane {
                     anchors.verticalCenter: parent.verticalCenter
                     text: "Back up first"
                     iconName: "folder"
-                    enabled: pane.hasUpdates && !updatesVM.isBusy
+                    enabled: !updatesVM.isBusy
                     onClicked: pane.backupRequested()
                 }
             }
@@ -336,7 +323,7 @@ SettingsPane {
                 width: parent.width
                 wrapMode: Text.WordWrap
                 lineHeight: 1.45
-                visible: pane.hasUpdates && updatesVM.willMigrate
+                visible: updatesVM.willMigrate
                 text: "This update upgrades how your library is stored. Older "
                     + "versions of Kroma Player will not be able to open it "
                     + "afterwards. A copy of the library database is saved before "
@@ -355,14 +342,14 @@ SettingsPane {
                     objectName: "systemUpdateNowButton"
                     text: "Update and restart"
                     primary: true
-                    enabled: pane.hasUpdates && !updatesVM.isBusy
+                    enabled: !updatesVM.isBusy
                     onClicked: updatesVM.updateNow()
                 }
 
                 C.Button {
                     text: "Skip this version"
                     flat: true
-                    enabled: pane.hasUpdates && !updatesVM.isBusy
+                    enabled: !updatesVM.isBusy
                     onClicked: updatesVM.skipThisVersion()
                 }
 
@@ -382,7 +369,7 @@ SettingsPane {
             width: parent.width
             height: 46
 
-            visible: pane.hasUpdates && updatesVM.phase === "downloading"
+            visible: updatesVM.phase === "downloading"
 
             C.Label {
                 anchors.left: parent.left
@@ -391,9 +378,9 @@ SettingsPane {
                 anchors.rightMargin: 12
                 anchors.verticalCenter: parent.verticalCenter
                 elide: Text.ElideRight
-                text: (pane.hasUpdates && updatesVM.stage !== ""
+                text: (updatesVM.stage !== ""
                        ? updatesVM.stage : "Downloading")
-                      + (pane.hasUpdates ? "  " + updatesVM.progress + "%" : "")
+                      + "  " + updatesVM.progress + "%"
                 textStyle: "caption"
             }
 
@@ -406,7 +393,7 @@ SettingsPane {
                 radius: 1
                 color: theme.palette.accent
                 width: (parent.width - 2)
-                       * Math.min(1, (pane.hasUpdates ? updatesVM.progress : 0) / 100)
+                       * Math.min(1, updatesVM.progress / 100)
 
                 Behavior on width { NumberAnimation { duration: theme.motion.duration } }
             }
@@ -415,7 +402,7 @@ SettingsPane {
         C.Label {
             width: parent.width
             wrapMode: Text.WordWrap
-            visible: pane.hasUpdates && updatesVM.phase === "downloading"
+            visible: updatesVM.phase === "downloading"
                      && updatesVM.installWhenReady
             text: "Kroma Player will restart to finish the update as soon as the "
                 + "download has been checked."
@@ -426,7 +413,7 @@ SettingsPane {
         C.Button {
             text: "Cancel"
             flat: true
-            visible: pane.hasUpdates && updatesVM.phase === "downloading"
+            visible: updatesVM.phase === "downloading"
             onClicked: updatesVM.cancel()
         }
 
@@ -437,7 +424,7 @@ SettingsPane {
         Column {
             width: parent.width
             spacing: theme.metrics.spacingSmall
-            visible: pane.hasUpdates && updatesVM.phase === "manual"
+            visible: updatesVM.phase === "manual"
 
             C.Label {
                 width: parent.width
@@ -464,18 +451,18 @@ SettingsPane {
             text: "Check for updates"
             iconName: "sort"
             flat: true
-            visible: pane.hasUpdates && updatesVM.eligible
-            enabled: pane.hasUpdates && !updatesVM.isBusy
+            visible: updatesVM.eligible
+            enabled: !updatesVM.isBusy
             onClicked: updatesVM.check()
         }
 
         ToggleSwitch {
             width: parent.width
-            visible: pane.hasUpdates && updatesVM.eligible
+            visible: updatesVM.eligible
             label: "Check for updates at launch"
             description: "Once a day at most, and never more than a few "
                        + "kilobytes. Nothing is downloaded without asking you."
-            checked: pane.hasUpdates && updatesVM.checkOnLaunch
+            checked: updatesVM.checkOnLaunch
             onToggled: function (value) { updatesVM.checkOnLaunch = value }
         }
     }
@@ -484,14 +471,12 @@ SettingsPane {
         width: parent.width
         height: 1
         color: theme.palette.border
-        visible: pane.hasUpdates
     }
 
     SettingsGroup {
         title: "Diagnostics"
         keywords: "history log problems report privacy crash errors"
         width: parent.width
-        visible: typeof activityVM !== "undefined" && typeof activityVM.diagnosticsEnabled !== "undefined"
         spacing: theme.metrics.spacingSmall
 
         ToggleSwitch {
@@ -499,23 +484,23 @@ SettingsPane {
             width: parent.width
             label: "Keep a diagnostics log"
             description: "Keep recent problems on this computer. Independent of listening history; nothing is sent."
-            checked: typeof activityVM !== "undefined" && activityVM.diagnosticsEnabled === true
+            checked: activityVM.diagnosticsEnabled
             onToggled: function(value) { activityVM.diagnosticsEnabled = value }
         }
         C.Label {
             width: parent.width
             wrapMode: Text.WordWrap
-            text: typeof activityVM !== "undefined" ? activityVM.status : ""
+            text: activityVM.status
             color: theme.palette.textSecondary; textStyle: "small"
         }
         C.Label { textStyle: "title"; text: "RECENT PROBLEMS" }
         C.Label {
             text: "No recent problems recorded."
-            visible: typeof activityVM !== "undefined" && activityVM.recentProblems !== undefined && activityVM.recentProblems.length === 0
+            visible: activityVM.recentProblems.length === 0
             color: theme.palette.textTertiary; textStyle: "small"
         }
         Repeater {
-            model: typeof activityVM !== "undefined" && activityVM.recentProblems !== undefined ? activityVM.recentProblems : []
+            model: activityVM.recentProblems
             delegate: C.Label {
                 required property var modelData
                 width: parent.width
@@ -540,13 +525,13 @@ SettingsPane {
                 objectName: "clearDiagnosticsButton"
                 text: "Clear diagnostics…"
                 flat: true
-                enabled: typeof activityVM !== "undefined" && activityVM.available && !activityVM.busy
+                enabled: activityVM.available && !activityVM.busy
                 onClicked: clearDiagnosticsDialog.open()
             }
         }
         C.Label {
             width: parent.width
-            text: typeof activityVM !== "undefined" ? activityVM.error : ""
+            text: activityVM.error
             visible: text !== ""
             wrapMode: Text.WordWrap
             color: theme.palette.error; textStyle: "small"

@@ -34,7 +34,7 @@ C.ApplicationWindow {
     title: "Kroma Player"
 
     Binding {
-        target: typeof artworkPaletteVM !== "undefined" ? artworkPaletteVM : null
+        target: artworkPaletteVM
         property: "coverHash"
         value: Appearance.followArtwork ? playerVM.current_track_cover_hash : ""
     }
@@ -42,7 +42,7 @@ C.ApplicationWindow {
     Binding {
         target: Appearance
         property: "artworkPalette"
-        value: typeof artworkPaletteVM !== "undefined" ? artworkPaletteVM.palette : ({})
+        value: artworkPaletteVM.palette
     }
 
     // ------------------------------------------------------------------ state
@@ -318,12 +318,12 @@ C.ApplicationWindow {
     }
 
     Connections {
-        target: typeof sourceVM !== "undefined" ? sourceVM : null
+        target: sourceVM
         function onDownload_blocked(uid, reason) { downloadBlocked.openWith(reason) }
     }
 
     Connections {
-        target: typeof importVM !== "undefined" ? importVM : null
+        target: importVM
         function onDownload_blocked(uid, reason) { downloadBlocked.openWith(reason) }
     }
 
@@ -338,7 +338,7 @@ C.ApplicationWindow {
     }
 
     Connections {
-        target: typeof pluginsVM !== "undefined" ? pluginsVM : null
+        target: pluginsVM
         function onConsent_required(pluginId, name, text) {
             consentDialog.openFor(pluginId, name, text)
         }
@@ -364,21 +364,21 @@ C.ApplicationWindow {
     ConfirmDialog {
         id: upgradeNotice
         objectName: "pluginUpgradeNotice"
-        title: typeof pluginsVM !== "undefined" ? pluginsVM.notice : ""
-        body: typeof pluginsVM !== "undefined" ? pluginsVM.noticeDetail : ""
+        title: pluginsVM.notice
+        body: pluginsVM.noticeDetail
         confirmText: "Open plugins"
         cancelText: "Not now"
         onConfirmed: {
             pluginsVM.dismissNotice()
             content.openSettings("Plugins")
         }
-        onClosed: if (typeof pluginsVM !== "undefined" && pluginsVM.notice !== "")
+        onClosed: if (pluginsVM.notice !== "")
                       pluginsVM.dismissNotice()
     }
 
     Timer {
         interval: 1500
-        running: typeof pluginsVM !== "undefined" && pluginsVM.notice !== ""
+        running: pluginsVM.notice !== ""
         repeat: false
         onTriggered: upgradeNotice.open()
     }
@@ -403,7 +403,7 @@ C.ApplicationWindow {
             if (!mainWindow.updateAfterBackup)
                 return
             mainWindow.updateAfterBackup = false
-            if (typeof updatesVM !== "undefined" && updatesVM.updateAvailable)
+            if (updatesVM.updateAvailable)
                 updateDialog.openDialog()
         }
     }
@@ -421,7 +421,7 @@ C.ApplicationWindow {
     }
 
     Connections {
-        target: typeof updatesVM !== "undefined" ? updatesVM : null
+        target: updatesVM
         function onUpdate_available(version) { updateDialog.openDialog() }
     }
 
@@ -430,7 +430,7 @@ C.ApplicationWindow {
     // left for the user to find in Settings.
     Timer {
         interval: 1500
-        running: typeof updatesVM !== "undefined" && updatesVM.lastUpdateFailed
+        running: updatesVM.lastUpdateFailed
         repeat: false
         onTriggered: updateDialog.openDialog()
     }
@@ -443,7 +443,7 @@ C.ApplicationWindow {
     // anything.
     Timer {
         interval: 4000
-        running: typeof updatesVM !== "undefined"
+        running: true
         repeat: false
         onTriggered: updatesVM.checkOnStartup()
     }

@@ -203,9 +203,7 @@ def test_the_row_is_matched_not_unmatched(import_vm, audio_file):
     import_vm.importFileAs(str(audio_file), dict(WEB_RESULT))
 
     assert _read(import_vm, 0, "notFound") is False
-    assert import_vm.notFoundCount == 0
     assert import_vm.unmatchedImportableCount == 0
-    assert import_vm.foundCount == 1
     assert import_vm._is_stashable(import_vm._results[0])
 
 
@@ -230,7 +228,6 @@ def test_a_second_file_is_appended(import_vm, audio_file, tmp_path):
     assert _read(import_vm, 0, "title") == "Web Track"
     assert _read(import_vm, 1, "title") == "Second"
     assert import_vm.uidAt(0) != import_vm.uidAt(1), "uid is the selection key"
-    assert import_vm.foundCount == 2
 
 
 def test_matched_rows_from_a_search_are_not_disturbed(import_vm, audio_file):
@@ -246,7 +243,7 @@ def test_matched_rows_from_a_search_are_not_disturbed(import_vm, audio_file):
         "not_found": False,
     })])
     first_uid = import_vm.uidAt(0)
-    import_vm.setSelected(first_uid, True)
+    import_vm.setSelectedExclusive(first_uid)
 
     import_vm.importFileAs(str(audio_file), dict(WEB_RESULT))
 
@@ -377,14 +374,15 @@ def test_pairing_fills_in_the_row_that_needed_it(import_vm, audio_file):
     assert _read(import_vm, 0, "importState") == "stash"
 
 
-def test_pairing_moves_the_row_across_the_headers_totals(import_vm, audio_file):
+def test_pairing_moves_the_row_to_another_state(import_vm, audio_file):
     """It stopped being unmatched, and the counts have to say so."""
     import_vm._on_search_finished([_unmatched_row(audio_file)])
-    assert (import_vm.foundCount, import_vm.notFoundCount) == (0, 1)
+    assert import_vm.stateCounts["stash"] == 0
 
     import_vm.importFileAs(str(audio_file), dict(WEB_RESULT))
 
-    assert (import_vm.foundCount, import_vm.notFoundCount) == (1, 0)
+    assert import_vm.stateCounts["stash"] == 1
+    assert import_vm.unmatchedImportableCount == 0
 
 
 def test_a_tags_only_row_can_be_upgraded_too(import_vm, audio_file):

@@ -186,13 +186,13 @@ def test_remove_at_rows_ignores_the_selection(playlist):
 
 
 def test_a_new_order_survives_reopening_the_playlist(playlist):
-    vm, _service, _repo, _pid, ids = playlist
+    vm, _service, _repo, pid, ids = playlist
 
     vm.moveRows([0], 4)
     arranged = vm.trackIds()
     assert arranged != ids, "precondition: something moved"
 
-    vm.reload()
+    vm.load(pid)
 
     assert vm.trackIds() == arranged
 
@@ -223,15 +223,15 @@ def test_reordering_works_from_the_gaps_a_removal_leaves(playlist):
         "set_order patched the gaps instead of renumbering the block"
     )
 
-    vm.reload()
+    vm.load(pid)
     assert vm.trackIds() == arranged, "the new order did not survive"
 
 
 def test_removals_persist(playlist):
-    vm, _service, _repo, _pid, ids = playlist
+    vm, _service, _repo, pid, ids = playlist
 
     vm.removeAtRows([1, 2])
-    vm.reload()
+    vm.load(pid)
 
     assert vm.trackIds() == [ids[0]] + ids[3:]
 
@@ -264,9 +264,9 @@ def test_moving_a_row_onto_itself_costs_nothing(playlist):
     vm, _service, _repo, _pid, ids = playlist
     said = Signals(vm)
 
-    vm.moveTrack(3, 3)
-    vm.moveTrack(99, 0)
-    vm.moveTrack(-1, 0)
+    vm.moveRows([3], 3)
+    vm.moveRows([99], 0)
+    vm.moveRows([-1], 0)
 
     assert said.moved == [] and said.resets == []
     assert vm.trackIds() == ids

@@ -16,7 +16,7 @@ coming out — or what happens to everything else in the queue when it does.
 if (mode === "queue")
     playerVM.play_queue_rows(rows)
 else if (trackIds.length > 0)
-    playerVM.play_from_ids(trackIds)
+    playerVM.playEntries(root.entriesFor(trackIds))
 ```
 
 > In the queue, position is the identity — the same track can sit in it twice —
@@ -26,9 +26,9 @@ Three other entry points reach the same place:
 
 | Gesture | Call | Difference |
 |---|---|---|
-| A row, anywhere but the queue | `play_from_ids()` | Tracks go to the front; **the existing queue survives below them** |
+| A row, anywhere but the queue | `playEntries()` | Tracks go to the front; **the existing queue survives below them** |
 | A row in the queue | `play_queue_rows()` | The same, by index |
-| A header Play or Shuffle button | `replace_queue_and_play()` | **The one path that discards a queue.** History untouched |
+| A header Play or Shuffle button | `replaceQueueAndPlayEntries()` | **The one path that discards a queue.** History untouched |
 | Transport buttons, media keys | `next()`, `previous()`, `toggle_playback()` | See [navigation](#navigation-and-the-three-rules) |
 
 ---
@@ -46,7 +46,7 @@ sequenceDiagram
     participant Audio as audio server
     participant MP as MprisService
 
-    QML->>PVM: play_from_ids([42, 43])
+    QML->>PVM: playEntries([{id: 42}, {id: 43}])
     PVM->>TS: get_tracks_by_ids([42, 43])
     Note over PVM,TS: one query — ids that no longer resolve are dropped
     PVM->>QM: play_entries(entries, listened)
@@ -71,8 +71,8 @@ sequenceDiagram
 
 ### Resolving what to play
 
-`_resolve_entries()` turns ids into queue entries in **one query**, dropping ones
-that no longer resolve. A queue entry is just `{"id": n}` — the row cache fills
+`_resolve_entry_data()` checks every id in **one query** and drops entries whose
+track is gone. A queue entry is little more than `{"id": n}` — the row cache fills
 in everything else when something paints it, which is why restoring a
 five-hundred-track queue at startup costs one query.
 
@@ -270,7 +270,7 @@ back — the editor is the only thing that sets it.
 
 | What happens | What the user sees |
 |---|---|
-| An id no longer resolves | Silently dropped by `_resolve_entries()` |
+| An id no longer resolves | Silently dropped by `_resolve_entry_data()` |
 | The audio file is missing | Qt reports an error; the deck does not start. The row stays at the front of the queue |
 | The saved output device is gone | `audioOutputDeviceMissing` is true; playback falls back to the system default and the settings list updates itself |
 | A device is unplugged mid-playback | `output_devices_changed` fires and the list refreshes — devices come and go while the app runs, and that is exactly when someone is plugging things in |
@@ -291,7 +291,7 @@ rules untrue somewhere, it belongs in `_displace_current()`, not in a caller.**
 
 ### Add a playback mode (shuffle, repeat)
 
-Today shuffle is an *action* — `replace_queue_and_play()` with a shuffled id list
+Today shuffle is an *action* — `replaceQueueAndPlayEntries()` with a shuffled list
 built in QML — not a state. Making it a state means:
 
 1. state on `QueueManager`, honoured in `advance()` and `previous()`;

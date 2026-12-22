@@ -169,7 +169,7 @@ the layout version it produces — see
 highlights.** Migrating is a one-way door: afterwards `check_vault()` refuses the
 vault to every older build, with a message telling the user to update — which is
 no help to somebody who was trying to go back. The updater warns before an update
-that carries a migration (`updatesVM.willMigrateVault`, read from the release's
+that carries a migration (`updatesVM.willMigrate`, read from the release's
 `release.json`), and it can only warn about what the release announced. A silent
 bump is a silent one-way door. See
 [ADR 0014](../decisions/0014-kroma-updates-itself.md).

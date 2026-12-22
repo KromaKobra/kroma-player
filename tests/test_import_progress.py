@@ -3,7 +3,7 @@
 Stashes run one at a time through a queue, so at any moment exactly one row is
 being written and the rest are waiting or done. The status cell draws a spinner
 on that row, and it reads which row from ``stashingUid`` rather than latching a
-flag when ``stash_started`` arrives — the cell lives in a list delegate, and a
+flag when the row starts — the cell lives in a list delegate, and a
 delegate that scrolls out of the cache buffer is destroyed and rebuilt with its
 local state back at the default. Latched, the spinner would disappear from the
 one row that is genuinely still working, the moment the user scrolled.

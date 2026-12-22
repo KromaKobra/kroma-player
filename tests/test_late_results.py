@@ -45,7 +45,7 @@ class Late:
     def answer(self, vm):
         self.gate.set()
         for _ in range(300):
-            if not vm.isFetching:
+            if not (vm.isBusy if hasattr(vm, "isBusy") else vm.isFetching):
                 return
             QTest.qWait(10)
         raise AssertionError("the fetch never finished")

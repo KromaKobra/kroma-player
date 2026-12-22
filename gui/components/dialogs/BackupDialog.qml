@@ -201,7 +201,7 @@ Popup {
                 width: parent.width
                 label: "Listening history and diagnostics"
                 description: "Include local activity. Existing backup copies are kept when off."
-                checked: typeof backupVM.includeHistory !== "undefined" ? backupVM.includeHistory : true
+                checked: backupVM.includeHistory
                 onToggled: function (value) { backupVM.includeHistory = value }
             }
         }

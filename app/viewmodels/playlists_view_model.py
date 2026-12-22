@@ -54,8 +54,6 @@ class PlaylistsViewModel(CollectionListModel):
 
     entity_kind = "playlist"
 
-    # Emitted right after a playlist is created so the UI can open it immediately.
-    playlist_created = Signal(int)   # playlist_id
     counts_changed   = Signal()      # any add/remove/create/delete (for empty-state)
     sort_changed = Signal()
     _reload_requested = Signal()
@@ -186,10 +184,7 @@ class PlaylistsViewModel(CollectionListModel):
         """Create a playlist and return its new id (-1 on empty name)."""
         if not name or not name.strip():
             return -1
-        playlist_id = self._service.create_playlist(name)
-        # Reset already happened via the playlist.created event subscription.
-        self.playlist_created.emit(playlist_id)
-        return playlist_id
+        return self._service.create_playlist(name)
 
     @Slot(int)
     def deletePlaylist(self, playlist_id: int) -> None:
@@ -198,10 +193,6 @@ class PlaylistsViewModel(CollectionListModel):
     @Slot(int, str)
     def renamePlaylist(self, playlist_id: int, name: str) -> None:
         self._service.rename_playlist(playlist_id, name)
-
-    @Slot(int, int)
-    def addTrackToPlaylist(self, playlist_id: int, track_id: int) -> None:
-        self._service.add_track(playlist_id, track_id)
 
     @Slot(int, "QVariantList")
     def addTracksToPlaylist(self, playlist_id: int, track_ids: list) -> None:

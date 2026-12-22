@@ -84,7 +84,7 @@ def shell(backend, compiled):  # noqa: F811
     opened = Shell(backend, compiled)
     opened.store.save(1, LYRICS, "manual", write_tag=False)
     opened.store.save(2, "[00:02.00]Other", "manual", write_tag=False)
-    opened.queue.append_track_ids([1, 2, 3])
+    opened.queue.appendEntries([{"id": i} for i in [1, 2, 3]])
     opened.play(1)
     yield opened
     opened.window.close()
@@ -186,7 +186,7 @@ def test_the_queue_keeps_its_rows_and_selection_everywhere(shell):
 
     shell.lay(["home"], ["details", "queue"])
     assert not view.isVisible() and not view.property("active")
-    shell.queue.append_track_ids([4])
+    shell.queue.appendEntries([{"id": i} for i in [4]])
     shell.dock.openPanel("queue")
     settle()
     assert view.isVisible() and view.property("active")

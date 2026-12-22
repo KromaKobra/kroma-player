@@ -297,7 +297,7 @@ def fetch_latest_release() -> Release | None:
         published_at=_as_text(payload.get("published_at")),
         url=_as_text(payload.get("html_url")) or RELEASES_PAGE,
         # Zero when the manifest omits it, which reads as "no migration" —
-        # ``willMigrateVault`` compares it against this build's VAULT_VERSION
+        # ``willMigrate`` compares it against this build's VAULT_VERSION
         # with `>`, so an absent value can only ever under-warn about a release
         # that predates the field, never over-warn about one that has it.
         vault_version=_as_int(manifest.get("vault_version")),

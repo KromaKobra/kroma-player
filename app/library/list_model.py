@@ -137,9 +137,8 @@ class TrackListModel(QAbstractListModel):
         self._last_page = 0
 
         # Where the GUI last said the viewport was, in rows. -1 means nothing
-        # ever said — a GUI that does not call `setVisibleRange` clamps nothing
-        # and behaves exactly as it did before, which is what keeps that slot
-        # the optional hint it is documented to be.
+        # ever said — a list whose view does not call `setVisibleRange` clamps
+        # nothing, which is what keeps that slot an optional hint.
         self._visible_first = -1
         self._visible_last = -1
 
@@ -509,14 +508,6 @@ class TrackListModel(QAbstractListModel):
     def trackIdAt(self, row: int) -> Any:  # noqa: N802
         return self._ids[row] if 0 <= row < len(self._ids) else None
 
-    @Slot(int, result=int)
-    def rowOfTrackId(self, track_id: int) -> int:  # noqa: N802
-        """First row showing *track_id*, or -1."""
-        try:
-            return self._ids.index(int(track_id))
-        except ValueError:
-            return -1
-
     @Slot(result="QVariantList")
     def trackIds(self) -> list:  # noqa: N802
         """Every library id in the list, in display order.
@@ -524,8 +515,7 @@ class TrackListModel(QAbstractListModel):
         The QML-facing counterpart to ``track_ids``, which returns the vector
         verbatim. Rows that are not library tracks — a web search result, an
         import candidate that has not been stashed — carry an id of 0 and are
-        skipped here, so the result is always something ``play_from_ids`` can be
-        handed directly.
+        skipped here, so every id in the result is one that can be queued.
         """
         return [track_id for track_id in self.track_ids() if track_id > 0]
 
@@ -533,15 +523,14 @@ class TrackListModel(QAbstractListModel):
     def setVisibleRange(self, first: int, last: int) -> None:  # noqa: N802
         """Where the viewport is, and — from how it moved — whether to wait.
 
-        Still optional, and still a no-op until something has read a field worth
-        prefetching: ``data()`` drives loading on its own, and a GUI that never
-        calls this behaves exactly as it always did. But a GUI that does call it
-        gets two things rather than one.
+        Optional, and a no-op until something has read a field worth
+        prefetching: ``data()`` drives loading on its own. A view that does call
+        it gets two things.
 
-        The old job is unchanged: warm the pages under the viewport slightly
-        before they are painted. The new job is that the model now *remembers*
-        the viewport, which is what lets ``_flush`` tell demand for where the
-        user is from demand for everywhere they dragged past on the way.
+        The pages under the viewport are warmed slightly before they are
+        painted. And the model *remembers* the viewport, which is what lets
+        ``_flush`` tell demand for where the user is from demand for everywhere
+        they dragged past on the way.
 
         The distinction between the two is made here, and it is made from
         distance alone. Reading is movement of less than a viewport; anything
@@ -578,11 +567,6 @@ class TrackListModel(QAbstractListModel):
         self._flush_timer.start(FLUSH_MS)
 
     # -- selection -----------------------------------------------------
-
-    @Slot(int, bool)
-    def setSelected(self, uid: int, selected: bool) -> None:  # noqa: N802
-        self._selection.set_selected(int(uid), selected)
-        self._emit_selection_changed()
 
     @Slot(int)
     def setSelectedExclusive(self, uid: int) -> None:  # noqa: N802

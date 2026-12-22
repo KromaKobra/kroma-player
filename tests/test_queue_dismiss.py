@@ -118,7 +118,7 @@ def table(gui):
     _go_to_queue(window, qt_app)
 
     queue.clearAll()
-    queue.append_track_ids(track_ids)
+    queue.appendEntries([{"id": i} for i in track_ids])
     _settle(qt_app)
 
     found = [

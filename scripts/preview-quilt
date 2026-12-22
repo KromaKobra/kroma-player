@@ -67,14 +67,17 @@ QtObject {
 }
 """
 QUEUE = b"import QtQuick\nQtObject { function rowCount() { return 14 } }"
+ACTIVITY = b"import QtQuick\nQtObject { property bool privateSession: false }"
+BACKING = b"import QtQuick\nQtObject { property bool available: false }"
 
 
 def stand_ins(engine):
-    """Give *engine* the stand-in playerVM and queueVM, before anything reads them."""
+    """Give *engine* the view models PlayerBar reads, before anything reads them."""
     from PySide6.QtCore import QUrl
     from PySide6.QtQml import QQmlComponent
 
-    for name, source in (("playerVM", PLAYER), ("queueVM", QUEUE)):
+    for name, source in (("playerVM", PLAYER), ("queueVM", QUEUE),
+                         ("activityVM", ACTIVITY), ("backingVM", BACKING)):
         component = QQmlComponent(engine)
         component.setData(source, QUrl())
         made = component.create()

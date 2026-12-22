@@ -215,7 +215,6 @@ class _SlowDownload(QObject):
     finished = Signal(int, int)
     failed = Signal(int, str)
     done = Signal(int)
-    progress = Signal(int, str, float)
 
     def __init__(self, uid, row, track_service, registry, cover_service=None,
                  metadata_override=None, lyrics_service=None):

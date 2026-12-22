@@ -220,7 +220,8 @@ def test_artists_view_model_flags_the_names_worth_looking_at(editor):
     model = ArtistsViewModel(service, service.event_bus)
 
     assert model.count == 2
-    assert model.needsAttentionCount == 1
+    flagged = [row["name"] for row in model._rows if row["needs_attention"]]
+    assert len(flagged) == 1
 
 
 def test_suggest_excludes_nothing_and_is_case_insensitive(editor):
@@ -244,11 +245,10 @@ def test_id_for_name_is_the_duplicate_guard(editor):
 def test_the_list_refreshes_when_an_artist_changes(editor):
     _, service, _, _, rows = editor
     model = ArtistsViewModel(service, service.event_bus)
-    assert model.needsAttentionCount == 1
+    assert model.count == 2
 
     service.split(rows["compound"].id, ["person1", "person2"])
 
-    assert model.needsAttentionCount == 0
     assert model.count == 3
 
 

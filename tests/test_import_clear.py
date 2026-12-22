@@ -174,8 +174,7 @@ def test_the_number_already_in_the_library_is_reported(vm):
 def test_the_lists_own_totals_count_the_rows_it_is_hiding(vm):
     vm._on_search_finished([_row("One"), _row("Known"), _row("Gone", not_found=True)])
 
-    assert vm.foundCount == 2, "both matched, whether or not both are shown"
-    assert vm.notFoundCount == 1
+    assert vm.result_count == 3, "whether or not all of them are shown"
     assert vm.inDatabaseCount == 1, "hidden, and still a row the library has"
 
 
@@ -292,7 +291,7 @@ def test_the_totals_follow_the_rows_rather_than_the_screen(vm):
 
     assert vm.rowCount() == 0, "both have finished and both are hidden"
     assert vm.result_count == 2
-    assert (vm.foundCount, vm.notFoundCount, vm.inDatabaseCount) == (2, 0, 2)
+    assert vm.inDatabaseCount == 2
 
 
 def test_the_completion_is_still_announced(vm):

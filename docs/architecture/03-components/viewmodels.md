@@ -48,7 +48,6 @@ live in services or in `app/settings/`) and no SQL (that lives in repositories).
 | `sidebarVM` | `SidebarViewModel` | State object |
 | `pinsVM` | `PinsViewModel` | State object |
 | `lyricVM` | `LyricsViewModel` | State object |
-| `databaseVM` | `DatabaseViewModel` | State object |
 | `libraryVM` | `LibraryViewModel` | State object |
 | `settingsVM` | `SettingsViewModel` | Store façade |
 | `pluginsVM` | `PluginsViewModel` | State object, over the plugin host |
@@ -87,7 +86,7 @@ flowchart TB
     d["exportVM · backupVM · backingVM · updatesVM"]
   end
   subgraph so["State objects — properties over a service"]
-    e["homeVM · activityVM · playerVM · artworkPaletteVM · sidebarVM · pinsVM<br/>lyricVM · databaseVM · libraryVM · dependenciesVM · pluginsVM"]
+    e["homeVM · activityVM · playerVM · artworkPaletteVM · sidebarVM · pinsVM<br/>lyricVM · libraryVM · dependenciesVM · pluginsVM"]
   end
   subgraph sf["Store façades"]
     f["settingsVM"]
@@ -227,7 +226,8 @@ the largest and is really the playback controller;
 [play-a-track](../04-workflows/play-a-track.md) covers it properly.
 
 `LibraryViewModel` is the counterpart to the `TrackQuery` QML type: the type lets
-QML declare a list, this object tells it what it can put in one. **Deliberately
+QML declare a list, this object tells it what it can put in one, and where the
+vault is. **Deliberately
 absent**: labels, colours, widths, icons, renderers, and any notion of a column.
 
 `PluginsViewModel` is QML's whole view of plugins, and its shape is the

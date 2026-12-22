@@ -137,14 +137,6 @@ class ImportAnalysis:
             ],
         }
 
-    def candidates(self, use_filename_fallback: bool) -> List[ProbedFile]:
-        """Files imported when no container has been excluded.
-
-        The pre-card shape of :meth:`selection`, kept for ``chooseMetadata``,
-        which answers only the fallback question.
-        """
-        return self.selection(use_filename_fallback)
-
     @staticmethod
     def file_type_counts(files: Iterable[ProbedFile]) -> Dict[str, int]:
         """Map of extension (without dot) → count, e.g. ``{"opus": 12, "mp3": 3}``."""

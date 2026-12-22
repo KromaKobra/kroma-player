@@ -53,13 +53,10 @@ var CSV = { kind: "csv", label: "Import CSV", icon: "download" };
  *   hasAudioSource  `pluginsVM.hasAudioSource`
  *   pluginSources   `pluginsVM.importSources` — `[{key, label, iconName,
  *                   iconUrl, ...}]`
- *
- * Either may be undefined, on a backend that predates plugins; that reads as
- * a plain install, and the menu is files and a folder.
  */
 function sourcesFor(hasAudioSource, pluginSources) {
     var out = SOURCES.slice();
-    var plugins = pluginSources || [];
+    var plugins = pluginSources;
     for (var i = 0; i < plugins.length; ++i) {
         out.push({
             kind: "plugin:" + plugins[i].key,
@@ -68,7 +65,7 @@ function sourcesFor(hasAudioSource, pluginSources) {
             iconUrl: plugins[i].iconUrl || ""
         });
     }
-    if (hasAudioSource === true)
+    if (hasAudioSource)
         out.push(CSV);
     return out;
 }

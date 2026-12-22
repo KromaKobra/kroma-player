@@ -31,7 +31,6 @@ class _FakeWorker(QObject):
     finished = Signal(int, int)
     failed = Signal(int, str)
     done = Signal(int)
-    progress = Signal(int, str, float)
 
     #: Every worker ever constructed, so "none was started" can be asserted
     #: rather than assumed — the download must not even be built.

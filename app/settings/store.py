@@ -22,9 +22,8 @@ blast radii:
 
 - ``app``  — backend state. Written by the backend on its own schedule, never as
   a side effect of a GUI call.
-- ``gui.<package>`` — whatever the GUI wants to remember. Nocturne's is
-  ``gui.nocturne``. Interfaces used to be interchangeable, so a vault may hold
-  another one's scope too: nothing reads it, and it is written back as it was.
+- ``gui.nocturne`` — whatever the GUI wants to remember. The name is on users'
+  disks already, so it stays whatever the interface is called.
 - ``plugins.<id>`` — whether a plugin is on, the consent it was given, and its
   own settings. Durable only, and written only by the plugin host: like
   ``app``, the GUI cannot reach it, because nothing that takes a key from QML
@@ -32,10 +31,9 @@ blast radii:
   plugin's consent" true by construction rather than by a check.
 
 The namespacing is **structural**, not a string prefix. The GUI hands over a leaf
-key and the store places it at ``doc["gui"][package][key]``; *package* is a
-constant in the backend and never comes from QML. The GUI cannot reach ``app``
-because there is no code path that would put its key there — not because a
-prefix makes the resulting string fail to match.
+key and the store places it at ``doc["gui"]["nocturne"][key]``. The GUI cannot
+reach ``app`` because there is no code path that would put its key there — not
+because a prefix makes the resulting string fail to match.
 
 Writes are debounced: a column drag emits a value per frame, and none of them
 are worth a file write on their own.
@@ -53,7 +51,7 @@ from app.settings.file import load_settings, save_settings
 logger = logging.getLogger(__name__)
 
 APP_SCOPE = "app"
-GUI_SCOPE = "gui"
+GUI_SCOPE = ("gui", "nocturne")
 PLUGINS_SCOPE = "plugins"
 
 
@@ -136,13 +134,6 @@ class SettingsStore:
             return None
         return (PLUGINS_SCOPE, plugin_id)
 
-    @staticmethod
-    def _gui_scope(package: Any) -> Optional[tuple[str, ...]]:
-        if not _valid_key(package):
-            logger.warning("Refusing a GUI scope with no package name: %r", package)
-            return None
-        return (GUI_SCOPE, package)
-
     # -- durable: settings.json ------------------------------------------
 
     def app_get(self, key: str, default: Any = None) -> Any:
@@ -158,24 +149,19 @@ class SettingsStore:
         if _valid_key(key) and self._delete(self._settings, (APP_SCOPE,), key):
             self._settings_dirty = True
 
-    def gui_get(self, package: str, key: str, default: Any = None) -> Any:
-        scope = self._gui_scope(package)
-        if scope is None or not _valid_key(key):
+    def gui_get(self, key: str, default: Any = None) -> Any:
+        if not _valid_key(key):
             return default
-        return self._read(self._settings, scope, key, default)
+        return self._read(self._settings, GUI_SCOPE, key, default)
 
-    def gui_set(self, package: str, key: str, value: Any) -> None:
-        scope = self._gui_scope(package)
-        if scope is None or not _valid_key(key):
+    def gui_set(self, key: str, value: Any) -> None:
+        if not _valid_key(key):
             return
-        if self._write(self._settings, scope, key, value):
+        if self._write(self._settings, GUI_SCOPE, key, value):
             self._settings_dirty = True
 
-    def gui_remove(self, package: str, key: str) -> None:
-        scope = self._gui_scope(package)
-        if scope is None or not _valid_key(key):
-            return
-        if self._delete(self._settings, scope, key):
+    def gui_remove(self, key: str) -> None:
+        if _valid_key(key) and self._delete(self._settings, GUI_SCOPE, key):
             self._settings_dirty = True
 
     # -- durable, plugin host only: settings.json -------------------------
@@ -222,24 +208,19 @@ class SettingsStore:
         if _valid_key(key) and self._delete(self._session, (APP_SCOPE,), key):
             self._session_dirty = True
 
-    def session_gui_get(self, package: str, key: str, default: Any = None) -> Any:
-        scope = self._gui_scope(package)
-        if scope is None or not _valid_key(key):
+    def session_gui_get(self, key: str, default: Any = None) -> Any:
+        if not _valid_key(key):
             return default
-        return self._read(self._session, scope, key, default)
+        return self._read(self._session, GUI_SCOPE, key, default)
 
-    def session_gui_set(self, package: str, key: str, value: Any) -> None:
-        scope = self._gui_scope(package)
-        if scope is None or not _valid_key(key):
+    def session_gui_set(self, key: str, value: Any) -> None:
+        if not _valid_key(key):
             return
-        if self._write(self._session, scope, key, value):
+        if self._write(self._session, GUI_SCOPE, key, value):
             self._session_dirty = True
 
-    def session_gui_remove(self, package: str, key: str) -> None:
-        scope = self._gui_scope(package)
-        if scope is None or not _valid_key(key):
-            return
-        if self._delete(self._session, scope, key):
+    def session_gui_remove(self, key: str) -> None:
+        if _valid_key(key) and self._delete(self._session, GUI_SCOPE, key):
             self._session_dirty = True
 
     # -- persistence ----------------------------------------------------

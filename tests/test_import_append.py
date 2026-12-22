@@ -33,7 +33,7 @@ import sys
 from pathlib import Path
 
 import pytest
-from PySide6.QtCore import Property, QModelIndex, QObject, Signal
+from PySide6.QtCore import Property, QModelIndex, QObject, Signal, Slot
 
 REPO_ROOT = Path(__file__).resolve().parents[1]
 if str(REPO_ROOT) not in sys.path:
@@ -75,6 +75,14 @@ class _StubImports:
     already-imported row off instead — see tests/test_import_clear.py.
     """
     clear_imported = False
+
+
+class _StubSidebar(QObject):
+    """Stands in for `sidebarVM`, which a TrackTable tells what is selected."""
+
+    @Slot(list)
+    def setSelection(self, ids: list) -> None:  # noqa: N802
+        pass
 
 
 class _StubPlayer(QObject):
@@ -206,20 +214,18 @@ def test_the_headers_totals_count_the_whole_list(vm):
         import_settings=_StubImports(),
     )
     vm._on_search_finished([_row("One"), _row("Missing", not_found=True)])
-    assert (vm.foundCount, vm.notFoundCount, vm.inDatabaseCount) == (1, 1, 0)
+    assert (vm.result_count, vm.inDatabaseCount) == (2, 0)
 
     vm._on_search_finished([_row("Known"), _row("Gone", not_found=True)])
 
-    assert vm.foundCount == 2
-    assert vm.notFoundCount == 2
-    assert vm.inDatabaseCount == 1
+    assert (vm.result_count, vm.inDatabaseCount) == (4, 1)
 
 
 def test_a_selection_survives_the_next_run(vm):
     """An insert, not a reset: the list the user has been building is theirs."""
     vm._on_search_finished([_row("One"), _row("Two")])
     kept = vm.uidAt(0)
-    vm.setSelected(kept, True)
+    vm.setSelectedExclusive(kept)
 
     vm._on_search_finished([_row("Three")])
 
@@ -404,7 +410,7 @@ def test_the_run_reports_its_own_numbers_not_the_lists(vm):
 
     vm._on_search_finished([_row("Three"), _row("Gone", not_found=True)])
 
-    assert vm.foundCount == 3, "the list"
+    assert vm.result_count == 4, "the list"
     assert vm.lastMatchedCount == 1, "the run"
 
 
@@ -417,7 +423,7 @@ def test_a_csv_run_joins_a_list_of_local_rows(vm):
     """The arriving kind adds to the list; it no longer takes it."""
     vm._on_search_finished([_row("Local One"), _row("Local Two")])
     kept_uid = vm.uidAt(0)
-    vm.setSelected(kept_uid, True)
+    vm.setSelectedExclusive(kept_uid)
 
     vm._set_download_mode(True)
     vm._on_search_finished([_csv_row("From CSV", "vidcsv0001")])
@@ -425,7 +431,6 @@ def test_a_csv_run_joins_a_list_of_local_rows(vm):
     assert vm.result_count == 3
     assert [_read(vm, i, "title") for i in range(3)] == \
         ["Local One", "Local Two", "From CSV"]
-    assert vm.foundCount == 3, "the earlier rows' totals stayed with them"
     assert vm.uidAt(0) == kept_uid, "an insert, not a reset"
     assert vm._selected_ids == {kept_uid}, "the selection survived the CSV"
 
@@ -522,7 +527,6 @@ def test_a_file_that_matches_a_listed_track_is_dropped_at_the_merge(vm):
                                  source_id="vidshared01")])
 
     assert vm.result_count == 1
-    assert vm.foundCount == 1
     assert vm.duplicatesSkipped == 1, "said out loud, not silently dropped"
 
 
@@ -568,7 +572,6 @@ def test_an_unmatched_csv_row_is_not_offered_as_importable(vm):
     vm._set_download_mode(True)
     vm._on_search_finished([_row("Gone", not_found=True)])
 
-    assert vm.notFoundCount == 1
     assert vm.unmatchedImportableCount == 0
 
 
@@ -580,13 +583,13 @@ def test_an_unmatched_csv_row_is_not_offered_as_importable(vm):
 def test_done_still_empties_everything(vm):
     """"Done" is the way out, and it has to leave nothing behind for the next go."""
     vm._on_search_finished([_row("One"), _row("Two")])
-    vm.setSelected(vm.uidAt(0), True)
+    vm.setSelectedExclusive(vm.uidAt(0))
 
     vm.clearResults()
 
     assert vm.result_count == 0
     assert vm.hasResults is False
-    assert (vm.foundCount, vm.notFoundCount, vm.inDatabaseCount) == (0, 0, 0)
+    assert vm.inDatabaseCount == 0
     assert (vm.lastMatchedCount, vm.duplicatesSkipped) == (0, 0)
     assert vm._selected_ids == set()
     assert vm.isDownloadMode is False
@@ -686,6 +689,7 @@ def test_the_cell_offers_a_button_exactly_when_the_backend_accepts_one(
     )
 
     engine = QQmlApplicationEngine()
+    engine.rootContext().setContextProperty("importVM", vm)
     gui_engine(engine)
     engine.load(QUrl.fromLocalFile(str(source)))
     roots = engine.rootObjects()
@@ -797,6 +801,8 @@ def test_the_list_scrolls_so_the_new_rows_read_as_the_top(qt_app, vm, tmp_path):
     engine.rootContext().setContextProperty("importVM", vm)
     engine.rootContext().setContextProperty("playerVM", _StubPlayer())
     engine.rootContext().setContextProperty("queueVM", _StubPlayer())
+    engine.rootContext().setContextProperty("sidebarVM", _StubSidebar())
+    engine.rootContext().setContextProperty("pinsVM", None)
     gui_engine(engine)
     engine.load(QUrl.fromLocalFile(str(source)))
     roots = engine.rootObjects()

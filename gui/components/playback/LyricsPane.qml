@@ -1019,7 +1019,7 @@ Item {
     // plain toast rather than an error one — the same wiring TrackEditView uses
     // for its own view model's messages.
     Connections {
-        target: typeof lyricVM !== "undefined" ? lyricVM : null
+        target: lyricVM
         function onFetch_failed(message) { toast.show(message, false) }
 
         // A refused save *is* an error — the user typed something that cannot
@@ -1037,7 +1037,7 @@ Item {
     // statement about where you want to be looking, which is why it puts
     // following back on.
     Connections {
-        target: typeof playerVM !== "undefined" ? playerVM : null
+        target: playerVM
         function onSeeked(seconds) { editTimeline.snap() }
     }
 

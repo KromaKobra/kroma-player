@@ -18,7 +18,7 @@ the drag off.
 
 Lifecycle:
 - QML calls ``load(album_id)`` when the user opens an album.
-- The header binds ``albumName`` / ``trackCount``.
+- The header binds ``trackCount``.
 - Dragging a row by its number calls ``moveRows``; dragging one out to the right
   calls ``removeAtRows``, which takes it off the album and not out of the library.
 """
@@ -52,7 +52,6 @@ class AlbumTracksViewModel(TrackListModel):
         self._album_service = album_service
 
         self._album_id: int = -1
-        self._album_name: str = ""
         # A track appears at most once on an album, so a row's uid can simply be
         # its track id — the same bargain the playlist model makes.
 
@@ -98,10 +97,6 @@ class AlbumTracksViewModel(TrackListModel):
         if int(album_id) != self._album_id:
             self.load(album_id)
 
-    @Property(str, notify=album_changed)
-    def albumName(self) -> str:  # noqa: N802
-        return self._album_name
-
     @Property(int, notify=album_changed)
     def trackCount(self) -> int:  # noqa: N802
         return len(self._ids)
@@ -114,15 +109,6 @@ class AlbumTracksViewModel(TrackListModel):
     def load(self, album_id: int) -> None:
         """Open an album."""
         self._album_id = int(album_id)
-        album = self._album_service.get(self._album_id)
-        self._album_name = album.name if album else ""
-        self._reload_ids()
-
-    @Slot()
-    def reload(self) -> None:
-        """Re-read the current album's ordering after an external change."""
-        if self._album_id < 0:
-            return
         self._reload_ids()
 
     def _reload_ids(self) -> None:
@@ -224,16 +210,6 @@ class AlbumTracksViewModel(TrackListModel):
         # re-reads the database a moment before the drag reaches it.
         self.album_changed.emit()
 
-    @Slot(int, int)
-    def moveTrack(self, from_index: int, to_index: int) -> None:  # noqa: N802
-        """Move one row, and write the new ordering. A no-op call costs nothing."""
-        if self._album_id < 0:
-            return
-        before = list(self._ids)
-        self._move_row(int(from_index), int(to_index))
-        if self._ids != before:
-            self._persist_order()
-
     @Slot("QVariantList", int)
     def moveRows(self, rows: list, to: int) -> None:  # noqa: N802
         """Move a set of rows so they land contiguously at *to*, in their own order.
@@ -293,17 +269,11 @@ class AlbumTracksViewModel(TrackListModel):
             self._reload_ids()
 
     def _on_album_updated(self, album) -> None:
-        """Membership or the name changed somewhere else.
-
-        One handler for both because an album's `updated` covers each — and the
-        header reads the name off this model, so a rename elsewhere would
-        otherwise sit stale until the album was closed and reopened.
-        """
+        """Membership may have changed somewhere else."""
         if self._own_write:
             return
         if album is None or int(getattr(album, "id", -1)) != self._album_id:
             return
-        self._album_name = album.name or ""
         self._reload_ids()
 
     def _on_reordered(self, album_id: int) -> None:
@@ -313,5 +283,4 @@ class AlbumTracksViewModel(TrackListModel):
     def _on_album_deleted(self, album_id: int) -> None:
         if int(album_id) == self._album_id:
             self._album_id = -1
-            self._album_name = ""
             self._reload_ids()

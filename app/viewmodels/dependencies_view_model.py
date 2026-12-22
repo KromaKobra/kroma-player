@@ -22,7 +22,6 @@ from typing import Any, Dict, List
 from PySide6.QtCore import Property, QObject, Signal, Slot
 
 from app.plugins import programs
-from app.utils import binaries
 
 
 class DependenciesViewModel(QObject):
@@ -37,16 +36,6 @@ class DependenciesViewModel(QObject):
         self._host = host
         if host is not None and hasattr(host, "plugins_changed"):
             host.plugins_changed.connect(self.changed)
-
-    @Property(str, notify=changed)
-    def ffmpegPath(self) -> str:  # noqa: N802
-        """Where ffmpeg was found, or empty when it was not."""
-        return binaries.ffmpeg_path() or ""
-
-    @Property(bool, notify=changed)
-    def ffmpegAvailable(self) -> bool:  # noqa: N802
-        """False disables non-Opus imports and MP3 export."""
-        return binaries.ffmpeg_path() is not None
 
     @Property("QVariantList", notify=changed)
     def programs(self) -> List[Dict[str, Any]]:

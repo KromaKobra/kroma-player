@@ -113,12 +113,10 @@ class TrackSourceViewModel(TrackListModel):
     # `state`, `error`, `isDraft`, `answeredQuery`, `canLoadMore`,
     # `isLoadingMore`, `loadMoreError`.
     state_changed = Signal()
-    result_count_changed = Signal()
 
     # Download lifecycle, keyed by row uid
     download_completed = Signal(int, int)   # uid, track_id
     download_failed = Signal(int, str)      # uid, message
-    download_finished = Signal(int)         # uid
     # Refused before it began, and why: nothing can fetch it, or its plugin's
     # terms have not been agreed to. Separate from download_failed because
     # nothing went wrong — the GUI answers this one with a route to Settings →
@@ -129,7 +127,6 @@ class TrackSourceViewModel(TrackListModel):
     # nothing to fix, only something to wait for.
     download_busy = Signal(int)             # uid that was turned away
     # What the download in flight is doing, as its source reports it.
-    download_progress = Signal(int, str, float)  # uid, stage, percent (-1 unknown)
     # `downloadingUid` / `isDownloading` changed.
     downloading_changed = Signal()
 
@@ -293,7 +290,7 @@ class TrackSourceViewModel(TrackListModel):
         self._source = key
         self._activate(self._active)
         self.source_changed.emit()
-        self._announce()
+        self.state_changed.emit()
         # Choosing a source with something already typed is asking it that
         # question — through the cache first, so coming back to an answer
         # already given asks nothing.
@@ -369,7 +366,7 @@ class TrackSourceViewModel(TrackListModel):
             self._source = ""
             self._activate(self._idle)
             self.source_changed.emit()
-            self._announce()
+            self.state_changed.emit()
         else:
             self.refresh_identity_roles()
             self.state_changed.emit()
@@ -378,10 +375,6 @@ class TrackSourceViewModel(TrackListModel):
         """Point the model at one source's rows."""
         self._selection = state.selection
         self.set_ids(state.ids, state.uids)
-
-    def _announce(self) -> None:
-        self.result_count_changed.emit()
-        self.state_changed.emit()
 
     # ------------------------------------------------------------------
     # The query, and where it stands
@@ -458,10 +451,6 @@ class TrackSourceViewModel(TrackListModel):
         """Why the last request for more rows failed. The rows already here stay."""
         return self._active.more_error
 
-    @Property(int, notify=result_count_changed)
-    def result_count(self) -> int:
-        return len(self._ids)
-
     # ------------------------------------------------------------------
     # Asking
     # ------------------------------------------------------------------
@@ -520,21 +509,6 @@ class TrackSourceViewModel(TrackListModel):
         policy = self._policy()
         limit = min(policy["pageSize"], policy["maxRows"] - len(state.rows))
         self._ask(self._source, state.query, len(state.rows), limit, state.token)
-
-    @Slot()
-    def cancelSearch(self) -> None:  # noqa: N802
-        """Stop waiting for the request in flight."""
-        state = self._active
-        if state.status != STATE_SEARCHING and not state.loading_more:
-            return
-        self._next_token += 1
-        state.token = self._next_token
-        self._drop_pending()
-        if state.loading_more:
-            state.loading_more = False
-        else:
-            state.status, state.query = STATE_IDLE, ""
-        self.state_changed.emit()
 
     @Slot()
     def retry(self) -> None:
@@ -667,7 +641,7 @@ class TrackSourceViewModel(TrackListModel):
         state.selection.clear()
         if state is self._active:
             self._activate(state)
-            self._announce()
+            self.state_changed.emit()
 
     def _append_rows(self, state: _SourceState, rows: List[Dict[str, Any]]) -> None:
         if not rows:
@@ -684,7 +658,7 @@ class TrackSourceViewModel(TrackListModel):
         if active:
             self._set_vectors(state.ids, state.uids)
             self.endInsertRows()
-            self._announce()
+            self.state_changed.emit()
 
     def _cache_get(self, key: str, query: str, seconds: int) -> Optional[Tuple[list, bool]]:
         found = self._answers.get(_cache_key(key, query))
@@ -856,7 +830,6 @@ class TrackSourceViewModel(TrackListModel):
         worker.finished.connect(self._on_download_worker_finished)
         worker.failed.connect(self._on_download_worker_failed)
         worker.done.connect(self._on_download_worker_done)
-        worker.progress.connect(self.download_progress)
         own_worker(thread, worker, self._on_download_thread_stopped)
 
         # Claimed before the thread exists, so there is no window in which the
@@ -908,7 +881,6 @@ class TrackSourceViewModel(TrackListModel):
         job = self._activity_jobs.pop(uid, None)
         if job:
             job.finish(outcome='cancelled')
-        self.download_finished.emit(uid)
 
     @Slot()
     def _on_download_thread_stopped(self) -> None:

@@ -3,8 +3,8 @@
 /*
  * How Nocturne words a search filter.
  *
- * The backend says which fields can be filtered and which comparisons each
- * takes (`searchVM.filterFields`). It says nothing about what any of it is
+ * The backend decides which fields can be filtered and which comparisons each
+ * takes (`app/search/search_query.py`). It says nothing about what any of it is
  * called, on purpose: whether `gt` on a date reads "after" is a decision about
  * this interface, and it lives here with the rest of the wording — the same
  * split as `tracks/TrackColumns.js` and the field catalog.

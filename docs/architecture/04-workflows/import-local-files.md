@@ -168,13 +168,6 @@ distinction `BackupOptions.delete_extras` sits on the other side of.
 candidate set nothing else on the page can reach, so a card that merely closed
 would strand it and the next `analyzePaths()` would be refused.
 
-`chooseMetadata()`, `file_type_required` and `beginSearch()` asked the same two
-questions in sequence. They are still there, running through the same
-`selection()`, but Nocturne no longer calls them. They were kept for interfaces
-other people might have written, and since
-[there is only one interface](../decisions/0017-kroma-ships-one-interface.md)
-they can go.
-
 ### Identify — or not
 
 With an identity provider enabled, `ImportSearchWorker` asks it about each

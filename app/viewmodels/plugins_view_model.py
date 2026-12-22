@@ -286,10 +286,6 @@ class PluginsViewModel(QObject):
         elif answer:
             self.error_occurred.emit(answer)
 
-    @Slot(str, result=str)
-    def consentText(self, plugin_id: str) -> str:  # noqa: N802
-        return self._host.consent_text(str(plugin_id)) if self._host is not None else ""
-
     @Slot(str)
     def acceptConsent(self, plugin_id: str) -> None:  # noqa: N802
         """Record agreement to the plugin's current terms, and turn it on."""
@@ -386,20 +382,6 @@ class PluginsViewModel(QObject):
             }
             for provider, decl in self._registry.import_sources()
         ]
-
-    @Slot(str, result="QVariantMap")
-    def idKind(self, key: str) -> Dict[str, Any]:  # noqa: N802
-        """What an id key is called and drawn with: ``{label, sourceLabel, iconUrl}``."""
-        if self._registry is None:
-            return {}
-        for kind in self._registry.declarations():
-            if kind.key == key:
-                return {
-                    "label": kind.label,
-                    "sourceLabel": kind.source_label or kind.label,
-                    "iconUrl": icon_url(kind.plugin_id, kind.icon) if kind.icon else "",
-                }
-        return {}
 
     @Slot(str, "QVariant", "QVariant", result="QVariantList")
     def actionsFor(self, context: str, list_vm: Any, uid: Any) -> List[Dict[str, Any]]:  # noqa: N802

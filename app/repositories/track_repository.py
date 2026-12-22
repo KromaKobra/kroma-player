@@ -643,21 +643,6 @@ class TrackRepository(BaseRepository[Track]):
             .all()
         )
 
-    def get_all_ids(self) -> List[int]:
-        """Return every track id, unpaginated.
-
-        ``get_all()`` is paginated (100 rows by default), so full-library
-        sweeps such as the on-disk size total must go through this instead.
-        """
-        return [row[0] for row in self.session.query(Track.id).all()]
-
-    def get_stats(self) -> dict:
-        """Return aggregate stats for the DatabaseView stats panel."""
-        total   = self.session.query(func.count(Track.id)).scalar() or 0
-        max_id  = self.session.query(func.max(Track.id)).scalar() or 0
-        holes   = max(0, max_id - total)
-        return {"total": total, "max_id": max_id, "holes": holes}
-
     def create_entry(self, track: Track) -> Track:
         """Create a new track entry.
 

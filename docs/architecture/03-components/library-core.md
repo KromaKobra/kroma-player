@@ -90,8 +90,8 @@ ListView { model: browse }
 Registered by `_register_qml_types()` in `app/main.py` under
 `Kroma.Library 1.0`. Properties: `filters`, `sortField`, `sortAscending`,
 `count`, `totalDuration`. Slots: `refresh()`, `setVisibleRange()`, `uidAt()`,
-`trackIdAt()`, `rowOfTrackId()`, `trackIds()`, and the selection slots. Roles are
-read **by name** through `roleNames()`; the numbers are not part of the contract.
+`trackIdAt()`, `trackIds()`, and the selection slots. Roles are read **by name**
+through `roleNames()`, never by number.
 
 The full QML-facing surface is in `docs/VIEWMODELS.md` — this document covers what
 happens after the call lands.
@@ -277,8 +277,9 @@ to add up one column would evict everything the user can actually see.
 
 ### 4. The catalog is the source of truth
 
-`FIELDS` in `fields.py` is a tuple of `Field` records. **Declaration order fixes
-the role numbers, so only ever append.**
+`FIELDS` in `fields.py` is a tuple of `Field` records. Role numbers follow the
+order they are declared in and are worked out at launch, so nothing may store
+one.
 
 Adding one entry gives you, with no other change: a Qt role, a role name QML can
 bind, a cache tier, an entry in the catalog `LibraryViewModel` publishes, and —
@@ -400,7 +401,7 @@ synchronous read.
 
 | Invariant | Enforced by | Breaks how |
 |---|---|---|
-| `FIELDS` is append-only | Convention, and a comment | Inserting a field renumbers every role after it; any QML caching numbers breaks silently |
+| Nothing stores a role number | Convention: QML reads roles by name | Numbers follow the order of `FIELDS`, so a stored one names another field after the next change |
 | No I/O inside `data()` | Convention | Lists stutter |
 | No `dataChanged` inside `data()` | The flush timer | Re-entrant paint |
 | A tier fills atomically | `_fetch_tier()` merging a whole tier at once | `get()` can no longer tell a miss from a NULL |

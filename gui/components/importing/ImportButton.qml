@@ -35,9 +35,7 @@ Item {
     // What this button offers. The catalog by default — which is the whole
     // point of it — but settable, so the control can be reused with a narrower
     // list without the list having to be global to do it.
-    property var sources: Sources.sourcesFor(
-        typeof pluginsVM !== "undefined" && pluginsVM ? pluginsVM.hasAudioSource : false,
-        typeof pluginsVM !== "undefined" && pluginsVM ? pluginsVM.importSources : [])
+    property var sources: Sources.sourcesFor(pluginsVM.hasAudioSource, pluginsVM.importSources)
 
     // The split the catalog documents: first entry is the half you can click
     // without reading anything, the rest are behind the chevron.

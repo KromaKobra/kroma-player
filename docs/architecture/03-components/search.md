@@ -169,8 +169,8 @@ filters: [
 
 The operators are one set for every field: `eq ne gt gte lt lte between
 contains notContains startsWith anyOf noneOf known unknown last`. Which a field
-takes is in `FIELDS` in `app/search/search_query.py`, and `field_catalog()` is
-what a GUI reads to build an editor. `parse_clause()` validates one and says
+takes is in `FIELDS` in `app/search/search_query.py`, and how each is worded is in
+`gui/components/search/Filters.js`. `parse_clause()` validates one and says
 why when it cannot — *BPM is a whole number between 1 and 999*, *Use a year
 like 2024, or a date like 2024-06-15*.
 

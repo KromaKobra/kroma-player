@@ -324,14 +324,11 @@ class FetchAudioWorker(CancellableWorker):
     list and the search results track it the same way. *metadata_override* is
     what the caller knew better than the source — a CSV row's columns, a search
     result's full artist credits — applied over the source's answer.
-
-    ``progress`` carries the plugin's own reports, for a row to draw.
     """
 
     finished = Signal(int, int)        # uid, track_id
     failed = Signal(int, str)          # uid, error message
     done = Signal(int)                 # uid (always emitted last)
-    progress = Signal(int, str, float)  # uid, stage, percent (-1 unknown)
 
     def __init__(
         self,
@@ -352,14 +349,6 @@ class FetchAudioWorker(CancellableWorker):
         self._metadata_override = dict(metadata_override or {}) or None
         self._lyrics_service = lyrics_service
 
-    def _report(self, params: Mapping[str, Any]) -> None:
-        percent = params.get("percent")
-        try:
-            value = float(percent) if percent is not None else -1.0
-        except (TypeError, ValueError):
-            value = -1.0
-        self.progress.emit(self._uid, str(params.get("stage") or ""), value)
-
     @Slot()
     def run(self) -> None:
         try:
@@ -371,7 +360,6 @@ class FetchAudioWorker(CancellableWorker):
                 self._metadata_override,
                 lambda: self._stop,
                 lyrics_service=self._lyrics_service,
-                on_progress=self._report,
             )
             if self._stop:
                 return

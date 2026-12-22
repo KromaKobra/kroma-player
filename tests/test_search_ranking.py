@@ -234,10 +234,10 @@ def test_bucket_update_invalidates_memo_without_changing_library_generation():
 
 
 def test_buckets_leave_empty_queries_and_explicit_sorts_unchanged(library):
-    repo, lib = library
+    _repo, lib = library
     clause = parse_clause({'field': 'duration', 'op': 'gt', 'value': 0})
     empty = lib.tracks('', [clause]).ids
     ordered = lib.tracks('track', (), 'title', True).ids
-    lib.set_play_buckets({i: -(i % 4) for i in repo.get_all_ids()})
+    lib.set_play_buckets({i: -(i % 4) for i in {*empty, *ordered}})
     assert lib.tracks('', [clause]).ids == empty
     assert lib.tracks('track', (), 'title', True).ids == ordered

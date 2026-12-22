@@ -73,8 +73,8 @@ def test_the_documents_do_not_share_a_version():
 def test_a_preference_goes_to_settings_and_session_state_to_the_session(store):
     store.app_set("volume", 0.4)
     store.session_app_set("queue_track_ids", [7, 8])
-    store.gui_set(PACKAGE, "accent", "ember")
-    store.session_gui_set(PACKAGE, "window.width", 1280)
+    store.gui_set("accent", "ember")
+    store.session_gui_set("window.width", 1280)
     store.flush()
 
     settings = _read(settings_path())
@@ -91,24 +91,22 @@ def test_a_preference_goes_to_settings_and_session_state_to_the_session(store):
 
 def test_a_leaf_key_with_a_dot_in_it_stays_one_key(store):
     """`columns.queue` holds JSON. Nesting on the dot would make it ambiguous."""
-    store.gui_set(PACKAGE, "columns.queue", '{"v":1}')
+    store.gui_set("columns.queue", '{"v":1}')
     store.flush()
 
     assert _read(settings_path())["gui"][PACKAGE]["columns.queue"] == '{"v":1}'
 
 
-@pytest.mark.parametrize("selected", ["someone-elses", "", 7, None, ["nocturne"], {"name": "x"}])
-def test_what_interchangeable_guis_left_behind_is_ignored_and_kept(qt_app, selected):
-    """Vaults hold a chosen GUI, and the state of GUIs that no longer load.
+def test_what_this_version_does_not_know_is_ignored_and_kept(qt_app):
+    """Vaults hold keys from other versions: 1.4.0 recorded which GUI was chosen.
 
-    None of it reaches Nocturne, and none of it is lost when a file is rewritten.
+    None of it reaches the GUI, and none of it is lost when a file is rewritten.
     """
     from app.viewmodels.settings_view_model import SettingsViewModel
 
-    session = {"version": SESSION_VERSION, "selected_gui": selected, "later": [1],
-               "gui": {"someone-elses": {"navIndex": 5}}}
-    settings = {"version": SETTINGS_VERSION, "later": {"a": 1}, "app": {"backup_guis": selected, "volume": 0.3},
-                "gui": {"someone-elses": {"accent": "bloom"}, PACKAGE: {"themeMode": "light"}}}
+    session = {"version": SESSION_VERSION, "selected_gui": "nocturne", "later": [1], "gui": {}}
+    settings = {"version": SETTINGS_VERSION, "later": {"a": 1}, "app": {"backup_guis": True, "volume": 0.3},
+                "gui": {PACKAGE: {"themeMode": "light"}}}
     session_path().parent.mkdir(parents=True, exist_ok=True)
     session_path().write_text(json.dumps(session), encoding="utf-8")
     settings_path().write_text(json.dumps(settings), encoding="utf-8")
@@ -167,14 +165,14 @@ def test_a_corrupt_session_leaves_every_preference_intact(store):
 def test_a_corrupt_settings_file_leaves_the_session_intact(store):
     store.plugin_set(PLUGIN, "consent", CONSENT)
     store.session_app_set("queue_track_ids", [1, 2, 3])
-    store.session_gui_set(PACKAGE, "window.width", 1280)
+    store.session_gui_set("window.width", 1280)
     store.flush()
 
     settings_path().write_text("{ this is not json", encoding="utf-8")
 
     reopened = SettingsStore(None)
     assert reopened.session_app_get("queue_track_ids") == [1, 2, 3]
-    assert reopened.session_gui_get(PACKAGE, "window.width") == 1280
+    assert reopened.session_gui_get("window.width") == 1280
     # Fails closed, which is what a permission has to do.
     assert reopened.plugin_get(PLUGIN, "consent") is None
 
@@ -254,11 +252,10 @@ def test_a_gui_write_lands_in_nocturnes_scope(qt_app, store):
     "gui.nocturne.x",
 ])
 def test_no_key_a_gui_supplies_reaches_the_app_scope(qt_app, store, key):
-    """There is no string that lands outside `gui.<package>`, by construction.
+    """There is no string that lands outside `gui.nocturne`, by construction.
 
     Not because a prefix makes it fail to match — because the store descends
-    into the package's subtree and writes the key there, and the package is a
-    constant in the backend rather than something QML names.
+    into that subtree and writes the key there.
     """
     from app.viewmodels.settings_view_model import SettingsViewModel
 
@@ -277,27 +274,12 @@ def test_no_key_a_gui_supplies_reaches_the_app_scope(qt_app, store, key):
     assert store.plugin_get(PLUGIN, "consent") is None
 
 
-def test_two_guis_do_not_tread_on_each_other(store):
-    store.gui_set(PACKAGE, "accent", "ember")
-    store.gui_set("someone-elses", "accent", "bloom")
-
-    assert store.gui_get(PACKAGE, "accent") == "ember"
-    assert store.gui_get("someone-elses", "accent") == "bloom"
-
-
 @pytest.mark.parametrize("key", ["", None, 3, b"accent"])
 def test_a_key_that_is_not_a_key_is_refused(store, key):
-    store.gui_set(PACKAGE, key, "x")
+    store.gui_set(key, "x")
     store.app_set(key, "x")
 
     assert store.dirty is False
-
-
-def test_a_gui_scope_needs_a_package(store):
-    store.gui_set("", "accent", "ember")
-
-    assert store.dirty is False
-    assert store.gui_get("", "accent", "none") == "none"
 
 
 # -- the retired file ----------------------------------------------------

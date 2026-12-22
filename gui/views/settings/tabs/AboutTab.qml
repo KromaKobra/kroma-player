@@ -71,9 +71,7 @@ SettingsPane {
         // The first thing any bug report needs.
         C.Label {
             width: parent.width
-            text: "Kroma Player "
-                + (typeof updatesVM !== "undefined" ? updatesVM.currentVersion : "")
-            visible: typeof updatesVM !== "undefined"
+            text: "Kroma Player " + updatesVM.currentVersion
             textStyle: "body"
             font.weight: Font.Medium
         }

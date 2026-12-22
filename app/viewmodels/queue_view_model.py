@@ -79,7 +79,6 @@ class QueueViewModel(TrackListModel):
     # Slots called from QML
     # ------------------------------------------------------------------
 
-    @Slot(int)
     def removeAt(self, index: int) -> None:  # noqa: N802
         if not 0 <= index < len(self._ids):
             return
@@ -90,30 +89,15 @@ class QueueViewModel(TrackListModel):
         # The manager discarded the row's selection on the way out.
         self.refresh_selection()
 
-    @Slot(int)
-    def removeByUid(self, uid: int) -> None:  # noqa: N802
-        row = self._row_of_uid(uid)
-        if row >= 0:
-            self.removeAt(row)
-
     @Slot("QVariantList")
-    def insertNext(self, track_ids: list) -> None:  # noqa: N802
-        """Insert tracks at queue position 1, so they play after the current one.
+    def insertNextEntries(self, entries: list) -> None:
+        """Insert entries at queue position 1, so they play after the current one.
 
         The whole selection goes in as one ordered block: right-clicking rows 4
         and 8 and choosing Play next puts 4 in slot 1 and 8 in slot 2. Doing it
         as a block rather than a loop of single inserts is both the correct
         ordering and one pair of row signals instead of N.
         """
-        self._insert({"id": int(t)} for t in track_ids)
-
-    @Slot("QVariantList")
-    def append_track_ids(self, track_ids: list) -> None:
-        """Append tracks by id to the end of the queue."""
-        self._insert(({"id": int(t)} for t in track_ids), index=None)
-
-    @Slot("QVariantList")
-    def insertNextEntries(self, entries: list) -> None:
         self._insert(entries)
 
     @Slot("QVariantList")
@@ -198,7 +182,6 @@ class QueueViewModel(TrackListModel):
         self.endResetModel()
         self.refresh_selection()
 
-    @Slot(int, int)
     def moveTrack(self, from_index: int, to_index: int) -> None:  # noqa: N802
         """Move one row, or do nothing at all — quietly.
 

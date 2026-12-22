@@ -124,7 +124,7 @@ def _titles(vm):
 
 def test_one_selected_row_goes_and_the_rest_stay_put(vm):
     uids = _load(vm, ["One", "Two", "Three"])
-    vm.setSelected(uids[1], True)
+    vm.setSelectedExclusive(uids[1])
 
     vm.removeSelected()
 
@@ -188,14 +188,13 @@ def test_the_totals_come_down_with_the_rows(vm):
     vm._on_search_finished(
         [_row("One"), _row("Known"), _row("Gone", not_found=True)]
     )
-    assert (vm.foundCount, vm.notFoundCount, vm.inDatabaseCount) == (2, 1, 1)
+    assert (vm.result_count, vm.inDatabaseCount) == (3, 1)
     uids = [r["uid"] for r in vm._results]
 
     vm.setSelectedMultiple([uids[1], uids[2]])
     vm.removeSelected()
 
-    assert vm.foundCount == 1, "the matched row that went"
-    assert vm.notFoundCount == 0, "the unmatched row that went"
+    assert vm.result_count == 1
     assert vm.inDatabaseCount == 0, "the row that was already in the library"
 
 
@@ -204,7 +203,7 @@ def test_an_unmatched_row_stops_being_offered_once_removed(vm):
     vm._on_search_finished([_row("Gone", not_found=True), _row("One")])
     assert vm.unmatchedImportableCount == 1
 
-    vm.setSelected(vm.uidAt(0), True)
+    vm.setSelectedExclusive(vm.uidAt(0))
     vm.removeSelected()
 
     assert vm.unmatchedImportableCount == 0
@@ -236,7 +235,7 @@ def test_removing_one_queued_row_leaves_the_others_queued(vm):
     vm._stash_pending = set(uids)
     vm._stash_queue = list(uids)
 
-    vm.setSelected(uids[1], True)
+    vm.setSelectedExclusive(uids[1])
     vm.removeSelected()
 
     assert vm._stash_queue == [uids[0], uids[2]]
@@ -249,7 +248,7 @@ def test_the_prefetch_slot_lets_go_of_a_removed_row(vm):
     vm._prefetch_uid = uids[0]
     vm._prefetch_bytes = b"art"
 
-    vm.setSelected(uids[0], True)
+    vm.setSelectedExclusive(uids[0])
     vm.removeSelected()
 
     assert vm._prefetch_uid == -1
@@ -261,7 +260,7 @@ def test_a_prefetch_for_a_surviving_row_is_left_alone(vm):
     vm._prefetch_uid = uids[1]
     vm._prefetch_bytes = b"art"
 
-    vm.setSelected(uids[0], True)
+    vm.setSelectedExclusive(uids[0])
     vm.removeSelected()
 
     assert vm._prefetch_uid == uids[1]
@@ -333,7 +332,7 @@ def test_selecting_only_the_in_flight_row_offers_nothing(vm):
     uids = _load(vm, ["One", "Two"])
     vm._stash_active = True
     vm._set_stashing(uids[0])
-    vm.setSelected(uids[0], True)
+    vm.setSelectedExclusive(uids[0])
 
     assert vm.removableSelectedCount == 0
     vm.removeSelected()
@@ -344,7 +343,7 @@ def test_a_finished_row_is_removable(vm):
     """It is in the library; taking the receipt off the list changes nothing there."""
     uids = _load(vm, ["One", "Two"])
     vm._results[0]["id"] = 77          # as `_on_stash_finished` would leave it
-    vm.setSelected(uids[0], True)
+    vm.setSelectedExclusive(uids[0])
 
     assert vm.removableSelectedCount == 1
     vm.removeSelected()
@@ -372,7 +371,7 @@ def test_a_removed_file_can_be_imported_again(vm):
     probed = ProbedFile(path=Path("/music/One.opus"), title="One", artist="A")
     assert vm._without_listed([probed]) == ([], 1)
 
-    vm.setSelected(vm.uidAt(0), True)
+    vm.setSelectedExclusive(vm.uidAt(0))
     vm.removeSelected()
 
     kept, skipped = vm._without_listed([probed])

@@ -726,7 +726,7 @@ def _relative_file(value: str, where: str, key: str) -> str:
 def parse(raw: str | bytes, source: str = MANIFEST_FILENAME) -> PluginManifest:
     """Parse and validate manifest text, reporting problems against *source*.
 
-    Compatibility is *not* checked here, exactly as for a GUI: read
+    Compatibility is *not* checked here: read
     ``is_compatible`` on the result, so an incompatible plugin can still be
     listed with a reason instead of vanishing.
     """

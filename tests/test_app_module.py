@@ -115,9 +115,9 @@ def test_a_first_launch_reads_the_defaults_and_writes_nothing(store, load):
 def test_a_launch_over_existing_files_reads_them_and_leaves_them_unchanged(store, load):
     load, writes = load
     for key, value in STORED.items():
-        store.gui_set(PACKAGE, key, value)
+        store.gui_set(key, value)
     for key, value in STORED_SESSION.items():
-        store.session_gui_set(PACKAGE, key, value)
+        store.session_gui_set(key, value)
     before = copy.deepcopy(store._settings), copy.deepcopy(store._session)
 
     holder = load()
@@ -144,8 +144,8 @@ def test_a_change_is_kept_under_its_key_in_its_file(store, load, singleton, key,
     holder.property(singleton).setProperty(key, value)
 
     kept, other = (store.session_gui_get, store.gui_get) if session else (store.gui_get, store.session_gui_get)
-    assert kept(PACKAGE, key) == value
-    assert other(PACKAGE, key) is None
+    assert kept(key) == value
+    assert other(key) is None
 
 
 def test_theme_draws_with_the_listeners_choices(store, load):

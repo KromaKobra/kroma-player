@@ -9,7 +9,7 @@ today.
 
 ## The short version
 
-Append one `Field` to `FIELDS` in `app/library/fields.py`.
+Add one `Field` to `FIELDS` in `app/library/fields.py`.
 
 That is the whole change for a field that already exists as a column on `tracks`.
 Roles, role names, the QML catalog and the cache all follow from it.
@@ -21,15 +21,12 @@ Roles, role names, the QML catalog and the cache all follow from it.
 ### A. The column already exists on `tracks`
 
 ```python
-# app/library/fields.py — append, never insert
+# app/library/fields.py
 Field("copyright", "string", Tier.SCALAR, Track.copyright_text),
 ```
 
 Done. `SCALAR` fields all arrive in one `SELECT`, so this costs nothing extra to
-read.
-
-**Declaration order fixes the role numbers, so only ever append.** Inserting
-renumbers every field after it, and any QML that cached numbers breaks silently.
+read. Put it where it reads best: the order means nothing.
 
 ### B. The column does not exist yet
 
@@ -113,9 +110,9 @@ plus three things:
 3. its wording in `gui/components/search/Filters.js`, which is where
    "is above" and "released after" live.
 
-The operators a GUI offers come from the spec, through `libraryVM.filterFields`
-and `operatorsFor()` — not from the `type` string, so a column's display type
-and its filter vocabulary cannot drift apart.
+The operators come from the spec, not from the `type` string, so a column's
+display type says nothing about how it can be filtered. `Filters.js` may only
+word operators the spec has; anything else is refused by `parse_clause()`.
 
 A relationship filter is a subquery (`EXISTS` or `IN`), **never a join**: two
 clauses on the same relationship then mean "credits both", rather than "credits
@@ -135,8 +132,7 @@ reads the catalog from `libraryVM.fields` and decides for itself.
 `gui/components/tracks/TrackColumnLayout.qml` lays them out. Add an entry there with a label and a width.
 
 Roles are read **by name** through `roleNames()`. QML that hardcoded
-`Qt.UserRole + 15` would break the day a field is inserted, which is the other
-reason `FIELDS` is append-only.
+`Qt.UserRole + 15` would break the day a field is added above it.
 
 ---
 
@@ -172,7 +168,7 @@ costs one query per tier is only testable by counting.
 
 ## Checklist
 
-- [ ] `Field` **appended** to `FIELDS` (never inserted)
+- [ ] `Field` added to `FIELDS`
 - [ ] Column added to the model, if new
 - [ ] `Migration` appended, if the column is new
 - [ ] Tier branch and repository fetch, if a new tier

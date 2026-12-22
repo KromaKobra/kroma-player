@@ -60,12 +60,7 @@ When an update changes how your library is stored, Kroma Player first copies the
 
 ## Coming from 1.4.0 or older
 
-Kroma Player used to let you replace its whole interface with one made by someone else. Newer versions have one built-in interface and always open that one.
-
-- **Your library, settings and saved layouts stay as they are.** There is nothing to convert.
-- **An interface you installed yourself no longer loads.** You can still change the colors in **Settings → Appearance** and [arrange the panels](quilt/shell/README.md) the way you like.
-- **Old interface files are not deleted.** They are in `.data/gui/` inside your vault. Kroma no longer reads that folder, so you can delete it if you don't want to keep anything in it.
-- **New backups leave that folder out.** A backup you already have keeps its copy.
+Your library, settings and saved layouts stay as they are. Older versions kept the interface in `.data/gui/` inside your vault. Kroma no longer reads that folder and new backups leave it out, so you can delete it.
 
 ## Where things are
 

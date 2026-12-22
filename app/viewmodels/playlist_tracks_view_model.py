@@ -9,7 +9,7 @@ Lifecycle:
 - The header binds ``playlistName`` / ``trackCount`` / ``coverHash``; the
   window reads ``hasPlaylist`` to refuse a history entry whose playlist is gone.
 - The context menu calls ``removeSelectedFromPlaylist()``; the play button reads
-  ``trackIds()`` and hands them to ``playerVM.replace_queue_and_play()``.
+  ``trackIds()`` and hands them to ``playerVM.replaceQueueAndPlayEntries()``.
 - It listens on the EventBus so the open playlist stays current when tracks are
   added or removed elsewhere, or leave the library entirely — and when the
   playlist itself is renamed or deleted.
@@ -137,13 +137,6 @@ class PlaylistTracksViewModel(TrackListModel):
         self._has_playlist = playlist is not None
         self._reload_ids()
 
-    @Slot()
-    def reload(self) -> None:
-        """Re-read the current playlist's ordering after an external change."""
-        if self._playlist_id < 0:
-            return
-        self._reload_ids()
-
     def _reload_ids(self) -> None:
         ids = (
             self._playlist_service.get_track_ids(self._playlist_id)
@@ -264,16 +257,6 @@ class PlaylistTracksViewModel(TrackListModel):
         self._refresh_cover()
         if self._cover_hash != previous:
             self.playlist_changed.emit()
-
-    @Slot(int, int)
-    def moveTrack(self, from_index: int, to_index: int) -> None:  # noqa: N802
-        """Move one row, and write the new ordering. A no-op call costs nothing."""
-        if self._playlist_id < 0:
-            return
-        before = list(self._ids)
-        self._move_row(int(from_index), int(to_index))
-        if self._ids != before:
-            self._persist_order()
 
     @Slot("QVariantList", int)
     def moveRows(self, rows: list, to: int) -> None:  # noqa: N802

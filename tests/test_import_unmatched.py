@@ -92,7 +92,6 @@ def test_the_count_is_of_rows_the_answer_actually_decides(vm):
         ],
     )
     assert vm.unmatchedImportableCount == 2
-    assert vm.notFoundCount == 2
 
 
 def test_a_file_with_nothing_to_name_it_is_not_counted(vm):
@@ -105,7 +104,6 @@ def test_a_file_with_nothing_to_name_it_is_not_counted(vm):
             _row("", artist="", matched=False),
         ],
     )
-    assert vm.notFoundCount == 3, "all three matched nothing"
     assert vm.unmatchedImportableCount == 1, "only one of them could be imported"
 
 

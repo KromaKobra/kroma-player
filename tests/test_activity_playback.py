@@ -169,7 +169,7 @@ def test_queue_replace_previous_and_queue_selection(rig):
     rig.hear(2)
     p.play_queue_rows([1])
     rig.hear(2)
-    p.replace_queue_and_play([4])
+    p.replaceQueueAndPlayEntries([{"id": i} for i in [4]])
     rig.hear(2)
     result = rows(rig)
     assert [r['end_reason'] for r in result] == ['next', 'previous', 'replaced', 'queue_replaced', 'app_quit']

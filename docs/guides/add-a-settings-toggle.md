@@ -172,7 +172,7 @@ is the pattern:
   revising the text re-asks everyone;
 - **every malformed value reads as blocked** — missing keys, hand-edited strings,
   an unreadable settings file;
-- **a GUI cannot write it** — it lives outside `gui.<package>.*` (consent is in
+- **a GUI cannot write it** — it lives outside `gui.nocturne` (consent is in
   the store's own `plugins` scope), and the view model exposes an accept slot
   and read-only properties, so assigning it from QML is an error rather than a
   bypass;

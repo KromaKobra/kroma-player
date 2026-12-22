@@ -138,7 +138,7 @@ def test_play_preserves_queue_and_context_snapshots_selection(qt_app, backend, k
     settings.setValue(key + "Grid", grid)
     queue = backend.get_service("queue_view_model")
     existing = backend.get_service("db_session").query(Track).all()[-1].id
-    queue.append_track_ids([existing])
+    queue.appendEntries([{"id": i} for i in [existing]])
     engine, window, warnings = _load(qt_app, backend)
     navigate(window, key)
     cell = cell_at(window, key, 0)
@@ -223,7 +223,7 @@ def test_playback_source_follows_entries_and_survives_queue_edits(qt_app, backen
     assert (player.currentSourceType, player.currentSourceId) == ("playlist", 8)
     player.previous()
     assert (player.currentSourceType, player.currentSourceId) == ("artist", 17)
-    player.play_from_ids([ids[0]])
+    player.playEntries([{"id": ids[0]}])
     assert (player.currentSourceType, player.currentSourceId) == ("", -1)
     player.stop_player()
     assert player.currentSourceType == ""

@@ -140,7 +140,6 @@ def test_a_tagged_folder_imports_as_itself_with_its_own_artwork(app_graph, qt_ap
     # No identify step ran, so nothing failed to match: no amber, no "matched
     # 0 of 2", and every row is simply ready to file.
     assert vm.lastRunIdentified is False
-    assert vm.notFoundCount == 0
     states = dict(vm.stateCounts)
     assert states.get("tagsOnly", 0) == 0
     assert states.get("stash", 0) == 2

@@ -221,7 +221,6 @@ class ImportViewModel(QAbstractListModel):
 
     # Flow signals
     analysis_ready = Signal()           # probing done; show the options card
-    file_type_required = Signal(bool)   # superseded; see `chooseMetadata`
     search_completed = Signal()         # results ready; switch to the results view
     error_occurred = Signal(str)
 
@@ -266,12 +265,7 @@ class ImportViewModel(QAbstractListModel):
     album_claim_offered = Signal(int, str, "QVariantList", "QVariantList")
     #                            album id, album name, track ids, titles
 
-    # A fetching row reported progress: what it is doing, and how far along
-    # (-1 when the source does not say).
-    stash_progress = Signal(int, str, float)  # uid, stage, percent
-
     # Stash lifecycle (carry the per-row uid so the delegate can track its button)
-    stash_started = Signal(int)         # uid
     stash_completed = Signal(int, int)  # uid, track_id
     stash_failed = Signal(int, str)     # uid, error message
     stash_finished = Signal(int)        # uid (always last)
@@ -282,8 +276,6 @@ class ImportViewModel(QAbstractListModel):
     selectionChanged = Signal()
 
     # Property notifications
-    analysis_changed = Signal()
-    candidates_changed = Signal()
     stats_changed = Signal()
     result_count_changed = Signal()
     has_results_changed = Signal()
@@ -379,7 +371,6 @@ class ImportViewModel(QAbstractListModel):
         # Flow state
         self._analysis: Optional[ImportAnalysis] = None
         self._candidates: List[Any] = []
-        self._candidate_type_counts: Dict[str, int] = {}
         self._use_filename_fallback: bool = False
         self._searched_count: int = 0
 
@@ -403,10 +394,8 @@ class ImportViewModel(QAbstractListModel):
         self._progress_done: int = 0
         self._progress_total: int = 0
 
-        # Stats over the whole list, not one run: rows accumulate across
-        # imports, so the header's totals have to as well.
-        self._found: int = 0
-        self._not_found: int = 0
+        # Over the whole list, not one run: rows accumulate across imports, so
+        # the header's total has to as well.
         self._in_database: int = 0
 
         # ...and the two figures that *are* about the run that just finished,
@@ -507,8 +496,7 @@ class ImportViewModel(QAbstractListModel):
         return ROLE_NAMES
 
     # Row → identity accessors. QML calls these instead of computing Qt role
-    # numbers itself, which keeps the role enum an internal detail: a GUI that
-    # hardcoded role integers would break silently when a role is inserted.
+    # numbers itself, which keeps the role enum an internal detail.
     @Slot(int, result="QVariant")
     def uidAt(self, row: int):
         """Per-row instance id at *row* — the key used for selection."""
@@ -640,24 +628,6 @@ class ImportViewModel(QAbstractListModel):
     def isSearching(self) -> bool:
         return self._is_searching
 
-    # ---- Analysis counts (the options card) --------------------------
-
-    @Property(int, notify=analysis_changed)
-    def totalFiles(self) -> int:
-        return self._analysis.total if self._analysis else 0
-
-    @Property(int, notify=analysis_changed)
-    def withExternalId(self) -> int:  # noqa: N802
-        return self._analysis.with_external_id if self._analysis else 0
-
-    @Property(int, notify=analysis_changed)
-    def withTitleArtist(self) -> int:
-        return self._analysis.with_title_artist if self._analysis else 0
-
-    @Property(int, notify=analysis_changed)
-    def withoutMetadata(self) -> int:
-        return self._analysis.without_metadata if self._analysis else 0
-
     # ---- Remembered import options -----------------------------------
     #
     # Read-only on purpose. `beginImport` is the only writer, which keeps "the
@@ -675,41 +645,7 @@ class ImportViewModel(QAbstractListModel):
         """Container names the card should open with unticked."""
         return sorted(self._imports.excluded_formats)
 
-    # ---- Candidate file-type makeup ----------------------------------
-
-    @Property(int, notify=candidates_changed)
-    def candidateCount(self) -> int:
-        return len(self._candidates)
-
-    @Property(int, notify=candidates_changed)
-    def nonOpusCount(self) -> int:
-        return sum(
-            count for ext, count in self._candidate_type_counts.items() if ext != "opus"
-        )
-
-    # @Property(int, notify=candidates_changed)
-    # def opusCount(self) -> int:
-    #     return self._candidate_type_counts.get("opus", 0)
-
-    @Property(str, notify=candidates_changed)
-    def fileTypeSummary(self) -> str:
-        """Human-readable makeup, e.g. ``"12 opus, 3 mp3, 1 flac"``."""
-        parts = [f"{count} {ext}" for ext, count in self._candidate_type_counts.items()]
-        return ", ".join(parts)
-
-    # ---- Search stats (results header) -------------------------------
-    #
-    # These four count the whole list. Imports accumulate, so a header that
-    # reported only the last run would understate what the "Import all" button
-    # is about to do — which is the number the user is deciding on.
-
-    @Property(int, notify=stats_changed)
-    def foundCount(self) -> int:
-        return self._found
-
-    @Property(int, notify=stats_changed)
-    def notFoundCount(self) -> int:
-        return self._not_found
+    # ---- Match-run stats (results header) ----------------------------
 
     @Property(int, notify=stats_changed)
     def inDatabaseCount(self) -> int:
@@ -726,11 +662,10 @@ class ImportViewModel(QAbstractListModel):
     def lastMatchedCount(self) -> int:
         """Matches found by the run that just finished, not by the list.
 
-        Separate from `foundCount` because the completion toast reports on a
-        run — "matched 8 of 12 files" — and reads its other half from
-        `searchTotal`, which has always been per-run. Quoting the cumulative
-        total against a per-run total would compare two different things and
-        could read as more matches than files.
+        The completion toast reports on a run — "matched 8 of 12 files" — and
+        reads its other half from `searchTotal`, which is per-run too. Rows
+        accumulate across imports, so counting the list here would compare two
+        different things and could read as more matches than files.
         """
         return self._last_matched
 
@@ -831,12 +766,12 @@ class ImportViewModel(QAbstractListModel):
     def stashingUid(self) -> int:
         """The row being saved right now, or -1 when none is.
 
-        A property, and not just the `stash_started` / `stash_finished` pair it
-        duplicates, because of what draws the spinner. The status cell lives in
-        a list delegate, and a delegate is destroyed once it scrolls past the
-        cache buffer and built again on the way back — so a row that latched "I
-        am working" when the signal arrived loses that with the delegate, and
-        comes back showing a button while it is genuinely still importing.
+        A property, and not a signal per row, because of what draws the
+        spinner. The status cell lives in a list delegate, and a delegate is
+        destroyed once it scrolls past the cache buffer and built again on the
+        way back — so a row that latched "I am working" when a signal arrived
+        would lose that with the delegate, and come back showing a button while
+        it is genuinely still importing.
         A row that reads its state from here cannot fall out of step, however
         far the user scrolls during a long import.
         """
@@ -849,9 +784,9 @@ class ImportViewModel(QAbstractListModel):
     def unmatchedImportableCount(self) -> int:
         """Unmatched rows that an "Import all" would still bring in.
 
-        Deliberately not `notFoundCount`. A file that matched nothing *and* has
-        no title or artist of its own cannot be imported at all — there would be
-        nothing to name the track — so counting it here would put a number in
+        Not every row that matched nothing. A file that matched nothing *and*
+        has no title or artist of its own cannot be imported at all — there would
+        be nothing to name the track — so counting it here would put a number in
         front of the user that no answer they give changes. This is the number
         the choice actually decides, which is the only honest thing to quote.
 
@@ -1061,7 +996,6 @@ class ImportViewModel(QAbstractListModel):
             self.endInsertRows()
             self.rows_appended.emit(row, 1)
 
-        self._found += 1
         if result["id"] is not None:
             self._in_database += 1
         self._set_has_results(True)
@@ -1130,9 +1064,6 @@ class ImportViewModel(QAbstractListModel):
             if not (wanted & self._identities(str(result.get("source_path") or ""), {})):
                 continue
 
-            # Counted the way `_on_search_finished` counts an arriving row: this
-            # one crosses from the not-found tally to the found one.
-            was_unmatched = bool(result.get("not_found"))
             result.update({
                 **self._paired_fields(metadata, ids),
                 "identify": "matched",
@@ -1148,9 +1079,6 @@ class ImportViewModel(QAbstractListModel):
             # sit in front of the artwork the match brought.
             result.pop("cover_file_path", None)
 
-            if was_unmatched:
-                self._not_found -= 1
-                self._found += 1
             if result["id"] is not None:
                 self._in_database += 1
 
@@ -1172,7 +1100,6 @@ class ImportViewModel(QAbstractListModel):
         if self._cancelled:
             return
         self._analysis = analysis
-        self.analysis_changed.emit()
         if analysis.total == 0:
             self.error_occurred.emit("No supported audio files were found.")
             return
@@ -1439,43 +1366,8 @@ class ImportViewModel(QAbstractListModel):
 
         self._use_filename_fallback = use_filename_fallback
         self._candidates = self._analysis.selection(use_filename_fallback, excluded)
-        self._candidate_type_counts = ImportAnalysis.file_type_counts(self._candidates)
-        self.candidates_changed.emit()
 
         self._start_search(self._candidates)
-
-    # ------------------------------------------------------------------
-    # The two menus the options card replaced.
-    #
-    # Nocturne does not call either one. They were kept for interfaces written
-    # against the old public GUI API, which no longer exists, so they can go.
-    # Until then they run through `ImportAnalysis.selection` like everything
-    # else, so there is still one statement of what a candidate is.
-    # ------------------------------------------------------------------
-
-    @Slot(bool)
-    def chooseMetadata(self, use_filename_fallback: bool) -> None:
-        """Apply the metadata-menu choice and decide whether menu 2 is needed."""
-        if self._analysis is None:
-            return
-        self._use_filename_fallback = use_filename_fallback
-        self._candidates = self._analysis.selection(use_filename_fallback)
-        self._candidate_type_counts = ImportAnalysis.file_type_counts(self._candidates)
-        self.candidates_changed.emit()
-        self.file_type_required.emit(self.nonOpusCount > 0) #type: ignore (treated as bool at runtime)
-
-    @Slot()
-    @Slot(bool)
-    def beginSearch(self, opus_only: bool = False) -> None:
-        """Identify the (filtered) candidate files off the UI thread."""
-        if self._analysis is None:
-            return
-
-        files = self._candidates
-        if opus_only:
-            files = [f for f in files if f.is_opus]
-
-        self._start_search(files)
 
     def _start_search(self, files: List[Any]) -> None:
         """Spawn the identify worker over *files* (shared by local + CSV)."""
@@ -1645,12 +1537,10 @@ class ImportViewModel(QAbstractListModel):
                 # Model rows, because what reads this scrolls to them.
                 self.rows_appended.emit(row, len(arriving))
 
-        # These three describe the *list*, so they count every row in it —
-        # including the ones the setting is holding off screen, which are as
-        # much a part of what was gathered as any other.
-        self._found += len(listed) - not_found_count
+        # This describes the *list*, so it counts every row in it — including
+        # the ones the setting is holding off screen, which are as much a part
+        # of what was gathered as any other.
         self._in_database += sum(1 for r in listed if r.get("id") is not None)
-        self._not_found += not_found_count
         # ...and this one describes the *run*, so it counts every match the run
         # found. A row that was already in the library still matched, and the
         # toast quotes this against `searchTotal`.
@@ -1858,7 +1748,7 @@ class ImportViewModel(QAbstractListModel):
         self._selected_ids.clear()
         self._invalidate_prefetch()   # the row the slot named no longer exists
         self.endResetModel()
-        self._found = self._not_found = self._in_database = 0
+        self._in_database = 0
 
     @Slot(str)
     def _on_search_failed(self, message: str) -> None:
@@ -2197,7 +2087,6 @@ class ImportViewModel(QAbstractListModel):
                 metadata_override=csv_override,
                 lyrics_service=self._lyrics_service,
             )
-            worker.progress.connect(self.stash_progress)
         else:
             # Popped, not read: this row's entry is consumed exactly once, which
             # is what keeps the cache to a single row without an eviction pass.
@@ -2229,7 +2118,6 @@ class ImportViewModel(QAbstractListModel):
                 metadata_override=bool(result.get('metadata_override') or result.get('csv_override')))
         thread.start()
         self._set_stashing(uid)
-        self.stash_started.emit(uid)
         # This row now owns a thread for several seconds. Spend them on the
         # next row's artwork — started here rather than when the row *ends*,
         # because by then there is nothing left to overlap with.
@@ -2383,14 +2271,6 @@ class ImportViewModel(QAbstractListModel):
     # Selection (mirrors SearchViewModel)
     # ==================================================================
 
-    @Slot(int, bool)
-    def setSelected(self, uid: int, selected: bool) -> None:
-        if selected:
-            self._selected_ids.add(uid)
-        else:
-            self._selected_ids.discard(uid)
-        self._emit_selection_changed({uid})
-
     @Slot(int)
     def setSelectedExclusive(self, uid: int) -> None:
         affected = self._selected_ids | {uid}
@@ -2520,12 +2400,8 @@ class ImportViewModel(QAbstractListModel):
                 uid = result.get("uid")
                 if uid is not None:
                     removed_uids.add(uid)
-                # Counted down the way `_on_search_finished` counted them up,
-                # and `id` is the same test `_on_stash_finished` adds on.
-                if result.get("not_found"):
-                    self._not_found -= 1
-                else:
-                    self._found -= 1
+                # Counted down the way `_on_search_finished` counted them up:
+                # `id` is the same test `_on_stash_finished` adds on.
                 if result.get("id") is not None:
                     self._in_database -= 1
 
@@ -2722,7 +2598,6 @@ class ImportViewModel(QAbstractListModel):
     def _reset_flow_state(self) -> None:
         self._analysis = None
         self._candidates = []
-        self._candidate_type_counts = {}
         self._use_filename_fallback = False
         self._searched_count = 0
         # Which release this run is about, what it turned out to hold, and
@@ -2738,8 +2613,6 @@ class ImportViewModel(QAbstractListModel):
         self._last_matched = 0
         self._skipped_duplicates = 0
         self._last_in_database = 0
-        self.analysis_changed.emit()
-        self.candidates_changed.emit()
         self.stats_changed.emit()
 
     def _set_is_analyzing(self, value: bool) -> None:

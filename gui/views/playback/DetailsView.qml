@@ -18,7 +18,7 @@ Item {
     signal editRequested(int trackId)
 
     Binding {
-        target: typeof sidebarVM !== "undefined" ? sidebarVM : null
+        target: sidebarVM
         property: "active"
         value: root.visible
     }

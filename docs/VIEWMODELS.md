@@ -44,10 +44,9 @@ import is needed. `CONTEXT_PROPERTIES` in `app/main.py` is the list.
 | `sidebarVM` | Formatted metadata for the selected or playing track |
 | `pinsVM` | Ordered, persistent sidebar shortcuts for library content |
 | `lyricVM` | Lyrics for the playing track |
-| `databaseVM` | Library statistics |
 | `importVM` | Local file, CSV and plugin-source import (list model) |
 | `settingsVM` | Keep anything the interface wants to remember |
-| `libraryVM` | The field catalog and filter vocabulary |
+| `libraryVM` | The field catalog, and where the vault is |
 | `backingVM` | Having a plugin make instrumentals (list model) |
 | `editVM` | Editing one track's metadata |
 | `artistsVM` | Every artist (list model), and artist lookup |
@@ -303,9 +302,9 @@ is an ordinary `QAbstractListModel`, so it drives a `ListView`, `TableView`,
 | `sortAscending` | bool | |
 | `count` | int | Rows matched |
 
-Slot `refresh()` re-runs the query. Field keys and the operators each one
-accepts come from `libraryVM.filterFields` — see below. A filter that is not
-valid is dropped rather than emptying the list.
+Slot `refresh()` re-runs the query. Field keys come from `libraryVM.fields` —
+see below — and the operators each one accepts are in `app/search/search_query.py`. A
+filter that is not valid is dropped rather than emptying the list.
 
 The operators are one set for every field — `eq ne gt gte lt lte between
 contains notContains startsWith anyOf noneOf known unknown last` — and each
@@ -343,7 +342,8 @@ new paging, no new selection. The artist page is this query and a
 `TrackTable`.
 
 `trackIds()` hands back every library id the list holds, in display order, which
-is what "play all of this" wants: `playerVM.replace_queue_and_play(browse.trackIds())`.
+is what "play all of this" wants:
+`playerVM.replaceQueueAndPlayEntries(browse.trackIds().map(id => ({id: id})))`.
 Rows that are not library tracks — a web result, an unstashed import candidate —
 are skipped. Every list model has it, not just `TrackQuery`.
 
@@ -403,9 +403,9 @@ libraryVM.fields   // [{ key: "bpm", type: "int", sortable: true, filterable: tr
 
 `key` is the role name to read in a delegate, and the value to pass as
 `TrackQuery.sortField` or as a filter's `field`. `type` is one of `string`,
-`int`, `bool`, `seconds`, `yyyymmdd` — enough to decide how to render. Which
-operators a filter on it may use is `libraryVM.operatorsFor(key)`, from the
-filter vocabulary rather than from `type`.
+`int`, `bool`, `seconds`, `yyyymmdd` — enough to decide how to render. It does not
+say which operators a filter on the field may use; those come from the filter
+vocabulary.
 
 Notice what is *not* there: no label, no width, no colour. A field is called
 `bpm`; whether the header says "BPM" or "Tempo" is the QML's business.
@@ -534,11 +534,8 @@ and leaves its selected accent preset available as the fallback.
 | `next()` | Advance the queue; stops when it empties. |
 | `previous()` | Restarts the track if past the threshold, else steps back. |
 | `play_queue_rows(rows)` | Play rows *of the queue*; they move to the front in order. |
-| `play_from_ids(ids)` | Play tracks from anywhere else — library, search, history. |
-| `replace_queue_and_play(ids)` | Discard the queue, refill it with `ids`, play the first. |
-| `playEntries(entries)` | Play entries with optional collection provenance, retaining the existing queue. |
-| `replaceQueueAndPlayEntries(entries)` | Replace the queue and play entries with optional provenance. |
-| `load_track(trackId)` | Load without touching queue order. Rarely what you want. |
+| `playEntries(entries)` | Play tracks from anywhere else — library, search, history. They go to the front of the queue, which is otherwise kept. |
+| `replaceQueueAndPlayEntries(entries)` | Discard the queue, refill it with `entries`, play the first. |
 | `stop_player()` | Stop and clear the loaded track. |
 | `seek(seconds)` | |
 | `set_volume(v)` | `0.0`–`1.0`. |
@@ -550,7 +547,8 @@ and leaves its selected accent preset available as the fallback.
 Play slots take lists, so a multi-row selection is one call.
 Entry-aware slots accept `{id, sourceType?, sourceId?}`. Source metadata follows
 queue entries through reordering, history, Next and Previous. It describes the
-loaded track even if its queue row is removed; direct ID playback clears it.
+loaded track even if its queue row is removed; playing an entry without a source
+clears it.
 Pausing retains it. The saved queue keeps `sourceType`, and `sourceId` for a
 collection, and never the text of a search or a filter. Rows are placed in the
 order given, which for a selection means display order.
@@ -642,7 +640,7 @@ The backend owns these. No view reimplements them, or needs to.
   deliberate "done with this one", so the play is recorded however short it was.
 * **History is the back-stack.** `previous()` pulls history row 0 back into the
   queue, which is the only thing that consumes a history row. Playing a history
-  row with `play_from_ids()` is a *new* play, so that row stays put.
+  row with `playEntries()` is a *new* play, so that row stays put.
 * **`previous()` records nothing.** A rewind shifts every track back one slot:
   whatever was playing lands at queue position 1, however long it played for,
   and does not enter history. It has not been passed over — it is the very next
@@ -656,20 +654,18 @@ List model. Property: `count`.
 
 | Slot | Effect |
 |---|---|
-| `append_track_ids(ids)` | Add to the end of the queue. |
-| `insertNext(ids)` | Insert at position 1, in order — plays after the current track. |
-| `removeAt(row)` / `removeByUid(uid)` | |
+| `appendEntries(entries)` | Add to the end of the queue. |
+| `insertNextEntries(entries)` | Insert at position 1, in order — plays after the current track. |
 | `removeSelected()` | |
 | `removeAtRows(rows)` | Remove a named set of rows, whatever is selected. |
 | `clearAll()` | Empty the queue. One model reset, not a removal per row. |
-| `moveTrack(from, to)` | Move one row. A no-op or out-of-range call is silently ignored. |
 | `moveRows(rows, to)` | Move a set of rows so they land contiguously at `to`, in their own order. |
-| `setSelected(uid, bool)` · `setSelectedExclusive(uid)` · `setSelectedMultiple(uids)` · `clearSelection()` · `selectedUids()` · `selectedRows()` · `selectedTrackIds()` | Selection. |
+| `setSelectedExclusive(uid)` · `setSelectedMultiple(uids)` · `clearSelection()` · `selectedUids()` · `selectedRows()` · `selectedTrackIds()` | Selection. |
 | `uidAt(row)` · `trackIdAt(row)` | Row identity. |
 | `trackIds()` | Every library id in the list, in display order. |
 | `setVisibleRange(first, last)` | Drives lazy field population, and tells the model which rows are still worth reading. Call on every scroll. |
 
-`insertNext` takes the whole selection: pass rows 4 and 8 and they land in queue
+`insertNextEntries` takes the whole selection: pass rows 4 and 8 and they land in queue
 slots 1 and 2, in that order. Do not loop the single-track form — you will get
 them backwards and N model resets.
 
@@ -692,7 +688,7 @@ believes something else is current. A view that offers reordering owns that rule
 keep row 0 out of the source rows and clamp `to` to 1 or more while
 `playerVM.has_current_track`.
 
-Clear the queue with `clearAll()`, not by walking `removeAt(0)`. Emptying the
+Clear the queue with `clearAll()`, not by removing row after row. Emptying the
 list is one act, and a view is entitled to animate a removed row leaving — a walk
 would ask it to animate the whole queue leaving one track at a time. `clearAll()`
 arrives as a single reset. It does not stop playback; call
@@ -742,7 +738,7 @@ List model, newest first. Property: `count`. Same selection and accessor slots
 as `queueVM`. It has no mutation slots: history changes as a consequence of
 playback, or when a track leaves the library entirely.
 
-To play a history row, pass its track id to `playerVM.play_from_ids()`.
+To play a history row, pass its track id to `playerVM.playEntries()`.
 
 The queue and history keep *separate* selections, so selecting in one leaves the
 other alone. Rows dropped from either lose their selection on the way out — a
@@ -773,11 +769,10 @@ anything other than the library is [`sourceVM`](#sourcevm--plugin-track-sources)
 | `kindCounts` | map — `{tracks, artists, albums, playlists}`: how many of each the search matched |
 | `topMatches` | list — `[{kind, id, name, art, count, isComplete}]`, `kind` singular (`artist` …): up to six names that answer the text, only under `all` with no filters |
 | `recentSearches` | list — `[{text, filters}]`, this session's, newest first |
-| `count` · `result_count` · `totalDuration` | int · int · int |
+| `count` · `totalDuration` | int · int |
 
 | Slot | Effect |
 |---|---|
-| `runSearch()` | Run the search again, now |
 | `setSort(key, ascending)` | Order by *key*, or `""` for natural |
 | `addFilter(raw)` · `replaceFilter(index, raw)` | → `""`, or the reason *raw* is not a filter, in a sentence for the user |
 | `removeFilter(index)` · `clearFilters()` | |
@@ -785,14 +780,10 @@ anything other than the library is [`sourceVM`](#sourcevm--plugin-track-sources)
 | `filterValues(field, text, limit)` | → `[{value, label, count, art}]`: what a filter on *field* can be set to — the library's own artists, albums, playlists, keys or genres, narrowed by *text* |
 | `absorbShortcuts(text, final)` | Turn `bpm>120`-style tokens in *text* into filters; returns what is left. With *final* false the token still being typed is left alone |
 | `rememberSearch()` | Record the search on screen in `recentSearches`. Call it at moments that mean it — Enter, a result played, taking the search to a source — never per keystroke |
-| `applyRecent(index)` · `clearRecent()` · `reset()` | Run a remembered search; forget them; back to an empty search |
 | `trackIds()` | Every library id in the list, in order — name rows are skipped |
 
-`filterFields` (constant) is the same field list as `libraryVM.filterFields`.
-
 Signals: `query_changed`, `filters_changed`, `sort_changed`, `kind_changed`,
-`state_changed`, `summary_changed`, `recent_changed`, `search_results_changed`,
-`result_count_changed`.
+`state_changed`, `summary_changed`, `recent_changed`.
 
 #### `kind` and `topMatches` — what counts as an answer
 
@@ -849,24 +840,22 @@ place without knowing.
 | `isDraft` | bool — `query` holds text the source has not been asked |
 | `answeredQuery` | string — the text the rows on screen answer |
 | `canLoadMore` · `isLoadingMore` · `loadMoreError` | bool · bool · string — paging. A failed page keeps the rows already there |
-| `count` · `result_count` | int · int |
+| `count` | int |
 | `downloadingUid` · `isDownloading` | int · bool — the row downloading right now, `-1` when idle |
 
 | Slot | Effect |
 |---|---|
 | `setSource(key)` | Show *key*'s rows. With text it has not answered, this asks it — from its cache first, so coming back to a page asks nothing |
 | `runSearch()` | Ask the source on screen for `query`, from its first row. Shorter than its `minQuery`, nothing is asked and `state` is `idle` |
-| `loadMore()` · `retry()` · `cancelSearch()` | The next page; ask again after an error or a failed page; stop waiting |
+| `loadMore()` · `retry()` | The next page; ask again after an error or a failed page |
 | `downloadRow(uid)` | Download a row into the library. **One at a time** — see below |
 | `sourceRow(uid)` | The whole row behind *uid*, or `null` |
 | `trackIds()` | The library ids of rows the library holds, in order |
 
 Signals: `query_changed`, `source_changed`, `sources_changed`, `state_changed`,
-`result_count_changed`, `download_finished(uid)`,
 `download_completed(uid, trackId)`, `download_failed(uid, error)`,
-`download_blocked(uid, reason)`, `download_busy(uid)`,
-`download_progress(uid, stage, percent)`, `downloading_changed`. Failures are
-`state`, not a signal: draw them.
+`download_blocked(uid, reason)`, `download_busy(uid)`, `downloading_changed`. A
+search that fails is `state`, not a signal: draw it.
 
 Every field of a row comes from what the source returned — even for a row the
 library holds, which still shows what the source said, with its `trackId`
@@ -888,8 +877,7 @@ A plugin turned off while its source is on screen takes the source with it:
 
 Neither refusal is a failure; in both cases no download was attempted, which is
 why they are not `download_failed`. The block is answered first, because it is
-the one the user can act on. `download_progress` reports the plugin's own
-stages, with `percent` `-1` while it does not know.
+the one the user can act on.
 
 A download that succeeds also brings its **artists** in identified: their ids,
 and a portrait fetched for any of them the library has no picture for. By the
@@ -962,10 +950,9 @@ List model of playlist summaries (`playlistId`, `name`, `description`, `coverHas
 | `playlistList()` | List of `{id, name, …}` — for building an "add to playlist" menu. |
 | `createPlaylist(name)` | The new playlist's id. |
 | `deletePlaylist(id)` · `renamePlaylist(id, name)` | |
-| `addTrackToPlaylist(playlistId, trackId)` | |
 | `addTracksToPlaylist(playlistId, trackIds)` | |
 
-Signals: `counts_changed`, `playlist_created(id)`.
+Signals: `counts_changed`, `sort_changed`.
 
 ### `playlistTracksVM` — one open playlist
 
@@ -980,16 +967,14 @@ them once at `load()`.
 | Slot | Effect |
 |---|---|
 | `load(playlistId)` | Open a playlist. |
-| `reload()` | |
-| `trackIds()` | All ids in order — pair with `playerVM.replace_queue_and_play()`. |
+| `trackIds()` | All ids in order. |
 | `removeSelectedFromPlaylist()` | |
 | `removeAtRows(rows)` | Remove a named set of rows, whatever is selected. |
-| `moveTrack(from, to)` | Move one row. A no-op or out-of-range call is silently ignored. |
 | `moveRows(rows, to)` | Move a set of rows so they land contiguously at `to`, in their own order. |
 
 Plus the standard selection and accessor slots.
 
-The three mutating slots are the same shape and the same names as `queueVM`'s,
+The mutating slots are the same shape and the same names as `queueVM`'s,
 and mean the same things — `moveRows`' `to` is again an index into the list
 **with the moved rows already taken out**. That is deliberate: it is what lets a
 view drive both lists with one piece of code, which is how the drag handles
@@ -1053,9 +1038,8 @@ check `mode` and `selectionCount`. Signals: `info_changed`, `active_changed`.
 
 `active` **(writable)**, `has_lyrics`, `is_synced`, `plain_text`,
 `synced_lines`, `synced_timestamps`, `current_line_index`, `is_fetching`,
-`is_retiming`, `retime_lines`, `retime_times`, `retime_index`,
-`can_finish_retime`. Slots: `fetchLyrics()`, `saveLyrics(times, lines)`,
-`saveLyricsFor(trackId, times, lines)`,
+`is_retiming`, `retime_lines`, `retime_times`, `can_finish_retime`. Slots:
+`fetchLyrics()`, `saveLyricsFor(trackId, times, lines)`,
 `insertionTimes(times, index, count)`, `sortedIndex(times, index)`,
 `splitPastedLines(text)`, `parseTimes(times)`, `beginRetime()`, `markLine()`, `undoMark()`,
 `finishRetime()`, `cancelRetime()`. Signals: `lyrics_changed`, `current_line_changed`,
@@ -1118,7 +1102,7 @@ Connections {
 
 #### Editing lyrics
 
-`saveLyrics(times, lines)` stores a whole document at once. `lines` is the
+`saveLyricsFor(trackId, times, lines)` stores a whole document at once. `lines` is the
 words; `times` is one entry per line, either a number of seconds or the raw text
 of a timecode field — `"1:23.45"`, `"1:23"`, `"83.4"`, with or without the
 square brackets. An empty string or a negative number means "this line has no
@@ -1128,23 +1112,22 @@ time", and a document where *every* line is untimed is stored as plain text.
 per-line setter would have to rewrite the list your fields are reading from, and
 Qt drops a text field's binding the moment somebody types into it — the same
 rule that governs `editVM`. Seed a local `ListModel` from `synced_lines` and
-`synced_timestamps` when the editor opens, edit that, and call `saveLyrics` once
+`synced_timestamps` when the editor opens, edit that, and call `saveLyricsFor` once
 when the user is done.
 
 Two outcomes worth handling:
 
 - **A timecode that cannot be read is refused, not discarded.** `edit_failed`
   carries a message naming the line, and nothing is written. Keep the editor
-  open on top of the text that was refused. `saveLyrics` is a direct call, so
+  open on top of the text that was refused. `saveLyricsFor` is a direct call, so
   the signal has already arrived by the time it returns.
 - **A document with nothing in it deletes the lyrics** rather than saving an
   empty one, so clearing the editor does what it looks like it does.
 
-`saveLyrics` writes to whichever track is playing *when it is called*. If your
-editor can stay open while the queue moves on, remember
-`playerVM.current_track_id` when the draft is opened and call
-`saveLyricsFor(trackId, times, lines)` instead. It takes the same arguments and
-refuses the same way, also when the track has since been deleted.
+`trackId` is the track the draft was opened on, not whichever is playing when it
+is saved: an editor stays open while the queue moves on. Remember
+`playerVM.current_track_id` when the draft is opened. A track that has since been
+deleted is refused the same way as a bad timecode.
 
 #### The editor's rules
 
@@ -1159,7 +1142,7 @@ lyricVM.parseTimes(times)                    // the whole column, as numbers
 ```
 
 `times` is the draft's whole column of timecodes. Entries may be numbers or the
-raw text of a timecode field — the same latitude `saveLyrics` allows — so the QML
+raw text of a timecode field — the same latitude `saveLyricsFor` allows — so the QML
 needs no copy of the timecode parser. `-1` means "no time" throughout, the
 same convention `retime_times` uses.
 
@@ -1233,9 +1216,9 @@ the transport binding has to check `is_retiming` first. While a session runs:
   but for an unsynced document being timed it is the *only* source of the lines,
   because `synced_lines` is empty.
 - `retime_times` holds the marks so far, `-1` for a line not yet reached.
-- `retime_index` is the line most recently marked — the one to light — or `-1`
-  before the first press. `current_line_index` returns it too, so an existing
-  highlight binding carries the mode with no change.
+- `current_line_index` is the line most recently marked — the one to light — or
+  `-1` before the first press, so an existing highlight binding carries the mode
+  with no change.
 - `can_finish_retime` is whether every line has a time, either a new stamp or the
   one it arrived with. That is what lets a synced document be half-retimed and
   finished; an unsynced one has no fallback and must be carried to the last
@@ -1244,16 +1227,6 @@ the transport binding has to check `is_retiming` first. While a session runs:
 Marking the last line finishes the session by itself. Playing a different track
 or closing the window cancels it — a session belongs to one track, and it holds
 unsaved work.
-
-### `databaseVM` — library statistics
-
-`total`, `holes`, `trackMb`, `vaultMb`, `vaultPath`. Slot `refresh()`. Signal
-`stats_changed`.
-
-Show whichever of these earn their space. `holes` counts gaps in the track-id
-sequence, which is a fact about the id allocator rather than about free storage —
-Nocturne reports only `total` and `vaultMb`, with `trackMb` folded in as the
-share of the vault that is audio.
 
 ### `importVM` — bringing music in
 
@@ -1393,16 +1366,6 @@ are what a dialog should open with; they change through `import_options_changed`
 
 Nothing here is irreversible, which is why it is remembered at all — an unwanted
 row is dropped from the import list, not from the library.
-
-##### The two menus this replaced
-
-`chooseMetadata(bool)`, `file_type_required(bool)` and `beginSearch(opusOnly)`
-are the older way in: the same two questions in sequence, the second only when a
-non-Opus file is present. They run through the same selection rule. But they cannot express an exclusion narrower than "not Opus", they ask
-for an answer before showing the numbers it turns on, and neither answer is
-remembered. Use `importPreview` and `beginImport`.
-
-They also do not write the remembered options, deliberately.
 
 `cancelImport()` is how a dismissed options dialog is backed out of. The scan is
 finished and holds a candidate set nothing else on the page can reach, so a
@@ -1548,16 +1511,12 @@ Properties: `hasResults`, `isAnalyzing`, `isSearching`, `isDownloadMode`,
 `filenameFallback`, `excludedFormats`,
 `unmatchedImportableCount`,
 `removableSelectedCount`, `pendingDownloadCount`, `pendingStashCount`,
-`stateCounts`,
-`result_count`, `totalFiles`, `withExternalId`, `lastRunIdentified`,
-`withTitleArtist`, `withoutMetadata`, `candidateCount`, `nonOpusCount`,
-`fileTypeSummary`, `foundCount`, `notFoundCount`, `inDatabaseCount`,
+`stateCounts`, `result_count`, `lastRunIdentified`, `inDatabaseCount`,
 `lastMatchedCount`, `duplicatesSkipped`, `lastInDatabaseCount`,
 `searchProgress`, `searchTotal`.
 
-`foundCount` / `notFoundCount` / `inDatabaseCount` count the whole list —
-including the rows `clearImported` is holding off screen, which are in the list
-like any other. `lastMatchedCount`, `duplicatesSkipped` and
+`inDatabaseCount` counts the whole list — including the rows `clearImported` is
+holding off screen, which are in the list like any other. `lastMatchedCount`, `duplicatesSkipped` and
 `lastInDatabaseCount` are the run that just finished, for a "matched 8 of 12
 files · 3 already listed · 2 already in your library" report — quoting a
 cumulative total against the per-run `searchTotal` would compare two different
@@ -1589,7 +1548,6 @@ Slots: `analyzePaths(paths)`, `analyzeCsv(path)`, `importFromSource(key, text)`,
 `findAlbumTracks(albumId)`, `importFileAs(url, metadata)`,
 `importPreview(useFilenameFallback, excludedFormats)`,
 `beginImport(useFilenameFallback, excludedFormats)`,
-`chooseMetadata(bool)`, `beginSearch(opusOnly)`,
 `stashTrack(uid)`, `stashAll(includeUnmatched)`, `abortStash()`,
 `claimTracksForAlbum(albumId, trackIds)`,
 `removeSelected()`, `clearResults()`, `cancelImport()`, `uidsInState(state)`,
@@ -1597,10 +1555,10 @@ plus selection and accessor slots — including `selectedUids()`, and the
 `selectionChanged` signal that goes with it, which is what tells a view holding
 its own copy of the selection that something other than the list changed it.
 
-Signals: `analysis_ready`, `file_type_required(bool)`, `search_completed`,
-`search_progress_changed`, `stash_started(uid)`, `stash_completed(uid, trackId)`,
+Signals: `analysis_ready`, `search_completed`,
+`search_progress_changed`, `stash_completed(uid, trackId)`,
 `stash_failed(uid, error)`, `stash_finished(uid)`, `error_occurred(message)`,
-`bt_mode_changed`, `download_blocked(uid, reason)`, `rows_appended(firstRow, count)`,
+`download_blocked(uid, reason)`, `rows_appended(firstRow, count)`,
 `imported_removed(uid)`,
 `album_claim_offered(albumId, albumName, trackIds, titles)`,
 `import_options_changed`, and change signals for each property.
@@ -1666,8 +1624,8 @@ preference. `settings.json` is written atomically and travels in a backup.
 Keys are placed under `gui.nocturne` in both files, so nothing written here can
 reach the backend's own settings or a plugin's. The name is older than the rule
 that there is one interface, and stays because it is in every user's vault. A
-vault may hold other interfaces' subtrees beside it, which are kept and never
-read.
+vault may hold other subtrees beside it from older versions of Kroma, which are
+kept and never read.
 
 ```qml
 Window {
@@ -1705,15 +1663,14 @@ back on a first launch.
 This carries the interface's own state and nothing else. The backend saves the
 queue and everything else it owns on its own schedule.
 
-### `libraryVM` — the field catalog
+### `libraryVM` — the field catalog and the vault
 
 | Property | |
 |---|---|
 | `fields` | `[{key, type, sortable, filterable}]` — every field a track exposes |
-| `filterFields` | `[{key, kind, ops, nullable}]` — every field a filter may name, including the filter-only ones (`artistId`, `playlistId`, `hasLyrics` …). `kind` is what a value looks like (`text`, `names`, `ids`, `number`, `seconds`, `date`, `choice`, `flag`); `nullable` fields take `known` / `unknown` |
-| `trackCount` | Tracks in the library, as of the last `refresh()` |
+| `vaultPath` | string — the vault folder |
 
-Slots: `refresh()`, `operatorsFor(fieldKey)`.
+No slots and no signals: neither changes while the app is running.
 
 ### `backingVM` — generating instrumentals
 
@@ -1747,7 +1704,7 @@ Roles: `trackId`, `title`, `artist`, `state`, `progress`, `message`.
 | `generate()` | Work through the queue. |
 | `cancel()` | Stop the running job if it can be interrupted, and mark everything still queued as cancelled. |
 | `removeJob(trackId)` | Drop one job. The running one can only be cancelled. |
-| `clearFinished()` · `clearAll()` | |
+| `clearFinished()` | |
 | `checkStatusIfNeeded()` | Ask the plugin whether it is ready, unless that is known. Call it when a page showing the answer opens. |
 | `checkStatus()` | Ask again. Async, and it may cost the plugin seconds of work. |
 
@@ -1991,7 +1948,6 @@ collection selection/playback methods above.
 | Property | |
 |---|---|
 | `count` | int |
-| `needsAttentionCount` | int — what a badge binds to |
 | `sortField` | string, **writable** — `"trackCount"` (default), `"name"`, `"dateAdded"`, or `"totalDuration"` |
 | `sortAscending` | bool, **writable** — defaults to `false` |
 
@@ -2051,7 +2007,7 @@ only one artist is ever open and two objects would have to be kept agreed.
 | Slot | Effect |
 |---|---|
 | `load(artistId)` | Open an artist, discarding anything staged. |
-| `reload()` · `revert()` · `clear()` | |
+| `revert()` · `clear()` | |
 | `save()` | Write the changed fields. No-op unless `canSave`. |
 | `setExternalId(key, text)` | Stage one id field's text. |
 | `refreshFromSource()` | Replace the name and portrait from the stored id's source. |
@@ -2160,7 +2116,7 @@ track date in album order, or `0`. `primaryArtists` joins majority contributors
 tied for the highest count. `externalIds` and `isIdentified`
 follow `artistsVM`'s: only ids an enabled plugin declares.
 
-**Properties:** `count`, `needsAttentionCount`, `sortField`, `sortAscending`.
+**Properties:** `count`, `sortField`, `sortAscending`.
 `sortField` supports `trackCount`, `name`, `dateAdded`, `totalDuration`,
 `primaryArtists`, `releaseDate`, and `isComplete`; unrecognized keys fall back
 to the default rather than raising.
@@ -2207,7 +2163,7 @@ cannot check: local rips, a release no plugin's catalogue carries.
 
 **Properties:** `albumId`, `hasAlbum`, `name`, `externalIdFields`, `coverHash`,
 `trackCount`, `needsAttention`, `isComplete`, `isDirty`, `canSave`, `isSaving`,
-`isBusy`, `isFetching`, `unifyDone`, `unifyTotal`, `isIdentified`,
+`isBusy`, `unifyDone`, `unifyTotal`, `isIdentified`,
 `identifiedLabel`, `identifiedIcon`, `canRefresh`, `canIdentify`,
 `canFindTracks`, `canReorder`, `refreshLabel`.
 
@@ -2221,11 +2177,11 @@ declares the id. `canFindTracks` and `canReorder` are true when the album has
 an id and an enabled plugin can list its release; show *Find tracks* and
 *Reorder from …* only then.
 
-**Slots:** `load(albumId)`, `reload()`, `revert()`, `clear()`, `save()`,
+**Slots:** `load(albumId)`, `revert()`, `clear()`, `save()`,
 `setExternalId(key, text)`, `refreshFromSource()`, `identifyFromTracks()`,
 `reorderFromSource()`,
 `coverGroups()`, `useFirstTrackArtwork()`, `splitOut(trackIds)`,
-`unify(coverHash, trackIds)`, `cancelUnify()`, `trackIds()`,
+`unify(coverHash, trackIds)`, `trackIds()`,
 `visitingTrackIds()`, `contributingArtists()`.
 
 **Signals:** `saved(albumId)`, `error_occurred(message)`,
@@ -2406,8 +2362,8 @@ running order is stored rather than derived, so it cannot be expressed as a
 `TrackQuery` — sorting goes through the field catalog and a running order is not
 a field.
 
-**Properties:** `albumId` (writable, the same as `load()`), `albumName`, `trackCount`.
-**Slots:** `load(albumId)`, `reload()`, `trackIds()`,
+**Properties:** `albumId` (writable, the same as `load()`), `trackCount`.
+**Slots:** `load(albumId)`, `trackIds()`,
 `removeSelectedFromAlbum()`, plus the reorder pair below.
 
 **The reorder contract**, identical to `playlistTracksVM`'s:
@@ -2451,20 +2407,17 @@ One export runs at a time.
 | `formats` · `formatLabels` | list — `["opus","mp3"]` and `[".opus",".mp3"]`, index for index |
 | `format` | string, **writable** — persisted between sessions |
 | `destination` | string, **writable** — a plain path; assigning a `file://` URL works |
-| `destinationValid` | bool — the folder is still there |
 | `unavailableReason` | string — why the chosen format cannot be produced here, or `""` |
 | `canExport` | bool — pressing Export now would do something |
 | `isRunning` | bool |
 | `stage` | string — the track currently being written |
 | `processed` · `total` · `progress` | int — count, count, and 0–100 |
-| `lastExported` · `lastSkipped` · `lastDestination` | int, int, string — the finished run |
 
 | Slot | Effect |
 |---|---|
 | `exportPlaylist(playlistId)` | Export a whole playlist, in playlist order. |
-| `exportTracks(trackIds[, name])` | Export any selection, in the order given. `name` is the folder the copies land in and defaults to `"Tracks"` — pass the album's name to export a record under its own. **API 8.** |
+| `exportTracks(trackIds[, name])` | Export any selection, in the order given. `name` is the folder the copies land in and defaults to `"Tracks"` — pass the album's name to export a record under its own. |
 | `cancel()` | Stop after the track currently being written. |
-| `revealDestination()` | Open the last export's folder in the file manager. |
 
 Signals: `settings_changed`, `running_changed`, `progress_changed`,
 `error_occurred(message)`, `export_finished(exported, skipped, destination)`.
@@ -2506,14 +2459,12 @@ looking wrong. `scan()` therefore writes nothing and produces a plan; only
 | `phase` | string — `"idle"`, `"scanning"`, `"review"`, `"applying"`, `"done"` |
 | `isRunning` | bool — true during `scanning` and `applying` |
 | `destination` | string, **writable** — a plain path; assigning a `file://` URL works |
-| `destinationValid` · `destinationIsBackup` | bool |
 | `actionLabel` | string — `"Create backup"` or `"Sync backup"` |
 | `includeTracks` · `includeBacking` · `includeHistory` | bool, **writable** — persisted. Leaving history out keeps any copy an earlier backup made |
 | `canScan` · `canConfirm` | bool |
 | `stage` · `processed` · `total` · `progress` | string, int, int, 0–100 |
 | `addedCount` · `updatedCount` · `unchangedCount` · `extraCount` | int — the plan |
 | `writeMb` · `extraMb` · `backupBeforeMb` · `backupAfterMb` · `freeMb` | real |
-| `identity` | string — `"new"`, `"match"`, `"absent"`, `"mismatch"` |
 | `identityMismatch` · `identityUnverified` | bool |
 | `sourceVaultId` · `backupVaultId` · `backupCreatedAt` | string |
 | `deleteExtras` | bool, **writable** — deliberately *not* persisted |
@@ -2529,7 +2480,6 @@ looking wrong. `scan()` therefore writes nothing and produces a plan; only
 | `confirm()` | Carry out the plan on screen. |
 | `cancel()` | Stop after the file currently being written. |
 | `reset()` | Drop the plan and return to `idle`. |
-| `revealDestination()` | Open the backup folder in the file manager. |
 
 Signals: `settings_changed`, `phase_changed`, `progress_changed`,
 `plan_changed`, `error_occurred(message)`,
@@ -2555,8 +2505,7 @@ Four behaviours worth designing around:
   backup directly still works, and still lands on the mismatch panel.
 - **`destination` will usually not exist yet, and that is fine.** Creating a
   backup means naming a folder that is only made once the run is confirmed, so
-  do not gate the UI on the path existing — `destinationValid` already accounts
-  for it. After a successful run the folder is renamed to carry today's date
+  do not gate the UI on the path existing — `canScan` already accounts for it. After a successful run the folder is renamed to carry today's date
   (only if its name was generated rather than chosen), so `destination` changes
   underneath you; read it again on `backup_finished` rather than caching it.
 
@@ -2587,12 +2536,10 @@ and every capability false, and nothing online is drawn at all.
 | `install(url)` | Install a `.kpp`. Does **not** turn it on. |
 | `uninstall(id)` | Remove a plugin's code. Its ids, settings and consent stay with the library. |
 | `setEnabled(id, on)` | Turn a plugin on or off. One with terms not yet agreed emits `consent_required` instead. |
-| `consentText(id)` | The plugin's terms. |
 | `acceptConsent(id)` | Record agreement to the terms shown, and turn the plugin on. Call **only** after showing them. |
 | `setSetting(id, key, value)` | One setting from the plugin's form. |
 | `setProviderOrder(kind, ids)` | Which plugin is asked first for one of `contestedKinds`. |
 | `actionsFor(context, listVM, uid)` | The plugin actions for one row: `[{id, label, kind, value, iconName, iconUrl}]`, `kind` being `openUrl` or `copy` with `value` already filled in. `context` is `track` (with the row's list and uid), `artist` or `album` (with its id as `uid`). |
-| `idKind(key)` | What an id key is called: `{label, sourceLabel, iconUrl}`. |
 | `dismissNotice()` | Never show the upgrade notice again for this library. |
 
 Signals: `plugins_changed`, `jobs_changed`, `notice_changed`,
@@ -2632,8 +2579,6 @@ the programs its manifest lists.
 | Property | Type |
 |---|---|
 | `programs` | list — `[{name, path, available, version, minimumVersion, stale, neededBy, purpose, install}]`, ffmpeg first. `neededBy` names who needs it; `install` is a command worth offering to copy when it is missing |
-| `ffmpegAvailable` | bool — **read-only**. |
-| `ffmpegPath` | string — where it was found, or `""`. |
 
 | Slot | Effect |
 |---|---|
@@ -2683,18 +2628,13 @@ buttons.** A control that cannot work is worse than a clear reason it is absent.
 |---|---|
 | `eligible` | bool — **read-only**. Whether this copy can install an update at all. |
 | `ineligibleReason` | string — a complete sentence, or `""` when eligible. |
-| `installKind` | string — `"source"`, `"managed"`, `"windows_installer"`, `"appimage"` or `"portable"`. For a diagnostics line. |
 | `currentVersion` | string — the running build's `APP_VERSION`. |
 | `latestVersion` | string — the newest release found, or `""`. |
-| `releaseNotes` | string — the release body. **Markdown**; see below. |
-| `releaseSummary` | string — only its highlights, also Markdown. For a dialog with room for a paragraph. |
+| `releaseSummary` | string — the highlights of the release notes, as Markdown. |
 | `releaseUrl` | string — the release page, or the releases index. |
-| `publishedAt` | string — ISO-8601, as GitHub returned it. |
 | `downloadMb` | real — the size of the artifact for this install kind. |
 | `updateAvailable` | bool — a newer release exists *and* ships something this copy can install. |
-| `willMigrateVault` | bool — installing it would upgrade the vault's layout. |
-| `vaultVersionAfter` | int — the layout it would move to. |
-| `willMigrate` | bool — installing it would upgrade the layout **or** the database. Either one is a one-way door, and the database is the one that usually moves. |
+| `willMigrate` | bool — installing it would upgrade the vault's layout **or** its database. Either one is a one-way door, and the database is the one that usually moves. |
 | `phase` | string — see the state list below. |
 | `isBusy` | bool — a check, a download or an install is running. |
 | `progress` | int — 0–100 while downloading. |
@@ -2735,12 +2675,8 @@ Signals: `phase_changed`, `release_changed`, `progress_changed`,
 | `applying` | Handed off. The window is about to close. |
 | `manual` | Downloaded and verified, but it could not be installed for the user. Say where the file is — `revealDownload()`. |
 
-Three things worth knowing before you draw any of it:
+Two things worth knowing before you draw any of it:
 
-- **`releaseNotes` is Markdown, and you should render it as plain text** with a
-  link to `releaseUrl` for the real thing. Pulling in a Markdown renderer so a
-  settings pane can draw headings is a large dependency for a paragraph nobody
-  reads twice.
 - **`willMigrate` is a one-way door, and it belongs *above* the install
   button.** After the update the library is in a newer form, and every older
   build refuses to open it — with a message telling the user to update, which is

@@ -73,7 +73,6 @@ def fetch_audio(
     *,
     kind: str = "recording",
     should_stop: StopCheck = None,
-    on_progress=None,
 ) -> tuple[Path, Dict[str, Any]]:
     """Steps 2 and 3: ask the first source that can, and check what it returned.
 
@@ -83,8 +82,7 @@ def fetch_audio(
     source = registry.audio_source_for(row, kind) if registry is not None else None
     if source is None:
         raise NoAudioSource()
-    return source.get(row, output_dir, kind=kind, should_stop=should_stop,
-                      on_progress=on_progress)
+    return source.get(row, output_dir, kind=kind, should_stop=should_stop)
 
 
 def fetch_and_stash(
@@ -95,7 +93,6 @@ def fetch_and_stash(
     metadata_override: Optional[Mapping[str, Any]] = None,
     should_stop: StopCheck = None,
     lyrics_service=None,
-    on_progress=None,
 ) -> Optional[int]:
     """Fetch *row*'s audio and file it. Returns the new track id, or ``None`` if stopped.
 
@@ -117,7 +114,7 @@ def fetch_and_stash(
         output_dir = temp_dir / "out"
         output_dir.mkdir()
         audio_path, described = fetch_audio(
-            row, registry, output_dir, should_stop=should_stop, on_progress=on_progress,
+            row, registry, output_dir, should_stop=should_stop,
         )
         if _stopped(should_stop):
             return None

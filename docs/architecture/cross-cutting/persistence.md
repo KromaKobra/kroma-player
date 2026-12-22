@@ -128,8 +128,8 @@ them.
 
 This split is also a security boundary, and it is **structural** rather than a
 naming convention. `settingsVM.setValue()` hands its key to
-`SettingsStore.gui_set()`, which places the value at `doc["gui"][package][key]`
-— and the package is a constant in the backend, never from QML. QML cannot
+`SettingsStore.gui_set()`, which places the value at
+`doc["gui"]["nocturne"][key]`, a path QML has no say in. QML cannot
 reach `app` because **there is no code path that would put its key there**, not
 because a prefix makes the resulting string fail to match. That is what stops
 QML turning a plugin on, or agreeing to its terms, through the generic settings

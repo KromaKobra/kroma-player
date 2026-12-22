@@ -25,7 +25,7 @@ See :class:`app.settings.lyrics.LyricsSettings` for why that is remembered.
 
 And two ways the user changes what is there, both ending in the same write:
 
-- **The editor.** ``saveLyrics()`` takes a whole document back from the GUI in
+- **The editor.** ``saveLyricsFor()`` takes a whole document back from the GUI in
   one call and stores it with source ``manual``.
 - **A retime.** ``beginRetime()`` arms a session at the top of the track with
   nothing lit; ``markLine()`` — the space bar — means "the next line starts
@@ -256,19 +256,6 @@ class LyricsViewModel(QObject):
         """
         return self._retiming
 
-    @Property(int, notify=retime_changed)
-    def retime_index(self) -> int:
-        """The line most recently marked — the one to highlight, or ``-1``.
-
-        The line that has been *reached*, not the one being waited for. A press
-        says "this line starts now", so the line it stamps is the line it
-        lights, and the two stay the same thing all the way to playback.
-
-        ``-1`` before the first press, when the session is armed and nothing is
-        lit yet.
-        """
-        return self._retime_index
-
     @Property('QVariantList', notify=retime_changed)  # type: ignore
     def retime_lines(self) -> list:
         """The lines the session is timing.
@@ -379,8 +366,8 @@ class LyricsViewModel(QObject):
     # Editing — the pencil button
     # ------------------------------------------------------------------
 
-    @Slot('QVariantList', 'QVariantList')
-    def saveLyrics(self, times, lines) -> None:  # noqa: N802 — a QML slot
+    @Slot(int, 'QVariantList', 'QVariantList')
+    def saveLyricsFor(self, track_id, times, lines) -> None:  # noqa: N802 — a QML slot
         """Store a whole document the user edited. The editor's only write.
 
         The GUI hands back both lists in **one call** rather than reporting
@@ -392,6 +379,10 @@ class LyricsViewModel(QObject):
         this is the same rule with the traffic pointed the other way.
 
         Args:
+            track_id: The track the draft was opened on. A draft can outlive its
+                track being the one playing: the queue moves on while somebody
+                is still typing, and saving "the playing track's lyrics" then
+                would write one song's words onto another.
             times: One entry per line — seconds, or a negative number / empty
                 string for "this line has no time". Strings are accepted so a
                 GUI can hand the field's raw text straight back, and they go
@@ -404,23 +395,6 @@ class LyricsViewModel(QObject):
         ``LyricsService.save()`` treats empty content as a no-op so that a
         failed search cannot wipe good lyrics, which means clearing the editor
         has to go somewhere else to be heard.
-        """
-        if self._service is None:
-            return
-        track = self._current_track()
-        if track is None:
-            self.edit_failed.emit("Nothing is playing")
-            return
-        self._save_document(int(track.id), times, lines, self._lrc_header)
-
-    @Slot(int, 'QVariantList', 'QVariantList')
-    def saveLyricsFor(self, track_id, times, lines) -> None:  # noqa: N802 — a QML slot
-        """:meth:`saveLyrics`, for the track a draft was opened on.
-
-        A draft can outlive the track it belongs to being the one playing: the
-        queue moves on while somebody is still typing. Saving "the playing
-        track's lyrics" at that point writes one song's words onto another, so
-        an editor that stays open across tracks names the one it means.
         """
         if self._service is None:
             return
@@ -500,7 +474,7 @@ class LyricsViewModel(QObject):
     #
     # All three are called on a *commit* — a drop, a button, a paste, Enter in
     # a timecode field — never per keystroke, so none of them threatens the
-    # one-call rule that `saveLyrics()` exists to keep.
+    # one-call rule that `saveLyricsFor()` exists to keep.
     #
     # -1 means "no time", the same convention `retime_times` uses, because a
     # QVariantList of mixed null and float is awkward to read from QML.
@@ -512,7 +486,7 @@ class LyricsViewModel(QObject):
         *times* is the draft's current column of timecodes, before the
         insertion; *index* is where the new lines land in the list as it will
         look afterwards. Entries may be numbers or the raw text of a timecode
-        field, the same latitude :meth:`saveLyrics` allows, so a GUI never has
+        field, the same latitude :meth:`saveLyricsFor` allows, so a GUI never has
         to carry its own copy of the timecode parser.
 
         See :func:`app.lyrics.editing.insertion_times` for the four cases. A
@@ -554,7 +528,7 @@ class LyricsViewModel(QObject):
         An editor that lays its lines out *in proportion* needs the draft's
         timings as numbers on every frame, while the draft itself holds them as
         the raw text of a field — pushed, never bound, for the reason
-        :meth:`saveLyrics` states. Parsing that text in QML would put a second
+        :meth:`saveLyricsFor` states. Parsing that text in QML would put a second
         copy of the timecode parser in the GUI, which is the thing its three
         neighbours above exist to prevent.
 
@@ -605,7 +579,7 @@ class LyricsViewModel(QObject):
         self._player_vm.seek(0.0)
 
         self.retime_changed.emit()
-        # The highlight is driven by `retime_index` from here until the session
+        # The highlight is driven by the marks from here until the session
         # ends, and the playhead scan stands down — see `_on_position_changed`.
         self.current_line_changed.emit()
 

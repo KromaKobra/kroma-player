@@ -26,8 +26,7 @@ SettingsPane {
     title: "Plugins"
     description: "Add capabilities and manage what each extension can do."
 
-    readonly property bool hasPlugins: typeof pluginsVM !== "undefined" && pluginsVM !== null
-    readonly property var plugins: hasPlugins ? pluginsVM.plugins : []
+    readonly property var plugins: pluginsVM.plugins
 
     // What a manifest's `declares` entries mean, said the way a person would
     // want to hear them before installing something.
@@ -65,10 +64,10 @@ SettingsPane {
         settingFileDialog.open()
     }
 
-    onActiveChanged: if (active && hasPlugins) pluginsVM.refresh()
+    onActiveChanged: if (active) pluginsVM.refresh()
 
     Connections {
-        target: pane.hasPlugins ? pluginsVM : null
+        target: pluginsVM
         function onError_occurred(message) { pane.notify(message, true) }
         function onInstalled(id, version) {
             pane.notify("Installed — turn it on below to use it", false)
@@ -81,7 +80,7 @@ SettingsPane {
         kind: S.Part.Panel
         theme: S.ThemeScope.instance
         width: parent.width
-        visible: pane.hasPlugins && pluginsVM.safeMode
+        visible: pluginsVM.safeMode
         height: visible ? safeText.implicitHeight + theme.metrics.spacing * 2 : 0
 
         C.Label {
@@ -116,7 +115,6 @@ SettingsPane {
             objectName: "installPluginButton"
             text: "Install from file…"
             iconName: "plus"
-            enabled: pane.hasPlugins
             onClicked: kppDialog.open()
         }
 
@@ -147,8 +145,8 @@ SettingsPane {
         keywords: "order first fallback"
         width: parent.width
         spacing: theme.metrics.spacing
-        visible: pane.hasPlugins && pluginsVM.contestedKinds.length > 0
-        searchAvailable: pane.hasPlugins && pluginsVM.contestedKinds.length > 0
+        visible: pluginsVM.contestedKinds.length > 0
+        searchAvailable: pluginsVM.contestedKinds.length > 0
 
         C.Label {
             width: parent.width
@@ -159,7 +157,7 @@ SettingsPane {
         }
 
         Repeater {
-            model: pane.hasPlugins ? pluginsVM.contestedKinds : []
+            model: pluginsVM.contestedKinds
             delegate: Column {
                 id: kindBlock
                 required property var modelData
@@ -226,11 +224,11 @@ SettingsPane {
         keywords: "jobs cancel progress"
         width: parent.width
         spacing: 4
-        visible: pane.hasPlugins && pluginsVM.jobs.length > 0
-        searchAvailable: pane.hasPlugins && pluginsVM.jobs.length > 0
+        visible: pluginsVM.jobs.length > 0
+        searchAvailable: pluginsVM.jobs.length > 0
 
         Repeater {
-            model: pane.hasPlugins ? pluginsVM.jobs : []
+            model: pluginsVM.jobs
             delegate: C.Label {
                 required property var modelData
                 width: parent.width
@@ -332,7 +330,7 @@ SettingsPane {
                     width: 60
                     accessibleLabel: "Enable " + card.label
                     checked: card.plugin.enabled === true
-                    enabled: !card.missing && pane.hasPlugins && !pluginsVM.safeMode
+                    enabled: !card.missing && !pluginsVM.safeMode
                     onToggled: function (value) { pluginsVM.setEnabled(card.plugin.id, value) }
                 }
             }

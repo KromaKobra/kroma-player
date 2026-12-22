@@ -176,7 +176,7 @@ def test_the_highlight_rests_while_hidden_and_catches_up(qt_app, track, service)
 def test_an_edited_document_is_stored_as_the_user_wrote_it(qt_app, track, service, db):
     vm = _vm(qt_app, track, service, stored=SYNCED)
 
-    vm.saveLyrics(["00:01.00", "00:06.50", "00:09.00"], ["one", "TWO", "three"])
+    vm.saveLyricsFor(int(track.id), ["00:01.00", "00:06.50", "00:09.00"], ["one", "TWO", "three"])
 
     timestamps, lines = parse_lrc(_stored(db, track))
     assert lines == ["one", "TWO", "three"]
@@ -191,7 +191,7 @@ def test_a_hand_written_document_is_marked_manual(qt_app, track, service, db):
     """
     vm = _vm(qt_app, track, service, stored=SYNCED)
 
-    vm.saveLyrics(["00:01.00"], ["only"])
+    vm.saveLyricsFor(int(track.id), ["00:01.00"], ["only"])
 
     assert db.session.get(TrackLyrics, int(track.id)).source == SOURCE_MANUAL
 
@@ -205,7 +205,7 @@ def test_lines_with_no_timecodes_come_back_as_plain_text(qt_app, track, service,
     """
     vm = _vm(qt_app, track, service, stored=PLAIN)
 
-    vm.saveLyrics(["", "", ""], ["one", "TWO", "three"])
+    vm.saveLyricsFor(int(track.id), ["", "", ""], ["one", "TWO", "three"])
 
     stored = _stored(db, track)
     assert stored == "one\nTWO\nthree"
@@ -222,7 +222,7 @@ def test_an_unreadable_timecode_is_refused_and_nothing_is_written(qt_app, track,
     failures: list[str] = []
     vm.edit_failed.connect(failures.append)
 
-    vm.saveLyrics(["00:01.00", "quarter past", "00:09.00"], ["one", "two", "three"])
+    vm.saveLyricsFor(int(track.id), ["00:01.00", "quarter past", "00:09.00"], ["one", "two", "three"])
 
     assert _stored(db, track) == SYNCED
     assert len(failures) == 1
@@ -240,7 +240,7 @@ def test_trailing_blank_lines_are_dropped_but_interior_ones_survive(qt_app, trac
     """
     vm = _vm(qt_app, track, service, stored=PLAIN)
 
-    vm.saveLyrics(["", "", "", "", ""], ["one", "", "two", "", ""])
+    vm.saveLyricsFor(int(track.id), ["", "", "", "", ""], ["one", "", "two", "", ""])
 
     assert _stored(db, track) == "one\n\ntwo"
 
@@ -253,7 +253,7 @@ def test_emptying_the_editor_deletes_rather_than_doing_nothing(qt_app, track, se
     """
     vm = _vm(qt_app, track, service, stored=SYNCED)
 
-    vm.saveLyrics(["", ""], ["", "   "])
+    vm.saveLyricsFor(int(track.id), ["", ""], ["", "   "])
 
     assert _stored(db, track) is None
 
@@ -269,7 +269,7 @@ def test_the_metadata_header_survives_a_round_trip(qt_app, track, service, db):
         stored="[ar:Someone]\n[ti:Something]\n[00:01.00]one\n[00:05.00]two",
     )
 
-    vm.saveLyrics(["00:01.00", "00:05.00"], ["ONE", "two"])
+    vm.saveLyricsFor(int(track.id), ["00:01.00", "00:05.00"], ["ONE", "two"])
 
     stored = _stored(db, track)
     assert stored.startswith("[ar:Someone]\n[ti:Something]\n")
@@ -295,7 +295,6 @@ def test_a_session_arms_with_nothing_highlighted(qt_app, track, service):
 
     assert vm.is_retiming
     assert vm._test_player.calls == [("pause",), ("seek", 0.0)]
-    assert vm.retime_index == -1
     assert vm.current_line_index == -1
 
 
@@ -307,7 +306,7 @@ def test_the_first_press_starts_the_track_and_lights_line_one(qt_app, track, ser
     vm.markLine()
 
     assert vm._test_player.calls == [("play",)]
-    assert vm.retime_index == 0
+    assert vm.current_line_index == 0
     # Lit from 0:00, and stamped 0:00 — the session and the playback agree.
     assert vm.retime_times[0] == 0.0
 
@@ -323,7 +322,7 @@ def test_each_press_marks_where_the_line_it_lights_begins(qt_app, track, service
     vm._test_player.position = 12.5
     vm.markLine()
 
-    assert vm.retime_index == 1
+    assert vm.current_line_index == 1
     assert vm.retime_times[1] == 12.5
     # Line one keeps the moment it began, not the moment it ended.
     assert vm.retime_times[0] == 0.0
@@ -346,7 +345,7 @@ def test_what_was_lit_during_the_session_is_lit_at_the_same_moment_on_playback(
         vm._test_player.position = moment
         vm.markLine()
         if vm.is_retiming:
-            assert vm.retime_index == lit, f"marking at {moment}s"
+            assert vm.current_line_index == lit, f"marking at {moment}s"
 
     # Marking the last line is what ends a session, so there is no index left
     # to read for the third one — reaching here is the assertion.
@@ -374,7 +373,7 @@ def test_the_highlight_holds_still_between_presses(qt_app, track, service):
     vm._test_player.position = 99.0
     vm._test_player.position_changed.emit()
 
-    assert vm.current_line_index == vm.retime_index == 1
+    assert vm.current_line_index == 1
 
 
 def test_an_undo_steps_back_and_rewinds_so_the_moment_returns(qt_app, track, service):
@@ -391,7 +390,7 @@ def test_an_undo_steps_back_and_rewinds_so_the_moment_returns(qt_app, track, ser
 
     vm.undoMark()
 
-    assert vm.retime_index == 1
+    assert vm.current_line_index == 1
     assert vm.retime_times[2] == -1.0
     # Back to where the line now lit begins, so line 2 comes round again.
     assert vm._test_player.calls == [("seek", 6.0)]
@@ -410,7 +409,7 @@ def test_undoing_the_first_press_takes_back_the_whole_opening_gesture(
 
     vm.undoMark()
 
-    assert vm.retime_index == -1
+    assert vm.current_line_index == -1
     assert vm.retime_times[0] == -1.0
     assert vm._test_player.calls == [("pause",), ("seek", 0.0)]
     # And the next press starts the song again rather than marking into silence.
@@ -425,7 +424,7 @@ def test_an_undo_before_anything_is_marked_does_nothing(qt_app, track, service):
 
     vm.undoMark()
 
-    assert vm.retime_index == -1
+    assert vm.current_line_index == -1
     assert vm._test_player.calls == []
 
 
@@ -585,7 +584,7 @@ def test_the_editor_rules_reach_qml_as_seconds(qt_app, track, service):
 
 def test_the_slots_take_the_raw_text_of_a_timecode_field(qt_app, track, service):
     """So a GUI never has to carry its own copy of the timecode parser — the
-    same latitude `saveLyrics` already allows."""
+    same latitude `saveLyricsFor` already allows."""
     vm = _vm(qt_app, track, service, stored=SYNCED)
 
     assert vm.sortedIndex(["00:01.00", "00:05.00", "00:03.00"], 2) == 1
@@ -596,7 +595,7 @@ def test_a_half_typed_timecode_reads_as_no_time_rather_than_refusing(
     qt_app, track, service
 ):
     """These run against a draft somebody is still typing into, where `0:` on
-    its way to `01:30` is ordinary. `saveLyrics` is the strict one, because
+    its way to `01:30` is ordinary. `saveLyricsFor` is the strict one, because
     that text is on its way to disk."""
     vm = _vm(qt_app, track, service, stored=SYNCED)
 

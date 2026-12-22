@@ -22,8 +22,8 @@ import "../components/playback"
 // edit lives in `track` below and goes nowhere.
 //
 // The player bar is Nocturne's own PlayerBar, outside the dock and across the
-// bottom as in main.qml. The script gives it a stand-in playerVM and queueVM: a
-// track that plays, seeks and changes volume, and reaches no player.
+// bottom as in main.qml. The script gives it stand-in view models: a track that
+// plays, seeks and changes volume, and reaches no player.
 Window {
     id: window
     readonly property S.ThemeInstance theme: S.ThemeScope.instance

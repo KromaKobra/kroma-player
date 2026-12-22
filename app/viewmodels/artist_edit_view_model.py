@@ -124,16 +124,6 @@ class ArtistEditViewModel(QObject):
         self.ids_changed.emit()
 
     @Slot()
-    def reload(self) -> None:
-        """Re-read the open artist from the database, dropping staged edits.
-
-        What a page calls after something else changed the artist — a track edit
-        that moved its last song away, say, changing the count under it.
-        """
-        if self._artist_id > 0:
-            self.load(self._artist_id)
-
-    @Slot()
     def revert(self) -> None:
         """Throw away every staged change, keeping the artist open."""
         if self._staged == self._baseline and not self._ids.dirty:

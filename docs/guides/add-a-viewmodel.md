@@ -33,7 +33,7 @@ rest.
 | **Bespoke list** — rows are something else, and there are few of them | `QAbstractListModel` | `ArtistsViewModel` |
 | **Editor** — one entity, staged | `QObject` | `TrackEditViewModel` |
 | **Job runner** — a worker, progress, cancel | `QObject` | `ExportViewModel` |
-| **State object** — properties over a service | `QObject` | `DatabaseViewModel` |
+| **State object** — properties over a service | `QObject` | `DependenciesViewModel` |
 
 Subclassing `TrackListModel` gets you demand-driven loading, the shared row
 cache, selection and `totalDuration` for free. A bespoke list is the right answer

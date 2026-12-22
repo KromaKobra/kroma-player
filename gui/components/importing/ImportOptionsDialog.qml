@@ -31,8 +31,7 @@ Popup {
     //   excluded, transcoded }] }.
     property var preview: ({})
 
-    readonly property bool canIdentify:
-        typeof pluginsVM !== "undefined" && pluginsVM ? pluginsVM.hasIdentity : false
+    readonly property bool canIdentify: pluginsVM.hasIdentity
 
     property bool _fallback: true
     property var _excluded: []

@@ -127,8 +127,7 @@ makes unprompted.
 The draft remembers the track it was opened on and names it when it saves. The
 queue can move on underneath an open editor, and Nocturne keeps the draft when
 its page or panel is hidden, so "the playing track" is not a safe answer by
-then. `saveLyrics()` still means the playing track, for an editor that closes on
-a track change.
+then.
 
 The one-call shape is not an optimisation. A per-line setter would have to
 rewrite the `QVariantList` the editor's own fields are reading, and Qt drops a
@@ -226,7 +225,7 @@ playback and a GUI holds no playback logic.
 | 4 | `LyricsViewModel.finishRetime()` | Refuses unless `can_finish_retime` — a line the user never reached keeps the time it arrived with, so a synced document can be half-retimed, and an unsynced one has to be carried to the end. Then through `_store()`, exactly as an edit does |
 
 While a session runs `_on_position_changed()` returns early and
-`current_line_index` answers `retime_index` instead: the user is stamping the
+`current_line_index` answers the line last marked instead: the user is stamping the
 line they can hear, and the stored timings are the ones being replaced.
 
 **A press marks a line's start, not its end**, and that is the whole of what

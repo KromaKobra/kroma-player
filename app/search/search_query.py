@@ -114,23 +114,6 @@ INDEXED_TEXT_FIELDS = frozenset({"title", "artist", "album"})
 _TEXT_OPS = frozenset({CONTAINS, NOT_CONTAINS, STARTS_WITH, EQ})
 
 
-def field_catalog() -> List[Dict[str, Any]]:
-    """The fields as plain dicts for a GUI: ``{key, kind, ops, nullable}``.
-
-    No labels and no wording. Whether ``gt`` on a date reads "after" or "later
-    than" is the interface's business, like every other label.
-    """
-    return [
-        {"key": spec.key, "kind": spec.kind, "ops": list(spec.ops), "nullable": spec.nullable}
-        for spec in _FIELD_LIST
-    ]
-
-
-def operators_for(field_key: str) -> List[str]:
-    spec = FIELDS.get(field_key)
-    return list(spec.ops) if spec is not None else []
-
-
 # ----------------------------------------------------------------------
 # Values
 # ----------------------------------------------------------------------

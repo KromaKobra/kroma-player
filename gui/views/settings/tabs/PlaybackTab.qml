@@ -10,36 +10,32 @@ SettingsPane {
     SettingsGroup {
         width: parent.width
         title: "Audio output"
-        visible: typeof playerVM !== "undefined"
-        searchAvailable: typeof playerVM !== "undefined"
         ChoiceSetting {
             width: parent.width
             label: "Output device"
             description: "System default follows your desktop’s audio output, including connected headphones."
             keywords: "speaker headphones sound audio"
-            options: typeof playerVM === "undefined" ? [] : ["System default"].concat(playerVM.audioOutputDevices.map(function(d) { return d.name }))
-            currentIndex: typeof playerVM === "undefined" ? 0 : playerVM.audioOutputDevices.findIndex(function(d) { return d.id === playerVM.audioOutputDeviceId }) + 1
+            options: ["System default"].concat(playerVM.audioOutputDevices.map(function(d) { return d.name }))
+            currentIndex: playerVM.audioOutputDevices.findIndex(function(d) { return d.id === playerVM.audioOutputDeviceId }) + 1
             onSelected: function(index) { playerVM.audioOutputDeviceId = index === 0 ? "" : playerVM.audioOutputDevices[index - 1].id }
         }
         C.Label {
             width: parent.width
             wrapMode: Text.WordWrap
-            text: typeof playerVM === "undefined" ? "" : (playerVM.audioOutputDeviceMissing ? "Selected device disconnected. Using " : "Currently playing through ") + playerVM.activeAudioOutputName + (playerVM.audioOutputDeviceMissing ? " until it returns." : ".")
-            color: typeof playerVM !== "undefined" && playerVM.audioOutputDeviceMissing ? theme.palette.warning : theme.palette.textSecondary
+            text: (playerVM.audioOutputDeviceMissing ? "Selected device disconnected. Using " : "Currently playing through ") + playerVM.activeAudioOutputName + (playerVM.audioOutputDeviceMissing ? " until it returns." : ".")
+            color: playerVM.audioOutputDeviceMissing ? theme.palette.warning : theme.palette.textSecondary
             textStyle: "small"
         }
     }
     SettingsGroup {
         width: parent.width
         title: "Queue & history"
-        visible: typeof playerVM !== "undefined"
-        searchAvailable: typeof playerVM !== "undefined"
         NumberSetting {
             width: parent.width
             label: "Counts as listened after"
             description: "Tracks played for less than this stay in the queue when you start something else."
             minimum: 0; maximum: 60; step: 1; suffix: "s"
-            value: typeof playerVM !== "undefined" ? playerVM.listenedThresholdSeconds : 3
+            value: playerVM.listenedThresholdSeconds
             onCommitted: function(v) { playerVM.listenedThresholdSeconds = v }
         }
         NumberSetting {
@@ -47,7 +43,7 @@ SettingsPane {
             label: "History length"
             description: "Number of played tracks to remember. The Previous button steps through this history."
             minimum: 10; maximum: 1000; step: 10; suffix: " tracks"
-            value: typeof playerVM !== "undefined" ? playerVM.maxHistorySize : 100
+            value: playerVM.maxHistorySize
             onCommitted: function(v) { playerVM.maxHistorySize = v }
         }
         NumberSetting {
@@ -55,7 +51,7 @@ SettingsPane {
             label: "Queue saved on exit"
             description: "Maximum tracks restored on your next launch. Set to 0 to start with an empty queue."
             minimum: 0; maximum: 5000; step: 50; suffix: " tracks"
-            value: typeof playerVM !== "undefined" ? playerVM.persistedQueueLimit : 500
+            value: playerVM.persistedQueueLimit
             onCommitted: function(v) { playerVM.persistedQueueLimit = v }
         }
     }
@@ -63,14 +59,12 @@ SettingsPane {
     SettingsGroup {
         width: parent.width
         title: "Listening history"
-        visible: typeof activityVM !== "undefined"
-        searchAvailable: typeof activityVM !== "undefined"
         ToggleSwitch {
             objectName: "historyEnabled"
             width: parent.width
             label: "Keep listening history"
             description: "Store what you hear in this vault, on this computer. Existing history stays until you clear it."
-            checked: typeof activityVM !== "undefined" && activityVM.enabled
+            checked: activityVM.enabled
             onToggled: function(v) { activityVM.enabled = v }
         }
         ToggleSwitch {
@@ -78,7 +72,7 @@ SettingsPane {
             width: parent.width
             label: "Private session"
             description: "Discard the current listen and pause history and recent searches. Resets when Kroma closes."
-            checked: typeof activityVM !== "undefined" && activityVM.privateSession
+            checked: activityVM.privateSession
             onToggled: function(v) { activityVM.privateSession = v }
         }
         ChoiceSetting {
@@ -88,8 +82,8 @@ SettingsPane {
             description: "Older detail is removed. Lifetime listening totals are retained."
             options: ["Forever", "5 years", "2 years", "1 year", "90 days"]
             readonly property var days: [0, 1825, 730, 365, 90]
-            currentIndex: typeof activityVM !== "undefined" ? days.indexOf(activityVM.retentionDays) : 0
-            enabled: typeof activityVM !== "undefined" && activityVM.available && !activityVM.busy
+            currentIndex: days.indexOf(activityVM.retentionDays)
+            enabled: activityVM.available && !activityVM.busy
             onSelected: function(index) { activityVM.retentionDays = days[index] }
         }
         ChoiceSetting {
@@ -110,20 +104,20 @@ SettingsPane {
             description: "Clearing cannot be undone."
             C.Button {
                 objectName: "historyClearButton"
-                text: typeof activityVM !== "undefined" && activityVM.busy ? "Working…" : "Clear history…"
-                enabled: typeof activityVM !== "undefined" && activityVM.available && !activityVM.busy
+                text: activityVM.busy ? "Working…" : "Clear history…"
+                enabled: activityVM.available && !activityVM.busy
                 onClicked: clearHistoryDialog.open()
             }
         }
         C.Label {
             objectName: "historyStatus"
             width: parent.width; wrapMode: Text.WordWrap
-            text: typeof activityVM !== "undefined" ? activityVM.status : ""
+            text: activityVM.status
             color: theme.palette.textSecondary; textStyle: "small"
         }
         C.Label {
             width: parent.width; wrapMode: Text.WordWrap
-            text: typeof activityVM !== "undefined" ? activityVM.error : ""
+            text: activityVM.error
             visible: text !== ""
             color: theme.palette.error; textStyle: "small"
         }

@@ -58,14 +58,14 @@ add, and their API keeps its own version.
 
 ## Consequences
 
-**An interface written for the old contract stops loading.** This is the real
-cost, and it is why the [install guide](../../install.md#coming-from-140-or-older)
-says so before an update does. Someone who wants a different interface forks the
-repository, which is what ADR 0001 was written to avoid.
+**Nobody loses an interface, because nobody had made one.** Someone who wants a
+different one now forks the repository, which is what ADR 0001 was written to
+avoid.
 
 **A view model can be changed by changing it.** Renaming a role is an edit to
 Python and QML and a test run, rather than a version bump and a table of what
-replaced what.
+replaced what. What Nocturne does not use goes: the members and checks kept for
+other interfaces were removed with the contract.
 
 **The packaging has to be complete, because nothing catches a gap.** There is
 no second copy to fall back to. So `kroma-player.spec` collects the whole tree,

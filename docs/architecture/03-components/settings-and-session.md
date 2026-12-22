@@ -98,8 +98,8 @@ them, and every write keeps them as they are.
 
 It is **structural containment**, not a naming convention. `settingsVM.setValue()`
 hands its key to `SettingsStore.gui_set()`, which descends into
-`doc["gui"][package]` and writes the key there; *package* is a constant in
-`app/viewmodels/settings_view_model.py` and never comes from QML.
+`doc["gui"]["nocturne"]` and writes the key there. The path is a constant in
+`app/settings/store.py` and never comes from QML.
 
 So QML **cannot reach `app` at all** — not because a prefix makes its key fail
 to match, but because no code path would put it there. Non-string and empty keys

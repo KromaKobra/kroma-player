@@ -271,6 +271,8 @@ def test_nothing_is_lost_while_the_plugin_is_away(world, qt_app, tmp_path):
     destination = tmp_path / "exported"
     destination.mkdir()
     export.destination = destination.as_uri()
+    exported: list = []
+    export.export_finished.connect(lambda done, _skipped, _destination: exported.append(done))
     export.exportTracks([world["t1"], world["t2"]], "Afternoon")
     assert _pump_until(qt_app, lambda: not export.isRunning, timeout=60)
 
@@ -299,7 +301,7 @@ def test_nothing_is_lost_while_the_plugin_is_away(world, qt_app, tmp_path):
     assert registry.get_service("artist_service").get(world["known"]).name == "Known Artist (renamed)"
     assert albums.album_repo.get_by_id(world["release"]).name == "The Release (renamed)"
     assert world["t3"] in albums.album_repo.track_ids(world["release"]), "the claim landed"
-    assert export.lastExported == 2
+    assert exported == [2]
     assert len(landed) == 1 and not tracks.get_track_by_id(landed[0]).external_id_rows
     assert tracks.get_track_by_id(world["t4"]) is None
 

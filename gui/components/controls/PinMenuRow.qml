@@ -6,7 +6,7 @@ ActionMenuItem {
     property string contentType: ""
     property int contentId: -1
     property bool eligible: true
-    property var pinModel: typeof pinsVM !== "undefined" ? pinsVM : null
+    property var pinModel: pinsVM
     readonly property var pinnedItems: pinModel ? pinModel.items : []
     readonly property bool alreadyPinned: {
         var items = pinnedItems

@@ -342,13 +342,12 @@ def test_an_update_that_migrates_the_vault_says_so(model):
     This is the entire reason release.json exists rather than just SHA256SUMS."""
     _finish_check(model, _release("9.9.9", vault_version=VAULT_VERSION + 1))
 
-    assert model.willMigrateVault
-    assert model.vaultVersionAfter == VAULT_VERSION + 1
+    assert model.willMigrate
 
 
 def test_an_ordinary_update_does_not(model):
     _finish_check(model, _release("9.9.9"))
-    assert not model.willMigrateVault
+    assert not model.willMigrate
 
 
 def test_a_manifest_with_no_vault_version_never_over_warns(model):
@@ -356,7 +355,7 @@ def test_a_manifest_with_no_vault_version_never_over_warns(model):
     ever under-warn — never raise a warning about something that is not
     happening."""
     _finish_check(model, _release("9.9.9", vault_version=0))
-    assert not model.willMigrateVault
+    assert not model.willMigrate
 
 
 def test_an_update_that_migrates_the_database_says_so(model):
@@ -365,17 +364,6 @@ def test_an_update_that_migrates_the_database_says_so(model):
     _finish_check(model, _release("9.9.9", schema_version=SCHEMA_VERSION + 1))
 
     assert model.willMigrate
-    assert not model.willMigrateVault, "the layout warning is only about the layout"
-
-
-def test_a_layout_migration_is_a_migration_too(model):
-    _finish_check(model, _release("9.9.9", vault_version=VAULT_VERSION + 1))
-    assert model.willMigrate
-
-
-def test_an_update_that_migrates_nothing_does_not_warn(model):
-    _finish_check(model, _release("9.9.9"))
-    assert not model.willMigrate
 
 
 def test_a_manifest_with_no_schema_version_never_over_warns(model):

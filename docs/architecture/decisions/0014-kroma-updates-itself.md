@@ -50,8 +50,8 @@ where it owns the files, and nowhere else.
 - **Automatic checks are gated to once per 24 hours**, and a manual click
   bypasses the gate.
 - **Strictly newer only.** `is_newer()` is `>` and there is no version picker.
-- **A migrating update warns first.** `willMigrateVault` compares the release's
-  `vault_version` against this build's, and the pane says the library will be
+- **A migrating update warns first.** `willMigrate` compares the release's vault
+  and database versions against this build's, and the pane says the library will be
   upgraded and that older builds will not open it afterwards. It points at
   Settings → Backup; it does **not** take a backup on the user's behalf.
 

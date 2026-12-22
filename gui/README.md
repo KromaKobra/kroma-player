@@ -161,8 +161,7 @@ walls are (`artistTileSize`, `albumTileSize`), whether the album page shows
 artwork on its rows (`albumArtwork`) and column widths go to `settings.json`;
 the last section,
 the current settings tab, window size and workspace layout go to
-`session.json`. Both under `gui.nocturne`, scoped by the backend so nothing
-collides with another interface.
+`session.json`. Both under `gui.nocturne`, apart from the backend's own keys.
 
 The two tile sizes are a target width rather than the column count the slider in
 each wall's heading actually steps through: a grid fills its row, so a column

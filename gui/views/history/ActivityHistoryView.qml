@@ -12,25 +12,24 @@ Item {
     property bool active: false
     signal backRequested()
     property string exportedPath: ""
-    readonly property bool hasHistory: typeof activityVM !== "undefined" && typeof activityVM.historyModel !== "undefined"
-    onActiveChanged: if (hasHistory) activityVM.setHistoryActive(active)
-    Component.onCompleted: if (hasHistory) activityVM.setHistoryActive(active)
+    onActiveChanged: activityVM.setHistoryActive(active)
+    Component.onCompleted: activityVM.setHistoryActive(active)
     ViewHeader {
         id: header
         width: parent.width
         title: "Listening history"
-        subtitle: root.hasHistory ? activityVM.status : "Listening history is unavailable."
+        subtitle: activityVM.status
         C.Button { text: "Back to Home"; flat: true; onClicked: root.backRequested() }
-        C.Button { text: "Refresh"; enabled: root.hasHistory && !activityVM.historyLoading; onClicked: activityVM.refreshHistory() }
+        C.Button { text: "Refresh"; enabled: !activityVM.historyLoading; onClicked: activityVM.refreshHistory() }
         C.Button {
             objectName: "exportHistoryButton"
-            text: root.hasHistory && activityVM.exportBusy ? "Exporting…" : "Export JSON…"
-            enabled: root.hasHistory && activityVM.available && !activityVM.exportBusy
+            text: activityVM.exportBusy ? "Exporting…" : "Export JSON…"
+            enabled: activityVM.available && !activityVM.exportBusy
             onClicked: exportPicker.open()
         }
     }
     Connections {
-        target: root.hasHistory ? activityVM : null
+        target: activityVM
         function onHistory_exported(path) { root.exportedPath = path }
     }
     FileDialog {
@@ -47,11 +46,11 @@ Item {
         anchors.top: header.bottom
         x: theme.metrics.spacingHuge
         width: parent.width - 2 * x
-        text: root.hasHistory && activityVM.historyError !== "" ? activityVM.historyError
+        text: activityVM.historyError !== "" ? activityVM.historyError
             : (root.exportedPath !== "" ? "History exported to " + root.exportedPath : "")
         visible: text !== ""
         wrapMode: Text.WordWrap
-        color: root.hasHistory && activityVM.historyError !== "" ? theme.palette.error : theme.palette.textSecondary;    }
+        color: activityVM.historyError !== "" ? theme.palette.error : theme.palette.textSecondary;    }
     ListView {
         id: listing
         objectName: "activityHistoryList"
@@ -61,7 +60,7 @@ Item {
         leftMargin: theme.metrics.spacingHuge; rightMargin: theme.metrics.spacingHuge
         clip: true
         spacing: 4
-        model: root.hasHistory ? activityVM.historyModel : null
+        model: activityVM.historyModel
         boundsBehavior: Flickable.StopAtBounds
         ScrollBar.vertical: C.ScrollBar {}
         ScrollGesture { target: listing }
@@ -112,16 +111,16 @@ Item {
             height: 64
             C.Button {
                 anchors.centerIn: parent
-                text: root.hasHistory && activityVM.historyLoading ? "Loading…" : "Load more"
-                visible: root.hasHistory && (activityVM.historyHasMore || activityVM.historyLoading)
-                enabled: root.hasHistory && activityVM.historyHasMore && !activityVM.historyLoading
+                text: activityVM.historyLoading ? "Loading…" : "Load more"
+                visible: activityVM.historyHasMore || activityVM.historyLoading
+                enabled: activityVM.historyHasMore && !activityVM.historyLoading
                 onClicked: activityVM.loadMoreHistory()
             }
         }
         C.Label {
             textStyle: "body"
             anchors.centerIn: parent
-            visible: listing.count === 0 && root.hasHistory && !activityVM.historyLoading && activityVM.historyError === ""
+            visible: listing.count === 0 && !activityVM.historyLoading && activityVM.historyError === ""
             text: "No listening history yet."
             color: theme.palette.textSecondary;        }
     }

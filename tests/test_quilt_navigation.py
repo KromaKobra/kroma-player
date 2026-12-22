@@ -165,7 +165,7 @@ class Live(Shell):
 @pytest.fixture
 def live(backend, compiled):  # noqa: F811
     opened = Live(backend, compiled)
-    opened.queue.append_track_ids([1, 2, 3])
+    opened.queue.appendEntries([{"id": i} for i in [1, 2, 3]])
     opened.play(1)
     yield opened
     if shiboken6.isValid(opened.window):

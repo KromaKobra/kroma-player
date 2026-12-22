@@ -240,8 +240,7 @@ FocusScope {
     //
     // Only while the lines can be seen. A session outlives being hidden, and a
     // space bar that stamps lines nobody is looking at is just a broken one.
-    readonly property bool retiming: typeof lyricVM !== "undefined"
-                                     && lyricVM.is_retiming
+    readonly property bool retiming: lyricVM.is_retiming
                                      && pages.lyrics.visible
 
     Keys.onPressed: function (event) {

@@ -158,16 +158,6 @@ class AlbumsViewModel(CollectionListModel):
     def count(self) -> int:
         return len(self._rows)
 
-    @Property(int, notify=counts_changed)
-    def needsAttentionCount(self) -> int:  # noqa: N802
-        """How many albums have tracks that disagree about their artwork.
-
-        What a GUI puts a badge on. Never acted upon automatically — which of
-        the two repairs is right depends on whether these are one record or two,
-        and only the user knows that.
-        """
-        return sum(1 for row in self._rows if row["needs_attention"])
-
     # ------------------------------------------------------------------
     # Ordering
     # ------------------------------------------------------------------

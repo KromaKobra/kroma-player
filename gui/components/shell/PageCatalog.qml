@@ -78,7 +78,7 @@ Item {
         height: lyrics.parent?.height ?? 0
     }
     Binding {
-        target: typeof lyricVM !== "undefined" ? lyricVM : null
+        target: lyricVM
         property: "active"
         value: lyrics.visible
     }

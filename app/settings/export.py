@@ -1,8 +1,7 @@
 """Backend-owned export preferences.
 
 Same reasoning as :mod:`app.settings.backing_track`: which format you export in
-and where you last exported to are machine configuration, not presentation, and
-a GUI that stored them would lose them the moment the user switched interfaces.
+and where you last exported to are machine configuration, not presentation.
 
 The destination is kept as an absolute path rather than something vault-relative
 because the entire point of it is to name somewhere the app does not own.

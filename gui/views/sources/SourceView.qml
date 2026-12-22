@@ -277,7 +277,7 @@ Item {
         }
         // Not an error: downloads run one at a time and one is already going.
         // The button that asked is dimmed, so this is the rare route in — a
-        // click that beat the binding, or a GUI that never dimmed anything.
+        // click that beat the binding.
         function onDownload_busy(uid) {
             toast.show("One download at a time — this one is still going", false)
         }

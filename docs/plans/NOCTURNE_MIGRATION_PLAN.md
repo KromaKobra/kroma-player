@@ -9,7 +9,7 @@
 > | 5 and 6 | `6feb04d` |
 > | 7 | the documentation changes that follow `6feb04d` |
 >
-> Still open when it was closed: the Windows build and installer, the finished AppImage and Nix have not been run with these changes. The release workflow covers the first two. The [upgrade note](../install.md#coming-from-140-or-older) for people with an interface of their own has to go into the next version's changelog as well.
+> Still open when it was closed: the Windows build and installer, the finished AppImage and Nix have not been run with these changes. The release workflow covers the first two.
 
 Read this if you are deciding whether to retire interchangeable interfaces or implementing that change.
 

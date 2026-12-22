@@ -23,7 +23,6 @@ from PySide6.QtCore import (
     Signal,
     Slot,
 )
-from PySide6.QtGui import QDesktopServices
 
 from app.exporter.export import ExportError, ExportItem, ExportRequest, preflight
 from app.exporter.formats import (
@@ -78,10 +77,6 @@ class ExportViewModel(QObject):
         self._processed: int = 0
         self._total: int = 0
 
-        self._last_exported: int = 0
-        self._last_skipped: int = 0
-        self._last_destination: str = ""
-
     # ==================================================================
     # Configuration
     # ==================================================================
@@ -120,8 +115,7 @@ class ExportViewModel(QObject):
         self._settings.directory = value
         self.settings_changed.emit()
 
-    @Property(bool, notify=settings_changed)
-    def destinationValid(self) -> bool:
+    def _destination_valid(self) -> bool:
         """Whether the remembered folder is still somewhere we can write.
 
         Checked rather than assumed: the last export may have gone to a drive
@@ -146,7 +140,7 @@ class ExportViewModel(QObject):
         """Whether pressing Export right now could actually do something."""
         return (
             not self.isRunning
-            and self.destinationValid
+            and self._destination_valid()
             and not self.unavailableReason
         )
 
@@ -177,18 +171,6 @@ class ExportViewModel(QObject):
         if self._total <= 0:
             return 0
         return int(self._processed * 100 / self._total)
-
-    @Property(int, notify=progress_changed)
-    def lastExported(self) -> int:
-        return self._last_exported
-
-    @Property(int, notify=progress_changed)
-    def lastSkipped(self) -> int:
-        return self._last_skipped
-
-    @Property(str, notify=progress_changed)
-    def lastDestination(self) -> str:
-        return self._last_destination
 
     # ==================================================================
     # Slots
@@ -226,12 +208,6 @@ class ExportViewModel(QObject):
         """Stop after the track currently being written."""
         if self._worker is not None:
             self._worker.cancel()
-
-    @Slot()
-    def revealDestination(self) -> None:
-        """Open the folder the last export went to in the file manager."""
-        if self._last_destination:
-            QDesktopServices.openUrl(QUrl.fromLocalFile(self._last_destination))
 
     def shutdown(self) -> None:
         """Stop the export before the app exits.
@@ -282,8 +258,6 @@ class ExportViewModel(QObject):
         self._stage = ""
         self._processed = 0
         self._total = len(items)
-        self._last_exported = 0
-        self._last_skipped = 0
         self.progress_changed.emit()
 
         thread = QThread(self)
@@ -354,9 +328,6 @@ class ExportViewModel(QObject):
     @Slot(int, int, str)
     def _on_finished(self, exported: int, skipped: int, destination: str) -> None:
         self._finish_activity(ok=True, outcome='completed', exported=exported, skipped=skipped)
-        self._last_exported = exported
-        self._last_skipped = skipped
-        self._last_destination = destination
         self._stage = ""
         self.progress_changed.emit()
         self.export_finished.emit(exported, skipped, destination)
@@ -371,7 +342,6 @@ class ExportViewModel(QObject):
     @Slot(int)
     def _on_cancelled(self, written: int) -> None:
         self._finish_activity(outcome='cancelled', exported=written)
-        self._last_exported = written
         self._stage = ""
         self.progress_changed.emit()
         self.error_occurred.emit(

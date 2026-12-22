@@ -240,11 +240,6 @@ class UpdatesViewModel(QObject):
         """Why updating is unavailable, or ``""`` when it is available."""
         return INELIGIBLE_PROSE.get(update_eligibility(), "")
 
-    @Property(str, notify=settings_changed)
-    def installKind(self) -> str:  # noqa: N802
-        """How this copy was installed, for the diagnostics line."""
-        return install_kind().value
-
     # ==================================================================
     # What is out there
     # ==================================================================
@@ -256,16 +251,6 @@ class UpdatesViewModel(QObject):
     @Property(str, notify=release_changed)
     def latestVersion(self) -> str:  # noqa: N802
         return self._release.version if self._release else ""
-
-    @Property(str, notify=release_changed)
-    def releaseNotes(self) -> str:  # noqa: N802
-        """The release body, as GitHub returned it.
-
-        Markdown, rendered as plain text with a link to the full notes. Adding a
-        Markdown renderer so a settings pane can draw headings would be a large
-        dependency for a paragraph nobody reads twice.
-        """
-        return self._release.notes if self._release else ""
 
     @Property(str, notify=release_changed)
     def releaseSummary(self) -> str:  # noqa: N802
@@ -280,10 +265,6 @@ class UpdatesViewModel(QObject):
     def releaseUrl(self) -> str:  # noqa: N802
         return self._release.url if self._release else RELEASES_PAGE
 
-    @Property(str, notify=release_changed)
-    def publishedAt(self) -> str:  # noqa: N802
-        return self._release.published_at if self._release else ""
-
     @Property(float, notify=release_changed)
     def downloadMb(self) -> float:  # noqa: N802
         """How large the download is, so the user can decide on a phone tether."""
@@ -294,33 +275,17 @@ class UpdatesViewModel(QObject):
         return self._release is not None and self._asset is not None
 
     @Property(bool, notify=release_changed)
-    def willMigrateVault(self) -> bool:  # noqa: N802
-        """Whether installing this release would upgrade the vault's layout.
-
-        A one-way door: once migrated, ``check_vault()`` refuses the vault to
-        every older build with a message telling the user to update. That is
-        exactly the kind of thing somebody should find out *before* they press
-        the button, and it is the reason ``release.json`` exists rather than
-        just ``SHA256SUMS`` — the GitHub API has nowhere to put this.
-        """
-        return self._release is not None and self._release.vault_version > VAULT_VERSION
-
-    @Property(int, notify=release_changed)
-    def vaultVersionAfter(self) -> int:  # noqa: N802
-        """The layout the update would move the vault to, for the warning."""
-        return self._release.vault_version if self._release else VAULT_VERSION
-
-    @Property(bool, notify=release_changed)
     def willMigrate(self) -> bool:  # noqa: N802
         """Whether installing this release would migrate the library at all.
 
         The vault's layout **or** its database. Both are one-way: after either,
         this build refuses the vault (``app.vault.startup``). The database is
         the one that actually moves — ``SCHEMA_VERSION`` rose six times between
-        1.1.0 and 1.2.0 while the layout stayed put — and is why this exists
-        beside ``willMigrateVault``, which watched only the layout. Either way
-        the new build snapshots the database before touching it, which the
-        warning can say.
+        1.1.0 and 1.2.0 while the layout stayed put. Either way the new build
+        snapshots the database before touching it, which the warning can say.
+
+        It is the reason ``release.json`` exists rather than just
+        ``SHA256SUMS`` — the GitHub API has nowhere to put this.
         """
         if self._release is None:
             return False

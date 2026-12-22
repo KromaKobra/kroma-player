@@ -63,7 +63,7 @@ Item {
     // prompt, or a file matching its filters. Nothing here knows what the text
     // means — that is the plugin's, and `importFromSource` hands it over.
     function choosePluginSource(key) {
-        var sources = typeof pluginsVM !== "undefined" && pluginsVM ? pluginsVM.importSources : []
+        var sources = pluginsVM.importSources
         var entry = null
         for (var i = 0; i < sources.length; ++i) {
             if (sources[i].key === key) { entry = sources[i]; break }
@@ -101,9 +101,9 @@ Item {
         function onError_occurred(message) {
             toast.show(message, true)
         }
-        // The run's own numbers, not the list's: imports accumulate, so
-        // foundCount is every match on the page and would read as more matches
-        // than the searchTotal it is quoted against.
+        // The run's own numbers, not the list's: imports accumulate, so a count
+        // of every match on the page would read as more matches than the
+        // searchTotal it is quoted against.
         //
         // "tracks" in download mode, because a CSV row and a pasted link are
         // not files and never were — counting them as such was always wrong,
@@ -130,9 +130,6 @@ Item {
             if (importVM.lastInDatabaseCount > 0)
                 msg += " · " + importVM.lastInDatabaseCount + " already in your library"
             toast.show(msg, false)
-        }
-        function onStash_completed(uid, trackId) {
-            databaseVM.refresh()
         }
         // The listing found tracks you already own that are not on the record
         // it came from — a song downloaded off a single years ago. The run has
@@ -182,8 +179,7 @@ Item {
         importVM.pendingDownloadCount > 0 && importVM.pendingStashCount > 0
     // Whether the Import menu holds anything beyond files and a folder.
     readonly property bool pluginSourcesOffered:
-        typeof pluginsVM !== "undefined" && pluginsVM
-        && (pluginsVM.importSources.length > 0 || pluginsVM.hasAudioSource)
+        pluginsVM.importSources.length > 0 || pluginsVM.hasAudioSource
 
     // ------------------------------------------------------------------ head
 

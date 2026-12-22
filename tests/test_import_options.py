@@ -12,10 +12,6 @@ figure on it moves as its controls move, and the number under the list has to be
 the number the Import button acts on. So the card computes nothing. It asks
 ``makeup`` for a set of options and draws the answer, and ``beginImport`` runs
 ``selection`` over the same two arguments — one rule, read twice.
-
-The two menus are still here and pinned below, although Nocturne no longer calls
-them. What they are not allowed to be is a *second* implementation of what a
-candidate is.
 """
 from __future__ import annotations
 
@@ -126,13 +122,6 @@ def test_excluding_everything_selects_nothing(analysis):
     """The state the card disables its own button in, rather than starting a run
     that can only end in "No files match the selected import options."""
     assert analysis.selection(True, ("opus", "mp3", "flac")) == []
-
-
-def test_candidates_is_selection_with_no_container_excluded(analysis):
-    """`chooseMetadata` still answers only the fallback question, and it has to
-    answer it the same way the card does."""
-    for fallback in (True, False):
-        assert analysis.candidates(fallback) == analysis.selection(fallback, ())
 
 
 # ======================================================================
@@ -403,51 +392,3 @@ def test_importing_before_a_scan_does_nothing(qt_app, monkeypatch):
     model.beginImport(True, [])
 
     assert started == []
-
-
-def test_the_candidate_makeup_follows_the_options(vm):
-    """`fileTypeSummary` and `nonOpusCount` describe the candidate set, and the
-    card's answer is what the candidate set now is."""
-    vm.beginImport(True, ["mp3"])
-
-    assert vm.candidateCount == 4
-    assert vm.nonOpusCount == 1
-    assert vm.fileTypeSummary == "3 opus, 1 flac"
-
-
-# ======================================================================
-# The two menus the card replaced, which still work
-# ======================================================================
-
-
-def test_the_metadata_menu_still_asks_only_about_the_fallback(vm, analysis):
-    vm.chooseMetadata(False)
-
-    assert vm.candidateCount == len(analysis.selection(False, ()))
-
-
-def test_the_file_type_menu_is_still_offered_when_it_has_something_to_say(vm):
-    heard = []
-    vm.file_type_required.connect(heard.append)
-
-    vm.chooseMetadata(True)
-
-    assert heard == [True], "the scan holds mp3 and flac"
-
-
-def test_the_two_menus_together_still_reach_the_opus_only_set(vm):
-    vm.chooseMetadata(True)
-    vm.beginSearch(True)
-
-    assert _names(vm.searched[0]) == ["a.opus", "b.opus", "c.opus"]
-
-
-def test_the_menus_do_not_touch_what_the_card_remembers(vm):
-    """They predate the setting and were never an answer to it. A GUI still
-    driving them must not be silently rewriting the defaults of a GUI that is
-    not."""
-    vm.chooseMetadata(False)
-    vm.beginSearch(True)
-
-    assert vm.filenameFallback is True
-    assert vm.excludedFormats == []

@@ -247,8 +247,8 @@ class TrackEditViewModel(QObject):
         self._duration_seconds = track.duration_seconds or 0
         self._date_added = track.created_at or 0
         # The same artists as `_baseline["artists"]`, by id. Kept beside the
-        # string rather than replacing it: a GUI that only knows the text field
-        # keeps working, and a save uses whichever the GUI actually touched.
+        # string rather than replacing it: the page edits either one, and a save
+        # uses whichever was actually touched.
         self._artist_ids = [int(a.id) for a in track.artists]
         self._baseline_artist_ids = list(self._artist_ids)
         # Every album, not just the primary `_baseline["album"]` names. In the

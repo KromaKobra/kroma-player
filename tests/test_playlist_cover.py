@@ -90,7 +90,7 @@ def test_reordering_the_open_playlist_moves_its_cover(playlists, cache, event_bu
     changes = []
     vm.playlist_changed.connect(lambda: changes.append(vm.coverHash))
 
-    vm.moveTrack(2, 0)
+    vm.moveRows([2], 0)
 
     assert vm.coverHash == "2" * 32
     assert changes == ["2" * 32], "the header was not told its cover changed"

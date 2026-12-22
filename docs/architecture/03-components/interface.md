@@ -112,14 +112,14 @@ testing one component.
 
 ## What older versions left
 
-Kroma used to load its interface from the vault, and the vault could hold
-several. All of it is ignored and none of it is removed:
+Kroma used to load its interface from the vault. What that left in people's
+vaults is ignored, and none of it is removed:
 
 | Where | What |
 |---|---|
-| `<vault>/.data/gui/` | installed interfaces, an index and compiled QML. New backups leave the folder out, and never delete one that an older backup holds |
+| `<vault>/.data/gui/` | the installed interface, an index and compiled QML. New backups leave the folder out, and never delete one that an older backup holds |
 | `selected_gui` in `session.json` | the chosen interface |
-| `gui.<other name>` in `settings.json` and `session.json` | other interfaces' settings |
+| `gui.<other name>` in `settings.json` and `session.json` | settings under any other interface's name |
 | `backup_guis` in `settings.json` | whether backups included interfaces |
 | nocturne.kpi and nocturne.kpi.json in a checkout's `gui/` | build products. Ignored by git, by the app and by packaging |
 

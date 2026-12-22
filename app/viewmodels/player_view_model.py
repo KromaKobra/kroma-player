@@ -348,20 +348,14 @@ class PlayerViewModel(QObject):
         self._play_current()
 
     @Slot("QVariantList")
-    def play_from_ids(self, track_ids: list) -> None:
-        """
-        Play tracks from anywhere that is not the queue — library, search,
-        playlist or history rows. They go to the front of the queue in the
-        order given and the first one plays.
-
-        The existing queue survives below them; only the header Play/Shuffle
-        buttons replace it (``replace_queue_and_play``).
-        """
-        self.playEntries([{"id": int(t)} for t in track_ids])
-
-    @Slot("QVariantList")
     def playEntries(self, entries: list) -> None:
-        """Play a block with optional collection provenance, retaining the queue."""
+        """Play tracks from anywhere that is not the queue, retaining the queue.
+
+        Library, search, playlist or history rows, as ``{id, …}`` with optional
+        collection provenance. They go to the front of the queue in the order
+        given and the first one plays; the existing queue survives below them.
+        Only ``replaceQueueAndPlayEntries`` discards it.
+        """
         entries = self._resolve_entry_data(entries)
         if not entries:
             return
@@ -372,18 +366,14 @@ class PlayerViewModel(QObject):
         self._play_current()
 
     @Slot("QVariantList")
-    def replace_queue_and_play(self, track_ids: list) -> None:
-        """Replace the entire queue with the given tracks and start playing.
+    def replaceQueueAndPlayEntries(self, entries: list) -> None:
+        """Replace the entire queue with the given entries and start playing.
 
         The one path that discards a queue, reserved for the deliberate "play
         this whole thing now" gestures: a playlist header's play button, a
         shuffle-all. History is left untouched. No-op if the list resolves to
         no real tracks.
         """
-        self.replaceQueueAndPlayEntries([{"id": int(t)} for t in track_ids])
-
-    @Slot("QVariantList")
-    def replaceQueueAndPlayEntries(self, entries: list) -> None:
         entries = self._resolve_entry_data(entries)
         if not entries or not self._queue_vm:
             return
@@ -395,7 +385,6 @@ class PlayerViewModel(QObject):
         self._queue_vm.refresh_selection()
         self._play_current()
 
-    @Slot(int)
     def load_track(self, track_id: int) -> None:
         """
         Load a track by ID without touching the queue order.
@@ -475,11 +464,6 @@ class PlayerViewModel(QObject):
         current = self.queue_manager.current()
         if current:
             self._load_and_play(current["id"])
-
-    def _resolve_entries(self, track_ids: list) -> list[dict]:
-        """Turn a list of ids into queue entries, dropping ones that no longer
-        resolve. One query rather than one per id."""
-        return self._resolve_entry_data([{"id": int(t)} for t in track_ids])
 
     def _resolve_entry_data(self, entries: list) -> list[dict]:
         ids = [int(entry["id"]) for entry in entries]

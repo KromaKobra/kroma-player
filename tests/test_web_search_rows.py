@@ -87,7 +87,7 @@ def test_web_result_keeps_identity_and_selection(repo, cache, event_bus):
     assert _read(vm, 0, "trackId") is None, "not in the library, so no id"
     assert _read(vm, 0, "isSelected") is False
 
-    vm.setSelected(uid, True)
+    vm.setSelectedExclusive(uid)
     assert _read(vm, 0, "isSelected") is True
 
 

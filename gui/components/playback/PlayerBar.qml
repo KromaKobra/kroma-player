@@ -120,7 +120,7 @@ S.Part {
             C.Label {
                 objectName: "privateSessionIndicator"
                 text: "Private session"
-                visible: typeof activityVM !== "undefined" && activityVM.privateSession
+                visible: activityVM.privateSession
                 color: theme.palette.accent
                 textStyle: "fine"
                 Accessible.name: "Private listening session. History is not being recorded."
@@ -231,8 +231,7 @@ S.Part {
             styleName: "transportButton"
             id: backingButton
             objectName: "backingButton"
-            readonly property bool canMake: typeof backingVM !== "undefined"
-                                            && backingVM.available
+            readonly property bool canMake: backingVM.available
             anchors.verticalCenter: parent.verticalCenter
             iconName: "mic"
             implicitWidth: 32

@@ -119,7 +119,7 @@ def test_whole_library_loads_without_reading_rows(registry):
     _whole_library(search)
 
     assert search.rowCount() == TRACKS
-    assert search.result_count == TRACKS
+    assert search.count == TRACKS
     assert search.data(search.index(0), TITLE) is None, "structure first, rows on demand"
 
     search.flush_now()
@@ -152,9 +152,6 @@ def test_with_no_plugin_there_is_no_source_and_the_library_is_whole(registry):
     assert sources.sources == []
     assert sources.unavailableSources == []
 
-    search.runSearch()
-    assert search.rowCount() == 11, "the library results stayed"
-
     sources.setSource("someone.else/search")
     assert sources.source == "", "a source nothing offers is refused"
     assert sources.rowCount() == 0
@@ -166,7 +163,7 @@ def test_queue_mutations_keep_rows_in_step(registry):
 
     search.query = "Track 003"
     ids = search.trackIds()[:5]
-    queue.append_track_ids(ids)
+    queue.appendEntries([{"id": i} for i in ids])
     queue.flush_now()
 
     assert queue.rowCount() == 5
@@ -223,7 +220,7 @@ def test_play_next_inserts_the_whole_selection_in_order(registry):
     picked = [search.trackIdAt(4), search.trackIdAt(8)]
 
     before = queue.rowCount()
-    queue.insertNext(picked)
+    queue.insertNextEntries([{"id": i} for i in picked])
 
     assert queue.rowCount() == before + 2, "the model counted both rows"
     assert [queue.trackIdAt(1), queue.trackIdAt(2)] == picked
@@ -276,7 +273,7 @@ def _seed_queue(registry, count=10):
 
     _whole_library(search)
     ids = [search.trackIdAt(row) for row in range(count)]
-    queue.append_track_ids(ids)
+    queue.appendEntries([{"id": i} for i in ids])
 
     assert queue.rowCount() == count
     return queue, ids
@@ -623,14 +620,12 @@ def test_export_view_model_starts_inert(registry, tmp_path):
     assert export.format == "opus"
     assert export.formats == ["opus", "mp3"]
     assert export.destination == ""
-    assert export.destinationValid is False
     assert export.canExport is False, "nowhere to write yet"
     assert export.isRunning is False
 
     # QML hands paths over as file:// URLs; the plain path is what gets stored.
     export.destination = tmp_path.as_uri()
     assert export.destination == str(tmp_path).replace("\\", "/")
-    assert export.destinationValid is True
     assert export.canExport is True
 
 
@@ -983,7 +978,7 @@ def test_list_totals_sum_track_durations(registry):
 
     before = queue.rowCount()
     track_id = search.trackIds()[0]
-    queue.append_track_ids([track_id, track_id])
+    queue.appendEntries([{"id": i} for i in [track_id, track_id]])
 
     assert queue.rowCount() == before + 2
     assert queue.totalDuration == (before + 2) * 180, "the same track queued twice counts twice"
@@ -1033,7 +1028,7 @@ def test_shutdown_puts_the_queue_in_the_session_and_the_volume_in_the_settings(r
 
     search.query = "Track 01"
     ids = search.trackIds()[:3]
-    queue.append_track_ids(ids)
+    queue.appendEntries([{"id": i} for i in ids])
     queue.flush_now()
     player.set_volume(0.42)
 

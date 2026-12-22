@@ -86,7 +86,7 @@ sequenceDiagram
     Note over SRC: dropped unless n is still the token it waits on
     SRC->>TS: find_owned(rows)
     Note over SRC: rows the library already has are marked owned
-    SRC-->>QML: modelReset, result_count_changed
+    SRC-->>QML: modelReset, state_changed
 
     QML->>SRC: downloadRow(uid)
     alt nothing can fetch it, or its terms are not agreed

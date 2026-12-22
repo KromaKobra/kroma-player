@@ -714,7 +714,6 @@ Item {
         var shapes = ({})
         var ids = []
         var report = active && TrackSelection.table === root && listVM
-                     && typeof sidebarVM !== "undefined"
         if (listVM && selectedIds.size > 0) {
             var previousRow = -2
             var previousUid = -1
@@ -808,8 +807,7 @@ Item {
         _menuContentId = contentId === undefined ? trackId : contentId
         _menuTrackIds = selectedTrackIds()
         _menuRows = selectedRows()
-        _menuActions = (typeof pluginsVM !== "undefined" && pluginsVM && listVM
-                        && _rowsForMenu().length <= 1)
+        _menuActions = listVM && _rowsForMenu().length <= 1
                        ? pluginsVM.actionsFor("track", listVM, uid) : []
         rowMenu.popup()
     }
@@ -2795,7 +2793,6 @@ Item {
             // And nothing is offered unless an enabled plugin makes them.
             readonly property bool offered: root.mode !== "search"
                                             && root._libraryIdsForMenu().length > 0
-                                            && typeof backingVM !== "undefined"
                                             && backingVM.available
             visible: offered
             height: visible ? implicitHeight : 0
@@ -2966,12 +2963,11 @@ Item {
     // selection, less the row being written right now, which Remove leaves
     // alone. Zero anywhere that is not the import tab.
     //
-    // Guarded and hoisted out of the menu row because `text` and `enabled`
+    // Hoisted out of the menu row because `text` and `enabled`
     // bindings are evaluated for every TrackTable in the app, not only the one
     // on screen, and only one of them has an import list behind it.
     readonly property int _importRemovable:
-        root.statusMode === "import" && typeof importVM !== "undefined"
-        ? importVM.removableSelectedCount : 0
+        root.statusMode === "import" ? importVM.removableSelectedCount : 0
 
     AddToPlaylistDialog {
         id: addToPlaylist

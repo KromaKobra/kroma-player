@@ -687,11 +687,11 @@ def test_named_ones_outlast_the_session(shell, library, compiled):  # noqa: F811
     assert cleared.go("own-1") and cleared.tree() == tree
     cleared.window.close()
     # One file each.
-    disk, package = SettingsStore(), "nocturne"
-    assert json.loads(disk.gui_get(package, KEY))["items"] == kept
-    assert disk.session_gui_get(package, KEY) is None
-    assert disk.gui_get(package, WORKSPACE) is None
-    assert "Mixing" not in disk.session_gui_get(package, WORKSPACE)
+    disk = SettingsStore()
+    assert json.loads(disk.gui_get(KEY))["items"] == kept
+    assert disk.session_gui_get(KEY) is None
+    assert disk.gui_get(WORKSPACE) is None
+    assert "Mixing" not in disk.session_gui_get(WORKSPACE)
 
 
 @pytest.mark.parametrize("raw", ['{"version":3,"items":[{"id":"own-1","name":"Later"}]}', "{", '{"version":1}'])
@@ -737,7 +737,7 @@ def test_a_session_from_before_workspaces(library, compiled):  # noqa: F811
 
 def test_typing_and_playback_carry_on(shell, library):
     shell.store.save(1, LYRICS, "manual", write_tag=False)
-    shell.queue.append_track_ids([1, 2, 3])
+    shell.queue.appendEntries([{"id": i} for i in [1, 2, 3]])
     shell.play(1)
     context = shell.engine.rootContext()
     editor = context.contextProperty("editVM")

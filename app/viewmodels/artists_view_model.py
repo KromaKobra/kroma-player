@@ -143,16 +143,6 @@ class ArtistsViewModel(CollectionListModel):
     def count(self) -> int:
         return len(self._rows)
 
-    @Property(int, notify=counts_changed)
-    def needsAttentionCount(self) -> int:  # noqa: N802 (Qt slot, camelCase for QML)
-        """How many artist names look like several artists run together.
-
-        What a GUI puts a badge on. Never acted upon automatically — see
-        ``ArtistService.propose_split`` for why taking a name apart is always the
-        user's call.
-        """
-        return sum(1 for row in self._rows if row["needs_attention"])
-
     # ------------------------------------------------------------------
     # Ordering
     # ------------------------------------------------------------------

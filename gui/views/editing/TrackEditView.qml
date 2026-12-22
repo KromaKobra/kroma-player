@@ -73,7 +73,7 @@ Item {
     // go() triggers synchronously right after it clears the outgoing page's
     // selection, and again whenever the editor is handed a different track.
     function reportSelection() {
-        if (!active || typeof sidebarVM === "undefined")
+        if (!active)
             return
         sidebarVM.setSelection(editVM.trackId > 0 ? [editVM.trackId] : [])
     }

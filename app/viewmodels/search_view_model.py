@@ -39,7 +39,6 @@ from app.search.search_query import (
     Clause,
     ClauseError,
     clause_to_dict,
-    field_catalog,
     find_conflicts,
     parse_clause,
     parse_clauses,
@@ -88,8 +87,6 @@ class _SearchState:
 class SearchViewModel(TrackListModel):
     """The library search interface and its results list."""
 
-    search_results_changed = Signal()
-    result_count_changed = Signal()
     query_changed = Signal()
     filters_changed = Signal()
     sort_changed = Signal()
@@ -245,17 +242,6 @@ class SearchViewModel(TrackListModel):
     #: What is in the search box. Setting it searches at once, synchronously.
     query = Property(str, _get_query, _set_query, notify=query_changed)
 
-    @Slot()
-    def runSearch(self) -> None:  # noqa: N802
-        """Run the search again, now.
-
-        Not called ``submit``: this class is a ``QAbstractItemModel``, which
-        already has a virtual slot by that name returning ``bool``, and a slot
-        here would override it — Qt then complains about the return value
-        every time it is called.
-        """
-        self._run_library()
-
     def _get_filters(self) -> List[Dict[str, Any]]:
         return [self._describe(clause) for clause in self._clauses]
 
@@ -389,11 +375,6 @@ class SearchViewModel(TrackListModel):
         )
         return remaining
 
-    @Property("QVariantList", constant=True)
-    def filterFields(self) -> List[Dict[str, Any]]:  # noqa: N802
-        """Every field a filter may name: ``[{key, kind, ops, nullable}]``."""
-        return field_catalog()
-
     def _get_sort_field(self) -> str:
         return self._sort_field
 
@@ -446,25 +427,9 @@ class SearchViewModel(TrackListModel):
             return KIND_TRACKS
         return self._kind
 
-    @Slot()
-    def reset(self) -> None:
-        """Back to an empty search of everything: no text, no filters, no order."""
-        self._query = ""
-        self._sort_field, self._sort_ascending, self._kind = "", True, KIND_ALL
-        self._clauses = []
-        self.query_changed.emit()
-        self.filters_changed.emit()
-        self.sort_changed.emit()
-        self.kind_changed.emit()
-        self._run_library()
-
     # ------------------------------------------------------------------
     # What came back
     # ------------------------------------------------------------------
-
-    @Property(int, notify=result_count_changed)
-    def result_count(self) -> int:
-        return len(self._ids)
 
     @Property(str, notify=state_changed)
     def state(self) -> str:
@@ -569,7 +534,7 @@ class SearchViewModel(TrackListModel):
         self._summary, self._kind_counts, self._top_matches = summary, counts, strip
         self._selection = state.selection
         self.set_ids(state.ids, state.uids)
-        self._announce()
+        self.state_changed.emit()
         self.summary_changed.emit()
 
     def _names(self, text: str) -> Dict[str, list]:
@@ -651,25 +616,10 @@ class SearchViewModel(TrackListModel):
         self._recent = ([entry] + kept)[:RECENT_SIZE]
         self.recent_changed.emit()
 
-    @Slot(int)
-    def applyRecent(self, index: int) -> None:  # noqa: N802
-        """Run a remembered search again."""
-        if not 0 <= index < len(self._recent):
-            return
-        entry = self._recent[index]
-        if entry["text"] != self._query:
-            self._query = entry["text"]
-            self.query_changed.emit()
-        self._clauses = parse_clauses(entry["filters"])
-        self.filters_changed.emit()
-        self.kind_changed.emit()
-        self._run_library()
-
     def set_play_buckets(self, mapping) -> None:
         self._library.set_play_buckets(mapping)
 
-    @Slot()
-    def clearRecent(self) -> None:  # noqa: N802
+    def clear_recent(self) -> None:
         if self._recent:
             self._recent = []
             self.recent_changed.emit()
@@ -682,11 +632,6 @@ class SearchViewModel(TrackListModel):
         first = self._next_uid
         self._next_uid += count
         return list(range(first, self._next_uid))
-
-    def _announce(self) -> None:
-        self.search_results_changed.emit()
-        self.result_count_changed.emit()
-        self.state_changed.emit()
 
     # ------------------------------------------------------------------
     # Event bus handlers
@@ -733,7 +678,7 @@ class SearchViewModel(TrackListModel):
                 state.approximate_from -= 1
             self._set_vectors(state.ids, state.uids)
             self.endRemoveRows()
-        self._announce()
+        self.state_changed.emit()
         self.refresh_selection()
 
 
@@ -766,9 +711,8 @@ def _strip_item(kind: str, entry: Any) -> Dict[str, Any]:
 def _name_row(kind: str, entry: Any) -> Dict[str, Any]:
     """An artist, album or playlist as a row of a track list.
 
-    Its name and picture are mirrored onto the track fields a plain delegate
-    already binds, so a GUI that has not learned about `rowKind` shows the
-    name and the artwork rather than an empty row.
+    Its name and picture are mirrored onto the track fields, for whatever reads
+    a row without asking what kind it is.
     """
     mirrored = {"title": entry.name, "coverHash": entry.art}
     if kind == KIND_ARTISTS:
