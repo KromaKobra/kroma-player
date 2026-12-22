@@ -1,5 +1,7 @@
 # Rollout, testing and risks
 
+> **Historical.** Written when the interface was a replaceable package, compiled into one `.kpi` file with a `gui.json` manifest. All of that is gone: the QML in `gui/` ships as plain files ([ADR 0017](../architecture/decisions/0017-kroma-ships-one-interface.md)). What shipped is recorded in the [implementation notes](implementation-notes.md).
+
 Read this to plan the change as a sequence of shippable steps, to know which
 tests move and which to add, and to see every sharp edge in one place.
 
@@ -20,7 +22,7 @@ test that says it is done. Nocturne's `version` in `gui.json` moves with each
 - Raise `PySide6>=6.8` in `requirements.txt`.
 - No QML file imports it yet.
 
-**Exit:** `scripts/build-gui` builds; the app starts from the rebuilt bundle;
+**Exit:** scripts/build-gui builds; the app starts from the rebuilt bundle;
 the existing suite passes unchanged; the import-hygiene test below passes.
 
 ### Phase 1 — the same window, built from panels
@@ -75,7 +77,7 @@ now a panel.
   ([5](05-layouts-and-windows.md#pop-out-windows)).
 - `context: Qt.ApplicationShortcut` on the shortcuts that should work from a
   pop-out.
-- Optionally the `guiVM` slot for frameless pop-outs on Windows.
+- Optionally a slot for frameless pop-outs on Windows.
 
 **Exit:** a popped-out details panel follows the playing track, survives a
 restart (size everywhere, position where the platform allows), and comes home
@@ -135,7 +137,7 @@ resize handle**:
 
 | Test | Pins |
 |---|---|
-| **Import hygiene** (no Qt needed) | No `.qml` under `gui/nocturne` outside `Quilt/` contains an unqualified `import Quilt` or `import Quilt.Style`; only `main.qml` and `components/shell/` import Quilt at all |
+| **Import hygiene** (no Qt needed) | No `.qml` under `gui/` outside `Quilt/` contains an unqualified `import Quilt` or `import Quilt.Style`; only `main.qml` and `components/shell/` import Quilt at all |
 | **Default arrangement** | First launch: `navigation` and `main` open, `details` closed; `saveLayout().main` is a row of the two |
 | **Details round trip** | Player bar toggle, Ctrl+I and `closePanel("details")` all flip `mainWindow.infoOpen`; reopening returns it to the group it left |
 | **Rail collapse** | `nav.toggle()` pins the panel at 64 px; toggling back restores the previous width exactly (the weight is kept) |
@@ -162,7 +164,7 @@ directory, so no test needs an extra import path.
 | Quilt's autosave switched on by mistake | A second, QSettings-backed copy of state outside the vault (ADR 0009) | Leave `autoSaveKey` empty; mention it in review |
 | Opaque colour anywhere in Quilt's chrome | The ambient backdrop disappears behind it | Transparent `background`, `panel`, `tabBar`; check with ambient on |
 | Default pop-out window | Black window (transparent `color`), no backdrop | Always supply `PopoutWindow` before enabling pop-outs |
-| Frameless pop-out on Windows | Loses snapping, taskbar minimise, real maximise | Native frames for pop-outs until the `guiVM` slot exists |
+| Frameless pop-out on Windows | Loses snapping, taskbar minimise, real maximise | Native frames for pop-outs until that slot exists |
 | Main-window `Shortcut`s in a pop-out | Ctrl+I and friends do nothing there | `context: Qt.ApplicationShortcut` where it should work everywhere |
 | Two views wanting one view model | Two artist panels would show the same artist | Only peel out views with their own models; editors and profiles stay in the router |
 | Vendored copy edited in place | Lost at the next sync, never covered by Quilt's tests | All changes upstream first |

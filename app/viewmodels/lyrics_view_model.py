@@ -387,7 +387,7 @@ class LyricsViewModel(QObject):
         each keystroke. That is not an optimisation, it is the only shape that
         works: a per-line setter would have to rewrite the ``QVariantList`` the
         editor's own fields are reading, and Qt destroys a text field's binding
-        the moment somebody types into it. ``docs/GUI_API.md`` states the rule
+        the moment somebody types into it. ``docs/VIEWMODELS.md`` states the rule
         for ``editVM`` and ``TrackEditView.qml`` obeys it with ``syncFields()``;
         this is the same rule with the traffic pointed the other way.
 
@@ -450,7 +450,7 @@ class LyricsViewModel(QObject):
 
         Raises:
             ValueError: naming the first field that is not a timecode. Refused
-                rather than discarded, for the reason ``docs/GUI_API.md`` gives
+                rather than discarded, for the reason ``docs/VIEWMODELS.md`` gives
                 about the track editor: text that cannot be parsed is a
                 mistake to be shown, not a request to clear the field.
         """
@@ -495,9 +495,8 @@ class LyricsViewModel(QObject):
     # ------------------------------------------------------------------
     #
     # Three questions the editor has to answer while a draft is open, and the
-    # only parts of it worth a test. They are published rather than left in
-    # QML so a replacement GUI writing its own editor gets these rules instead
-    # of inventing different ones — and so they can be tested without a window.
+    # only parts of it worth a test. They are slots rather than QML functions so
+    # they can be tested without a window.
     #
     # All three are called on a *commit* — a drop, a button, a paste, Enter in
     # a timecode field — never per keystroke, so none of them threatens the

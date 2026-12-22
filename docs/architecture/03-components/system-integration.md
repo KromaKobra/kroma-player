@@ -121,7 +121,7 @@ Bus name: `org.mpris.MediaPlayer2.kromaplayer`. Two adaptors — `_RootAdaptor` 
 oversight:
 
 > Kroma's queue has no such modes — shuffle is an action that builds a shuffled
-> queue, not a state — and `gui/nocturne/README.md` states the rule this follows:
+> queue, not a state — and `gui/README.md` states the rule this follows:
 > *a control that silently does nothing is worse than no control*.
 
 Both properties are optional in the spec, and clients grey the buttons out when
@@ -202,7 +202,7 @@ find the app's icon. `DESKTOP_FILE_NAME` in `app/main.py` is all three.
 
 ## The native window repair
 
-A GUI declares "I draw my own chrome" by asking for `Qt.FramelessWindowHint`. On
+Nocturne says "I draw my own chrome" by asking for `Qt.FramelessWindowHint`. On
 Windows that hint costs far more than the frame: Qt maps it onto a bare
 `WS_POPUP`, and Windows keys its window management off exactly the style bits
 that removes. The window quietly loses snapping, minimising by taskbar click,
@@ -230,11 +230,10 @@ the window rectangle, which Windows deliberately oversizes by the frame width �
 simpler and more correct than subtracting frame metrics, because it follows the
 taskbar to whichever edge it is on and needs no DPI arithmetic.
 
-**This belongs to the backend rather than to a GUI package** because QML cannot
-reach the native handle, and because every frameless GUI — including ones nobody
-has written yet — needs the same repair. On X11 and Wayland the window manager
+**This belongs to the backend rather than to Nocturne** because QML cannot
+reach the native handle. On X11 and Wayland the window manager
 already drives frameless windows through `startSystemMove` and
-`startSystemResize`, which is what a GUI calls anyway, so **everywhere other than
+`startSystemResize`, which is what Nocturne calls anyway, so **everywhere other than
 Windows this module does nothing.**
 
 ---
@@ -313,8 +312,8 @@ distribution package.
 
 `SOURCE`, `MANAGED` (`/nix/store`, `/usr`, `/opt`, `/snap`, a Flatpak root) and
 `PORTABLE` are ineligible; only `WINDOWS_INSTALLER` and `APPIMAGE` proceed.
-`KROMA_NO_UPDATE` disables the feature entirely, mirroring `KROMA_NO_GUI_BUILD`
-in `app/gui/compiler.py` — one line for a packager to put in a derivation.
+`KROMA_NO_UPDATE` disables the feature entirely — one line for a packager to put
+in a derivation.
 
 **The Windows arm distinguishes an installed copy from an unzipped one by the
 registry, not the path.** A portable zip extracted into

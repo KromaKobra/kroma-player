@@ -247,7 +247,7 @@ Some older project documentation describes a fixed list of YouTube ID columns. T
 
 ## What can't plugins do through the supported API?
 
-- Replace the whole interface, load arbitrary plugin-supplied QML pages, or act as a theme. GUI packages are a separate system. A plugin's “page” here is a declared search-source presentation.
+- Replace the interface, load arbitrary plugin-supplied QML pages, or act as a theme. A plugin's “page” here is a declared search-source presentation.
 - Replace the playback engine, intercept every app function, or add arbitrary new core features. There are only the supported capability types listed above.
 - Add arbitrary database tables, columns, or new entity types. Custom IDs are supported for tracks, artists, and albums; that does not make the entire schema extensible.
 - Turn a context-menu action into an arbitrary backend command. Current actions are website links or copied text.
@@ -350,7 +350,7 @@ These are the main implementation files checked, rather than assumptions about h
 | Provider selection and artwork fallback | `app/plugins/providers.py`: `ProviderRegistry`, `first_artwork()`; `app/importer/fetch.py` |
 | External-ID storage and conflict rules | `app/plugins/external_ids.py`: `write()`, `conflict()`; `app/models/track.py` |
 | Settings persistence | `app/settings/file.py`; `app/settings/store.py` |
-| Settings interface and live source changes | `app/viewmodels/plugins_view_model.py`; `app/viewmodels/search_view_model.py`; `gui/nocturne/views/settings/PluginsTab.qml` |
+| Settings interface and live source changes | `app/viewmodels/plugins_view_model.py`; `app/viewmodels/search_view_model.py`; `gui/views/settings/tabs/PluginsTab.qml` |
 | Existing regression coverage | `tests/test_plugin_install.py`, `tests/test_plugin_manifest.py`, `tests/test_plugin_process.py`, `tests/test_plugin_consent.py`, `tests/test_plugin_toggle_preserves_data.py`, `tests/test_external_ids.py` |
 
 The existing `docs/PLUGIN_API.md` and architecture documents provide additional author-facing details, but their fixed-column ID-storage descriptions lag behind the implementation reviewed here.

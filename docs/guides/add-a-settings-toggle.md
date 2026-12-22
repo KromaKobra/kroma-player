@@ -51,7 +51,6 @@ side of the first one: **session is where you were; settings is how you like it.
 | the download agreement | **settings** — and written atomically |
 | the queue and the history | **session** |
 | window size, which page was open, which pane was showing | **session** |
-| which GUI package to load next | **session** — it names a folder on *this* machine |
 
 The two files have separate blast radii, which is the whole reason they are two:
 deleting `session.json` gives a fresh-looking launch with every preference intact,
@@ -73,14 +72,14 @@ settingsVM.setSessionValue("panel.rightWidth", 320)
 var w = settingsVM.sessionValue("panel.rightWidth", 280)
 ```
 
-The key is placed inside your package's own subtree automatically, writes are
+The key is placed inside Nocturne's own subtree automatically, writes are
 debounced by 750 ms, and the backend stores a value it never interprets.
 
 From a QML `pragma Singleton` — a theme file, typically — `settingsVM` is out of
 reach, because a singleton cannot see root-context properties. Use
 `import Kroma.Settings 1.0` and the `SettingsStore` singleton, which has the same
 slots over the same store. See
-[`settingsVM` in the GUI API](../GUI_API.md#settingsvm--persistence).
+[`settingsVM`](../VIEWMODELS.md#settingsvm--persistence).
 
 **Do not add a backend property for a GUI preference.** The whole point of the
 store is that presentation left the backend without losing persistence, and the
@@ -145,17 +144,16 @@ crossfadeMs = Property(int, _get_crossfade, _set_crossfade,
 ```
 
 **Do not route it through `settingsVM`.** That channel places every key inside
-`gui.<package>` and cannot reach the `app` scope — which is deliberate, and is
-what stops a GUI granting itself the download permission.
+`gui.nocturne` and cannot reach the `app` scope — which is deliberate, and is
+what stops QML granting itself the download permission.
 
 ### 5. Document it
 
-`docs/GUI_API.md`, in the section for that view model. Additive, so no
-`GUI_API_VERSION` bump.
+`docs/VIEWMODELS.md`, in the section for that view model.
 
 ### 6. The GUI
 
-A control in the relevant tab under `gui/nocturne/views/settings/`.
+A control in the relevant tab under `gui/views/settings/`.
 `ToggleSwitch.qml` and `NumberSetting.qml` are the components.
 
 ---
@@ -217,7 +215,7 @@ asking again, the scope a GUI cannot write, and every gate.
 - [ ] Typed property with coercion and clamping
 - [ ] Constructed in `create_service_registry()`, if the module is new
 - [ ] Property pair on the owning view model
-- [ ] `docs/GUI_API.md`
+- [ ] `docs/VIEWMODELS.md`
 - [ ] A control in the GUI's settings tab
 - [ ] `tests/test_settings_tabs.py`
 - [ ] `scripts/check-docs` passes

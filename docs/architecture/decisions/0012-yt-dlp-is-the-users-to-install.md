@@ -146,4 +146,4 @@ wrong only in the safe direction.
 - [system-integration](../03-components/system-integration.md) — `binaries.py`
 - [Degradation](../cross-cutting/degradation.md) — what "no yt-dlp" and "a yt-dlp too old" each disable
 - [search-and-download](../04-workflows/search-and-download.md) — the path an invocation sits on
-- [GUI API](../../GUI_API.md) — `dependenciesVM`, and what changed in version 10
+- [VIEWMODELS.md](../../VIEWMODELS.md) — `dependenciesVM`

@@ -37,7 +37,7 @@ where it owns the files, and nowhere else.
   `/opt`, `/snap`, a Flatpak root), and `PORTABLE` are all **ineligible**, with a
   sentence saying which and what to do instead. Only `WINDOWS_INSTALLER` and
   `APPIMAGE` proceed. `KROMA_NO_UPDATE` disables the feature entirely, in one
-  line a packager can put in a derivation — mirroring `KROMA_NO_GUI_BUILD`.
+  line a packager can put in a derivation.
 - **Stable channel only.** A draft or prerelease is skipped. That one condition
   is the whole channel policy: nothing to configure, and no way to end up on a
   channel you did not choose.
@@ -194,4 +194,4 @@ number that decides whether a binary is safe to execute. It also leaves
 - [Degradation](../cross-cutting/degradation.md) — no network, and an install Kroma does not own
 - [Versioning](../cross-cutting/versioning.md) — the `APP_VERSION` ↔ tag ↔ changelog rule
 - [update-the-application](../04-workflows/update-the-application.md) — the workflow end to end
-- [GUI API](../../GUI_API.md) — `updatesVM`, and what changed in version 11
+- [VIEWMODELS.md](../../VIEWMODELS.md) — `updatesVM`

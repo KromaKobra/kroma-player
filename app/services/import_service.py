@@ -140,8 +140,8 @@ class ImportAnalysis:
     def candidates(self, use_filename_fallback: bool) -> List[ProbedFile]:
         """Files imported when no container has been excluded.
 
-        The pre-card shape of :meth:`selection`, kept because ``chooseMetadata``
-        is still part of the GUI API and answers only the fallback question.
+        The pre-card shape of :meth:`selection`, kept for ``chooseMetadata``,
+        which answers only the fallback question.
         """
         return self.selection(use_filename_fallback)
 

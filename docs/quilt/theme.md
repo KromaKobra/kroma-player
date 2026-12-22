@@ -1,6 +1,6 @@
 # The Nocturne theme
 
-Kroma's GUI is a Quilt application, and Nocturne is the Quilt theme it wears. This guide covers how the theme is put together, how a component uses it, and how to check it. To change a colour, a size or the look of one kind of part, go straight to the [Nocturne module guide](../../gui/nocturne/Nocturne/README.md): it says which file to open for each, and how to add a kind, a text style, a colour or an icon.
+Kroma's GUI is a Quilt application, and Nocturne is the Quilt theme it wears. This guide covers how the theme is put together, how a component uses it, and how to check it. To change a colour, a size or the look of one kind of part, go straight to the [Nocturne module guide](../../gui/Nocturne/README.md): it says which file to open for each, and how to add a kind, a text style, a colour or an icon.
 
 Install the [native modules](native.md) before launching the GUI. [The theme migration](theme-migration.md) records how the GUI got here.
 
@@ -21,19 +21,19 @@ Offscreen captures use Qt's software renderer, which leaves Quilt's icons, knobs
 
 ## How it is put together
 
-The theme lives in `gui/nocturne/Nocturne/`, laid out like the themes Quilt ships (`quilt/themes/Soft`).
+The theme lives in `gui/Nocturne/`, laid out like the themes Quilt ships (`quilt/themes/Soft`).
 
 | File | What it holds |
 |---|---|
-| [Nocturne.qml](../../gui/nocturne/Nocturne/Nocturne.qml) | The `ThemeSpec`: both palettes, type, sizes, timings, fonts, glyphs, and which Look draws the parts. |
-| [NocturneDark.qml](../../gui/nocturne/Nocturne/NocturneDark.qml), [NocturneLight.qml](../../gui/nocturne/Nocturne/NocturneLight.qml) | Every colour in each mode. |
-| [NocturneColors.qml](../../gui/nocturne/Nocturne/NocturneColors.qml) | What both palettes share: the colours worked out from others, and the ones only Nocturne's Look uses (`look.tokens`). |
-| [Accents.qml](../../gui/nocturne/Nocturne/Accents.qml) | The six accent presets, each as a pair for dark and a pair for light. |
-| [NocturneLook.qml](../../gui/nocturne/Nocturne/NocturneLook.qml) | The index: which style file draws each of Quilt's kinds and each of Nocturne's named kinds, and the text styles. |
-| [look/](../../gui/nocturne/Nocturne/look/) | One `S.PartStyle` per kind, and the painters for the ambient backdrop and the sidebars' material. |
-| [Icons.js](../../gui/nocturne/Nocturne/Icons.js) | Every glyph, as SVG markup on a 24-unit grid. |
-| [Appearance.qml](../../gui/nocturne/App/Appearance.qml) | Not part of the theme: the listener's choices. It makes the specs and binds Quilt to them. |
-| [QuiltPreview.qml](../../gui/nocturne/previews/QuiltPreview.qml), [QuiltShowcase.qml](../../gui/nocturne/previews/QuiltShowcase.qml) | The two development windows above. `main.qml` loads neither. |
+| [Nocturne.qml](../../gui/Nocturne/Nocturne.qml) | The `ThemeSpec`: both palettes, type, sizes, timings, fonts, glyphs, and which Look draws the parts. |
+| [NocturneDark.qml](../../gui/Nocturne/NocturneDark.qml), [NocturneLight.qml](../../gui/Nocturne/NocturneLight.qml) | Every colour in each mode. |
+| [NocturneColors.qml](../../gui/Nocturne/NocturneColors.qml) | What both palettes share: the colours worked out from others, and the ones only Nocturne's Look uses (`look.tokens`). |
+| [Accents.qml](../../gui/Nocturne/Accents.qml) | The six accent presets, each as a pair for dark and a pair for light. |
+| [NocturneLook.qml](../../gui/Nocturne/NocturneLook.qml) | The index: which style file draws each of Quilt's kinds and each of Nocturne's named kinds, and the text styles. |
+| [look/](../../gui/Nocturne/look/) | One `S.PartStyle` per kind, and the painters for the ambient backdrop and the sidebars' material. |
+| [Icons.js](../../gui/Nocturne/Icons.js) | Every glyph, as SVG markup on a 24-unit grid. |
+| [Appearance.qml](../../gui/App/Appearance.qml) | Not part of the theme: the listener's choices. It makes the specs and binds Quilt to them. |
+| [QuiltPreview.qml](../../gui/previews/QuiltPreview.qml), [QuiltShowcase.qml](../../gui/previews/QuiltShowcase.qml) | The two development windows above. `main.qml` loads neither. |
 
 `Appearance` makes three specs from `Nocturne.qml` and keeps them for the life of the engine:
 

@@ -9,7 +9,7 @@ a variation on it and assumes it.
 
 ## 1. Trigger
 
-`gui/nocturne/views/ImportView.qml`:
+`gui/views/importing/ImportView.qml`:
 
 ```qml
 onAccepted: importVM.analyzeCsv(selectedFile)

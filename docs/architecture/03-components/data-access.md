@@ -345,7 +345,7 @@ themselves. `artistId`, `albumId` and `playlistId` are filter-only and absent
 from the field catalog: a track credits a *set* of artists, so there is no
 scalar for a delegate to read. They exist so a GUI can ask for one artist's
 catalogue with an ordinary `TrackQuery` — which is exactly what
-`gui/nocturne/views/library/ArtistView.qml` does.
+`gui/views/library/ArtistView.qml` does.
 
 `_apply_sort()` lowers string columns so sorting is case-insensitive, puts rows
 with no value **last in both directions** (`sort_unknown_last()`), and appends

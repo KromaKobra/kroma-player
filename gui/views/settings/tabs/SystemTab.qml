@@ -165,10 +165,9 @@ SettingsPane {
     // ================================================= kroma player
     // Whether this build is the current one, and one button to make it so.
     //
-    // Every reference is guarded with `typeof updatesVM !== "undefined"` — the
-    // property arrived in GUI API 11, and this package still has to load on a
-    // backend that predates it. On such a backend the whole section is absent
-    // rather than broken, which is the same bargain every other tab makes.
+    // Every reference is guarded with `typeof updatesVM !== "undefined"`, so a
+    // test or a preview can load this page without the whole backend. The section
+    // is then absent rather than broken, as in every other tab.
     SettingsGroup {
         title: "App updates"
         keywords: "version release upgrade backup"

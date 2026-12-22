@@ -10,7 +10,7 @@ coming out — or what happens to everything else in the queue when it does.
 
 ## 1. Trigger
 
-`gui/nocturne/components/tracks/TrackTable.qml`, in `playRows()`:
+`gui/components/tracks/TrackTable.qml`, in `playRows()`:
 
 ```qml
 if (mode === "queue")

@@ -29,7 +29,7 @@ Done. `SCALAR` fields all arrive in one `SELECT`, so this costs nothing extra to
 read.
 
 **Declaration order fixes the role numbers, so only ever append.** Inserting
-renumbers every field after it, and any GUI that cached numbers breaks silently.
+renumbers every field after it, and any QML that cached numbers breaks silently.
 
 ### B. The column does not exist yet
 
@@ -110,7 +110,7 @@ plus three things:
 2. a branch in `clause_expr()` in `app/repositories/track_filters.py` — for a
    plain column, add it to `_SCALARS` and to the matching branch — and to
    `known_expr()` if it can be missing;
-3. its wording in `gui/nocturne/components/search/Filters.js`, which is where
+3. its wording in `gui/components/search/Filters.js`, which is where
    "is above" and "released after" live.
 
 The operators a GUI offers come from the spec, through `libraryVM.filterFields`
@@ -128,14 +128,13 @@ A filter-only field — one with no scalar for a delegate to read, like
 
 ## The GUI side
 
-Nothing in the backend names, labels, colours or measures a column. A GUI reads
-the catalog from `libraryVM.fields` and decides for itself.
+Nothing in the backend names, labels, colours or measures a column. The GUI
+reads the catalog from `libraryVM.fields` and decides for itself.
 
-In Nocturne specifically: `gui/nocturne/components/TrackColumns.js` holds the
-column definitions, and `gui/nocturne/components/TrackColumnLayout.qml` lays them
-out. Add an entry there with a label and a width.
+`gui/components/tracks/TrackColumns.js` holds the column definitions, and
+`gui/components/tracks/TrackColumnLayout.qml` lays them out. Add an entry there with a label and a width.
 
-Roles are read **by name** through `roleNames()`. A GUI that hardcoded
+Roles are read **by name** through `roleNames()`. QML that hardcoded
 `Qt.UserRole + 15` would break the day a field is inserted, which is the other
 reason `FIELDS` is append-only.
 
@@ -151,7 +150,7 @@ If the track editor should be able to change it:
    field;
 3. `_FIELD_TO_TAG` in `app/services/track_service.py`, so the edit mirrors into
    the Opus file's Vorbis comments;
-4. `docs/GUI_API.md`.
+4. `docs/VIEWMODELS.md`.
 
 Skip step 3 only if the value genuinely has no place in an audio file.
 
@@ -180,6 +179,6 @@ costs one query per tier is only testable by counting.
 - [ ] `_FIELD_LIST` spec, `clause_expr()` branch and `Filters.js` wording, if filterable
 - [ ] Sort join aliased, if sorting needs one
 - [ ] `_FIELD_TO_TAG` and `_PARSERS`, if editable
-- [ ] `docs/GUI_API.md`, if the editor changed
+- [ ] `docs/VIEWMODELS.md`, if the editor changed
 - [ ] Tests
 - [ ] `scripts/check-docs` passes

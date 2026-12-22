@@ -93,7 +93,7 @@ Registered by `_register_qml_types()` in `app/main.py` under
 `trackIdAt()`, `rowOfTrackId()`, `trackIds()`, and the selection slots. Roles are
 read **by name** through `roleNames()`; the numbers are not part of the contract.
 
-The full QML-facing surface is in `docs/GUI_API.md` — this document covers what
+The full QML-facing surface is in `docs/VIEWMODELS.md` — this document covers what
 happens after the call lands.
 
 ### To Python
@@ -135,11 +135,11 @@ wanting three browse panes, an album grid or an audiobook shelf declares three
 The cost of being QML-instantiable is that it must be default-constructible —
 QML cannot pass it a repository. Hence `context.py`:
 
-> the services are parked here once, during bootstrap, and every `TrackQuery` a
-> GUI declares resolves through this module.
+> the services are parked here once, during bootstrap, and every `TrackQuery`
+> that QML declares resolves through this module.
 
 It is the only global in the package and it is deliberate. The alternative is
-threading a service object through every GUI's QML tree, which would put backend
+threading a service object through the whole QML tree, which would put backend
 plumbing back into the thing this design exists to keep free of it.
 
 **The first query is scheduled, not run.** When QML is constructing the object it
@@ -292,7 +292,7 @@ serves them from its own data through `row_value()` and `local_value()`.
 on it rather than inferring from a missing `trackId`, which is also true of an
 undownloaded web result.
 
-Role numbers are **not part of the GUI API**. A GUI reads roles by name via
+**QML never uses role numbers.** It reads roles by name via
 `roleNames()`; one that hardcoded `Qt.UserRole + 15` would break silently the day
 a field is inserted.
 
@@ -400,7 +400,7 @@ synchronous read.
 
 | Invariant | Enforced by | Breaks how |
 |---|---|---|
-| `FIELDS` is append-only | Convention, and a comment | Inserting a field renumbers every role after it; any GUI caching numbers breaks silently |
+| `FIELDS` is append-only | Convention, and a comment | Inserting a field renumbers every role after it; any QML caching numbers breaks silently |
 | No I/O inside `data()` | Convention | Lists stutter |
 | No `dataChanged` inside `data()` | The flush timer | Re-entrant paint |
 | A tier fills atomically | `_fetch_tier()` merging a whole tier at once | `get()` can no longer tell a miss from a NULL |

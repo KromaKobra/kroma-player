@@ -40,7 +40,7 @@ Your library lives in one folder, called a vault. Imported songs are copied ther
 
 ## Colors
 
-The interface follows the cover art of the playing track, in dark or light mode. You can also pick one accent color, or [replace the interface entirely](docs/GUI_API.md).
+The interface follows the cover art of the playing track, in dark or light mode. You can also pick one accent color.
 
 | Sunset cover | Teal cover | Forest cover, light mode |
 | :---: | :---: | :---: |
@@ -71,7 +71,6 @@ Stuck? See the [install guide](docs/install.md).
 | Update, uninstall or find my files | [Install guide](docs/install.md) |
 | Arrange panels and save workspaces | [Workspace guide](docs/quilt/shell/README.md) |
 | Write a plugin | [Plugin API](docs/PLUGIN_API.md) |
-| Make my own interface | [GUI API](docs/GUI_API.md) |
 | Build it from source | [Build guide](docs/building.md) |
 | Understand the code | [Documentation](docs/README.md) |
 | Report a bug or request a feature | [Issues](https://github.com/KromaKobra/kroma-player/issues) |
@@ -83,4 +82,4 @@ Bug reports and pull requests are welcome. [CONTRIBUTING.md](CONTRIBUTING.md) sh
 
 ## License
 
-Kroma Player's code is open source under the [MIT License](LICENSE). The downloads also include libraries with their own licenses, such as [mutagen](https://github.com/quodlibet/mutagen) (GPL) and [Qt](https://www.qt.io/licensing/open-source-lgpl-obligations) (LGPL), and the [Barlow](https://github.com/jpt/barlow) font ([SIL Open Font License](gui/nocturne/Nocturne/fonts/OFL.txt)).
+Kroma Player's code is open source under the [MIT License](LICENSE). The downloads also include libraries with their own licenses, such as [mutagen](https://github.com/quodlibet/mutagen) (GPL) and [Qt](https://www.qt.io/licensing/open-source-lgpl-obligations) (LGPL), and the [Barlow](https://github.com/jpt/barlow) font ([SIL Open Font License](gui/Nocturne/fonts/OFL.txt)).

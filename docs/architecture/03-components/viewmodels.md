@@ -1,13 +1,14 @@
 # ViewModels — `app/viewmodels/`
 
-Read this if you are adding, changing, or trying to find a view model. **This
-layer is the GUI API**, so a change here is a change to a versioned contract.
+Read this if you are adding, changing, or trying to find a view model. This
+layer is everything Nocturne can call, so a change here usually comes with a
+change under `gui/`.
 
 **Prerequisites:** [Components](README.md) ·
 [Dependency injection](../cross-cutting/dependency-injection.md).
 
 The QML-facing surface — every property, slot, signal and role — is
-`docs/GUI_API.md`. This document is what happens after the call lands, and the
+`docs/VIEWMODELS.md`. This document is what happens after the call lands, and the
 shapes those objects come in.
 
 ---
@@ -20,14 +21,16 @@ live in services or in `app/settings/`) and no SQL (that lives in repositories).
 
 ---
 
-## The contract
+## What QML sees
 
-`CONTEXT_PROPERTIES` in `app/main.py` maps QML names to registry names and **is**
-the object half of the GUI API:
+`CONTEXT_PROPERTIES` in `app/main.py` maps the names QML uses to registry names:
 
 | QML name | Class | Shape |
 |---|---|---|
+| `homeVM` | `HomeViewModel` | State object |
+| `activityVM` | `ActivityViewModel` | State object |
 | `playerVM` | `PlayerViewModel` | State object |
+| `artworkPaletteVM` | `ArtworkPaletteViewModel` | State object |
 | `queueVM` | `QueueViewModel` | Track list |
 | `historyVM` | `HistoryViewModel` | Track list |
 | `searchVM` | `SearchViewModel` | Track list |
@@ -43,10 +46,10 @@ the object half of the GUI API:
 | `artistVM` | `ArtistEditViewModel` | Editor |
 | `albumVM` | `AlbumEditViewModel` | Editor |
 | `sidebarVM` | `SidebarViewModel` | State object |
+| `pinsVM` | `PinsViewModel` | State object |
 | `lyricVM` | `LyricsViewModel` | State object |
 | `databaseVM` | `DatabaseViewModel` | State object |
 | `libraryVM` | `LibraryViewModel` | State object |
-| `guiVM` | `GuiViewModel` | State object |
 | `settingsVM` | `SettingsViewModel` | Store façade |
 | `pluginsVM` | `PluginsViewModel` | State object, over the plugin host |
 | `exportVM` | `ExportViewModel` | Job runner |
@@ -54,12 +57,13 @@ the object half of the GUI API:
 | `dependenciesVM` | `DependenciesViewModel` | State object |
 | `updatesVM` | `UpdatesViewModel` | Job runner |
 
-**Adding an entry is a compatible change. Removing or renaming one requires a
-`GUI_API_VERSION` bump** in `app/gui/gui_paths.py`.
+These names are internal. Renaming one means changing it here, in the QML that
+uses it and in the documents, in one commit. There is no version to bump and
+nobody outside the repository to warn.
 
 `scripts/check-docs` fails if a name appears in `CONTEXT_PROPERTIES` and nowhere
-under `docs/architecture/03-components/`, which is what stops a view model being
-added without documentation.
+under `docs/architecture/03-components/`, or nowhere in `docs/VIEWMODELS.md`,
+which is what stops a view model being added without documentation.
 
 ---
 
@@ -83,7 +87,7 @@ flowchart TB
     d["exportVM · backupVM · backingVM · updatesVM"]
   end
   subgraph so["State objects — properties over a service"]
-    e["playerVM · sidebarVM · lyricVM · databaseVM<br/>libraryVM · guiVM · dependenciesVM · pluginsVM"]
+    e["homeVM · activityVM · playerVM · artworkPaletteVM · sidebarVM · pinsVM<br/>lyricVM · databaseVM · libraryVM · dependenciesVM · pluginsVM"]
   end
   subgraph sf["Store façades"]
     f["settingsVM"]
@@ -94,7 +98,7 @@ flowchart TB
 
 Subclass `TrackListModel` and get demand-driven loading, the shared row cache,
 selection, `count` and `totalDuration` for free. They exist as named objects —
-rather than as a `TrackQuery` a GUI declares — when the **backend owns the
+rather than as a `TrackQuery` QML declares — when the **backend owns the
 list**: the queue and history are playback state, a search result is the outcome
 of a call, an open playlist is a selection the backend made.
 
@@ -115,7 +119,7 @@ base class**. `SearchViewModel` searches the library: its tracks read through
 the cache, while its artist, album and playlist rows are served from the
 model's own data through `local_value()` and `row_value()`, because none is a
 `tracks` row. Under the default `kind`, `all`, the list is tracks only and the
-names ride beside it in `topMatches`; a GUI asks for rows of another kind by
+names ride beside it in `topMatches`; a page asks for rows of another kind by
 setting `kind`, so it never receives a row it did not ask for. What a search
 *means* is [search](search.md).
 
@@ -183,7 +187,7 @@ Both subscribe to a deletion event and clear themselves if the entity they hold
 goes away.
 
 **Two open pages share one editor.** `app/viewmodels/library_types.py` has
-read-only counterparts that a GUI can create per page: `LibraryArtist`,
+read-only counterparts that QML can create per page: `LibraryArtist`,
 `LibraryAlbum`, `AlbumTracks` and `PlaylistTracks`. They leave editing out on
 purpose. A second editor for a record would mean two unsaved versions of it, and
 the later save would undo the earlier one.
@@ -223,20 +227,20 @@ the largest and is really the playback controller;
 [play-a-track](../04-workflows/play-a-track.md) covers it properly.
 
 `LibraryViewModel` is the counterpart to the `TrackQuery` QML type: the type lets
-a GUI declare a list, this object tells it what it can put in one. **Deliberately
+QML declare a list, this object tells it what it can put in one. **Deliberately
 absent**: labels, colours, widths, icons, renderers, and any notion of a column.
 
-`PluginsViewModel` is the GUI's whole view of plugins, and its shape is the
+`PluginsViewModel` is QML's whole view of plugins, and its shape is the
 point: nothing on it can mark a plugin as agreed to except `acceptConsent()`,
-which a GUI is expected to call only after showing the text that
-`consent_required` handed it. That is the one thing it trusts a frontend to do,
+which QML is expected to call only after showing the text that
+`consent_required` handed it. That is the one thing it trusts the interface to do,
 and it is unavoidable: the terms have to be displayed by whatever is drawing the
 screen. Everything else it exposes is a slot a plugin fills — import sources,
 row actions resolved to a URL or a string, whether anything can fetch or
-identify — so a GUI can draw plugin features without naming a plugin. See
+identify — so QML can draw plugin features without naming a plugin. See
 [plugins](plugins.md).
 
-`SettingsViewModel` places every key it is handed inside its own package's
+`SettingsViewModel` places every key it is handed inside Nocturne's own
 subtree, through `SettingsStore.gui_set()` — structural containment rather than a
 string prefix, which is what makes it unable to reach the `app` or `plugins`
 scopes, where the plugin agreements live. It carries two pairs, one per document: `value` /
@@ -253,7 +257,7 @@ collaborators passed in — **no view model calls `registry.get_service()`.**
 
 ## Depended on by
 
-The GUI package, over the context-property boundary. And `MprisService`, which is
+Nocturne, over the context-property boundary. And `MprisService`, which is
 a second front-end onto `PlayerViewModel` spoken over D-Bus.
 
 ---
@@ -285,14 +289,14 @@ line is gone.
 
 | Invariant | Why |
 |---|---|
-| `CONTEXT_PROPERTIES` is append-only within an API version | Removing or renaming one breaks every GUI written against it |
-| Role numbers are never part of the contract | A GUI reads roles by name through `roleNames()` |
+| Renaming anything QML reads changes `gui/` in the same commit | QML looks names up while it runs, so a missed one is a blank field and not an error at startup |
+| QML never uses role numbers | It reads roles by name through `roleNames()`, and the numbers move when a field is added |
 | A view model does not reach the registry | It is dependency injection, not a service locator |
 | Long work goes on a worker | A synchronous network call in a slot freezes the window |
 | A worker never touches the shared session | Snapshot on the UI thread, or serialise the writers |
 | An editor stages | Otherwise `isDirty` is a guess and a save rewrites untouched fields |
 | Selection is keyed by `uid` | The same track can appear twice in a queue |
-| Nothing here interprets a GUI's settings | `settingsVM` stores strings and must never grow code that knows what they mean |
+| Nothing here interprets Nocturne's settings | `settingsVM` stores strings and must never grow code that knows what they mean |
 
 ---
 
@@ -303,13 +307,12 @@ line is gone.
 Full recipe: [Add a ViewModel](../../guides/add-a-viewmodel.md). In summary —
 pick one of the five shapes above, construct it in `create_service_registry()`
 after its dependencies, register it, add it to `CONTEXT_PROPERTIES`, document it
-here and in `docs/GUI_API.md`, and add a case to `tests/test_wiring.py`.
+here and in `docs/VIEWMODELS.md`, and add a case to `tests/test_wiring.py`.
 
 ### Add a property or slot to an existing one
 
-Additive, so no version bump. Add it to `docs/GUI_API.md` in the same commit —
-that file is the contract, and a GUI author has no other way to learn the
-property exists.
+Add it to `docs/VIEWMODELS.md` in the same commit. That file is where somebody
+working in QML looks to learn that it exists and what it means.
 
 ### Add a long-running action
 
@@ -325,11 +328,12 @@ they are not, and there are few of them, a reset-on-change
 `QAbstractListModel` is the established answer and `ArtistsViewModel` is the
 model to copy.
 
-### Remove or rename something in the contract
+### Remove or rename something QML uses
 
-Bump `GUI_API_VERSION` in `app/gui/gui_paths.py`, and consider whether
-`MIN_GUI_API_VERSION` should move with it. Raising the minimum stops older GUIs
-loading, and `incompatibility_reason()` is what tells their user why.
+Search `gui/` for the name, change both sides together, and update
+`docs/VIEWMODELS.md`. `tests/test_nocturne_loads.py` catches a name that is read
+while the window loads. One that is read later, from a dialog or a menu, needs a
+look by hand.
 
 ---
 
@@ -349,7 +353,6 @@ loading, and `incompatibility_reason()` is what tells their user why.
 | `tests/test_updates_view_model.py` | `updatesVM` — the phase machine, the 24 h gate, and the three refusals |
 | `tests/test_settings_tabs.py` | `settingsVM` and the façades behind it |
 | `tests/test_plugin_consent.py`, `tests/test_plugin_install.py` | `pluginsVM`'s backend, and that consent cannot be reached any other way |
-| `tests/test_gui_packages.py` | `guiVM` |
 | `tests/test_separation_backend.py` | `backingVM` |
 | `tests/test_playlist_ordering.py` | `playlistsVM`, `playlistTracksVM` |
 | `tests/test_album_ordering.py`, `tests/test_albums.py` | `albumsVM`, `albumVM`, `albumTracksVM` |

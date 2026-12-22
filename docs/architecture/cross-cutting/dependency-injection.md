@@ -21,7 +21,7 @@ No container framework, no decorators, no lazy resolution, no cycles. Everything
 is constructed eagerly, once, in one function —
 `create_service_registry()` — and handed its collaborators as constructor
 arguments. `get_service()` is used for lookup only at the edges: `app/main.py`
-pulling out the resolved GUI, the cover provider and the view models, and
+pulling out the cover provider and the view models, and
 `persist_app_state()` finding the three things that must be shut down.
 
 That is the whole framework. What is worth documenting is not the mechanism but
@@ -51,10 +51,9 @@ flowchart TB
   rowcache[("TrackRowCache")]
   ctx["set_library_context()"]
   audio["QtMultimediaBackend"]
-  gui["GUI: install, then resolve"]
   store["SettingsStore + six typed façades"]
   queue["QueueManager<br/><i>then restore queue and history</i>"]
-  vms["Twenty-one ViewModels"]
+  vms["ViewModels"]
 
   db --> repos
   bus --> bts
@@ -67,7 +66,6 @@ flowchart TB
   repos --> rowcache
   rowcache --> ctx
   bus --> ctx
-  gui --> store
   store -->|"playback policy<br/>lives in the store"| queue
   store -->|"which plugins are on,<br/>and agreed to"| host
   host --> vms
@@ -116,9 +114,6 @@ its constructor, so that the **first** track to play comes out at the saved
 volume, through the chosen device, rather than at whatever the output defaults
 to.
 
-`SettingsStore` itself is constructed after the GUI is resolved, because a GUI's
-keys are namespaced under its package name.
-
 ### 4. Queue and history restored before the view models
 
 `QueueManager` is filled from the saved id lists *before* `QueueViewModel` and
@@ -141,32 +136,27 @@ return [{"id": tid} for tid in ids if tid in existing]
 Ids that no longer resolve are dropped silently, which is how a queue survives
 tracks being deleted between sessions.
 
-### 5. The library context before `qmlRegisterType`
-
-`set_library_context()` is called inside `create_service_registry()`;
-`_register_qml_types()` is called by `app/main.py` afterwards, with a comment
-saying why:
-
-> Types a GUI can declare for itself. Registered after the registry is built so
-> the library context they resolve through is already installed.
-
-It also has a deadline on the other side: **before the `QQmlApplicationEngine`
-is created.** An engine that exists when a type or singleton is registered does
-not reliably see it, and the failure points somewhere else entirely — Nocturne's
-`Theme` imports `Kroma.Settings` and dies with *Cannot assign object of type
-"QtObject" to property of type "QObject\*"*, so the window never opens and the
-log blames a line that has not changed. Image providers are the opposite: they
-are added to an engine, so they come after it.
+### 5. The library context before the interface loads
 
 A `TrackQuery` is instantiated **by QML**, so it cannot be handed a repository.
-It reaches `library_context()` in its constructor, and QML can construct one the
-moment the type is registered. `library_context()` raises rather than returning
+It reaches `library_context()` in its constructor, so `set_library_context()` is
+called inside `create_service_registry()`, before any QML that could construct
+one has loaded. `library_context()` raises rather than returning
 `None` when nothing is installed, because a wiring bug should fail loudly rather
 than produce a silently empty list.
 
 This module global is the only one in the library core. The alternative is
-threading a service object through every GUI's QML tree, which would put backend
+threading a service object through the whole QML tree, which would put backend
 plumbing back into the thing the design is trying to keep free of it.
+
+**The QML types themselves are registered long before the registry**, because
+they have a deadline of their own: before the *first* QML engine in the process,
+which is the vault setup window's. An engine that exists when a type is
+registered does not reliably see it, and the failure points somewhere else
+entirely. `_register_qml_types()` in `app/main.py` runs first with no registry,
+and a second time to point the settings singleton at its store. Its docstring
+has the details. Image providers are the opposite: they are added to an engine,
+so they come after it.
 
 ---
 
@@ -242,10 +232,10 @@ registry half is:
 2. `registry.register('my_view_model', vm)`.
 3. Add `"myVM": "my_view_model"` to `CONTEXT_PROPERTIES` in `app/main.py`.
 4. Document it under `docs/architecture/03-components/` — `scripts/check-docs`
-   fails until you do — and add it to `docs/GUI_API.md`.
+   fails until you do — and add it to `docs/VIEWMODELS.md`.
 
-Adding an entry to `CONTEXT_PROPERTIES` is a **compatible** change. Removing or
-renaming one requires a `GUI_API_VERSION` bump in `app/gui/gui_paths.py`.
+Removing or renaming an entry in `CONTEXT_PROPERTIES` means changing the QML
+under `gui/` that uses it in the same commit.
 
 ### Changing construction order
 

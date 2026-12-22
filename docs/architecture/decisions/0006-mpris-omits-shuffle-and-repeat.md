@@ -26,7 +26,7 @@ not keep, or accepting a `Set` and doing nothing with it.
 `TrackList` and `Playlists` are not implemented either, and `HasTrackList` is
 false accordingly.
 
-The rule this follows is stated in `gui/nocturne/README.md`:
+The rule this follows is stated in `gui/README.md`:
 
 > **A control that silently does nothing is worse than no control.**
 
@@ -86,4 +86,4 @@ not done.
 
 - [system-integration](../03-components/system-integration.md#deliberate-omissions)
 - [play-a-track](../04-workflows/play-a-track.md#add-a-playback-mode-shuffle-repeat)
-- `gui/nocturne/README.md` — where the rule is stated
+- `gui/README.md` — where the rule is stated

@@ -3,8 +3,13 @@
 **Status:** Accepted · **Date:** 2026-09
 **Affects:** `app/session.py`, `app/settings/document.py`, `app/settings/file.py`,
 `app/settings/store.py`, `app/viewmodels/settings_view_model.py`,
-`app/viewmodels/gui_view_model.py`, `app/bootstrap.py`, `app/main.py`,
-`app/gui/installer.py`, `app/backup/layout.py`, and Nocturne's `Theme.qml` (since replaced by `gui/nocturne/App/Appearance.qml`, `ViewPrefs.qml` and `Session.qml`)
+`app/bootstrap.py`, `app/main.py`, `app/backup/layout.py`, and Nocturne's `Theme.qml` (since replaced by `gui/App/Appearance.qml`, `ViewPrefs.qml` and `Session.qml`)
+
+> **Since [ADR 0017](0017-kroma-ships-one-interface.md) (2026-12)** there is one
+> interface. The two files, their shape and the boundary below are unchanged.
+> What went is everything about *which* interface: the `selected_gui` key, the
+> package manifest that named the scope, and the installer. The scope is now the
+> constant `gui.nocturne`.
 
 ## Context
 
@@ -19,14 +24,14 @@ lifetime and one blast radius. `load_session()` returns `{}` on **any** error, s
 a torn write to the queue also revoked the download agreement and forgot which
 drive backups went to.
 
-**Nocturne kept its look in a `nocturne.ini`** inside `gui/nocturne/` — a QSettings file
+**Nocturne kept its look in a `nocturne.ini`** inside `gui/` — a QSettings file
 written by a QML `Settings` object pointed at `Qt.resolvedUrl("../nocturne.ini")`,
 i.e. *inside the GUI package directory*. That was wrong in four independent ways:
 
 - it wrote into the install tree, which is read-only in a Nix or packaged build;
 - backups never carried it — `DATA_FILES` listed only `session.json` and
   `vault.json`;
-- it forced defensive complexity into `app/gui/installer.py`, where the
+- it forced defensive complexity into app/gui/installer.py, where the
   user-modified check and the install step each carried long docstrings
   explaining that they had to ignore and preserve this one file or GUI updates
   would either never run or wipe the user's theme;
@@ -48,7 +53,7 @@ is a `pragma Singleton`, and QML singletons cannot see root-context properties.*
 `settingsVM` is a root-context property. A theme file is a singleton by nature —
 every component reads it — so it had no way to reach persistence at all, and
 reaching for `QtCore.Settings` was the only thing left.
-`gui/nocturne/components/ColumnLayouts.qml` documented the same limitation from
+`gui/components/tracks/ColumnLayouts.qml` documented the same limitation from
 the other side: it is *not* a singleton, specifically so it could be handed
 `settingsVM`.
 
@@ -80,8 +85,8 @@ sweep.
 **The `app`/`gui` boundary moves from string-prefixing to structural
 containment.** The old `gui_key` helper is deleted. A GUI hands over a leaf key and
 `SettingsStore.gui_set()` places it at `doc["gui"][package][key]`, where
-*package* comes from `resolved_gui.manifest.name` — already validated by
-`is_valid_gui_name()` — and never from QML.
+*package* comes from the loaded interface's manifest — already validated — and
+never from QML.
 
 **Leaf keys stay flat dotted strings.** Nesting on every dot would make
 `columns.queue` — a key whose *value* is JSON — indistinguishable from a real

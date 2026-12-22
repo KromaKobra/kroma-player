@@ -8,7 +8,7 @@ Read this if you are changing how audio leaves the library.
 
 ## 1. Trigger
 
-`gui/nocturne/components/ExportDialog.qml`:
+`gui/components/dialogs/ExportDialog.qml`:
 
 ```qml
 exportVM.exportPlaylist(root._playlistId)

@@ -2,11 +2,13 @@
 
 Read this if you are rebuilding Kroma Player's interface on the Quilt framework: Quilt's window, dock, controls and icons throughout, Kroma's own components built the way Quilt's are, and Nocturne reduced to a Quilt theme.
 
+> **Where this stands (2026-12).** Phases 0 to 7 are done. Phase 8 asked for two things at once, and they have been separated. **The folder is done:** gui/nocturne/ is now `gui/`, and the package around it (its `gui.json`, its name and its compiled bundle) is gone, as [ADR 0017](../architecture/decisions/0017-kroma-ships-one-interface.md) records. **A new product name is not done and not planned.** "Nocturne" still names both the interface and its theme, and settings stay under `gui.nocturne`. Renaming those is a separate decision, with its own migration of people's settings. Paths below are as they were when the plan was written.
+
 **Prerequisites:** [Nocturne's theme for Quilt](theme.md) · [How Quilt and Nocturne fit together](01-how-the-two-fit.md) · `quilt/docs/theming.md` and `quilt/docs/reference/style.md`
 
-**Reviewed against:** kroma-player `c8b4467` (`unstable`) and Quilt `v1.1.0-dev.1` (`a5d9deb`). As elsewhere in this folder, a path starting `quilt/` is in the Quilt repository. Paths starting `Nocturne/`, `App/` or `components/` are relative to the GUI package, `gui/nocturne/` until phase 8 renames it. Files this plan creates do not exist yet.
+**Reviewed against:** kroma-player `c8b4467` (`unstable`) and Quilt `v1.1.0-dev.1` (`a5d9deb`). As elsewhere in this folder, a path starting `quilt/` is in the Quilt repository. Paths starting `Nocturne/`, `App/` or `components/` are relative to the GUI package, gui/nocturne/ until phase 8 renames it. Files this plan creates do not exist yet.
 
-Today `gui/nocturne` is a hand-built QML interface: its own window and title bar, its own buttons, menus and icons, and a token singleton, `Nocturne/Theme.qml`. Quilt only draws the dock. After this plan, the GUI is a Quilt application and Nocturne is one Quilt theme, shaped like the themes Quilt ships. That reverses several decisions in the [folder README](README.md) and [01](01-how-the-two-fit.md): Nocturne's `Theme` is no longer the source of truth, Nocturne's views import Quilt, and Quilt is no longer optional.
+Today gui/nocturne is a hand-built QML interface: its own window and title bar, its own buttons, menus and icons, and a token singleton, `Nocturne/Theme.qml`. Quilt only draws the dock. After this plan, the GUI is a Quilt application and Nocturne is one Quilt theme, shaped like the themes Quilt ships. That reverses several decisions in the [folder README](README.md) and [01](01-how-the-two-fit.md): Nocturne's `Theme` is no longer the source of truth, Nocturne's views import Quilt, and Quilt is no longer optional.
 
 ---
 
@@ -202,14 +204,14 @@ Values travel one way: from settings through `Appearance` into the spec, and fro
 | `Nocturne/Theme.qml` | 494 lines doing four jobs: colours for both modes; sizes, type and motion; 25 preferences and 3 session values, most of which have nothing to do with looks; and the mode and accent logic |
 | Reads of `Theme.` | About 2,770, in 125 of the 160 QML files |
 | The Quilt theme | The original docking files `NocturneSpec.qml` and `NocturneLook.qml` copied Theme’s values into Quilt’s roles. Only the dock and Quilt's controls draw with it |
-| The window | A plain `Window` with its own title bar (`components/shell/TitleBar.qml`), resize grips and backdrop. When Quilt fails to import, `gui/nocturne/main.qml` falls back to a second, hand-built shell, `components/shell/FixedShell.qml` |
+| The window | A plain `Window` with its own title bar (`components/shell/TitleBar.qml`), resize grips and backdrop. When Quilt fails to import, gui/nocturne/main.qml falls back to a second, hand-built shell, `components/shell/FixedShell.qml` |
 | Icons | 68 glyphs in `Nocturne/Icons.qml`, SVG on a 24-unit grid with paths, circles, ellipses, rectangles and fills, drawn as images. Quilt's `Icon` draws one stroked path on a 12-unit grid |
 | Colour arithmetic in components | 137 `Theme.alpha` calls with about 40 different opacities, most of them hover and pressed colours worked out where they are used |
 | Text | 304 `Text` elements set family, size, colour and weight by hand, in 48 combinations. Ten combinations account for 174 of them; most of the rest take their colour from a state |
 | Nocturne's own controls | `AppButton` (117 uses), `MenuRow` (83), `IconButton` (35), `ToggleSwitch` (17), `NocturneTooltip` (16), `NocturneMenu` (15), `NocturneField` (13), drawn beside Quilt's equivalents |
 | Hover surfaces | 37 files build one from a `Rectangle` and a `MouseArea` |
 | Reduced motion | 38 places check `Theme.prefs.reducedMotion` by hand |
-| Colour literals outside Theme.qml | 3, in the mode previews of `gui/nocturne/views/settings/tabs/AppearanceTab.qml` |
+| Colour literals outside Theme.qml | 3, in the mode previews of gui/nocturne/views/settings/tabs/AppearanceTab.qml |
 
 ### Names that mean different things on each side
 
@@ -433,8 +435,8 @@ A refactor with nothing new on screen. After it, `Theme.qml` holds only looks.
 3. `App/Session.qml`: `navIndex`, `settingsTab` and `libraryMode`, through `SettingsStore.sessionValue`.
 4. `App/Appearance.qml`: `themeMode`, `accent`, `followArtwork`, `ambient` and `reducedMotion`, with `isLight`, `mode`, `setMode`, `setAccent`, the `schemeOverride` binding and `artworkPalette`. `Theme.qml` reads `Appearance.isLight` to pick its tones until phase 4.
 5. Keep every key, default and the `_ready` guard exactly as they are, so `settings.json` and `session.json` need no migration. The three import `Kroma.Settings` as `Theme.qml` does, so the same rule applies: `register_settings_singleton()` and `_register_qml_types()` before the first engine, and the `qml_settings` fixture in `tests/conftest.py` for tests.
-6. Move the helpers that have nothing to do with looks from `gui/nocturne/Nocturne/` to `App/`: `BrowsePanels`, `Clipboard`, `Fmt`, `LiveResize`, `ScrollBarPriority`, `ScrollGesture`, `SizeWhileVisible`, `TrackSelection` and `WheelSteps`.
-7. Replace the reads in the 27 files that use `Theme.prefs`, the mode or the accent functions, and the imports of the moved helpers. Point the `artworkPalette` binding in `gui/nocturne/main.qml` and the `reducedMotion` binding in `QuiltBridge.qml` at `Appearance`. Update `tests/nocturne_capture.py`, which reads `Theme.prefs`.
+6. Move the helpers that have nothing to do with looks from gui/nocturne/Nocturne/ to `App/`: `BrowsePanels`, `Clipboard`, `Fmt`, `LiveResize`, `ScrollBarPriority`, `ScrollGesture`, `SizeWhileVisible`, `TrackSelection` and `WheelSteps`.
+7. Replace the reads in the 27 files that use `Theme.prefs`, the mode or the accent functions, and the imports of the moved helpers. Point the `artworkPalette` binding in gui/nocturne/main.qml and the `reducedMotion` binding in `QuiltBridge.qml` at `Appearance`. Update `tests/nocturne_capture.py`, which reads `Theme.prefs`.
 
 **Done when** no `Theme.prefs` is left, a launch over existing settings files leaves them unchanged, and the suite is green.
 
@@ -507,7 +509,7 @@ Built inside the `Nocturne` module, beside `Theme.qml`. Nothing reads it yet exc
 After this phase there is one source of values. Everything later is about the GUI reading it directly.
 
 1. `Appearance` creates the `page`, `shell` and `sidebar` specs from `Nocturne`, passing the accent pair (the cover's when `followArtwork` is on and there is one, otherwise the chosen preset's), the cover's URL and `ambient`. It binds `S.Theme.spec`, `S.Theme.dark`, `S.Theme.reduceMotion` and `S.Theme.toolTipDelay`. Everything `QuiltBridge.qml` did now lives here.
-2. Remove `QuiltBridge.qml`, `NocturneSpec.qml` and `NocturneLook.qml` from `gui/nocturne/components/docking/` along with the now empty `qmldir`. Point `DockShell.qml` and the previews at `Appearance.page` and use `Appearance.sidebar` for tinted panels. `BrowsePanel.qml` inherits the dock’s page theme.
+2. Remove `QuiltBridge.qml`, `NocturneSpec.qml` and `NocturneLook.qml` from gui/nocturne/components/docking/ along with the now empty `qmldir`. Point `DockShell.qml` and the previews at `Appearance.page` and use `Appearance.sidebar` for tinted panels. `BrowsePanel.qml` inherits the dock’s page theme.
 3. Turn `Theme.qml` into a read-only facade over `S.Theme.instance`. It holds no values, only the name map read backwards: `readonly property color dim: _t.palette.textSecondary`, `readonly property color card: _t.tokens.card`, and so on. The 2,770 reads keep working unchanged.
 4. Move the allowed place for colour literals in `test_the_theme_holds_no_colours_of_its_own` (in `tests/test_quilt_theme.py`) to the four colour files, and forbid them everywhere else in the GUI, with `AppearanceTab.qml` exempt until phase 6.
 
@@ -517,10 +519,10 @@ After this phase there is one source of values. Everything later is about the GU
 
 **Implementation note.** `components/shell/PlayerMenuBar.qml` extends Quilt’s title bar to keep keyboard activation and scrollbar priority. The rail lives outside the dock, so it shares `components/controls/ElasticResizeHandle.qml` with the dock preview. Quilt handles the window edges and all splits inside the dock. The phase 1 app pictures used the fixed shell. Expect the workspace button, panel header and Quilt window controls in the new captures.
 
-1. Make the root of `gui/nocturne/main.qml` a `C.ApplicationWindow` with `frameless: true`. Its `menuBar` is a `C.TitleBar`; Kroma's own title bar items, such as the logo and the back and forward buttons, go in its `leading` and `trailing` slots. The player bar goes in the window's `footer`.
+1. Make the root of gui/nocturne/main.qml a `C.ApplicationWindow` with `frameless: true`. Its `menuBar` is a `C.TitleBar`; Kroma's own title bar items, such as the logo and the back and forward buttons, go in its `leading` and `trailing` slots. The player bar goes in the window's `footer`.
 2. The window's background is now the theme's `canvas` part, so the ambient backdrop comes from Nocturne's painter, and under another theme the canvas is plain.
-3. Delete what Quilt and the theme now do: `TitleBar.qml`, `ResizeGrips.qml`, `SidebarResizeHandle.qml` and `SidebarSurface.qml` from `gui/nocturne/components/shell/`, and `components/artwork/AmbientBackdrop.qml`, now the theme's painters.
-4. Delete `FixedShell.qml`, the pieces only it uses, the fallback in `gui/nocturne/main.qml` and the `quiltShell` property. Replace `--fixed-shell` with `--reset-layout`, which opens the default workspace and leaves the saved one alone until the listener changes something. Update `docs/building.md`, `tests/nocturne_shell.py` and `tests/test_quilt_shell.py`.
+3. Delete what Quilt and the theme now do: `TitleBar.qml`, `ResizeGrips.qml`, `SidebarResizeHandle.qml` and `SidebarSurface.qml` from gui/nocturne/components/shell/, and `components/artwork/AmbientBackdrop.qml`, now the theme's painters.
+4. Delete `FixedShell.qml`, the pieces only it uses, the fallback in gui/nocturne/main.qml and the `quiltShell` property. Replace `--fixed-shell` with `--reset-layout`, which opens the default workspace and leaves the saved one alone until the listener changes something. Update `docs/building.md`, `tests/nocturne_shell.py` and `tests/test_quilt_shell.py`.
 5. Check the frameless window still behaves natively. `app/gui/native_window.py` keeps snapping, maximising and minimising working for any GUI that asks for a frameless window, and relies on the title bar moving and resizing through the system. Run `tests/test_native_window.py` and `tests/test_title_bar.py`. Their on-screen runs open windows on the desktop, so ask before running them.
 
 **Done when** the window tests pass, `scripts/smoke-quilt --shell` reports ok, and the pictures match phase 1's.
@@ -529,7 +531,7 @@ After this phase there is one source of values. Everything later is about the GU
 
 One area per commit, each converted with [the recipe below](#converting-one-file). The areas go from shared pieces to pages, so each one uses pieces already converted. Keep a list in a test of the files that still read `Theme.`, and let it only shrink.
 
-**6.1 Shared controls** (`gui/nocturne/Nocturne/`, `components/controls/`, `components/settings/`). First make each old control a thin wrapper over its Quilt equivalent, so every call site changes at once. Replace the call sites as each later area is converted, and delete the wrappers in phase 7.
+**6.1 Shared controls** (gui/nocturne/Nocturne/, `components/controls/`, `components/settings/`). First make each old control a thin wrapper over its Quilt equivalent, so every call site changes at once. Replace the call sites as each later area is converted, and delete the wrappers in phase 7.
 
 | Today | Uses | Becomes |
 |---|---|---|
@@ -568,16 +570,18 @@ One area per commit, each converted with [the recipe below](#converting-one-file
 2. Delete the parity test; with one source there is nothing left to compare.
 3. Add the guards (below), including loading the GUI under `Quilt.Themes.Soft` and `Quilt.Themes.Bauhaus`, which Kroma's Quilt runtime already includes.
 4. Move "Where to change what" into `Nocturne/README.md`, with a short note on adding a kind, a text style, a colour and an icon.
-5. Update the docs: rewrite `docs/quilt/theme.md` as the guide to the Nocturne theme; change the decision rows in `docs/quilt/README.md` and the ownership table in `docs/quilt/01-how-the-two-fit.md`; update `gui/nocturne/README.md` and `gui/nocturne/components/README.md`; extend the showcase, `gui/nocturne/previews/QuiltShowcase.qml`, with every kind, text style and icon; and run `scripts/check-docs`.
+5. Update the docs: rewrite `docs/quilt/theme.md` as the guide to the Nocturne theme; change the decision rows in `docs/quilt/README.md` and the ownership table in `docs/quilt/01-how-the-two-fit.md`; update gui/nocturne/README.md and gui/nocturne/components/README.md; extend the showcase, gui/nocturne/previews/QuiltShowcase.qml, with every kind, text style and icon; and run `scripts/check-docs`.
 
 **Done when** the guards pass and nothing in the GUI mentions `Theme.` except `S.Theme` in `Appearance`.
 
 ### Phase 8: name the GUI package
 
+> **Overtaken.** There is no package left to name. The steps are kept as a list of what a product rename would still have to look after, above all step 3.
+
 Nocturne now names only the theme, so the package needs a name of its own. Choose it before starting; this phase is independent of the others and can wait.
 
-1. Rename the `gui/nocturne/` folder and the `name`, `title` and `description` in its `gui.json`.
-2. Change `OFFICIAL_GUI_NAME` in `app/gui/gui_paths.py`, the checks of the package's name and of `nocturneDock` in `app/smoke.py`, `scripts/build-gui`, `scripts/preview-quilt`, `.github/workflows/release.yml`, the 72 test files that mention the name, and the docs.
+1. Rename the gui/nocturne/ folder and the `name`, `title` and `description` in its `gui.json`.
+2. Change OFFICIAL_GUI_NAME in app/gui/gui_paths.py, the checks of the package's name and of `nocturneDock` in `app/smoke.py`, scripts/build-gui, `scripts/preview-quilt`, `.github/workflows/release.yml`, the 72 test files that mention the name, and the docs.
 3. Look after existing installs. Settings and session values are stored under the GUI package's name (`app/viewmodels/settings_view_model.py`), so without help the accent, sort orders, window size and saved workspaces would all be lost. The host copies the old name's settings and session values to the new name once, the resolver treats a stored choice of `nocturne` as the new name, and the new bundle replaces `nocturne.kpi` in the vault.
 
 **Done when** an install that last ran the old package opens the new one with every setting and workspace intact.

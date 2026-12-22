@@ -37,7 +37,7 @@ that needs it and nothing else.** Not the subsystem, not the tab, not the app.
 
 | Condition | Still works | Does not work | How the user finds out |
 |---|---|---|---|
-| **No ffmpeg / ffprobe** | Everything about an existing library: browse, search the library, play, edit metadata, export as Opus, back up, swap the GUI | Importing anything not already Opus — including audio a plugin fetched in another format — MP3 export, generating an instrumental, importing an instrumental | Settings → Dependencies says *Not found*, with a re-check button. Otherwise: a clear message from `run_ffmpeg()` at the moment it is needed |
+| **No ffmpeg / ffprobe** | Everything about an existing library: browse, search the library, play, edit metadata, export as Opus, back up | Importing anything not already Opus — including audio a plugin fetched in another format — MP3 export, generating an instrumental, importing an instrumental | Settings → Dependencies says *Not found*, with a re-check button. Otherwise: a clear message from `run_ffmpeg()` at the moment it is needed |
 | **No plugins** | Everything local: the library, playback, editing, importing files and folders with their own embedded artwork, export, backup, lyrics | Everything online that a plugin would add: track sources and their pages on Search, matching imported files, CSV and link import, fetching audio, identifying artists and albums, refreshing metadata, finding an album's missing tracks | Nothing announces it — a plain install is a local player and says so by not offering the rest. A library that already holds ids no enabled plugin declares gets one notice, once, that downloading and matching moved to plugins; see `PluginsViewModel` |
 | **A plugin turned off or uninstalled** | Everything, including every id it ever wrote — they stay on the rows and in the tags, unshown | What that plugin provided. Another enabled plugin providing the same kind takes over | The features vanish. An uninstalled plugin this vault still has enabled is listed in Settings → Plugins as *not installed on this computer* rather than silently dropped |
 | **A program a plugin requires is missing** | The plugin starts, and everything it does without that program | Whatever the plugin needs it for — the plugin answers that call with `-32001` and the program's name | Settings → Dependencies lists every enabled plugin's `requires.programs` with *Not found* and which plugin needs it. Otherwise: `ProgramMissing`, worded *&lt;program&gt; is not installed*, relayed as a toast on the request that asked |
@@ -51,14 +51,12 @@ that needs it and nothing else.** Not the subsystem, not the tab, not the app.
 | **No separation interpreter configured** | Everything | Generating an instrumental. Importing one from a file still works — that is ffmpeg, not PyTorch | The backing-track tab is present and `canGenerate` is false; the device probe reports why |
 | **A plugin's terms not agreed** | Everything else, including other plugins | That whole plugin: it is not started at all until the terms are agreed, and its audio fetches are refused again if the terms change | The plugin's own terms, shown once on the way to turning it on, and again when an upgrade changes them |
 | **`covers.db` deleted** | Everything | Nothing permanently. Album art rebuilds from the Opus files; an artist portrait can be fetched again from the artist's external id, through a plugin with artist artwork | Blank artwork until it refills |
-| **`session.json` deleted or corrupt** | Queue, history, window, chosen GUI | Nothing permanently. Where you were goes back to defaults; every preference is untouched | The app opens at its default size on its first page, with an empty queue |
+| **`session.json` deleted or corrupt** | Queue, history, window | Nothing permanently. Where you were goes back to defaults; every preference is untouched | The app opens at its default size on its first page, with an empty queue |
 | **`settings.json` deleted or corrupt** | Every preference | Nothing permanently. Accent, sort orders, column widths, export format, backup destination and the separation configuration go back to defaults. Every plugin is off, and one with terms asks for them again when it is turned back on | The app looks freshly installed and the library is intact |
 | **`kord-config.json` missing or corrupt** | Everything, once a vault is chosen | Nothing permanently | Falls back to `~/Music/venomvault` if it exists; otherwise the first-run setup window |
-| **A GUI bundle fails to mount or load** | Everything | That package | The shipped interface loads instead, with a warning in the log |
-| **No GUI bundle anywhere** | Nothing — this is the one that exits | | An error naming the folder to install a `.kpi` into, and `KROMA_GUI_DIR` |
-| **`.data/gui/index.json` deleted** | Everything | Nothing permanently | One launch spends an inspection working out what is installed, then rewrites it |
-| **`.data/gui/.cache/` deleted** | Everything | Nothing permanently | One slower launch while the QML recompiles |
-| **No `rcc`, in a checkout with edited QML** | Everything | Seeing your QML edits | A warning; the app starts on the last bundle that was built. A release never needs it |
+| **The interface cannot be loaded** — a missing QML file, a broken import, no Quilt modules | Nothing — this is the one that exits | | Kroma stops with status 1. The log names the file it tried, Qt's reason, and for Quilt how to install it. The interface ships with the application, so this is a broken installation and there is no second interface to hide it behind |
+| **Interfaces an older version left in `.data/gui/`** | Everything | Nothing | Nothing. They are not read, changed or removed |
+| **Qt's cache of compiled QML deleted** | Everything | Nothing permanently | One slightly slower launch while the QML is compiled again |
 | **The vault is stamped with a newer layout** | Nothing — the picker reappears | | A message naming the version and offering another vault |
 | **The audio output device disappeared** | Everything else | Sound through *that* device | `audioOutputDeviceMissing` becomes true; playback falls back and the settings list updates itself, because devices come and go while the app runs and that is exactly when someone is plugging things in |
 
@@ -87,7 +85,7 @@ record of them having agreed.
   settings file the app could not read — all read as not agreed.
 - **A GUI cannot reach it.** Consent lives in the settings store's `plugins`
   scope, and `settingsVM.setValue()` namespaces every key under
-  `gui.<package>.*`. The only route is `pluginsVM.acceptConsent()`, which
+  `gui.nocturne.*`. The only route is `pluginsVM.acceptConsent()`, which
   records agreement to the text the host would show and to nothing else.
 - **The gate is checked three times.** The host will not start a plugin that
   needs consent without it; `AudioSource.get()` checks again one line above the
@@ -186,10 +184,9 @@ returns `None` when none answers, for the same reason as `fetch_bytes()`.
 not an error: it degrades to hashing everything, which is slower but correct, and
 the dialog says so.
 
-**Skip the candidate and try the next.** `resolve_gui()` — a bundle that will not
-mount, a broken manifest, a missing entry file or an incompatible API version is
-logged and stepped over. `PluginHost.discover()` does the same for plugins, and
-keeps the broken one in the list with its error so the user can see why.
+**Skip the candidate and try the next.** `PluginHost.discover()` — a broken
+manifest or an incompatible API level is logged and stepped over, and the plugin
+stays in the list with its error so the user can see why.
 
 **Refuse, and say why.** The exception, not a pattern to copy: `check_vault()`
 returns a sentence rather than a boolean precisely because the only acceptable
@@ -223,7 +220,7 @@ branches and the GUI has no missing context properties to guard against.
 | `tests/test_plugin_process.py` | Crashes failing calls in flight, backoff failing fast, three failed starts disabling a plugin, safe mode starting nothing |
 | `tests/test_import_no_plugins.py` | A plain install importing a folder with its own artwork and offering nothing online |
 | `tests/test_download_cap.py` | That fetches run one at a time — specifically that a second worker is never *constructed*, and that the slot is freed when the **thread** has finished rather than when the work has |
-| `tests/test_gui_bundle.py` | Resolution and installation stepping over truncated, incompatible and future-format bundles |
+| `tests/test_startup.py` | An interface that cannot load: the reason logged, status 1, and no half-open window |
 | `tests/test_vault_version.py` | The one refusal: a newer vault is stopped with a message, and a read-only one still starts |
 | `tests/test_mpris.py` | That the service is inert without a bus, and correct with one |
 | `tests/test_separation_backend.py` | Backend detection and the "no usable backend" report |

@@ -21,8 +21,9 @@ Six checks, each answering a question the prose cannot answer for itself:
     its quotes. This is a structural check, not a full Mermaid parse — there is
     no Mermaid parser available here, and a real one would be a build step.
 5.  **Every ViewModel is documented.** Every entry in ``CONTEXT_PROPERTIES``
-    (``app/main.py``) is named somewhere under ``docs/architecture/03-components/``.
-    This is what catches a new view model added without documentation.
+    (``app/main.py``) is named somewhere under ``docs/architecture/03-components/``
+    and in ``docs/VIEWMODELS.md``, the reference for what QML can call. This is
+    what catches a new view model added without documentation.
 6.  **Every event is catalogued.** Every event name emitted through the event
     bus in ``app/`` appears in the event catalogue.
 
@@ -42,14 +43,16 @@ from pathlib import Path
 REPO_ROOT = Path(__file__).resolve().parents[1]
 DOCS_ROOT = REPO_ROOT / "docs"
 COMPONENTS_DIR = DOCS_ROOT / "architecture" / "03-components"
+VIEWMODEL_REFERENCE = DOCS_ROOT / "VIEWMODELS.md"
 EVENT_CATALOGUE = DOCS_ROOT / "architecture" / "cross-cutting" / "events-and-invalidation.md"
 
 # Not part of the published set. DOCS_PLAN.md is a scoping document with a
 # finite life: it cites files that do not exist yet by design, and it uses
 # invented symbol names to illustrate what the documentation had to explain.
 # Checking it would mean either weakening the checks or editing the plan to
-# suit them, and neither is worth it.
-EXCLUDED = frozenset({"DOCS_PLAN.md"})
+# suit them, and neither is worth it. NOCTURNE_MIGRATION_PLAN.md is finished and
+# kept as a record. It names the files the migration deleted, which is its job.
+EXCLUDED = frozenset({"DOCS_PLAN.md", "NOCTURNE_MIGRATION_PLAN.md"})
 
 # Top-level directories a backticked path is allowed to start with. Anything
 # else in backticks is prose, a shell fragment, or a symbol — not a path claim.
@@ -416,18 +419,19 @@ def check_mermaid(doc: Doc, failures: list[Failure]) -> int:
     return checked
 
 
-def check_view_models(corpus: str, failures: list[Failure]) -> int:
-    """Check 5 — every context property is named in the component docs."""
+def check_view_models(corpus: str, reference: str, failures: list[Failure]) -> int:
+    """Check 5 — every context property is in the component docs and the reference."""
     names = context_property_names()
     for name in names:
-        if name not in corpus:
-            failures.append(
-                Failure(
-                    COMPONENTS_DIR, 0, "viewmodel",
-                    f"{name} is a context property with no mention in "
-                    f"docs/architecture/03-components/",
+        for text, where in ((corpus, COMPONENTS_DIR), (reference, VIEWMODEL_REFERENCE)):
+            if name not in text:
+                failures.append(
+                    Failure(
+                        where, 0, "viewmodel",
+                        f"{name} is a context property with no mention in "
+                        f"{where.relative_to(REPO_ROOT)}",
+                    )
                 )
-            )
     return len(names)
 
 
@@ -475,7 +479,11 @@ def main() -> int:
     component_corpus = "\n".join(
         p.read_text(encoding="utf-8") for p in COMPONENTS_DIR.rglob("*.md")
     ) if COMPONENTS_DIR.is_dir() else ""
-    view_models = check_view_models(component_corpus, failures)
+    reference = (
+        VIEWMODEL_REFERENCE.read_text(encoding="utf-8")
+        if VIEWMODEL_REFERENCE.is_file() else ""
+    )
+    view_models = check_view_models(component_corpus, reference, failures)
     events = check_events(failures)
 
     if not args.quiet:

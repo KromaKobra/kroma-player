@@ -38,7 +38,7 @@ os.environ["KROMA_TESTING"] = "1"
 
 `QT_QPA_PLATFORM=offscreen` is what lets tests build a genuine
 `QQmlApplicationEngine` and load real QML on a machine with no display —
-`tests/test_qml_type.py` and `tests/test_gui_packages.py` do exactly that. It is
+`tests/test_qml_type.py` and `tests/test_nocturne_loads.py` do exactly that. It is
 `setdefault` so a developer can override it to watch a test render.
 
 `KROMA_TESTING=1` is the more interesting one. `library_root()` normally falls
@@ -240,7 +240,8 @@ plugins.
 |---|---|
 | `tests/test_wiring.py` | The registry graph and the context properties |
 | `tests/test_worker_threads.py` | `own_worker()` — connection order and reference lifetime |
-| `tests/test_gui_packages.py` | Resolution order, manifest validation, install and refresh |
+| `tests/test_nocturne_loads.py` | Every QML file finds its imports, and the window loads against the real backend without a warning |
+| `tests/test_startup.py` | The real `main()`, in its own process: a fresh vault, an upgraded one, and an interface that cannot load |
 | `tests/test_native_window.py` | The frameless-window repair, and that it is a no-op off Windows |
 | `tests/test_backup.py` | Manifest round-trip, identity refusal, the WAL snapshot, `.part` sweeping |
 | `tests/test_export.py` | Naming, collisions, formats, and the `.part` discipline |
@@ -286,4 +287,4 @@ do not undo it.
 | Add a worker | Extend `tests/test_worker_threads.py` if the ownership wiring is unusual; otherwise test the subsystem |
 | Change something that costs queries | Use the `queries` fixture and assert the count. That is the only way the guarantee survives the next refactor |
 | Test QML | Copy `tests/test_qml_type.py`. It builds a real engine on the offscreen platform |
-| Test a GUI component | Build the engine with `gui_engine()` from `tests/conftest.py`: it adds the GUI package and Quilt to the import path and sets Nocturne's theme, as `tests/test_gui_engine.py` shows |
+| Test a GUI component | Build the engine with `gui_engine()` from `tests/conftest.py`: it adds `gui/` and Quilt to the import path and sets Nocturne's theme, as `tests/test_gui_engine.py` shows |

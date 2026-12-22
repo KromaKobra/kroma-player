@@ -27,7 +27,7 @@ old one into agreeing with the new code.
 
 | # | Decision | Status |
 |---|---|---|
-| [0001](0001-the-gui-is-loaded-from-disk.md) | The GUI is loaded from disk, not compiled in | Accepted, amended by [0010](0010-guis-ship-as-compiled-kpi-bundles.md) and [0015](0015-online-features-are-out-of-process-plugins.md) |
+| [0001](0001-the-gui-is-loaded-from-disk.md) | The GUI is loaded from disk, not compiled in | Superseded by [0017](0017-kroma-ships-one-interface.md) |
 | [0002](0002-two-databases.md) | Two databases: one durable library, one disposable cache | Accepted |
 | [0003](0003-separation-runs-in-a-sidecar.md) | Separation runs in a sidecar interpreter | Accepted |
 | [0004](0004-vaults-carry-an-identity.md) | Vaults carry an identity, and a mismatched backup is refused | Accepted |
@@ -36,12 +36,14 @@ old one into agreeing with the new code.
 | [0007](0007-pyinstaller-prunes-qt-by-module-family.md) | PyInstaller prunes Qt by module family, and `PySide6-Essentials` is a trap | Accepted |
 | [0008](0008-lyrics-are-mirrored-into-the-database.md) | Lyrics are mirrored into the database, and the file stays the carrier | Accepted |
 | [0009](0009-preferences-and-session-state-are-separate-files.md) | Preferences and session state are separate files, and a GUI keeps none of its own | Accepted |
-| [0010](0010-guis-ship-as-compiled-kpi-bundles.md) | GUIs ship as compiled `.kpi` bundles | Accepted |
+| [0010](0010-guis-ship-as-compiled-kpi-bundles.md) | GUIs ship as compiled `.kpi` bundles | Superseded by [0017](0017-kroma-ships-one-interface.md) |
 | [0011](0011-the-vault-carries-a-layout-version.md) | The vault carries a layout version, and a newer one is refused | Accepted |
 | [0012](0012-yt-dlp-is-the-users-to-install.md) | yt-dlp is the user's to install, and to keep updated | Superseded by [0015](0015-online-features-are-out-of-process-plugins.md) |
 | [0013](0013-releases-are-installed-not-unzipped.md) | Releases are installed, not unzipped | Accepted |
 | [0014](0014-kroma-updates-itself.md) | Kroma updates itself | Accepted |
 | [0015](0015-online-features-are-out-of-process-plugins.md) | Online features are out-of-process plugins | Accepted |
+| [0016](0016-activity-history-is-its-own-database.md) | Listening history owns a separate database | Accepted |
+| [0017](0017-kroma-ships-one-interface.md) | Kroma ships one interface, as plain QML | Accepted |
 
 ---
 

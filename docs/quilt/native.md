@@ -1,6 +1,6 @@
 # Native Quilt modules for Kroma
 
-Nocturne requires the [Quilt dock shell](shell/README.md). Install the native runtime and build the GUI before launching or packaging. Use `python run.py --reset-layout` to start with the default workspace if a saved layout causes trouble.
+Nocturne requires the [Quilt dock shell](shell/README.md). Install the native runtime before launching or packaging. Use `python run.py --reset-layout` to start with the default workspace if a saved layout causes trouble.
 
 ## Where Quilt comes from
 
@@ -40,25 +40,24 @@ Use an activated development environment at Kroma's root.
 
 ```sh
 python -m pip install -r requirements.txt pytest pyinstaller==6.22.3
-python scripts/build-gui
 python scripts/fetch-quilt
 python scripts/smoke-quilt --shell
-python -m pytest -q tests/test_quilt_runtime.py tests/test_fetch_quilt.py tests/test_gui_bundle.py tests/test_gui_packages.py tests/test_smoke_mode.py
+python -m pytest -q tests/test_quilt_runtime.py tests/test_fetch_quilt.py tests/test_startup.py tests/test_smoke_mode.py
 python -m PyInstaller --noconfirm kroma-player.spec
 python scripts/smoke-quilt dist/kroma-player
 ```
 
 A running Kroma keeps the Quilt it has loaded until it is restarted. Run `fetch-quilt` before packaging if `build/quilt-runtime` holds a source build.
 
-Both smoke commands use a temporary working directory, the application's disposable smoke vault and offscreen software rendering. They clear developer import paths and require successful quilt and quilt_theme stages in the JSON report. The second loads [Nocturne's theme preview](theme.md) from the official bundle. A source checkout without staged modules can still run the ordinary application smoke test. The explicit Quilt check and frozen smoke always require them.
+Both smoke commands use a temporary working directory, the application's disposable smoke vault and offscreen software rendering. They clear developer import paths and require successful quilt and quilt_theme stages in the JSON report. The second loads [Nocturne's theme preview](theme.md) from the application's own files. A source checkout without staged modules can still run the ordinary application smoke test. The explicit Quilt check and frozen smoke always require them.
 
 ## Deployment and diagnosis
 
 - Quilt's [packaging/install.cmake](https://github.com/KromaKobra/quilt/blob/main/packaging/install.cmake) installs the modules. Each folder has its generated qmldir and qmltypes and one library, which is both the module and its plugin. QML, JavaScript and compiled shaders are resources inside it. It depends on Qt only, so neither Linux nor Windows has a sibling library to find. Quilt's own themes come along; Nocturne doesn't import them.
 - A distribution Qt 6.12.1 build of Quilt referenced Qt_6.12_PRIVATE_API in generated AOT code. The PySide6 wheel lacked those versioned symbols. The build disables QML cache generation for these modules, leaving compilation to the running Qt. Shader Tools still builds the shader resources. The startup cost of runtime compilation has not been measured.
-- Both scripts replace build/quilt-runtime only after the modules are staged and the probe is bundled. PyInstaller copies this tree at collection time, outside the replaceable GUI and without scanning a second Qt SDK. The host prepends this location after adding each bundle import path. It does not import Quilt on behalf of a GUI.
-- The [probe](../../packaging/quilt/probe/main.qml) runs as a compiled .kpi in the real engine alongside Nocturne during smoke only. Its custom ThemeSpec styles a button. The check grabs a frame, checks an embedded shader, closes details and restores serialized JSON. The complete layout must match, with nav, main and details in one row.
-- For a missing plugin or symbol, inspect the Qt error and reported runtime directory. Run `scripts/fetch-quilt --force`, rebuild with matching tools, or reinstall the packaged app. Leave the official GUI available for fallback. To return to a source-only checkout, move build/quilt-runtime aside while Kroma is closed. No GUI or session migration is required.
+- Both scripts replace build/quilt-runtime only after the modules are staged. PyInstaller copies this tree at collection time, without scanning a second Qt SDK. The host puts this location on the import path in front of `gui/`, so these modules are the ones found.
+- The [probe](../../packaging/quilt/probe/main.qml) runs in the real engine during smoke only. It is loaded as a plain file, and ships in packaged builds so that they can be checked too. Its custom ThemeSpec styles a button. The check grabs a frame, checks an embedded shader, closes details and restores serialized JSON. The complete layout must match, with nav, main and details in one row.
+- For a missing plugin or symbol, inspect the Qt error and reported runtime directory. Run `scripts/fetch-quilt --force`, rebuild with matching tools, or reinstall the packaged app. Kroma does not start without these modules, and there is no fallback interface.
 
 ## Evidence and limits
 

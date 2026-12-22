@@ -5,9 +5,13 @@
 Read this if you want Kroma Player's interface to have **movable, resizable,
 tabbable, pop-out panels** while still looking and behaving like Nocturne.
 
-**Prerequisites:** [GUI_API.md](../GUI_API.md#the-gui-package) (what a GUI
-package is), and a rough idea of [how Nocturne is laid
-out](../../gui/nocturne/README.md#layout).
+**Prerequisites:** [the interface](../architecture/03-components/interface.md)
+(how it is loaded), and a rough idea of [how Nocturne is laid
+out](../../gui/README.md#layout).
+
+Documents 1 to 6 also predate [ADR 0017](../architecture/decisions/0017-kroma-ships-one-interface.md). Where
+they speak of a GUI package, a `.kpi`, `gui.json` or a GUI API version, that
+system no longer exists.
 
 **Reviewed against:** kroma-player `7cb6cfe` (GUI API 18, Qt 6.12) and the Quilt
 repository at `13e5d53` ("quilt themes support"). In this folder, a path that
@@ -23,7 +27,7 @@ user can drag, split, tab, resize, maximize and pop out into their own windows,
 and it saves the arrangement as JSON. It never owns what a panel *shows*. So you
 keep every Nocturne view, component, view-model binding and token exactly as
 they are, and replace **only the hand-built shell in
-`gui/nocturne/main.qml`** — the anchors that pin the navigation rail to the left,
+`gui/main.qml`** — the anchors that pin the navigation rail to the left,
 the view stack to the middle and the details panel to the right — with a
 `DockArea` holding three panels. Quilt then provides the flexibility, and a
 small theme bridge makes Quilt's chrome (tab strips, split lines, drop previews)

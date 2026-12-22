@@ -11,12 +11,12 @@ which document covers the thing you are about to change.
 
 ```mermaid
 flowchart TB
-  subgraph gui["GUI package — on disk, not compiled in"]
-    qml["views/ · components/ · a QML module"]
+  subgraph gui["Interface — gui/"]
+    qml["views/ · components/ · the App and Nocturne modules"]
   end
 
   subgraph presentation["Presentation — app/viewmodels/ + app/library/"]
-    vms["21 ViewModels<br/><i>this layer IS the GUI API</i>"]
+    vms["ViewModels<br/><i>all that QML can call</i>"]
     core["Library core<br/><i>TrackQuery, TrackListModel, TrackRowCache</i>"]
   end
 
@@ -77,14 +77,14 @@ what · Tests** — at a length proportionate to how much of it is non-obvious.
 
 | | |
 |---|---|
-| [**library-core**](library-core.md) | `app/library/` — the cleverest and least obvious part of the codebase. A GUI declares which track lists exist; rows are ids until something paints them; one shared cache serves every list |
+| [**library-core**](library-core.md) | `app/library/` — the cleverest and least obvious part of the codebase. QML declares which track lists exist; rows are ids until something paints them; one shared cache serves every list |
 | [**data-access**](data-access.md) | `app/database/`, `app/models/`, `app/repositories/` — the schema, the entity graph, migrations, and the single shared session |
 
 ### Presentation
 
 | | |
 |---|---|
-| [**viewmodels**](viewmodels.md) | All twenty-one, what each is for, and the four shapes they come in |
+| [**viewmodels**](viewmodels.md) | Every one of them, what each is for, and the shapes they come in |
 
 ### Domain
 
@@ -105,7 +105,7 @@ what · Tests** — at a length proportionate to how much of it is non-obvious.
 | [**export**](export.md) | `app/exporter/` — naming, formats, encode, tagging, workers |
 | [**settings-and-session**](settings-and-session.md) | `app/settings/` + `app/session.py` — the uninterpreted store and six typed façades |
 | [**system-integration**](system-integration.md) | `app/system/` + `app/gui/native_window.py` + `app/utils/` — MPRIS, the audio identity, child processes, binaries |
-| [**gui-package**](gui-package.md) | `app/gui/` — discovery, manifest validation, install, refresh and resolution |
+| [**interface**](interface.md) | `gui/` + `app/gui/` — how the window is found and loaded, and the QML types written in Python |
 
 ### Also part of the backend, documented elsewhere
 
@@ -124,7 +124,8 @@ what · Tests** — at a length proportionate to how much of it is non-obvious.
 |---|---|
 | What a track exposes to a list | [library-core](library-core.md) |
 | A database column or table | [data-access](data-access.md) |
-| Anything a GUI can call | [viewmodels](viewmodels.md), then `docs/GUI_API.md` |
+| Anything QML can call | [viewmodels](viewmodels.md), then `docs/VIEWMODELS.md` |
+| How the window is found, loaded or packaged | [interface](interface.md) |
 | What happens when a track is created, edited or deleted | [services](services.md) |
 | Album art or artist portraits | [artwork](artwork.md) |
 | How files get into the library | [import](import.md) |

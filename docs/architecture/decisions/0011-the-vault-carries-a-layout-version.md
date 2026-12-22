@@ -105,4 +105,4 @@ declared exactly when the contract changes.
 - [versioning](../cross-cutting/versioning.md) — the two rules and the full matrix
 - [backup-and-vault](../03-components/backup-and-vault.md) — what a vault is
 - [ADR 0004](0004-vaults-carry-an-identity.md) — the other thing `vault.json` holds
-- [ADR 0010](0010-guis-ship-as-compiled-kpi-bundles.md) — the other half of this change
+- [ADR 0010](0010-guis-ship-as-compiled-kpi-bundles.md) — the other half of this change, since superseded

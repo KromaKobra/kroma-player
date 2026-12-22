@@ -1,11 +1,13 @@
 # Saving layouts and pop-out windows
 
+> **Historical.** Written when the interface was a replaceable package, compiled into one `.kpi` file with a `gui.json` manifest. All of that is gone: the QML in `gui/` ships as plain files ([ADR 0017](../architecture/decisions/0017-kroma-ships-one-interface.md)). What was built is described in the [workspace guide](shell/README.md).
+
 Read this to make the arrangement survive a restart without breaking the
 package's persistence rules, and to turn on pop-out windows that look like
 Nocturne.
 
 **Prerequisites:** [Building the dock shell](03-building-the-dock-shell.md) ·
-[`settingsVM`](../GUI_API.md#settingsvm--persistence) ·
+[`settingsVM`](../VIEWMODELS.md#settingsvm--persistence) ·
 [ADR 0009](../architecture/decisions/0009-preferences-and-session-state-are-separate-files.md).
 
 ---
@@ -19,8 +21,7 @@ writes the JSON through QtCore `Settings` (QSettings), category
 `QuiltLayouts`, half a second after every change. In Kroma Player that would
 land in the platform settings store under the application's organization and
 name (`kroma`/`kord`, set in `app/main.py`) — outside the vault, missing from
-backups, shared by every GUI package, and written by the GUI behind the
-backend's back.
+backups, and written by the GUI behind the backend's back.
 
 That is precisely what ADR 0009 retired: Nocturne used to keep a QSettings
 file of its own, and the decision was that **a GUI keeps no state of its
@@ -232,7 +233,7 @@ windows that exist when the GUI has loaded. A pop-out created later is never
 seen by it.
 
 If frameless pop-outs become worth it, the backend change is small and
-additive (no API version bump): a slot on `guiVM` that hands a window to
+additive: a slot on a view model that hands a window to
 `enable_native_frameless()`, which the pop-out calls from its own
 `Component.onCompleted`. Until then, native frames are correct on every
 platform.

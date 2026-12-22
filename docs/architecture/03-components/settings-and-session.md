@@ -12,9 +12,9 @@ Read this if you are adding something that has to survive a restart.
 Persist two very different kinds of thing, without the backend learning anything
 about the second kind:
 
-- **backend state and policy** — the queue, the chosen GUI, playback rules,
+- **backend state and policy** — the queue, playback rules,
   export and backup preferences, the download permission;
-- **whatever a GUI wants to remember** — column widths, the accent, window
+- **whatever Nocturne wants to remember** — column widths, the accent, window
   geometry, which pane was open.
 
 Across two documents with two lifetimes: `settings.json` for how you like it,
@@ -30,7 +30,7 @@ flowchart TB
   backend["Backend<br/><i>view models, PlayerViewModel</i>"]
 
   subgraph pkg["app/settings/ + app/session.py"]
-    svm["SettingsViewModel<br/><i>places every key inside gui.&lt;package&gt;</i>"]
+    svm["SettingsViewModel<br/><i>places every key inside gui.nocturne</i>"]
     store["SettingsStore<br/><i>strings, debounced, uninterpreted</i>"]
     facades["playback · backing_track · downloads · export<br/>backup · imports · lyrics · updates"]
     settingsfile["settings/file.py<br/><i>durable, atomic</i>"]
@@ -80,30 +80,30 @@ flowchart TB
 | Document | Holds | Reached through |
 |---|---|---|
 | `settings.json` | how you like it | `app_get`/`app_set`, `gui_get`/`gui_set` |
-| `session.json` | where you were | `session_app_*`, `session_gui_*`, `selected_gui` |
+| `session.json` | where you were | `session_app_*`, `session_gui_*` |
 
 **Which scope** — who owns the value:
 
 | Scope | Who owns it | Written |
 |---|---|---|
-| `app` | the backend | on its own schedule, never as a side effect of a GUI call |
+| `app` | the backend | on its own schedule, never as a side effect of a call from QML |
 | `plugins.<id>` | the plugin host | `plugin_get` / `plugin_set` — whether a plugin is on, the user's agreement to its terms, its settings |
-| `gui.<package>` | the running GUI | through `settingsVM.setValue()` / `setSessionValue()` |
+| `gui.nocturne` | Nocturne | through `settingsVM.setValue()` / `setSessionValue()` |
 
-Scoped by **package**, so two GUIs cannot collide and an uninstalled GUI's state
-sits inert rather than confusing its successor.
+The scope has a name in it because interfaces used to be interchangeable, one
+scope each. A vault from then may hold others. They sit inert: nothing reads
+them, and every write keeps them as they are.
 
 ### The scope is also a boundary
 
 It is **structural containment**, not a naming convention. `settingsVM.setValue()`
 hands its key to `SettingsStore.gui_set()`, which descends into
-`doc["gui"][package]` and writes the key there; *package* comes from
-`resolved_gui.manifest.name`, already validated by `is_valid_gui_name()`, and
-never from QML.
+`doc["gui"][package]` and writes the key there; *package* is a constant in
+`app/viewmodels/settings_view_model.py` and never comes from QML.
 
-So a GUI **cannot reach `app` at all** — not because a prefix makes its key fail
+So QML **cannot reach `app` at all** — not because a prefix makes its key fail
 to match, but because no code path would put it there. Non-string and empty keys
-are refused at the boundary. That is what stops a GUI turning a plugin on, or
+are refused at the boundary. That is what stops QML turning a plugin on, or
 recording agreement to its terms, through the generic settings channel — see
 [plugins](plugins.md).
 
@@ -234,12 +234,13 @@ The write differs by document, and that is the difference the split buys:
 - **`session.json` writes in place** and swallows the error, which is right for
   state the app rebuilds by being used.
 
-`session.json` also holds the top-level `selected_gui` key — the user's chosen
-package — which `resolve_gui()` reads. It goes through `SettingsStore.selected_gui`
-like everything else. That is not decoration: `GuiViewModel.select()` used to
-mutate its own copy of the session dict and save it while the store held a
-different copy, so the store's next flush wrote the boot-time value back and
-silently reverted the user's choice. **One writer, one write path.**
+**One writer, one write path.** Everything in either document goes through
+`SettingsStore`. A view model once kept its own copy of the session and saved
+that, and the store's next flush wrote the old value back over it.
+
+A `session.json` from 1.4.0 or older also holds `selected_gui`, the interface
+that was chosen. Nothing reads it, and like any key the store does not know, it
+is kept.
 
 ---
 
@@ -256,7 +257,7 @@ policy is read on the UI thread and passed into a worker as plain values.
 | Invariant | Enforced by | Breaks how |
 |---|---|---|
 | The backend never interprets a `gui.*` value | Convention, stated in the module docstring | Presentation creeps back into the backend |
-| A GUI cannot write the `app` or `plugins` scope | `SettingsStore.gui_set()` placing the key inside `gui.<package>` | A GUI could turn a plugin on, or agree to its terms for the user |
+| QML cannot write the `app` or `plugins` scope | `SettingsStore.gui_set()` placing the key inside `gui.nocturne` | QML could turn a plugin on, or agree to its terms for the user |
 | The two documents have independent lifetimes | Two files, two version constants, two dirty flags | A torn queue write revokes a plugin agreement |
 | Coercion happens in the façade, not at the reader | The seven preference modules | Every reader gets to disagree about what `"3"` means |
 | Consent fails closed on every malformed value | `PluginHost.has_consent()` comparing hashes | A hand-edited value counts as agreement |
@@ -272,7 +273,7 @@ policy is read on the UI thread and passed into a worker as plain values.
 |---|---|
 | Add a backend preference to an existing feature | A key constant, a default, and a typed property in that feature's façade. Nothing else |
 | Add a preference for a new feature | A new module in `app/settings/`, named for the feature. Construct it in `create_service_registry()` after `SettingsStore` |
-| Expose it to a GUI | A property and a setter on the relevant view model, plus an entry in `docs/GUI_API.md`. Do **not** route it through `settingsVM` — that channel is the GUI's own state |
+| Expose it to QML | A property and a setter on the relevant view model, plus an entry in `docs/VIEWMODELS.md`. Do **not** route it through `settingsVM` — that channel is the GUI's own state |
 | Add GUI state | Nothing. It is the GUI's — `settingsVM.setValue()` for a preference, `setSessionValue()` for where the user was |
 | Change what is persisted at shutdown | `persist_app_state()` in `app/bootstrap.py` |
 | Store a path outside the vault | An absolute path in a façade. `ExportSettings.directory` and `BackupSettings.directory` are the precedents, and both say why absolute is right |
@@ -285,7 +286,7 @@ Full recipe: [Add a settings toggle](../../guides/add-a-settings-toggle.md).
 
 | File | What it pins |
 |---|---|
-| `tests/test_settings_documents.py` | The split: which document a key lands in, that each survives the other's corruption, that no key a GUI supplies reaches the `app` scope, and that choosing a GUI is not undone by the next flush |
+| `tests/test_settings_documents.py` | The split: which document a key lands in, that each survives the other's corruption, that no key a GUI supplies reaches the `app` scope, and that what older versions left is ignored and kept |
 | `tests/test_settings_tabs.py` | Every façade: defaults, coercion, clamping, round-trip |
 | `tests/test_plugin_consent.py` | Consent recorded as a hash, changed terms asking again, and a GUI unable to write the `plugins` scope |
 | `tests/test_queue_playback.py` | Queue and history persistence and restore |

@@ -14,7 +14,7 @@ and paste the result. Read it first and remove anything you'd rather not share.
 | Area | Start here |
 | --- | --- |
 | Interface | [gui](gui/), [component directory](gui/components/README.md) |
-| What the interface can read and call | [viewmodels](app/viewmodels/), [GUI API](docs/GUI_API.md) |
+| What the interface can read and call | [viewmodels](app/viewmodels/), [view model reference](docs/VIEWMODELS.md) |
 | Library, search and database | [services](app/services/), [search](app/search/), [repositories](app/repositories/) |
 | Importing and exporting | [importer](app/importer/), [exporter](app/exporter/) |
 | Playback | [audio](app/audio/), [queue](app/queue/), [C++ controller](native/playback/) |

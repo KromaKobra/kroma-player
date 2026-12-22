@@ -21,7 +21,7 @@ The same arrangement should result from dragging Queue directly from the rail wh
 
 ## Implementation order
 
-Work from the repository root. QML paths below are relative to [gui/nocturne/components](../../gui/nocturne/components/). Complete each check before moving on. Keep intermediate behavior on a development branch until the full interaction works.
+Work from the repository root. QML paths below are relative to [gui/components](../../gui/components/). Complete each check before moving on. Keep intermediate behavior on a development branch until the full interaction works.
 
 ### 1. Capture the current behavior and write the acceptance tests
 

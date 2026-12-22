@@ -15,7 +15,6 @@ search synonyms. Bind its value to the owner and handle its intent signal:
 
 ```qml
 import QtQuick
-import Nocturne
 import "../../../components/settings"
 
 SettingsGroup {

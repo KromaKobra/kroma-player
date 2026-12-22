@@ -14,7 +14,7 @@ them.
 
 Four of them, and they end in the same write.
 
-`gui/nocturne/components/playback/LyricsPane.qml` offers Search when a track has no lyrics.
+`gui/components/playback/LyricsPane.qml` offers Search when a track has no lyrics.
 
 ```qml
 onClicked: lyricVM.fetchLyrics()
@@ -119,16 +119,16 @@ makes unprompted.
 
 | Step | Where | What |
 |---|---|---|
-| 1 | `gui/nocturne/components/playback/LyricsPane.qml` | `beginEdit()` seeds a **local** `ListModel` from `synced_lines` and `synced_timestamps`. The draft lives in the GUI, and the view model hears about it exactly once |
-| 2 | `LyricsViewModel._read_times()` | Turns whatever QML handed over into seconds-or-`None`, via `parse_timecode()`. A field that is not a timecode raises, and the save is **refused** rather than treating the typo as a request to clear the field — the rule `docs/GUI_API.md` states for the track editor |
+| 1 | `gui/components/playback/LyricsPane.qml` | `beginEdit()` seeds a **local** `ListModel` from `synced_lines` and `synced_timestamps`. The draft lives in the GUI, and the view model hears about it exactly once |
+| 2 | `LyricsViewModel._read_times()` | Turns whatever QML handed over into seconds-or-`None`, via `parse_timecode()`. A field that is not a timecode raises, and the save is **refused** rather than treating the typo as a request to clear the field — the rule `docs/VIEWMODELS.md` states for the track editor |
 | 3 | `app/lyrics/parse.py` | `format_lrc()` serialises the parallel lists back into a document, with the `[ar:]` block `parse_lrc_header()` set aside at load time put back on the front |
 | 4 | `LyricsViewModel._store()` | `LyricsService.save()` with source `manual` — or `LyricsService.delete()` when the document came back empty, because `save("")` is a deliberate no-op and clearing the editor has to be heard somewhere |
 
 The draft remembers the track it was opened on and names it when it saves. The
 queue can move on underneath an open editor, and Nocturne keeps the draft when
 its page or panel is hidden, so "the playing track" is not a safe answer by
-then. `saveLyrics()` still means the playing track, for a GUI whose editor
-closes on a track change.
+then. `saveLyrics()` still means the playing track, for an editor that closes on
+a track change.
 
 The one-call shape is not an optimisation. A per-line setter would have to
 rewrite the `QVariantList` the editor's own fields are reading, and Qt drops a
@@ -140,11 +140,11 @@ Everything *structural* the editor does — split a paste into rows, insert
 beneath, drag one somewhere else, re-sort a row whose time was retyped — is a
 change to the draft, not to the library, so it never reaches
 `LyricsService`. What it does reach is a set of rules that have to be the same
-in every GUI, and those live in a pure module of their own.
+wherever lyrics are edited, and those live in a pure module of their own.
 
 | Step | Where | What |
 |---|---|---|
-| 1 | `gui/nocturne/components/playback/LyricsPane.qml` | The draft is a `ListModel`, and `insertLines()`, `retimeMoved()`, `resortLine()` and `splitPaste()` are the four ways it changes shape. Each asks the view model what timecodes the affected rows should carry rather than working one out |
+| 1 | `gui/components/playback/LyricsPane.qml` | The draft is a `ListModel`, and `insertLines()`, `retimeMoved()`, `resortLine()` and `splitPaste()` are the four ways it changes shape. Each asks the view model what timecodes the affected rows should carry rather than working one out |
 | 2 | `LyricsViewModel.insertionTimes()` / `sortedIndex()` / `splitPastedLines()` / `parseTimes()` | Thin slots over the module below, taking the raw text of the timecode fields so a GUI carries no copy of the parser. Called on a *commit* — a drop, a button, a paste, Enter — never per keystroke |
 | 3 | `app/lyrics/editing.py` | `times_for_insert()` finds the nearest **timed** neighbours and hands them to `insertion_times()`; `sorted_index()` places one re-timed line and disturbs nothing else; `split_pasted()` breaks a block on any newline flavour |
 | 4 | `LyricsViewModel.saveLyricsFor()` | Unchanged. However the rows got there, the document leaves by the one door |
@@ -163,8 +163,8 @@ underneath somebody as they type times into it.
 
 | A document with… | opens in | because |
 |---|---|---|
-| timings | `gui/nocturne/components/LyricsTimeline.qml` | it can be laid out in proportion — every line is a block as tall as it is long, and judging a timing is looking at it |
-| no timings | the rows in `gui/nocturne/components/playback/LyricsPane.qml` | there is nothing to lay out proportionally. The notice above them points at the retime pass, which is the tool for giving a document its first set of timings |
+| timings | `gui/components/playback/LyricsTimeline.qml` | it can be laid out in proportion — every line is a block as tall as it is long, and judging a timing is looking at it |
+| no timings | the rows in `gui/components/playback/LyricsPane.qml` | there is nothing to lay out proportionally. The notice above them points at the retime pass, which is the tool for giving a document its first set of timings |
 
 A document that *has* timings can be switched to the rows and back —
 `toggleEditorMode()`, behind the button in the editor header. Retyping a batch
@@ -298,11 +298,11 @@ files are never the thing that goes missing — see
 |---|---|
 | Use a different lyrics provider | `lookup_lyrics()` in `app/lyrics/lookup.py`. One function, three callers, and they cannot drift |
 | Support another lyric format | `is_synced()`, `parse_lrc()` and `format_lrc()` in `app/lyrics/parse.py`. Pure functions — add a case and a test in `tests/test_lyrics_parse.py`. Remember the writing side: a format that can be read and not written is one the editor silently converts away from |
-| Change what the editor can do | `saveLyricsFor()` on `LyricsViewModel` is the editor's only write, and it takes a whole document. The row-by-row part is the local `ListModel` in `gui/nocturne/components/playback/LyricsPane.qml` — adding a column means adding it there, to `draftTimes()`/`draftWords()`, and to the delegate |
+| Change what the editor can do | `saveLyricsFor()` on `LyricsViewModel` is the editor's only write, and it takes a whole document. The row-by-row part is the local `ListModel` in `gui/components/playback/LyricsPane.qml` — adding a column means adding it there, to `draftTimes()`/`draftWords()`, and to the delegate |
 | Change how a new line is timed | `insertion_times()` in `app/lyrics/editing.py`, and a case in `tests/test_lyrics_editing.py`. Every path that creates a row — the plus button, a paste, a drop — comes through it, so there is one place to change and one place it can go wrong |
-| Change how a row is dragged | `dragTo()` and `endDrag()` in `gui/nocturne/components/playback/LyricsPane.qml`. Hand-rolled on a plain `MouseArea` like every other drag in the package; `components/ArtistChips.qml` is the one to match, not `components/TrackTable.qml` |
-| Let another field take a multi-line paste | Do what each row's field in `gui/nocturne/components/playback/LyricsPane.qml` does: in `Keys.onPressed`, take `StandardKey.Paste` when `Clipboard.lines()` has more than one line, and hand them to `splitPaste()`. `Clipboard.qml` is what reads it, and it is a `TextEdit` for a reason |
-| Change how a retime behaves | The five slots on `LyricsViewModel` (`beginRetime()` … `cancelRetime()`). The keys that reach them are the focus-scope `Keys.onPressed` in `gui/nocturne/main.qml`, which checks `is_retiming` before deciding what space means |
+| Change how a row is dragged | `dragTo()` and `endDrag()` in `gui/components/playback/LyricsPane.qml`. Hand-rolled on a plain `MouseArea` like every other drag in the package; `components/ArtistChips.qml` is the one to match, not `components/TrackTable.qml` |
+| Let another field take a multi-line paste | Do what each row's field in `gui/components/playback/LyricsPane.qml` does: in `Keys.onPressed`, take `StandardKey.Paste` when `Clipboard.lines()` has more than one line, and hand them to `splitPaste()`. `Clipboard.qml` is what reads it, and it is a `TextEdit` for a reason |
+| Change how a retime behaves | The five slots on `LyricsViewModel` (`beginRetime()` … `cancelRetime()`). The keys that reach them are the focus-scope `Keys.onPressed` in `gui/main.qml`, which checks `is_retiming` before deciding what space means |
 | Delete a track's lyrics | `LyricsService.delete()` exists and announces itself; it clears the file's tag too, and has no caller yet |
 | Rebuild the table from the files | Drop the `lyrics` rows and clear `app.lyrics_tag_sweep_done`. The walk is idempotent and read-only, and only ever looks at tracks with no row |
 | Show progress while the walk runs | `LyricsTagSweepWorker` already emits per batch; add a signal on the view model and bind it |

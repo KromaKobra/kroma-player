@@ -28,7 +28,7 @@ Two things this deliberately does not do. It never offers a **downgrade** —
 vault migrated by a newer build is refused outright by ``app.vault.startup``
 (its layout by ``check_vault()``, its database by ``check_database()``), so
 that door does not open from this side. And it never **takes a backup** on the
-user's behalf: every GUI is expected to advise one before updating and to offer
+user's behalf: the GUI is expected to advise one before updating and to offer
 Library → Backup, whose two-pass user-reviewed flow exists because a vault names
 its audio by track id alone and a misaimed sync overwrites silently. Inheriting
 that risk to save a click would be indefensible. What *is* automatic is

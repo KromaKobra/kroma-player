@@ -17,7 +17,7 @@ Item {
     // document and hears from the editor exactly once, on save — a per-keystroke
     // conversation would mean rewriting the list the fields are reading from,
     // and Qt drops a text field's binding the moment somebody types into it.
-    // Same rule docs/GUI_API.md states for editVM.
+    // Same rule docs/VIEWMODELS.md states for editVM.
     //
     // A retime is the opposite: the session lives in the view model, because it
     // drives playback and a GUI holds no playback logic.

@@ -10,9 +10,9 @@ single-process desktop application. Two things follow from that interpretation
 and are worth knowing before you start:
 
 - **Level 2 is not "microservices".** This app has real process and trust
-  boundaries anyway — a swappable GUI package loaded from disk, plugins and a
-  separation sidecar each running as their own process, three data stores,
-  several child processes — and the container level is about those.
+  boundaries anyway — plugins and a separation sidecar each running as their own
+  process, three data stores, several child processes — and the container level
+  is about those.
 - **Level 4 is not class diagrams.** It is **vertical workflow traces**: one
   document per user action, followed from a QML click to disk and back. Those
   are the documents most contributors will actually read.
@@ -31,7 +31,7 @@ and are worth knowing before you start:
 | Add a whole new feature | [Add a feature](guides/add-a-feature.md) |
 | Add a new view model | [Add a ViewModel](guides/add-a-viewmodel.md) |
 | Teach the importer a new source | [Add an import source](guides/add-an-import-source.md) |
-| Write or install a GUI package | [GUI_API.md](GUI_API.md) · [The GUI package](architecture/03-components/gui-package.md) |
+| Change the interface | [Nocturne](../gui/README.md) · [What QML can call](VIEWMODELS.md) · [How it is loaded](architecture/03-components/interface.md) |
 | Write a plugin | [PLUGIN_API.md](PLUGIN_API.md) · [Plugins](architecture/03-components/plugins.md) |
 | Run a long job without crashing the app | [Threading](architecture/cross-cutting/threading.md) |
 | Work out what an event carries | [Events and invalidation](architecture/cross-cutting/events-and-invalidation.md) |
@@ -55,7 +55,7 @@ absent.
 ### Level 2 — Containers
 
 [**02-containers.md**](architecture/02-containers.md) — the genuinely separate
-runtime units: the backend process, the on-disk GUI package, the three data
+runtime units: the backend process, the interface it loads, the three data
 stores, the vault filesystem, the separation sidecar, the child processes, and
 the MPRIS service. Plus the startup ordering, several arrows of which are
 load-bearing.
@@ -70,7 +70,7 @@ tests cover it.
 | | |
 |---|---|
 | [library-core](architecture/03-components/library-core.md) | The demand-driven track lists a GUI declares for itself |
-| [viewmodels](architecture/03-components/viewmodels.md) | The twenty-one objects that *are* the GUI API |
+| [viewmodels](architecture/03-components/viewmodels.md) | The objects QML talks to, and the shapes they come in |
 | [services](architecture/03-components/services.md) | Business logic, and where events are emitted |
 | [data-access](architecture/03-components/data-access.md) | Schema, repositories, and the single shared session |
 | [artwork](architecture/03-components/artwork.md) | The content-addressed cover cache and its providers |
@@ -82,7 +82,7 @@ tests cover it.
 | [export](architecture/03-components/export.md) | Copying audio back out under readable names |
 | [settings-and-session](architecture/03-components/settings-and-session.md) | The uninterpreted store, and the six typed façades |
 | [system-integration](architecture/03-components/system-integration.md) | MPRIS, the audio identity, native window repair |
-| [gui-package](architecture/03-components/gui-package.md) | Discovery, manifest validation, install and resolution |
+| [interface](architecture/03-components/interface.md) | How the window is found, loaded and packaged |
 
 ### Level 4 — Workflows
 
@@ -102,7 +102,6 @@ state lands, failure modes, where to change what, and which tests pin it.
 | [generate-an-instrumental](architecture/04-workflows/generate-an-instrumental.md) | Across the sidecar boundary and back |
 | [back-up-the-vault](architecture/04-workflows/back-up-the-vault.md) | Scan, review, apply |
 | [export-tracks](architecture/04-workflows/export-tracks.md) | Out of the vault, under names people can read |
-| [swap-the-gui](architecture/04-workflows/swap-the-gui.md) | The application's most unusual property, end to end |
 | [first-run-vault-setup](architecture/04-workflows/first-run-vault-setup.md) | Before the service registry exists |
 | [update-the-application](architecture/04-workflows/update-the-application.md) | Kroma replacing itself, network to `execv` |
 
@@ -140,11 +139,10 @@ protocol, and is self-contained.
 [ADR 0015](architecture/decisions/0015-online-features-are-out-of-process-plugins.md)
 says why plugins are shaped the way they are.
 
-**Writing a GUI package** — [GUI_API.md](GUI_API.md) is the contract and is
-self-contained. [The GUI package](architecture/03-components/gui-package.md)
-explains how yours gets found and loaded;
+**Working on the interface** — [Nocturne's README](../gui/README.md) is its
+layout, and [VIEWMODELS.md](VIEWMODELS.md) is what it can call.
 [render-a-track-list](architecture/04-workflows/render-a-track-list.md) explains
-why your list only reads the rows it draws.
+why a list only reads the rows it draws.
 
 **Adding a backend feature** — [Containers](architecture/02-containers.md),
 [Dependency injection](architecture/cross-cutting/dependency-injection.md),
@@ -162,15 +160,15 @@ whatever you are extending, then
 - [**install.md**](install.md) — installing, updating and uninstalling, ffmpeg,
   and where files are kept. Written for users.
 - [**building.md**](building.md) — running the app from a checkout.
-- [**GUI_API.md**](GUI_API.md) — the versioned ViewModel↔QML contract. Every
-  view model, role, signal and property a GUI package may use. Written for GUI
-  authors; the architecture set links to it and never restates it.
+- [**VIEWMODELS.md**](VIEWMODELS.md) — every view model, role, signal and
+  property QML can use, and what each means. Internal: it changes with the code.
+  The architecture set links to it and never restates it.
 - [**PLUGIN_API.md**](PLUGIN_API.md) — the plugin manifest, the JSON-RPC
   protocol and the SDK. Written for plugin authors, the same way.
-- [**quilt/**](quilt/README.md) — a design guide for adopting the Quilt docking
-  framework as Nocturne's panel layer: movable, tabbable, pop-out panels under
-  Nocturne's own look. A plan, not a description of shipped code.
-- [**changelog/v1.0.0.md**](changelog/v1.0.0.md) — release notes.
+- [**quilt/**](quilt/README.md) — Quilt, the framework Nocturne's window, panels
+  and controls are built on: installing its native modules, the workspaces, the
+  theme, and the older design notes behind them.
+- [**changelog/**](changelog/) — release notes, one file per version.
 - [**architecture/DOCS_PLAN.md**](architecture/DOCS_PLAN.md) — the working plan
   this set was built from. Kept for the reasoning it records about *why* the set
   is shaped this way; it is not part of the published documentation and
@@ -180,8 +178,8 @@ And outside `docs/`:
 
 - [**../README.md**](../README.md) — what the app is, for someone deciding
   whether to install it.
-- [**../gui/nocturne/README.md**](../gui/nocturne/README.md) — the official
-  GUI's own documentation: layout, keyboard map, import states, selection model.
+- [**../gui/README.md**](../gui/README.md) — Nocturne's own
+  documentation: layout, keyboard map, import states, selection model.
 
 ---
 

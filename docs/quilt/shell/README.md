@@ -70,10 +70,9 @@ Delete the original key when it has no `.v1` copy, since the older build cannot 
 
 ## Development and verification
 
-Follow the [native build guide](../native.md). The staged Quilt build is unchanged. Rebuild Nocturne after QML edits.
+Follow the [native build guide](../native.md). QML edits show on the next launch. There is nothing to rebuild.
 
 ```sh
-python scripts/build-gui
 python scripts/smoke-quilt --shell
 KROMA_LIVE_CAPTURES=/tmp/live python -m pytest -q tests/test_quilt_shell.py
 python -m pytest -q -m "not gui"
@@ -97,7 +96,7 @@ The [implementation notes](../implementation-notes.md) list every route, what wa
 | `docking/Workspace.js` | Reading, checking and converting saved layouts, and finding a main area for one without |
 | `docking/WorkspaceStore.qml` | The named workspaces preference |
 
-Paths are under `gui/nocturne/components`. Quilt owns the trees, panel geometry and windows.
+Paths are under `gui/components`. Quilt owns the trees, panel geometry and windows.
 
 Offscreen tests cannot certify a compositor. On X11, Wayland and Windows, check cross-window drags, monitor removal, mixed scaling, native close, keyboard traversal, menus, dialogs, screen readers, reduced motion and high contrast.
 

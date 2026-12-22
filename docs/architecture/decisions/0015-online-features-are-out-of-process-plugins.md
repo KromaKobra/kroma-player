@@ -5,11 +5,12 @@
 `app/plugins/source_worker.py`, `app/viewmodels/plugins_view_model.py`,
 `app/viewmodels/import_view_model.py`, `app/viewmodels/search_view_model.py`,
 the three editor view models, `kroma-player.spec`, `requirements.txt`,
-`flake.nix`, `gui/nocturne/`
+`flake.nix`, `gui/`
 **Supersedes:** [0012](0012-yt-dlp-is-the-users-to-install.md), whose reasoning
 now lives in the Fetch Audio Online plugin
 **Amends:** [0001](0001-the-gui-is-loaded-from-disk.md) — a plugin's UI is
-declared, and drawn by whichever GUI is loaded
+declared, and drawn by whichever GUI is loaded. Since
+[0017](0017-kroma-ships-one-interface.md) that is always Nocturne
 
 ---
 
@@ -120,7 +121,8 @@ is written.
 The design this follows goes further. These parts were left out of the first
 version on purpose, and each can be added without changing what is here:
 
-- **Themes, swappable shells, and core features as built-in plugins.** The
+- **Themes, swappable shells, and core features as built-in plugins.** Swappable
+  shells are now ruled out by [0017](0017-kroma-ships-one-interface.md). The
   core's own features are still core code; only online features are plugins.
 - **More slots.** Navigation pages, badges, info rows, a Now Playing panel, and
   plugins shipping QML of their own. Today's slots are id fields, import
@@ -174,5 +176,5 @@ private to the two processes and close when either goes.
 
 - [plugins](../03-components/plugins.md) — the host, the process, the id map and the providers
 - [Plugin API](../../PLUGIN_API.md) — the manifest and the protocol, for plugin authors
-- [GUI API](../../GUI_API.md) — `pluginsVM`, and what changed in version 13
+- [VIEWMODELS.md](../../VIEWMODELS.md) — `pluginsVM`
 - [Degradation](../cross-cutting/degradation.md) — what each missing plugin capability disables

@@ -1,7 +1,16 @@
 # 0001. The GUI is loaded from disk, not compiled in
 
-**Status:** Accepted, amended by [0010](0010-guis-ship-as-compiled-kpi-bundles.md) and [0015](0015-online-features-are-out-of-process-plugins.md) · **Date:** 2025-08
-**Affects:** `app/gui/`, `app/main.py`, `app/viewmodels/`, `docs/GUI_API.md`
+**Status:** Superseded by [0017](0017-kroma-ships-one-interface.md) · **Date:** 2025-08
+**Affects:** `app/gui/`, `app/main.py`, `app/viewmodels/`, docs/GUI_API.md
+
+> **Superseded (2026-12).** Kroma ships one interface now, as part of the
+> application ([ADR 0017](0017-kroma-ships-one-interface.md)). Packages,
+> resolution, the fallback and the versioned contract are gone. What outlived
+> them: the backend still does not decide which views exist, `TrackQuery` is
+> still how a view declares its list, `SettingsStore` still keeps values it does
+> not interpret, and `app/gui/native_window.py` still repairs the frameless
+> window. The files and functions named below that no longer exist are left as
+> plain text.
 
 > **Amendment (2026-09).** The decision below stands: the interface is still
 > resolved from the vault at startup, still swappable, still authorable by
@@ -17,7 +26,7 @@
 > plugin *declares* what it adds (import sources, row actions, search sources,
 > id fields, settings) in its manifest, and the GUI decides whether and where to
 > draw each one, through `pluginsVM` and the generic members the
-> [GUI API](../../GUI_API.md) gained in version 13. A GUI that ignores them still
+> GUI API gained in version 13. A GUI that ignores them still
 > works; it just offers nothing online. Plugins share the GUI API's version
 > number rather than having one of their own. And the security boundary named
 > under *Consequences* moved with the permission it protected: consent to a
@@ -46,12 +55,12 @@ the project is.
 
 - Packages live in `<vault>/.data/gui/`, each with a `gui.json` manifest.
   *(Amended by 0010: `<name>/` as a folder, now `<name>.kpi` as one file.)*
-- `resolve_gui()` picks one: `KROMA_GUI_DIR`, then `KROMA_GUI`, then the
+- resolve_gui() picks one: `KROMA_GUI_DIR`, then `KROMA_GUI`, then the
   `selected_gui` key in `session.json`, then the official package, then the copy bundled
   inside the application.
 - The boundary is a **versioned contract** — the twenty-one context properties in
   `CONTEXT_PROPERTIES`, the `TrackQuery` QML type, two image providers, and
-  `settingsVM` — documented in `docs/GUI_API.md` and versioned by
+  `settingsVM` — documented in docs/GUI_API.md and versioned by
   `GUI_API_VERSION`.
 - **The official GUI is installed into that same folder**, so it sits beside
   third-party packages and is loaded by exactly the same path.
@@ -96,7 +105,7 @@ whole problem is gone. A compiled bundle is read-only, so there is nothing insid
 a package to preserve and nothing to mistake for an edit.)*
 
 **Names became untrusted input.** They arrive from the environment and from
-`session.json`, so `is_valid_gui_name()` and `_validate_entry()` exist to stop
+`session.json`, so is_valid_gui_name() and _validate_entry() exist to stop
 anything escaping the gui folder.
 
 **Frameless windows became the backend's problem.** A GUI that draws its own
@@ -132,6 +141,5 @@ cost for never being unable to start.
 
 ## See also
 
-- [gui-package](../03-components/gui-package.md) — the machinery
-- [swap-the-gui](../04-workflows/swap-the-gui.md) — end to end
-- `docs/GUI_API.md` — the contract itself
+- [ADR 0017](0017-kroma-ships-one-interface.md) — what replaced this
+- [interface](../03-components/interface.md) — how the interface is loaded now

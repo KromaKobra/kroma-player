@@ -96,7 +96,7 @@ Where a fact is genuinely load-bearing in two documents, state it in one and
 summarise it in one sentence in the other, with a link. A summary that has to be
 a paragraph is a sign the fact belongs where the paragraph is.
 
-`docs/GUI_API.md` is the extreme case of this rule: it documents the whole
+`docs/VIEWMODELS.md` is the extreme case of this rule: it documents the whole
 ViewModel↔QML surface and is **never restated**. The architecture set documents
 what happens after a call lands and links out for the call itself.
 
@@ -114,12 +114,12 @@ flowchart TB
   subgraph vault["Vault (filesystem)"]
     tracks[("tracks.db<br/><i>SQLite · durable</i>")]
     covers[("covers.db<br/><i>SQLite · disposable cache</i>")]
-    guipkg["gui/&lt;name&gt;/<br/><i>QML, loaded at startup</i>"]
   end
   backend["Backend process<br/><i>Python 3.11 + Qt 6</i>"]
+  shell(["Desktop shell"])
   backend --> tracks
   backend --> covers
-  backend -.resolves.-> guipkg
+  backend -.registers with.-> shell
 ```
 
 The rules:
@@ -128,7 +128,7 @@ The rules:
 |---|---|
 | Every node carries a **name** and an *italic technology or role line* | A box labelled only "Import" tells a reader nothing they did not already guess |
 | Solid arrow = a call or a write | |
-| Dotted arrow = resolution, discovery, or an optional/absent-tolerant link | The GUI is *resolved*, not called; MPRIS may not be there at all |
+| Dotted arrow = resolution, discovery, or an optional/absent-tolerant link | MPRIS may not be there at all |
 | `[( )]` data store · `[ ]` process or component · `([ ])` external system · `subgraph` boundary | The C4 shape vocabulary, in Mermaid's syntax |
 | Sequence diagrams mark **thread lanes** explicitly wherever more than one thread is involved | The single most common source of newcomer error in this codebase |
 

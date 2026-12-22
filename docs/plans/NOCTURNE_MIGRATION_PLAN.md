@@ -1,5 +1,16 @@
 # Ship Nocturne with Kroma Player
 
+> **Status: complete (2026-12-21).** All seven phases are done. This plan is kept as a record, so it names files that no longer exist, and `scripts/check-docs` skips it. For how things are now, read [the interface](../architecture/03-components/interface.md) and [ADR 0017](../architecture/decisions/0017-kroma-ships-one-interface.md).
+>
+> | Phases | Where |
+> | --- | --- |
+> | 1 and 2 | `bd87aed` |
+> | 3 and 4 | `3af8383` |
+> | 5 and 6 | `6feb04d` |
+> | 7 | the documentation changes that follow `6feb04d` |
+>
+> Still open when it was closed: the Windows build and installer, the finished AppImage and Nix have not been run with these changes. The release workflow covers the first two. The [upgrade note](../install.md#coming-from-140-or-older) for people with an interface of their own has to go into the next version's changelog as well.
+
 Read this if you are deciding whether to retire interchangeable interfaces or implementing that change.
 
 Prerequisites — [Architecture](../architecture/01-context.md), [original GUI decision](../architecture/decisions/0001-the-gui-is-loaded-from-disk.md) and [bundle decision](../architecture/decisions/0010-guis-ship-as-compiled-kpi-bundles.md).

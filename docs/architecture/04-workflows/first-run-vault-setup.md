@@ -23,13 +23,12 @@ set_library_root(vault)
 ensure_vault_id(vault)
 ```
 
-> Locate the vault before anything else. The databases, the artwork cache and the
-> installed GUI packages all live inside it, so nothing below can be built until
-> it is known.
+> Locate the vault before anything else. The databases and the artwork cache live
+> inside it, so nothing below can be built until it is known.
 
-Which is also why **the setup window is built into the application** rather than
-shipped in a GUI package: a GUI package is installed *inside* the vault, so it
-cannot be the thing that asks for it.
+Which is also why **the setup window is not part of Nocturne**: Nocturne needs
+the backend, and the backend cannot be built before the vault is known. The
+window has a small QML engine of its own.
 
 ---
 
@@ -190,10 +189,9 @@ and that is the user's decision rather than a failure.
 | `<vault>/.data/` | created if new |
 | `<vault>/.data/vault.json` | the id, written once |
 
-Everything else — `tracks.db`, `covers.db`, `session.json`, `settings.json`,
-`gui/nocturne/` — is
+Everything else — `tracks.db`, `covers.db`, `session.json`, `settings.json` — is
 created later by whatever owns it: `DatabaseManager.from_path()`, `CoverStore`,
-`SettingsStore.flush()`, `ensure_official_gui_installed()`.
+`SettingsStore.flush()`.
 
 ---
 
@@ -224,7 +222,7 @@ That last row is why `app/main.py` carries an explicit warning against renaming
 | Change what a new vault contains | `create_vault()`. Keep it minimal — everything else is created on demand by its owner |
 | Move where the config lives | `kord_dir()` in `app/config/kord_config.py`. Read the `applicationName` warning first |
 | Add a key to the config | `save_config()` merges, so a new key is additive and older builds preserve it |
-| Add something to the setup window | `VaultSetupController` and `VaultSetup.qml`. It is deliberately not a GUI package's concern |
+| Add something to the setup window | `VaultSetupController` and `VaultSetup.qml`. It is deliberately apart from Nocturne |
 | Support several vaults at once | A large change: `library_root()` is a module global pinned once per run, on purpose, so that every path lookup is free |
 
 ---
@@ -234,7 +232,7 @@ That last row is why `app/main.py` carries an explicit warning against renaming
 | File | What it pins |
 |---|---|
 | `tests/test_backup.py` | `is_vault()`, `is_backup()`, identity writing and reading |
-| `tests/test_gui_packages.py` | That the gui folder is created under the resolved root |
+| `tests/test_startup.py` | The real `main()` on a fresh vault, and on one an older version left things in |
 
 `tests/conftest.py`'s `isolated_library_root` fixture is the test-side
 counterpart of this whole workflow: it pins a throwaway root for every test, and

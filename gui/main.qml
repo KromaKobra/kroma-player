@@ -458,7 +458,7 @@ C.ApplicationWindow {
     }
 
     // Where the window was, not how the user likes it — so `setSessionValue`,
-    // into session.json. Keys are scoped to this GUI package, so they never
+    // into session.json. Keys are scoped to `gui.nocturne`, so they never
     // collide with the ones kroma writes under the same names.
     property bool quitApproved: false
     ConfirmDialog {

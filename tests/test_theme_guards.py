@@ -212,7 +212,7 @@ PAGES = range(16)
 def test_the_gui_loads_under_another_theme(qt_app, tmp_path, theme):
     """Rule 3: a component that depends on Nocturne breaks here, not in a listener's hands.
 
-    A copy of the GUI package with Quilt's own theme in Nocturne's place, so
+    A copy of gui/ with Quilt's own theme in Nocturne's place, so
     Appearance hands Quilt that theme for the page, the shell and the sidebars.
     Every page and every settings tab is shown, and nothing may warn.
     """

@@ -18,7 +18,7 @@ type, how it is compared, and whether it can stop something from loading.
 | Answers | "which release is this" | "what can this be read by" |
 | Compared | ordered, for display and upgrade ordering | against a supported range |
 | Gates anything | **never** | **always** |
-| Examples | `APP_VERSION`, a GUI's `gui.json` `version` | everything in the table below |
+| Examples | `APP_VERSION`, a plugin's `version` | everything in the table below |
 
 **Contract rule.** The producer stamps exactly one integer into the artifact.
 The consumer declares the range it supports, `[MIN_X, X]`. They are compatible
@@ -39,10 +39,8 @@ cross-cutting versions and `version_report()` gathers the rest.
 
 | Contract | Stamped by | Checked by | Too new → | Too old → |
 |---|---|---|---|---|
-| GUI API (`api_version` in `gui.json`) | the GUI author | backend, at resolve | skip the GUI: *"needs GUI API v3, this build provides v2 — update Kroma Player"* | skip the GUI: *"targets v1, no longer supported"* |
 | Vault layout (`vault_version` in `vault.json`) | the build that created or last migrated it | backend, at open | **refuse, return to the vault picker** | run `VAULT_MIGRATIONS`, restamp |
 | DB schema (`PRAGMA user_version`) | backend | backend, at DB open | caught upstream by the vault check | migrate (`app/database/schema.py`) |
-| `.kpi` format (`format` in `build.json`) | the compiler | backend, at inspect | skip: *"built by a newer Kroma Player"* | skip: *"rebuild it"* |
 | Plugin API (`api` in `plugin.json`) | the plugin author | backend, at discovery and at install | list the plugin with the reason, never start it: *"needs plugin API level 14 … — update Kroma Player"* | the same: *"targets plugin API level 12, which this build no longer supports"* |
 | `.kpp` format (`format` in `kpp.json`) | the plugin's build script | backend, before extracting | refuse the install: *"newer than this build reads — update Kroma Player"* | refuse the install |
 | settings · session · config · identity · backup manifest | each writer | each reader | discard and start on defaults | the same |
@@ -62,13 +60,11 @@ things the app rebuilds by being used, and the reason `settings.json` and
 
 ```python
 # Identity — semver strings, ordered comparison only
-APP_VERSION            = "1.2.0"
+APP_VERSION            = "1.4.0"
 
 # Contracts — monotonic ints, range checks only
-GUI_API_VERSION        = 15     MIN_GUI_API_VERSION    = 15
 PLUGIN_API_VERSION     = 14     MIN_PLUGIN_API_VERSION = 13
 VAULT_VERSION          = 1      MIN_VAULT_VERSION      = 1
-KPI_FORMAT_VERSION     = 1      MIN_KPI_FORMAT_VERSION = 1
 KPP_FORMAT_VERSION     = 1      MIN_KPP_FORMAT_VERSION = 1
 ```
 
@@ -90,57 +86,31 @@ the backup manifest.
 
 ---
 
-## Two clocks, one package
+## Plugins have their own level
 
-A GUI's `version` and its `api_version` move independently, and that is the
-point of having both.
+`PLUGIN_API_VERSION` and `MIN_PLUGIN_API_VERSION` move only when the protocol in
+`docs/PLUGIN_API.md` does. A plugin refused for a change it was never part of is
+a feature gone for nothing, so no other change moves the pair.
+`tests/test_versions.py` pins the minimum. A plugin declares the level it was
+written against as `api` in its manifest; `initialize` tells it the level it is
+running under.
 
-- Nocturne 2.38.0 → 2.39.0 — new views, fixes, restyling — leaves
-  `api_version: 2` alone. Its `build_id` changes, so it gets installed; nothing
-  about compatibility is re-decided.
-- `api_version` bumps **only** when a GUI starts depending on a backend contract
-  that did not exist before. That is the GUI declaring a new *floor*, not
-  announcing a release.
-- `GUI_API_VERSION` **must** rise when the backend removes or renames something
-  in `CONTEXT_PROPERTIES` (`app/main.py`), drops a model role name, or changes a
-  slot signature. In practice it also rises on a purely additive change, and the
-  distinction is worth being precise about: it is not the addition that moves the
-  ceiling, it is the *official GUI depending on it*. A GUI cannot declare a floor
-  the backend has not reached, so Nocturne shipping `api_version: 11` requires
-  `GUI_API_VERSION >= 11`. Every bump from 3 to 12 was of that shape, and
-  `MIN_GUI_API_VERSION` stayed at 2 throughout, which is what kept those
-  additions compatible: a GUI stamped 2 still loaded against a backend at 12.
-- **13 was the first removal, and the floor rose with it.** Everything online
-  moved into plugins ([ADR 0015](../decisions/0015-online-features-are-out-of-process-plugins.md)),
-  and every member that named one service went too — `downloadsVM`, the
-  `youtubeId` roles, the YouTube slots on the editors. A GUI stamped 12 binds to
-  names that no longer exist, so `MIN_GUI_API_VERSION` is 13 as well: there is
-  no older contract left for it to keep working against. The comment above
-  `GUI_API_VERSION` lists what went and what replaced it.
+The container a plugin arrives in, `.kpp`, has a format number of its own —
+`KPP_FORMAT_VERSION`, checked by `app/plugins/installer.py` before anything is
+extracted. The zip's layout and the code inside it change on different clocks.
 
-Net effect: a frontend can ship indefinitely without touching its API version,
-and it is loadable exactly while
-`MIN_GUI_API_VERSION <= api_version <= GUI_API_VERSION`.
+---
 
-**Plugins have their own level.** `PLUGIN_API_VERSION` and
-`MIN_PLUGIN_API_VERSION` were once aliases of the GUI pair, on the argument that
-a plugin's slots and a GUI's members are one surface seen from two sides. The
-search rework at GUI API 15 showed the cost: it removed members a GUI binds and
-left the plugin protocol exactly as it was, and as aliases the bump would have
-refused every installed plugin for a change none of them is part of. So the
-pairs move separately, and the plugin pair moves only when the protocol in
-`docs/PLUGIN_API.md` does. `tests/test_versions.py` pins the plugin minimum. A
-plugin declares the level it was written against as `api` in its manifest;
-`initialize` tells it the level it is running under. The container a plugin arrives in, `.kpp`, has a
-format number of its own — `KPP_FORMAT_VERSION`, checked by
-`app/plugins/installer.py` before anything is extracted — for the same reason a
-`.kpi` does: the zip's layout and the code inside it change on different clocks.
+## What has no version
 
-**Neither of them decides whether an installed bundle is replaced.** That is
-`build_id`, a digest of the source — see
-[gui-package](../03-components/gui-package.md#the-build-id). A version string
-would have made a rebuilt-but-unbumped GUI invisible to the installer, which is
-exactly the case a developer hits every time they edit a QML file.
+**The interface and the view models it calls.** They ship together and change in
+the same commit, so there is no range to check. Up to 1.4.0 they did have one:
+the GUI API reached 18, and a compiled interface had a format number.
+[ADR 0017](../decisions/0017-kroma-ships-one-interface.md) says why both are
+gone. Their old numbers still appear in release notes and in older decisions.
+
+One trace is left. A plugin's API level was once the same number as the GUI
+API's, which is why it starts at 13.
 
 ---
 
@@ -225,16 +195,15 @@ See [ADR 0011](../decisions/0011-the-vault-carries-a-layout-version.md).
 
 | File | What it pins |
 |---|---|
-| `tests/test_versions.py` | Every contract range is non-empty; a GUI at each edge of the GUI API range gets the right verdict and message; `version_report()` names every version |
+| `tests/test_versions.py` | Every contract range is non-empty; `version_report()` names every version |
 | `tests/test_vault_version.py` | Unstamped reads as 1 and gets stamped; a newer vault is refused with a reason; a current vault is not re-migrated; each migration is stamped as it lands |
-| `tests/test_gui_bundle.py` | A `.kpi` from the future is rejected readably |
 | `tests/test_plugin_manifest.py`, `tests/test_plugin_install.py` | A plugin at each edge of the API range, and a `.kpp` from the future, refused with a reason |
 
 ---
 
 ## See also
 
-- [ADR 0010](../decisions/0010-guis-ship-as-compiled-kpi-bundles.md) — why a GUI is one compiled file
+- [ADR 0017](../decisions/0017-kroma-ships-one-interface.md) — why the interface has no version of its own
 - [ADR 0011](../decisions/0011-the-vault-carries-a-layout-version.md) — why the vault refuses rather than degrades
 - [persistence](persistence.md) — what is written where
 - [degradation](degradation.md) — the general rule these contracts are an exception to

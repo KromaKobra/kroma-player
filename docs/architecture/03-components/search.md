@@ -298,7 +298,7 @@ counts in `excluded()` are recomputed per search rather than memoised.
 |---|---|
 | Change what a search matches | `fold()` for spelling, `SearchIndex.search_tracks()` for which fields count. Add a field to the index through `search_corpus()` in `app/repositories/track_repository.py` and `track_entry()` in `index.py` |
 | Change relevance | `track_key()` in `ranking.py`. It is pure; add a row to the golden table in `tests/test_search_ranking.py` naming the rule you changed. Keep the tiers coarse and history in its reserved slot |
-| Add a filterable field | A `_spec()` row in `_FIELD_LIST` in `search_query.py`, its branch in `clause_expr()` (and `known_expr()` if it can be missing) in `app/repositories/track_filters.py`, and its wording in `gui/nocturne/components/search/Filters.js` |
+| Add a filterable field | A `_spec()` row in `_FIELD_LIST` in `search_query.py`, its branch in `clause_expr()` (and `known_expr()` if it can be missing) in `app/repositories/track_filters.py`, and its wording in `gui/components/search/Filters.js` |
 | Add an operator | `OPERATORS` and the field specs that take it in `search_query.py`, `_range()` if it bounds a value, and every `clause_expr()` branch it applies to |
 | Add a typed shortcut | `_FIELDS` or `_PRESENCE` in `shortcuts.py`, and a row in `tests/test_search_shortcuts.py` — including one that must stay text |
 | Add a kind of name search can return | A name source passed to `LibrarySearch`, the kind in `KINDS` and `_NAME_KINDS` in `SearchViewModel`, its ROW fields **appended** to `app/library/fields.py` (declaration order fixes role numbers), the kind in `_SELF_SERVED_KINDS`, and a row component in the GUI |
@@ -322,7 +322,7 @@ counts in `excluded()` are recomputed per search rather than memoised.
 | `tests/test_album_search_rows.py` | Album rows drawn by the real GUI, against the roles the model serves |
 | `tests/test_track_query.py` | The clause vocabulary through `TrackQuery`, dates included |
 
-## Listening-history tie breaks (GUI API 16)
+## Listening-history tie breaks
 
 The reserved play_bucket slot is populated by Home's read worker. Zero plays map
 to 0, 1–2 to -1, 3–9 to -2, and 10+ to -3, for live library items only. The bucket

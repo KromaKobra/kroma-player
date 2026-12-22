@@ -176,8 +176,9 @@ _RESULT_KEY: dict[str, str] = {
 # status cell used to carry a hand-written copy of `_is_stashable` in QML and
 # said so in its own comment.
 #
-# The strings are the GUI contract (the `importState` role), so they are
-# camelCase like every other role value and must not be renamed lightly.
+# The strings are what QML compares the `importState` role with, so they are
+# camelCase like every other role value, and renaming one means changing the
+# QML too.
 
 #: In the library already. Nothing left to do.
 STATE_IN_LIBRARY = "inLibrary"
@@ -1446,10 +1447,10 @@ class ImportViewModel(QAbstractListModel):
     # ------------------------------------------------------------------
     # The two menus the options card replaced.
     #
-    # Kept working rather than removed: both are part of GUI API 2, and a GUI
-    # written against it is entitled to go on asking its two questions. They run
-    # through `ImportAnalysis.selection` like everything else, so there is still
-    # one statement of what a candidate is — two doors, one rule.
+    # Nocturne does not call either one. They were kept for interfaces written
+    # against the old public GUI API, which no longer exists, so they can go.
+    # Until then they run through `ImportAnalysis.selection` like everything
+    # else, so there is still one statement of what a candidate is.
     # ------------------------------------------------------------------
 
     @Slot(bool)

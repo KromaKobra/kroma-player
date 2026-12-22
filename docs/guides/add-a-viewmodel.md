@@ -1,14 +1,13 @@
 # Add a ViewModel
 
-Read this if a GUI needs something the twenty-one existing view models cannot
-give it.
+Read this if QML needs something the existing view models cannot give it.
 
 **Prerequisites:**
 [viewmodels](../architecture/03-components/viewmodels.md) ·
 [Dependency injection](../architecture/cross-cutting/dependency-injection.md).
 
-**Adding one is a change to a versioned contract.** Adding an entry is
-compatible; removing or renaming one is not.
+View models are internal. Python and the QML that uses it change in the same
+commit, with no version number between them.
 
 ---
 
@@ -116,13 +115,13 @@ CONTEXT_PROPERTIES = {
 ## 4. Document it
 
 `scripts/check-docs` **fails** until `widgetVM` appears somewhere under
-`docs/architecture/03-components/`. That is deliberate — a view model added
-without documentation is a hole in the contract.
+`docs/architecture/03-components/` and in `docs/VIEWMODELS.md`. That is
+deliberate — QML finds a view model by name while it runs, so nothing else would
+tell the next person it exists.
 
 - add a row to the table in
   `docs/architecture/03-components/viewmodels.md`;
-- add a section to `docs/GUI_API.md` — a GUI author has no other way to learn it
-  exists.
+- add a section to `docs/VIEWMODELS.md` saying what its members mean.
 
 ---
 
@@ -177,7 +176,7 @@ thread under it crashes the runner rather than failing.
 - [ ] Registered under a snake_case name
 - [ ] Added to `CONTEXT_PROPERTIES`
 - [ ] Documented in `docs/architecture/03-components/viewmodels.md`
-- [ ] Documented in `docs/GUI_API.md`
+- [ ] Documented in `docs/VIEWMODELS.md`
 - [ ] `own_worker()` used, references released in `on_stopped`
 - [ ] `shutdown()` wired into `persist_app_state()`, if applicable
 - [ ] `tests/test_wiring.py` passes

@@ -1,12 +1,12 @@
 # Vendoring Quilt into the package
 
-> **Obsolete for current Quilt.** Follow the [build guide](native.md) for native module packaging.
+> **Obsolete.** Quilt is now a set of native modules, and the interface ships as plain QML files rather than one `.kpi` ([ADR 0017](../architecture/decisions/0017-kroma-ships-one-interface.md)). Follow the [build guide](native.md).
 
 Read this to get Quilt importable from Nocturne, compiled into
 `gui/nocturne.kpi`, and kept up to date.
 
 **Prerequisites:** [How the two fit together](01-how-the-two-fit.md) ·
-[GUI_API.md — your own QML modules](../GUI_API.md#your-own-qml-modules).
+[the interface](../architecture/03-components/interface.md).
 
 ---
 
@@ -46,7 +46,7 @@ delete `Quilt/Controls/` and `Quilt/Params/`", and `Quilt/qmldir` imports only
 The result inside the package, next to Nocturne's own module:
 
 ```
-gui/nocturne/
+gui/
 ├── gui.json
 ├── main.qml
 ├── Nocturne/            Nocturne's design tokens and primitives (unchanged)
@@ -70,11 +70,11 @@ name is the module name, and only the package root is on the import path.
 
 ## How it gets into the `.kpi`
 
-Nothing to configure. `relative_files()` in `app/gui/compiler.py` collects
+Nothing to configure. relative_files() in app/gui/compiler.py collects
 every file under the source tree, so the new folder is folded into the bundle
 on the next build, and its contents change the `build_id` — which is what
 makes the installed copy in the vault refresh. At load time the bundle is
-mounted at `qrc:/kroma/gui/nocturne/<build_id>/` and that root is handed to
+mounted at `qrc:/kroma/gui/<build_id>/` and that root is handed to
 `addImportPath()` (`app/main.py`), exactly as it already is for `import Nocturne`.
 
 To see it working without starting the whole app:
@@ -150,15 +150,14 @@ copied: Quilt/*.qml Quilt/*.js Quilt/qmldir Quilt/Style/   (Controls/ Params/ CM
 ```
 
 **Copy with a script, not by hand**, so the omissions are the same every time.
-A `sync-quilt` script in `scripts/`, along these lines (shell, like `scripts/build-gui`'s
-siblings):
+A `sync-quilt` script in `scripts/`, along these lines (shell, like its siblings):
 
 ```bash
 #!/usr/bin/env bash
 # Copy Quilt's docking and Style modules into the Nocturne package.
 set -euo pipefail
 src="${1:-$HOME/Projects/code/quilt}"
-dst="gui/nocturne/Quilt"
+dst="gui/Quilt"
 rev="$(git -C "$src" rev-parse --short HEAD)"
 git -C "$src" diff --quiet || { echo "quilt has uncommitted changes" >&2; exit 1; }
 rm -rf "$dst"

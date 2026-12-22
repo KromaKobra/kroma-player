@@ -20,7 +20,7 @@ def device_id(device) -> str:
     """A :class:`QAudioDevice`'s id as text.
 
     Qt hands the id back as a ``QByteArray``; everything above this module —
-    settings, the GUI API — deals in strings.
+    settings, the view models — deals in strings.
     """
     return bytes(device.id()).decode("utf-8", "replace")
 

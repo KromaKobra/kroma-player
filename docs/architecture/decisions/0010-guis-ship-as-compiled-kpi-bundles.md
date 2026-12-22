@@ -1,8 +1,14 @@
 # 0010. GUIs ship as compiled `.kpi` bundles
 
-**Status:** Accepted · **Date:** 2026-09
+**Status:** Superseded by [0017](0017-kroma-ships-one-interface.md) · **Date:** 2026-09
 **Amends:** [0001](0001-the-gui-is-loaded-from-disk.md)
-**Affects:** `app/gui/`, `app/main.py`, `scripts/build-gui`, `kroma-player.spec`, `docs/GUI_API.md`
+**Affects:** `app/gui/`, `app/main.py`, scripts/build-gui, `kroma-player.spec`, docs/GUI_API.md
+
+> **Superseded (2026-12).** With one interface there is nothing to package: the
+> QML ships as plain files inside the application
+> ([ADR 0017](0017-kroma-ships-one-interface.md)), and nothing builds, installs
+> or reads a `.kpi` any more. The files and functions named below no longer
+> exist and are left as plain text.
 
 ---
 
@@ -17,7 +23,7 @@ everyone starts from.
 Three years of that produced two problems and one reconsidered premise.
 
 **The staleness check cost more than the thing it was checking.**
-`ensure_official_gui_installed()` read every byte of both trees on every launch —
+ensure_official_gui_installed() read every byte of both trees on every launch —
 81 files and 812 KB, twice — to decide whether to refresh. Version strings could
 not be used instead, because editing the official GUI without bumping its version
 is what developing it *is*, and a same-version installed copy that never
@@ -56,7 +62,7 @@ Loose-directory loading is dropped entirely.**
   compiled QML. Nothing loose.
 - **Frozen builds never compile.** They ship a prebuilt bundle and never fall
   back to source. A checkout rebuilds automatically when its QML changes;
-  `scripts/build-gui` does it deliberately, and `KROMA_NO_GUI_BUILD=1` opts out.
+  scripts/build-gui does it deliberately, and `KROMA_NO_GUI_BUILD=1` opts out.
 
 ---
 
@@ -92,7 +98,7 @@ packaging.
 
 **The build needs `rcc`.** Not on `PATH` in several common layouts — the PySide6
 wheel hides it inside the package, Nix keeps it in qtbase's `libexec` — so
-`find_rcc()` searches five places and `flake.nix` puts it on the dev shell's
+find_rcc() searches five places and `flake.nix` puts it on the dev shell's
 `PATH`. A release does not need it at all.
 
 ---
@@ -126,7 +132,5 @@ brought the disk cache and the mount-point machinery with it.
 
 ## See also
 
-- [gui-package](../03-components/gui-package.md) — the machinery
-- [versioning](../cross-cutting/versioning.md) — `build_id` versus `version` versus `api_version`
+- [ADR 0017](0017-kroma-ships-one-interface.md) — what replaced this
 - [ADR 0011](0011-the-vault-carries-a-layout-version.md) — the other half of this change
-- `docs/GUI_API.md` — the format, for GUI authors

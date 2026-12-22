@@ -185,7 +185,7 @@ def test_equal_rows_tiebreak_with_the_sort_rather_than_against_it(artists):
 
 
 def test_an_unknown_sort_key_falls_back_rather_than_raising(artists):
-    """A preference left over from another GUI shows a library, not an error."""
+    """A preference this build does not know shows a library, not an error."""
     service, _, _, _ = artists
     assert service.list_all("whatever") == service.list_all("trackCount")
 

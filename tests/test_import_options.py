@@ -13,9 +13,9 @@ the number the Import button acts on. So the card computes nothing. It asks
 ``makeup`` for a set of options and draws the answer, and ``beginImport`` runs
 ``selection`` over the same two arguments — one rule, read twice.
 
-The two menus are still here, still working, and pinned below. They are part of
-GUI API 2 and a replacement GUI is entitled to go on calling them; what they are
-no longer allowed to be is a *second* implementation of what a candidate is.
+The two menus are still here and pinned below, although Nocturne no longer calls
+them. What they are not allowed to be is a *second* implementation of what a
+candidate is.
 """
 from __future__ import annotations
 

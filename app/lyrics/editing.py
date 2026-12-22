@@ -11,9 +11,7 @@ opinion about.
 
 They live here rather than in the view model, and certainly rather than in QML,
 because they are the only genuinely non-obvious part of the editor and the only
-part worth a test. ``LyricsViewModel`` exposes each as a one-line slot so a
-replacement GUI writing its own editor gets these rules instead of inventing
-different ones.
+part worth a test. ``LyricsViewModel`` exposes each as a one-line slot.
 
 Times are seconds, and ``None`` means "this line has no time" — the same
 vocabulary :func:`app.lyrics.parse.format_lrc` reads.

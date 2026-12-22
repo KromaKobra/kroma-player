@@ -202,8 +202,9 @@ is **stop at the next safe boundary, not the next instruction** — see
 
 ## 6. The GUI
 
-A menu entry and a file dialog in `gui/nocturne/views/ImportView.qml`, calling
-your new slot. `gui/nocturne/components/ImportSources.js` holds the source list.
+A menu entry and a file dialog in `gui/views/importing/ImportView.qml`, calling
+your new slot. `gui/components/importing/ImportSources.js` holds the source
+list.
 
 ---
 
@@ -255,5 +256,5 @@ disabling it — the reason is a hard crash, not slowness.
 - [ ] Worker with `own_worker()`, if slow
 - [ ] Menu entry in the GUI
 - [ ] Tests
-- [ ] `docs/GUI_API.md` for the new slot
+- [ ] `docs/VIEWMODELS.md` for the new slot
 - [ ] `scripts/check-docs` passes

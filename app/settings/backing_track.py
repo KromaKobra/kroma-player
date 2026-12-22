@@ -4,8 +4,8 @@ Same reasoning as :mod:`app.settings.playback`: none of this is presentation.
 Whether the instrumental or the mix is playing changes what you hear, and "skip
 tracks that have no instrumental" changes what the queue *does* — both would
 still make sense if the frontend were a CLI. So they live in the ``app`` scope of
-``settings.json``, through :class:`~app.settings.store.SettingsStore`, not in a
-GUI package's own state.
+``settings.json``, through :class:`~app.settings.store.SettingsStore`, not in
+the GUI's own state.
 
 The store keeps strings and never interprets them, so coercion and clamping
 happen here, once, rather than at every reader.

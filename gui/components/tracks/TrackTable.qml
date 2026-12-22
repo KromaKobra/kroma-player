@@ -1451,7 +1451,7 @@ Item {
             // matched nothing — and the row no longer draws from raw facts: two
             // states share it and need opposite treatment. `importState` is the
             // backend's reading of it, and reading it twice is what this change
-            // was about. The role is still served for any GUI that wants it.
+            // was about.
             required property var isDownload
             required property var importState
             required property var sourceFormat

@@ -195,8 +195,8 @@ about what is behind one — a catalogue across a network, a folder on a share,
 a list the plugin keeps. It asks, shows the answer, marks the rows the library
 already holds, and fetches a row in when told to. That is
 `TrackSourceViewModel` in `app/viewmodels/track_source_view_model.py`, exposed
-as `sourceVM`, and the page the bundled GUI draws for any source is
-`gui/nocturne/views/sources/SourceView.qml`.
+as `sourceVM`, and the page Nocturne draws for any source is
+`gui/views/sources/SourceView.qml`.
 
 **How a source is asked is the plugin's to say.** `TrackSourceDecl` carries it,
 parsed from the manifest and refused at install when it makes no sense:
@@ -263,7 +263,7 @@ with it.
 | Track sources, their rows and downloads | `sourceVM` — `TrackSourceViewModel` |
 | Id fields in the editors | `externalIdFields`, `setExternalId()` on each editor; see `app/viewmodels/external_id_fields.py` |
 
-The full member list is in the [GUI API](../../GUI_API.md).
+The full member list is in [VIEWMODELS.md](../../VIEWMODELS.md).
 
 ---
 
@@ -300,7 +300,7 @@ from whichever thread caused them and are delivered queued to the UI.
 | Change how a plugin is started | `default_command()` in `app/plugins/host.py`, and `app/plugins/host_entry.py`. Keep source and frozen seeing the same `sys.path` |
 | Change crash handling | `_ensure_started()`, `_startup_failed()` and `_on_exit()` in `app/plugins/host.py` |
 | Change what a `.kpp` may contain | `inspect()` and its limits in `app/plugins/installer.py` |
-| Add something to the Plugins tab | `PluginsViewModel`, then `gui/nocturne/views/settings/PluginsTab.qml` |
+| Add something to the Plugins tab | `PluginsViewModel`, then `gui/views/settings/tabs/PluginsTab.qml` |
 
 ---
 

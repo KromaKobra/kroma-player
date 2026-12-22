@@ -38,7 +38,7 @@ The shipped window opens on live workspaces. The title bar, sidebar and player a
 
 * **The recovery shell.** `--fixed-shell` and a failed Quilt import still work and never touch the live layout. See the cost below.
 * The v1 layout readers, the `.v1` and `.unread` copies, and the older sidebar keys the recovery shell reads
-* Public window commands such as `openAlbum()` and `go()`, and GUI API 18
+* Public window commands such as `openAlbum()` and `go()`, and GUI API 18, which [ADR 0017](../architecture/decisions/0017-kroma-ships-one-interface.md) has since retired
 * `DockPreview.qml` and its tests. They cover Quilt's own lock mode and tab strip, which the shipped shell no longer shows.
 * The `--quilt-windows` gate. Only Lyrics and Artwork can detach.
 * Quilt's pin and patch. Nothing in Quilt had to change.
@@ -91,7 +91,7 @@ Switching workspaces is slower to its first frame. Most likely this is because i
 
 | Check | Result |
 |---|---|
-| `scripts/build-gui`, `scripts/smoke-quilt --shell` | Pass, no QML warnings |
+| scripts/build-gui (since removed), `scripts/smoke-quilt --shell` | Pass, no QML warnings |
 | `tests/test_quilt_*.py` | 207 passed |
 | The other tests | 2,901 passed, 2 failed, 7 skipped |
 | `git diff --check` | Clean |

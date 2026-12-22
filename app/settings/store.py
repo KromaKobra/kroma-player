@@ -14,7 +14,7 @@ Two axes, not one.
 blast radii:
 
 - ``settings.json`` — durable. How you like it: every preference in the Settings
-  tab, every GUI look-and-feel choice. Written atomically.
+  tab, every look-and-feel choice. Written atomically.
 - ``session.json`` — disposable. Where you were: the queue, the history, the
   window, which page was open.
 

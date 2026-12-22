@@ -9,7 +9,7 @@ Kroma keeps two of them, and they have the same shape:
     }
 
 ``session.json`` is disposable — the queue, the window, which page was open.
-``settings.json`` is durable — everything in the Settings tab, plus every GUI
+``settings.json`` is durable — everything in the Settings tab, plus every
 look-and-feel preference. They are separate files so they have separate blast
 radii: a torn write to the queue must not revoke the download agreement or
 forget which drive backups go to.
@@ -23,7 +23,7 @@ Leaf keys stay flat dotted strings. Nesting on every dot would make
 ``columns.queue`` — a key whose *value* is JSON — indistinguishable from a real
 two-level path, and round-tripping it would need escaping rules. Nesting happens
 only at the two boundaries that already exist: the ``app``/``gui`` split, and the
-GUI package name under ``gui``.
+name under ``gui`` (``nocturne``, and in older vaults perhaps others).
 """
 from __future__ import annotations
 

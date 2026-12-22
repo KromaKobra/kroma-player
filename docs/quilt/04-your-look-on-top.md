@@ -180,7 +180,7 @@ Q.DockArea {
 
 Nocturne's identity is the blurred artwork behind the whole window
 (`AmbientCanvas`), seen through translucent sidebars
-(`gui/nocturne/Nocturne/look/SidebarSurface.qml`) and directly behind the
+(`gui/Nocturne/look/SidebarSurface.qml`) and directly behind the
 page. If any layer Quilt draws were opaque, the backdrop would vanish behind
 it. So:
 

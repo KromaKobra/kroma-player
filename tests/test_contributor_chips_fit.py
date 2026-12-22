@@ -28,7 +28,7 @@ from conftest import gui_engine
 
 # The chips folder is imported by absolute URL because the harness is
 # written to a temporary directory: a relative `import "components/chips"` would be
-# resolved against that rather than against the GUI package.
+# resolved against that rather than against gui/.
 HARNESS = """
 import QtQuick
 import "%s"

@@ -18,7 +18,7 @@ document rather than a paragraph.
 
 Three of them, and they are deliberately different in kind.
 
-`gui/nocturne/main.qml` — the automatic one, four seconds after the window
+`gui/main.qml` — the automatic one, four seconds after the window
 appears:
 
 ```qml
@@ -29,7 +29,7 @@ Timer {
 }
 ```
 
-`gui/nocturne/views/settings/SystemTab.qml` — the manual ones:
+`gui/views/settings/tabs/SystemTab.qml` — the manual ones:
 
 ```qml
 updatesVM.check()               // ignores the 24 h gate
@@ -239,8 +239,8 @@ user owns lives in the vault, and the only file outside it is
 `kord-config.json` under `app_data_root()/kord/`. The install directory contains
 nothing the user owns, so replacing it preserves the library, the queue and the
 window position without a single line of code arranging for that. The new build
-reads the same `kord-config.json`, finds the same vault, and
-`ensure_official_gui_installed()` reinstalls the new Nocturne on first launch.
+reads the same `kord-config.json` and finds the same vault. The new Nocturne
+arrives with it, because the interface is part of the application.
 
 ---
 
@@ -271,7 +271,7 @@ reads the same `kord-config.json`, finds the same vault, and
 | Change the installer's switches | `INSTALLER_ARGS` in `app/update/apply.py` **and** `packaging/kroma-player.iss`. `/RELAUNCH` exists in exactly those two places |
 | Change how often it checks automatically | `CHECK_INTERVAL` in `app/settings/updates.py`. Read the rate-limit note first |
 | Add a vault migration | `app/vault/migrations/`, `VAULT_VERSION`, and **the changelog highlights** — the updater can only warn about what the release announced |
-| Move the pane somewhere else | `gui/nocturne/views/settings/SystemTab.qml`. Guard every reference with `typeof updatesVM !== "undefined"` |
+| Move the pane somewhere else | `gui/views/settings/tabs/SystemTab.qml` |
 
 ---
 

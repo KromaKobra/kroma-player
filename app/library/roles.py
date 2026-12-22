@@ -4,9 +4,9 @@ Kept apart from ``fields`` so the catalog itself — and everything below it,
 including the repositories — stays free of Qt. This module is the adapter: it
 is the only place that knows a field has a number as well as a name.
 
-Role numbers are assigned by position in ``FIELDS`` and are **not** part of the
-GUI API. A GUI reads roles by name, via ``roleNames()``; one that hardcoded
-``Qt.UserRole + 15`` would break silently the day a field is inserted.
+Role numbers are assigned by position in ``FIELDS`` and QML never uses them. It
+reads roles by name, via ``roleNames()``; a hardcoded ``Qt.UserRole + 15`` would
+break silently the day a field is inserted.
 """
 from __future__ import annotations
 

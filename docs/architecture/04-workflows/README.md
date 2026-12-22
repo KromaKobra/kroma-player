@@ -74,7 +74,6 @@ Section 6 is what makes one document sufficient on its own.
 
 | | |
 |---|---|
-| [**swap-the-gui**](swap-the-gui.md) | The application's most unusual property, end to end |
 | [**first-run-vault-setup**](first-run-vault-setup.md) | What happens before the service registry exists |
 | [**update-the-application**](update-the-application.md) | Kroma replacing itself: network, filesystem, process spawn and shutdown in one line |
 
@@ -95,7 +94,6 @@ Section 6 is what makes one document sufficient on its own.
 | find-lyrics-for-a-track | [viewmodels](../03-components/viewmodels.md), [services](../03-components/services.md), [data-access](../03-components/data-access.md) |
 | back-up-the-vault | [backup-and-vault](../03-components/backup-and-vault.md), [data-access](../03-components/data-access.md) |
 | export-tracks | [export](../03-components/export.md), [data-access](../03-components/data-access.md) |
-| swap-the-gui | [gui-package](../03-components/gui-package.md), [settings-and-session](../03-components/settings-and-session.md) |
 | first-run-vault-setup | [backup-and-vault](../03-components/backup-and-vault.md), [settings-and-session](../03-components/settings-and-session.md) |
 | update-the-application | [system-integration](../03-components/system-integration.md), [viewmodels](../03-components/viewmodels.md), [settings-and-session](../03-components/settings-and-session.md) |
 
@@ -103,12 +101,10 @@ Section 6 is what makes one document sufficient on its own.
 
 ## A note on the QML side
 
-Every trigger named in these documents is in `gui/nocturne/`, the official GUI.
-That is the *default* interface, not the only one — the whole point of
-[swap-the-gui](swap-the-gui.md) is that another package could trigger the same
-flow from somewhere else entirely. What is fixed is the **view model call**; the
-QML file is named so you can go and look at how the shipped GUI does it.
+Every trigger named in these documents is in `gui/`. A trace is about what
+happens after the **view model call**, and the same call is often made from more
+than one page. The QML file is named so you have a place to start reading.
 
-`gui/nocturne/README.md` documents Nocturne's own layout, keyboard map, import
+`gui/README.md` documents Nocturne's own layout, keyboard map, import
 states and selection model. Where a trace touches those, it links there rather
 than restating them.

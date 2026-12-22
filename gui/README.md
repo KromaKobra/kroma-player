@@ -1,7 +1,7 @@
 # Nocturne
 
-The official interface for [Kroma Player](https://github.com/KromaKobra/kroma-player),
-shipped with the app and installed into your gui folder on first run.
+The interface of [Kroma Player](https://github.com/KromaKobra/kroma-player). It is
+plain QML and ships as part of the application.
 
 Kroma means colour, so Nocturne takes its colour from the music: the playing
 track's artwork sits blurred behind the whole window and cross-fades as the
@@ -9,24 +9,16 @@ queue moves. It runs dark or light, or follows whichever the desktop is on.
 
 ---
 
-## Install
+## Run it
 
-Nothing to do: the app copies this folder to
-`~/Music/venomvault/.data/gui/nocturne/` on first run and loads it by default.
+`python run.py` from the repository root loads this folder as it is. Edit a file
+and start again to see the change. There is nothing to build, but the native
+Quilt modules have to be there: `scripts/fetch-quilt` installs them, as the
+[build guide](../docs/building.md) describes.
 
-If you are running another interface and want to come back, open
-**Settings → Appearance**, find the **Interface** section, click **Nocturne**,
-and restart Kroma Player. Or, for one run without changing anything:
-
-```bash
-KROMA_GUI=nocturne python run.py
-```
-
-If you edit your installed copy, the app leaves it alone unless a newer version
-ships — in which case your edits are moved to `nocturne.bak` first. To fork it,
-copy the folder under a new name; the app never touches that one.
-
-Requires GUI API version 18 (Kroma Player with `docs/GUI_API.md`).
+How the folder is found and packaged is in
+[the interface](../docs/architecture/03-components/interface.md). What the QML
+can call is in [VIEWMODELS.md](../docs/VIEWMODELS.md).
 
 ---
 
@@ -44,13 +36,13 @@ Requires GUI API version 18 (Kroma Player with `docs/GUI_API.md`).
   group with them, move or close. One tab is always for browsing: the sidebar
   opens pages there, and moving a page out of it brings back the one before. The
   sidebar, title bar and player stay put. See
-  [keeping a view in sight](../../docs/quilt/shell/README.md#keep-a-view-in-sight).
+  [keeping a view in sight](../docs/quilt/shell/README.md#keep-a-view-in-sight).
 - **Browse panels** — *Open in new panel* on an artist, album or playlist shows
   it in a view of its own, with its own selection and scroll position,
   up to eight at a time.
 - **Workspaces** — the panel button in the title bar switches between Default,
   Listening, Library Management and arrangements saved under a name. See
-  [named workspaces](../../docs/quilt/shell/README.md#named-workspaces).
+  [named workspaces](../docs/quilt/shell/README.md#named-workspaces).
 - **Search** — the search box always searches your library, as you type:
   songs in a list, with the artists, albums and playlists whose name matched in
   a strip above it and as tabs. `Filter` builds structured conditions (BPM,
@@ -387,7 +379,6 @@ so opening Settings no longer probes audio devices nobody asked about.
 
 ```
 main.qml              Window, navigation, view switching, shortcuts, session
-gui.json              Package manifest
 Nocturne/             QML module — the Quilt theme and nothing else; see Nocturne/README.md
   Nocturne.qml          the ThemeSpec: type, sizes, timings, palettes, look, fonts, icons
   NocturneLook.qml      which style draws each kind of part; the text styles
@@ -445,7 +436,7 @@ See the [component directory guide](components/README.md) for placement and
 import conventions. `main.qml` composes the shell and destinations; reusable
 components do not import views. The standalone vault setup screen remains in
 `app/vault/VaultSetup.qml`, alongside its startup controller, because it runs
-before a vault or GUI package is available.
+before there is a vault, and Nocturne needs one.
 
 `NavRail` follows the sidebar concept in `assets/gui-concept`: Home and listening
 destinations, a Library group with Songs, Albums, Artists and Playlists, Tools
@@ -634,11 +625,11 @@ flick. Mouse pixel deltas alone never identify a finger gesture.
 headers through the same viewport and gesture controller.
 
 
-GUI API 17 adds local diagnostics in Settings → System (collection toggle,
-Recent problems, Copy diagnostic report and confirmed Clear diagnostics), plus
-the optional listening-history/diagnostics snapshot in the backup dialog.
+Settings → System has local diagnostics (collection toggle, Recent problems,
+Copy diagnostic report and confirmed Clear diagnostics). The backup dialog has
+the optional listening-history/diagnostics snapshot.
 
-GUI API 18 adds daily-seeded rediscovery and curation shelves, explanatory track
-cards, a complete-week recap, and a Listening history page linked from Home with
+Home has daily-seeded rediscovery and curation shelves, explanatory track cards,
+a complete-week recap, and a link to a Listening history page with
 paginated plays and JSON export. Session queue entries retain their origin and
 intent across restarts; the weekly stat strip also reports open and focus time.

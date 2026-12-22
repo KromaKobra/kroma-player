@@ -13,8 +13,8 @@ and which parts of it are separate from which other parts.
 
 C4's Level 2 assumes separately deployable units, and this is a single-process
 desktop application. The level still earns its place, because the app has real
-process and trust boundaries: an interface loaded from disk rather than compiled
-in, a second Python interpreter it does not own, three data stores with different
+process and trust boundaries: a second Python interpreter it does not own,
+plugins that each run in their own process, three data stores with different
 durability guarantees, several child processes, and a D-Bus service that may not
 exist at all.
 
@@ -27,6 +27,7 @@ flowchart TB
 
   subgraph process["Backend process — Python 3.11 + Qt 6"]
     core["Backend<br/><i>view models, services, repositories,<br/>library core, queue, audio</i>"]
+    qml["Nocturne<br/><i>QML files, shipped with the application</i>"]
     engine["QQmlApplicationEngine<br/><i>Qt Quick, one per run</i>"]
     media["Desktop media controls<br/><i>MPRIS or SMTC, optional</i>"]
   end
@@ -35,10 +36,9 @@ flowchart TB
     audio[("mix/ and bt/<br/><i>Opus, named by track id</i>")]
     tracks[("tracks.db<br/><i>SQLite · durable · the library</i>")]
     covers[("covers.db<br/><i>SQLite · disposable cache</i>")]
-    session[("session.json<br/><i>queue, window, chosen GUI</i>")]
+    session[("session.json<br/><i>queue, history, window</i>")]
     settings[("settings.json<br/><i>every preference, and which plugins are on</i>")]
     vaultid[("vault.json<br/><i>this library's identity</i>")]
-    guipkg["gui/&lt;name&gt;/<br/><i>QML packages, one is loaded</i>"]
     models["models/<br/><i>user-supplied separation checkpoints</i>"]
   end
 
@@ -57,8 +57,7 @@ flowchart TB
 
   user --> engine
   engine <--> core
-  core -.resolves and loads.-> guipkg
-  guipkg -.- engine
+  engine -->|loads| qml
 
   core --> tracks
   core --> covers
@@ -93,17 +92,18 @@ host, which is the only part of it that ever reaches online.
 `QGuiApplication`, a single `QQmlApplicationEngine`, one SQLAlchemy `Session`
 shared by every repository, and a handful of `QThread` workers that come and go.
 
-**Lifecycle.** `app/main.py` is the entry point. It locates the vault, builds the
-service registry, registers QML types and image providers, loads a GUI package,
-starts desktop media controls, and enters the Qt event loop. On the way out, `persist_app_state()`
-in `app/bootstrap.py` writes what the backend owns.
+**Lifecycle.** `app/main.py` is the entry point. It registers the QML types,
+locates the vault, builds the service registry, gives the QML engine its image
+providers and view models, loads the interface, starts desktop media controls,
+and enters the Qt event loop. On the way out, `persist_app_state()` in
+`app/bootstrap.py` writes what the backend owns.
 
 **Internal shape.** A layer stack, plus subsystem packages that cut across it:
 
 ```mermaid
 flowchart TB
-  qml["GUI package<br/><i>QML, on disk</i>"]
-  vm["app/viewmodels/<br/><i>Qt objects — this layer IS the GUI API</i>"]
+  qml["gui/<br/><i>QML — Nocturne</i>"]
+  vm["app/viewmodels/<br/><i>Qt objects — all that QML can call</i>"]
   lib["app/library/<br/><i>demand-driven track lists</i>"]
   svc["app/services/<br/><i>business logic, event emission</i>"]
   repo["app/repositories/<br/><i>SQLAlchemy queries</i>"]
@@ -139,90 +139,47 @@ Two things break the neat stack on purpose:
 
 ---
 
-## The GUI is not compiled in
-
-This is the application's most unusual architectural property, so it gets the
-clearest diagram in the set.
-
-The interface is a **compiled package resolved from inside the vault at
-startup**. Nothing about it is built into the executable except one fallback
-copy, and that copy is an ordinary `.kpi` like any other.
+## The interface ships with the application
 
 ```mermaid
-flowchart TB
-  subgraph bundle["Application bundle"]
-    bundled["gui/nocturne.kpi<br/><i>the shipped bundle — seed and last resort</i>"]
+flowchart LR
+  subgraph app["The application's files — a checkout, or a release"]
+    qml["gui/<br/><i>Nocturne, plain QML files</i>"]
+    quiltrt["quilt-runtime/<br/><i>native Quilt modules</i>"]
   end
 
-  subgraph vaultgui["&lt;vault&gt;/.data/gui/"]
-    installed["nocturne.kpi<br/><i>installed on first run, replaced when its build id moves</i>"]
-    third["yourgui.kpi<br/><i>anything else, dropped in by hand</i>"]
-    index["index.json · .cache/&lt;build_id&gt;/<br/><i>what is installed, and its compiled QML</i>"]
-  end
-
-  compiler["compiler<br/><i>app/gui/compiler.py</i>"]
-  installer["installer<br/><i>app/gui/installer.py</i>"]
-  resolver["resolver<br/><i>app/gui/resolver.py</i>"]
-  mountMod["bundle<br/><i>app/gui/bundle.py</i>"]
+  main["app/main.py<br/><i>finds gui/ from its own location</i>"]
   engine["QQmlApplicationEngine"]
+  cache[("Qt's cache folder<br/><i>compiled QML, made on first use</i>")]
+  old["&lt;vault&gt;/.data/gui/<br/><i>left by 1.4.0 and older, never read</i>"]
 
-  src(["gui/nocturne/<br/><i>QML source, checkout only</i>"])
-  env(["KROMA_GUI_DIR<br/>KROMA_GUI<br/><i>environment</i>"])
-  pref(["session.json &quot;selected_gui&quot;<br/><i>the user's choice</i>"])
-
-  src -->|rcc --binary| compiler --> bundled
-  bundled -->|copies, if the build id moved| installer
-  installer --> installed
-  installer --> index
-  env -.first.-> resolver
-  pref -.third.-> resolver
-  installed -.fourth.-> resolver
-  third -.second, by name.-> resolver
-  bundled -.last resort.-> resolver
-  resolver --> mountMod
-  mountMod -->|"qrc:/kroma/gui/name/build_id/entry"| engine
-  engine -.on failure, falls back to.-> bundled
+  main -->|"loads gui/main.qml"| engine
+  engine -->|reads| qml
+  engine -->|imports| quiltrt
+  engine -.saves.-> cache
+  main ~~~ old
 ```
 
-**Resolution order**, first one that loads wins — `resolve_gui()`:
+There is one interface, Nocturne, and it is part of the application. A checkout
+and a release both load `gui/main.qml` from their own files. The vault, the
+environment and the working directory have no say in it.
 
-1. `KROMA_GUI_DIR` — a source folder, compiled then loaded, for GUI authors
-   working out of a checkout without installing anything.
-2. `KROMA_GUI` — the name of an installed GUI.
-3. the `selected_gui` key saved in `session.json` — the user's choice in Settings.
-4. the official GUI, installed.
-5. the official GUI, shipped inside the application.
+**It is the one part of startup that does not degrade.** A missing file or a
+broken import means the installation is broken, and there is no second interface
+to fall back to. Kroma logs the path and Qt's reason, and stops.
 
-Every step **degrades rather than crashes**. A bundle that will not mount, a
-broken manifest, a missing entry file or an incompatible API version is skipped
-with a log line and the next candidate is tried, so the app always starts — even
-if the only thing it can start with is the bundle inside its own installation.
-And when the chosen package mounts and validates cleanly but then fails in QML,
-`app/main.py` clears the component cache and loads the shipped bundle instead,
-because a third-party GUI that fails must not leave the user with a dead window.
+**Its preferences belong to the library.** They go through `settingsVM` into the
+vault's `settings.json` and `session.json`, under `gui.nocturne`, so a vault
+carried to another machine keeps its columns, theme and workspaces.
 
-**Why the official GUI is installed into the vault rather than loaded in place.**
-The interface belongs to the *library*, not to the *installation*: a vault
-carried to another machine carries the interface it is opened with, and an
-installation stays disposable. `ensure_official_gui_installed()` therefore keeps
-`nocturne.kpi` in the vault, and the whole staleness question is one build-id
-comparison — a digest of the GUI's source, so a rebuild with no version bump
-still installs. A GUI's *preferences* do not live in the package at all; they go
-through `settingsVM` into `settings.json`, scoped to the package. They could not
-live there anyway: a compiled bundle is read-only.
+**Older versions kept interfaces in the vault.** Whatever they left in
+`.data/gui/` stays there untouched. Nothing reads it, and new backups leave it
+out.
 
-See [ADR 0010](decisions/0010-guis-ship-as-compiled-kpi-bundles.md) for why it
-ships compiled, and what that let the installer stop doing.
-
-**The contract** is `docs/GUI_API.md`, versioned by `GUI_API_VERSION` in
-`app/versions.py`. A package declares the version it was written against in its
-`gui.json`; `MIN_GUI_API_VERSION` is the oldest this build still loads. Adding a
-context property is a compatible change. Removing or renaming one is not. See
-[versioning](cross-cutting/versioning.md) for how that fits the rest of the
-system.
-
-Full trace: [swap-the-gui](04-workflows/swap-the-gui.md). Component detail:
-[gui-package](03-components/gui-package.md).
+Detail: [interface](03-components/interface.md). Why it is one interface and why
+it is plain files:
+[ADR 0017](decisions/0017-kroma-ships-one-interface.md). What the QML can call:
+[VIEWMODELS.md](../VIEWMODELS.md).
 
 ---
 
@@ -286,12 +243,10 @@ Detail: [data-access](03-components/data-access.md),
     .data/
         tracks.db                 the library
         covers.db                 the thumbnail cache
-        session.json              queue, history, window, chosen GUI
-        settings.json             preferences, app and per-GUI
+        session.json              queue, history, window
+        settings.json             preferences, the app's and Nocturne's
         vault.json                this library's identity and layout version
-        gui/<name>.kpi            installed interfaces, one compiled file each
-        gui/index.json            what is installed (derived)
-        gui/.cache/<build_id>/    compiled QML, per interface build (derived)
+        gui/                      interfaces 1.4.0 and older installed; never read
         models/                   user-supplied separation checkpoints
         mpris-art/                PNG exports for mpris:artUrl
 ```
@@ -328,9 +283,8 @@ independently. See [ADR 0005](decisions/0005-applicationname-is-frozen.md).
 
 If the recorded path is missing or the folder it names has gone, the app falls
 back to `~/Music/venomvault` when that exists, and otherwise shows the
-first-run setup window — which is built into the application rather than shipped
-in a GUI package, because a GUI package is installed *inside* the vault and so
-cannot be what asks for it. See
+first-run setup window. That window is separate from Nocturne, because Nocturne
+needs the backend, and the backend needs a vault. See
 [first-run-vault-setup](04-workflows/first-run-vault-setup.md).
 
 ---
@@ -500,27 +454,26 @@ sequenceDiagram
 
     Note over Main: PULSE_PROP_OVERRIDE, before any Qt object exists
     Main->>Main: QGuiApplication, applicationName = "kord"
+    Main->>Main: register the QML types
     Main->>Vault: ensure_vault_ready()
     Vault-->>Main: a vault path, or None → exit quietly
-    Main->>Vault: check_vault(vault)
-    Vault-->>Main: "" , or a reason → back to the picker
-    Main->>Vault: migrate_vault(vault)
     Main->>Main: set_library_root(vault)
+    Main->>Vault: open_problem(vault) — check, snapshot, migrate
+    Vault-->>Main: "" , or a reason → back to the picker
     Main->>Main: ensure_vault_id(vault)
     Main->>Boot: create_service_registry()
-    Boot->>Boot: databases, event bus, repositories
-    Boot->>Boot: services, in a specific order
-    Boot->>Boot: install and resolve the GUI bundle
+    Boot->>Boot: databases, event bus, settings store, plugin host
+    Boot->>Boot: repositories and services, in a specific order
     Boot->>Lib: set_library_context(...)
-    Boot->>Boot: settings, queue, restore queue and history
-    Boot->>Boot: twenty-one view models
+    Boot->>Boot: queue, restore queue and history
+    Boot->>Boot: the view models
     Boot-->>Main: registry
-    Main->>Main: qmlRegisterType(TrackQuery, "Kroma.Library", 1, 0)
+    Main->>Main: point the settings singleton at its store
     Main->>Engine: create
-    Main->>Engine: addImageProvider("cover"), addImageProvider("localart")
+    Main->>Engine: addImageProvider("cover"), ("localart"), ("plugin")
     Main->>Engine: setContextProperty for each of CONTEXT_PROPERTIES
-    Main->>Engine: load the GUI's entry file
-    Engine-->>Main: root objects, or nothing → try the bundled GUI
+    Main->>Engine: load gui/main.qml
+    Engine-->>Main: a window, or nothing → log why and exit with 1
     Main->>Main: enable_for_root_objects(...)
     Main->>Media: start(root), catching MediaControlsUnavailable
     Main->>Main: app.exec()
@@ -534,32 +487,32 @@ Why each of the load-bearing ones is where it is:
   effect, and the stream comes out labelled `python3` in the mixer. `_OVERRIDE`
   rather than `PULSE_PROP` because Qt Multimedia sets `application.name` itself
   from `applicationName()` — which is `"kord"` and must stay that way.
-- **The vault before everything.** The databases, the artwork cache and the
-  installed GUI bundles all live inside it, so nothing below can be built until
-  it is known. If the user closes the setup window without choosing one, there is
-  no library to open and the process exits with 0.
-- **`check_vault()` before `set_library_root()`.** It is the last moment the
-  answer is still useful. A vault stamped with a newer layout than this build
+- **The QML types before the vault.** The setup window builds the first QML
+  engine in the process, and a type registered after any engine has existed is
+  not reliably picked up. See `_register_qml_types()`.
+- **The vault before the backend.** The databases and the artwork cache live
+  inside it, so nothing below can be built until it is known. If the user closes
+  the setup window without choosing one, there is no library to open and the
+  process exits with 0.
+- **`open_problem()` before the registry.** It is the last moment the answer is
+  still useful. A vault with a newer layout or a newer database than this build
   understands is refused and the picker reappears with the reason — the only
   place the app declines to open something it could have opened, and it earns it:
-  the alternative is writing into a layout it does not know. `migrate_vault()`
-  runs immediately after, once the version is known to be in range.
+  the alternative is writing into a layout it does not know. Migrations run in
+  the same call, after a snapshot of the database. `set_library_root()` comes
+  first because a migration may reach the vault through the path helpers.
 - **`ensure_vault_id()` eagerly, not when the first backup runs.** An id assigned
   now is inherited by every copy of the vault made afterwards, which is what lets
   a backup and its source recognise each other. Two copies both made before the
   id existed would each invent a different one and then refuse to sync.
-- **`set_library_context()` inside the registry build, before `qmlRegisterType`.**
-  A `TrackQuery` resolves its repository, row cache and event bus through that
-  module global at construction time, and QML can construct one as soon as the
-  type is registered.
-- **Image providers before the GUI loads.** A QML `Image` with
+- **`set_library_context()` inside the registry build, before the interface
+  loads.** A `TrackQuery` resolves its repository, row cache and event bus
+  through that module global at construction time, and the interface constructs
+  them as it loads.
+- **Image providers before the interface loads.** A QML `Image` with
   `source: "image://cover/<hash>"` resolves at component creation.
-- **`QML_DISK_CACHE_PATH` before the engine is constructed.** Qt reads it the
-  first time it compiles QML, so setting it afterwards has no effect and the
-  bytecode goes to a system temp folder that gets swept. It is keyed by the GUI's
-  build id, which is only known once the GUI has been resolved.
-- **`enable_for_root_objects()` after the window exists.** A GUI that draws its
-  own title bar asked Qt for a frameless window, which on Windows costs it
+- **`enable_for_root_objects()` after the window exists.** Nocturne draws its
+  own title bar, so it asks Qt for a frameless window, which on Windows costs it
   snapping, taskbar minimising and the rest. QML cannot reach the native handle
   to get those back, so the backend does it — see `app/gui/native_window.py`.
 - **Desktop controls last.** SMTC needs the native window handle and MPRIS
@@ -594,10 +547,10 @@ owns:
 7. Last, the updater — on Linux a confirmed update happens here, and `execv`
    unwinds nothing, so everything above has to have been written first.
 
-The backend persists what it *owns* rather than relying on a GUI to call in on
-the way out. The previous arrangement hung queue persistence off a GUI's
-window-closing handler, so a GUI that did not call it silently stopped saving the
-queue. See [Persistence](cross-cutting/persistence.md).
+The backend persists what it *owns* rather than relying on the interface to call
+in on the way out. The previous arrangement hung queue persistence off the
+window-closing handler, so an interface that did not call it silently stopped
+saving the queue. See [Persistence](cross-cutting/persistence.md).
 
 ---
 

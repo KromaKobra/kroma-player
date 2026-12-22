@@ -83,11 +83,10 @@ so pointing at `~/Music` when the vault is `~/Music/venomvault` works.
 `app/vault/vault_locator.py` is pure filesystem logic with no Qt dependency;
 `vault_setup.py` is a thin shell around it.
 
-**The setup window is built into the application** rather than shipped as part of
-a GUI package, for a reason that cannot be worked around: a GUI package is
-installed *inside* the vault, so it cannot be what asks for it. It runs before
-`create_service_registry()`, because every path in the application hangs off the
-vault.
+**The setup window is its own small QML window, not part of Nocturne**, for a
+reason that cannot be worked around: Nocturne needs the backend, and every path
+in the backend hangs off the vault. So it runs before
+`create_service_registry()`, with an engine of its own.
 
 The fallback order in `ensure_vault_ready()`:
 
@@ -349,23 +348,25 @@ because the writer needs the same answers.
 <vault>/mix/<shard>/<ID>.opus      the audio
 <vault>/bt/<shard>/<ID>.opus       instrumentals
 <vault>/.data/tracks.db            the library
+<vault>/.data/activity.db          the listening history
 <vault>/.data/covers.db            the thumbnail cache
 <vault>/.data/session.json         queue, history, window state
-<vault>/.data/settings.json        preferences, app and per-GUI
+<vault>/.data/settings.json        preferences, the app's and Nocturne's
 <vault>/.data/vault.json           the vault's identity and layout version
-<vault>/.data/gui/<name>.kpi       installed interfaces
-<vault>/.data/models/              separation checkpoints
 ```
 
-Excluded always: `mpris-art/` and `.data/gui/.cache/` (both caches of caches —
-the second is compiled QML, regenerated on demand and invalidated by any GUI
-rebuild), and anything ending `.part`,
-`-wal`, `-shm` or `-journal`. `backup.json` and `backup.lock` are the backup's
-own bookkeeping and are never treated as content.
+Excluded always: `mpris-art/` and any folder named `.cache` (both can be made
+again), and anything ending `.part`, `-wal`, `-shm` or `-journal`. `backup.json`
+and `backup.lock` are the backup's own bookkeeping and are never treated as
+content.
 
-Which roots a run covers is a `BackupOptions` choice: tracks, backing tracks,
-GUIs, models. Models default to **off** — they are large and none of it is
-regenerable from the tracks.
+**Interfaces are out of scope, on both sides.** Versions up to 1.4.0 installed
+them in `.data/gui/` and could back them up. A new backup leaves the folder out.
+An older backup that holds one keeps it: a sync neither updates it nor counts it
+as something to delete.
+
+Which parts a run covers is a `BackupOptions` choice: tracks, backing tracks,
+listening history.
 
 ---
 

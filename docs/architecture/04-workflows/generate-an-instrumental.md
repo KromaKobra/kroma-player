@@ -10,19 +10,19 @@ process boundary.
 
 ## 1. Trigger
 
-`gui/nocturne/main.qml` enqueues from a track selection:
+`gui/main.qml` enqueues from a track selection:
 
 ```qml
 backingVM.enqueue(ids)
 ```
 
-and `gui/nocturne/views/BackingTrackView.qml` starts the batch:
+and `gui/views/playback/BackingTrackView.qml` starts the batch:
 
 ```qml
 onClicked: backingVM.generate()
 ```
 
-Settings for it live in `gui/nocturne/views/settings/BackingTab.qml`: which
+Settings for it live in `gui/views/settings/tabs/BackingTab.qml`: which
 interpreter, which model, which device.
 
 ---

@@ -3,9 +3,9 @@
 /*
  * Column catalog for nocturne's track lists.
  *
- * This is presentation, so it lives in the GUI package. Labels, pixel widths,
- * alignment and renderer names are decisions about how *this* interface looks;
- * another GUI would make different ones, or have no columns at all.
+ * This is presentation, so it lives here and not in the backend. Labels, pixel
+ * widths, alignment and renderer names are decisions about how the interface
+ * looks.
  *
  * What the backend supplies is the field catalog (`libraryVM.fields`). `field`
  * below is a key from it, and it is the role a delegate reads. Because

@@ -12,6 +12,11 @@ set -eu
 
 APPDIR=${APPDIR:-$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)}
 
+# Qt keeps compiled QML by file path, and every launch mounts the image at a new
+# one, so what it saved would never be found again and only pile up. "Read" stays
+# on: that is what finds compiled files shipped beside the QML, if there are any.
+export QML_DISK_CACHE="${QML_DISK_CACHE:-aot,qmlc-read}"
+
 # exec rather than a plain call: the AppImage runtime waits on this process, and
 # an extra shell between it and the application would swallow signals — a
 # Ctrl-C or a session logout would reach the wrapper and not the player.

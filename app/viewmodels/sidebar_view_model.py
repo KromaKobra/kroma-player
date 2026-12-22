@@ -1,4 +1,4 @@
-"""Metadata for the Details view, exposed through the sidebarVM GUI API.
+"""Metadata for the Details view, exposed to QML as sidebarVM.
 
 Surfaces full metadata for either the currently-playing track or the active
 view's selection. Data is pulled straight from the database via TrackService so

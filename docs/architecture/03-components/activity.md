@@ -1,7 +1,7 @@
 # Local activity history
 
-The local listening store lives in `.data/activity.db`. Home and history controls
-are exposed through GUI API 18, with version-15 interfaces still supported.
+The local listening store lives in `.data/activity.db`. Home and the history
+controls reach it through `homeVM` and `activityVM`.
 
 `app/activity/semantics.py` owns the fixed rules: count a play at the lesser of
 30 seconds and half the known duration; discard instances below one second;

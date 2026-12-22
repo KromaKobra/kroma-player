@@ -10,13 +10,13 @@ when Save is pressed.
 
 ## 1. Trigger
 
-`gui/nocturne/main.qml` opens the hidden editor tab:
+`gui/main.qml` opens the hidden editor tab:
 
 ```qml
 editVM.load(id)
 ```
 
-and `gui/nocturne/views/TrackEditView.qml` saves:
+and `gui/views/editing/TrackEditView.qml` saves:
 
 ```qml
 onClicked: editVM.save()
@@ -350,7 +350,7 @@ disturbing anything else staged.
    the file — unless it should not, as with `gain_db` above;
 4. the column, if the schema does not have it — see
    [data-access](../03-components/data-access.md#add-a-column-to-tracks);
-5. `docs/GUI_API.md`.
+5. `docs/VIEWMODELS.md`.
 
 ### Change what promoting an album does to the artwork
 

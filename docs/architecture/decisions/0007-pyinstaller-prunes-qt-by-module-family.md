@@ -70,13 +70,14 @@ installed, so anything extra in the development venv ends up in the bundle.
 **onedir, not onefile.** From the spec:
 
 > onefile re-extracts the whole bundle to a temp directory on every launch before
-> the window can appear, and `app/gui/installer.py` then hashes the bundled GUI
+> the window can appear, and app/gui/installer.py then hashes the bundled GUI
 > tree out of that temp copy each start. A folder pays neither cost.
 
-That second cost is a direct consequence of
-[ADR 0001](0001-the-gui-is-loaded-from-disk.md): the installer digests the
-bundled GUI on every launch to decide whether to refresh the installed copy, and
-under onefile that tree is a fresh extraction every time.
+That second cost came from [ADR 0001](0001-the-gui-is-loaded-from-disk.md) and
+went away with it: since [ADR 0017](0017-kroma-ships-one-interface.md) nothing is
+hashed at startup. The first one is reason enough, and there is now another. Qt
+caches compiled QML by path, and under onefile every launch has a new path, so
+every launch would compile the interface again.
 
 **ffmpeg and deno are not bundled.** A release expects the user to install them.
 A build *can* include its own by putting them in `vendor/` before building — and
@@ -117,5 +118,4 @@ gives the same single artefact with neither cost.
 
 - `kroma-player.spec` — the list and the filter
 - `../../../README.md` — the build instructions
-- [ADR 0001](0001-the-gui-is-loaded-from-disk.md) — why the bundled GUI tree is
-  hashed at startup
+- [ADR 0017](0017-kroma-ships-one-interface.md) — how the interface is packaged

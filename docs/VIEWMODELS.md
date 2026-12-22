@@ -1,429 +1,24 @@
-# Kroma Player GUI API
+# View model reference
 
-**GUI API version: 18** (the oldest this build accepts: 15)
+Read this if you are changing QML that reads from Python, or a view model that
+QML reads.
 
-Nocturne now uses the [host-provided Quilt runtime](quilt/native.md) by default. Other GUI packages can continue without Quilt. Fixed-shell examples are obsolete and need review during the GUI refactor.
+**Prerequisites:** [Containers](architecture/02-containers.md#the-interface-ships-with-the-application).
+[viewmodels](architecture/03-components/viewmodels.md) covers how these objects
+are built. This document covers what each one means to the QML that uses it.
 
-Kroma Player's interface is not compiled into the application. It is a
-**`.kpi` bundle** — a *Kroma Player Interface* — loaded from your vault at
-startup, and it is replaceable. This document is the contract a replacement is
-written against.
-
-If you can write QML, you can write a Kroma Player GUI: build a folder, compile
-it to a `.kpi`, drop that in `~/Music/venomvault/.data/gui/`, pick it in
-Settings, restart.
-
----
+Nothing here is a public interface. The QML under `gui/` ships with the Python
+it calls, so either side can change as long as both change together, and there is
+no version number between them. What stays worth writing down is the meaning:
+which values are live, what a slot refuses and why, and which rules belong to
+the backend so that no view has to repeat them.
 
 ## Contents
 
-1. [How it works](#how-it-works)
-2. [Quick start](#quick-start)
-3. [The GUI package](#the-gui-package)
-4. [Installing and selecting a GUI](#installing-and-selecting-a-gui)
-5. [What the application provides](#what-the-application-provides)
-6. [Track lists](#track-lists)
-7. [Object reference](#object-reference)
-8. [Compatibility policy](#compatibility-policy)
-9. [Publishing a GUI](#publishing-a-gui)
-10. [Caveats](#caveats)
-
----
-
-## How it works
-
-The application is split in two.
-
-The **backend** owns everything that is not pixels: the SQLite library, audio
-playback, importing, artwork, the play queue, and the plugins that add anything
-online. It exposes that to
-QML as a set of named objects — the *ViewModels* — plus three image providers.
-
-The **GUI** is a QML package that binds to those objects. It decides what the
-application looks like and how it is navigated. It holds no database access, no
-file access, and no playback logic.
-
-```
-┌─────────────────────────────────────────────┐
-│  GUI bundle  (compiled QML, loaded at boot) │
-│  ~/Music/venomvault/.data/gui/<name>.kpi    │
-└───────────────────┬─────────────────────────┘
-                    │  context properties + image providers
-┌───────────────────┴─────────────────────────┐
-│  ViewModels        app/viewmodels/          │
-│  Services          app/services/            │
-│  Repositories      app/repositories/        │
-│  SQLite · plugins · Qt Multimedia · Pillow  │
-└─────────────────────────────────────────────┘
-```
-
-The GUI that ships with the app, `nocturne`, is an ordinary GUI package with no
-special privileges. Its `.kpi` is installed into your gui folder on first run
-and loaded exactly the way yours will be — same format, same resolution order,
-same checks. Its source is `gui/nocturne/` in the repository, and it is a
-complete worked example: nothing in it is unavailable to you.
-
----
-
-## Quick start
-
-A complete, working GUI in two files. Write them anywhere — this is source, and
-it gets compiled into the bundle you install.
-
-**`tiny/gui.json`**
-
-```json
-{
-  "name": "tiny",
-  "title": "Tiny Player",
-  "version": "1.0.0",
-  "api_version": 1,
-  "entry": "main.qml",
-  "author": "you",
-  "description": "A minimal transport-only interface."
-}
-```
-
-**`tiny/main.qml`**
-
-```qml
-import QtQuick
-import QtQuick.Controls
-import QtQuick.Layouts
-import QtQuick.Window
-
-Window {
-    width: 480; height: 560
-    visible: true
-    title: "Tiny Player"
-    color: "#141414"
-
-    ColumnLayout {
-        anchors.fill: parent
-        anchors.margins: 16
-        spacing: 12
-
-        // Album art comes from the built-in image provider, keyed by the
-        // content hash of the artwork.
-        Image {
-            Layout.alignment: Qt.AlignHCenter
-            Layout.preferredWidth: 240
-            Layout.preferredHeight: 240
-            asynchronous: true
-            sourceSize.width: 240
-            fillMode: Image.PreserveAspectFit
-            source: playerVM.current_track_cover_hash
-                    ? "image://cover/" + playerVM.current_track_cover_hash
-                    : ""
-        }
-
-        Text {
-            Layout.fillWidth: true
-            text: playerVM.current_track_title
-            color: "white"
-            font.pixelSize: 18
-            horizontalAlignment: Text.AlignHCenter
-            elide: Text.ElideRight
-        }
-
-        Text {
-            Layout.fillWidth: true
-            text: playerVM.current_track_artist
-            color: "#999"
-            horizontalAlignment: Text.AlignHCenter
-            elide: Text.ElideRight
-        }
-
-        Slider {
-            Layout.fillWidth: true
-            from: 0
-            to: Math.max(1, playerVM.duration)
-            value: playerVM.position
-            onMoved: playerVM.seek(value)
-        }
-
-        RowLayout {
-            Layout.alignment: Qt.AlignHCenter
-            spacing: 16
-            Button { text: "◀◀"; onClicked: playerVM.previous() }
-            Button {
-                text: playerVM.is_playing ? "❚❚" : "▶"
-                onClicked: playerVM.toggle_playback()
-            }
-            Button { text: "▶▶"; onClicked: playerVM.next() }
-        }
-
-        // Any QAbstractListModel from the backend can drive a plain ListView.
-        // Roles are accessed by name.
-        ListView {
-            Layout.fillWidth: true
-            Layout.fillHeight: true
-            clip: true
-            model: queueVM
-            delegate: ItemDelegate {
-                required property int index
-                required property string title
-                required property string artist
-
-                width: ListView.view.width
-                text: title + " — " + artist
-                onClicked: playerVM.play_queue_rows([index])
-            }
-        }
-    }
-}
-```
-
-While you are working on it, point the app straight at the folder — it is
-compiled for you on each launch:
-
-```bash
-KROMA_GUI_DIR=/path/to/tiny python run.py
-```
-
-When you want to install it, compile it and drop the result in your gui folder:
-
-```bash
-scripts/build-gui /path/to/tiny       # from a Kroma Player checkout
-cp /path/to/tiny.kpi ~/Music/venomvault/.data/gui/
-```
-
-Restart the app, open **Settings → Appearance**, click **Tiny Player**, restart
-again.
-
-> Fields load because something reads them, so this works without any setup:
-> binding `title` is what causes titles to be fetched. See
-> [Track lists](#track-lists) for the full picture.
-
----
-
-## The GUI package
-
-You *write* a folder containing a `gui.json` manifest and whatever QML, images,
-fonts, and shaders it needs. The folder is self-contained: nothing may be
-referenced outside it.
-
-```
-mygui/
-├── gui.json          required — the manifest
-├── main.qml          the entry point named by the manifest
-├── components/       organise the rest however you like
-├── views/
-└── assets/
-    └── icons/
-```
-
-You *ship* that folder compiled into a single `mygui.kpi`. The compiler folds
-the tree in verbatim and adds one file of its own:
-
-```
-mygui.kpi
-├── gui.json          your manifest, untouched
-├── main.qml          …and everything else, at the same relative paths
-├── components/
-└── build.json        written by the compiler
-```
-
-### The `.kpi` format
-
-A `.kpi` is a binary Qt resource — the output of `rcc --binary` at prefix `/`.
-At load it is registered into the QML engine's virtual filesystem at
-`/kroma/gui/<name>/<build_id>`, and your entry point is loaded from
-`qrc:/kroma/gui/<name>/<build_id>/main.qml`. Your relative paths, your
-subfolders and your `qmldir` modules all resolve exactly as they did on disk, so
-there is nothing to change in your QML to make it work compiled.
-
-`build.json` is the compiler's record of what it built:
-
-```json
-{ "format": 1, "name": "mygui", "version": "1.2.0", "api_version": 2,
-  "entry": "main.qml", "build_id": "3f9c1a7e2b4d8065",
-  "source_digest": "…", "built_at": "2026-09-05T21:10:00+00:00",
-  "built_by": "1.0.1", "qt_version": "6.11", "rcc_options": "zlib:9" }
-```
-
-The `build_id` is a digest of every source path and its contents, plus the Qt
-minor version and the compression settings. It is what the application compares
-to decide whether an installed bundle is out of date — no version string is
-consulted, so **a rebuild with no version bump still installs**, which is what
-makes developing against it bearable. `format` is the container's own contract
-version: a bundle stamped higher than the running build understands is skipped
-with an explanation rather than opened.
-
-Two consequences worth knowing:
-
-- **A bundle is read-only.** There is nowhere inside a package for a GUI to
-  write, ever. Persist through `settingsVM` — see
-  [`settingsVM`](#settingsvm--persistence).
-- **A bundle is tied to a Qt minor version.** The Qt version is part of the
-  `build_id` because the resource format and the compiled-QML cache both depend
-  on it. Rebuild when Kroma Player moves to a new Qt.
-
-### Manifest reference
-
-```json
-{
-  "name": "mygui",
-  "title": "My GUI",
-  "version": "1.2.0",
-  "api_version": 2,
-  "entry": "main.qml",
-  "author": "Jane Doe",
-  "description": "One line, shown in the Settings picker.",
-  "homepage": "https://github.com/janedoe/mygui"
-}
-```
-
-| Field | Required | Meaning |
-|---|---|---|
-| `name` | yes | Stable identifier. Match the source folder name — it is what gets saved as the user's selection, and what the bundle is named after. |
-| `title` | no | Display name in the picker. Defaults to `name`. |
-| `version` | yes | Dotted version, e.g. `1.2.0`. Your release number, shown to users and compared for ordering only. It never decides compatibility, and it is not what triggers an install — see `build_id` above. |
-| `api_version` | yes | Integer. The GUI API version this package targets. Moves on its own clock, independently of `version` — see [Compatibility policy](#compatibility-policy). |
-| `entry` | yes | Relative path to the QML file to load. Must be inside the package. |
-| `author` | no | Shown in the picker. |
-| `description` | no | One line, shown in the picker. |
-| `homepage` | no | Where to find updates. |
-
-The entry file must create a `Window` (or `ApplicationWindow`) — the engine
-loads it as an application root, not as an item to be parented.
-
-### Frameless windows
-
-A GUI that draws its own title bar asks for one the usual way:
-
-```qml
-Window {
-    flags: Qt.Window | Qt.FramelessWindowHint
-}
-```
-
-On Windows that hint alone would cost the window its snapping, its taskbar
-button's minimise, and `showMaximized()` — Qt imitates maximising for frameless
-windows rather than asking the shell for it. So the backend takes the hint back
-off the window at startup and removes the frame below Qt instead, leaving a
-window the shell manages normally and the GUI still draws every pixel of. There
-is nothing to opt into; see `app/gui/native_window.py`.
-
-Two things follow for a GUI:
-
-- Do not read `flags` back expecting `Qt.FramelessWindowHint` to still be
-  there. Ask `visibility` for the window's state instead — it is accurate, and
-  it updates when the *user* maximises the window by snapping it, not only when
-  the GUI calls `showMaximized()`.
-- Dragging and resizing are still yours to start: call `startSystemMove()` from
-  your title bar and `startSystemResize(edges)` from your grips. The whole
-  window hit-tests as client area, so nothing is reserved behind your content.
-
-### Your own QML modules
-
-When installed, the host's native Quilt modules take precedence over modules
-with the same name in a GUI bundle. Reserve Quilt, Quilt.Style, Quilt.Controls
-and Quilt.Params for the host. Keep native libraries out of the .kpi file.
-Existing API 18 packages need no changes. The [native build guide](quilt/native.md)
-covers availability and the optional source build. A GUI that imports these
-modules needs a host with Quilt installed. The API number alone does not
-guarantee their presence.
-
-The package's mount root is added to the QML import path, so a subfolder with a
-`qmldir` can be imported by name — including a `pragma Singleton`:
-
-```
-mygui/
-└── Widgets/
-    ├── qmldir           →  module Widgets
-    └── Meter.qml           Meter 1.0 Meter.qml
-```
-
-```qml
-import Widgets
-Meter { }
-```
-
-Relative directory imports (`import "components"`) work as usual and need no
-`qmldir`.
-
----
-
-## Installing and selecting a GUI
-
-### For users
-
-1. Put the `.kpi` file in `~/Music/venomvault/.data/gui/`.
-2. Open **Settings → Appearance** → the **Interface** section lists every GUI
-   found.
-3. Click one. Restart Kroma Player.
-
-> Paths in this document assume the default vault, `~/Music/venomvault`. GUI
-> bundles live inside whichever vault is in use — see **Finding the vault** in
-> the README, or use **Open GUI folder** in **Settings → Appearance** to jump
-> straight there.
-
-The folder holds one `.kpi` per installed GUI, plus two things the application
-maintains and you can delete at any time: `index.json`, which records what is
-installed so a launch does not have to open every bundle to find out, and
-`.cache/`, which holds compiled QML bytecode keyed by build id.
-
-The **Open GUI folder** button there opens that folder in your file
-manager. GUIs that cannot be loaded are still listed, greyed out, with the
-reason shown — a wrong `api_version` or a malformed `gui.json` will say so
-rather than silently vanishing.
-
-Selecting a GUI writes `"gui": "<name>"` into
-`~/Music/venomvault/.data/session.json`. You can also edit that directly.
-
-### For GUI authors
-
-Point the app at a source folder without installing anything. It is compiled on
-each launch, so editing QML and restarting is the whole loop:
-
-```bash
-KROMA_GUI_DIR=/path/to/mygui python run.py
-```
-
-Or select an installed GUI by name for one run:
-
-```bash
-KROMA_GUI=mygui python run.py
-```
-
-Resolution order, first that loads wins:
-
-1. `KROMA_GUI_DIR` — a source folder, compiled and then loaded
-2. `KROMA_GUI` — an installed GUI's name
-3. the `selected_gui` key in `session.json`
-4. `nocturne`, installed
-5. `nocturne`, from inside the application bundle
-
-Every step degrades rather than crashes. A bundle that will not mount, a broken
-manifest, a missing entry file, an unreadable build record, an incompatible
-`api_version`, or a QML error that prevents a window from being created is
-skipped, logged, and the next candidate is tried. The application always starts.
-When it falls back, the Settings page says so.
-
-Run from a terminal to see the log line naming what was loaded and why:
-
-```
-INFO app.gui.resolver: Loading GUI 'mygui' 1.2.0 from /path/to/mygui.kpi ($KROMA_GUI_DIR)
-```
-
-### What happens to the official GUI on upgrade
-
-`nocturne.kpi` is installed into your gui folder on first run and replaced
-whenever the `build_id` the application ships stops matching the one recorded in
-`index.json`. That is a single atomic file replacement; there is nothing in the
-bundle that could have been edited, so there is nothing to preserve and no
-backup to make.
-
-If you want to modify the official GUI, start from its source — `gui/nocturne/`
-in the repository — give it a different `name`, and install your own `.kpi`
-alongside. The application only ever touches `nocturne.kpi`.
-
-> **Upgrading from a build before `.kpi`:** if you have a loose
-> `~/Music/venomvault/.data/gui/nocturne/` folder, it is renamed to
-> `nocturne.bak/` on the first launch of a newer build and a line in the log
-> says where it went. Nothing loads a folder any more, but if you had edits in
-> there they are still on disk.
+1. [What the application provides](#what-the-application-provides)
+2. [Track lists](#track-lists)
+3. [Object reference](#object-reference)
+4. [Working rules](#working-rules)
 
 ---
 
@@ -431,11 +26,13 @@ alongside. The application only ever touches `nocturne.kpi`.
 
 ### Context objects
 
-Every one of these is available as a global in any QML file in your package. No
-import is needed.
+Every one of these is a global in every QML file loaded into the main window. No
+import is needed. `CONTEXT_PROPERTIES` in `app/main.py` is the list.
 
 | Object | Purpose |
 |---|---|
+| `homeVM` | The Home page: its shelves, the week's figures and the weekly recap |
+| `activityVM` | Listening history, private sessions and diagnostics |
 | `playerVM` | Playback: transport, position, volume, current track |
 | `artworkPaletteVM` | Asynchronous cover colours for artwork-following themes |
 | `queueVM` | The play queue (list model) |
@@ -449,10 +46,9 @@ import is needed.
 | `lyricVM` | Lyrics for the playing track |
 | `databaseVM` | Library statistics |
 | `importVM` | Local file, CSV and plugin-source import (list model) |
-| `settingsVM` | Persist anything your GUI wants to remember |
+| `settingsVM` | Keep anything the interface wants to remember |
 | `libraryVM` | The field catalog and filter vocabulary |
-| `guiVM` | GUI discovery and switching |
-| `backingVM` | Generating instrumentals with a local AI model (list model) |
+| `backingVM` | Having a plugin make instrumentals (list model) |
 | `editVM` | Editing one track's metadata |
 | `artistsVM` | Every artist (list model), and artist lookup |
 | `artistVM` | The artist currently open: its identity, and repairing it |
@@ -465,7 +61,7 @@ import is needed.
 | `dependenciesVM` | Whether the external programs Kroma and its plugins need are installed, and whether any is too old |
 | `updatesVM` | Whether a newer Kroma Player has been released, and installing it |
 
-And five QML *types*, which you instantiate yourself, as many as you like:
+And five QML *types*, which a view creates for itself, as many as it likes:
 
 | Type | Purpose |
 |---|---|
@@ -474,6 +70,9 @@ And five QML *types*, which you instantiate yourself, as many as you like:
 | `LibraryAlbum` | One album's name, sleeve and credits, read-only |
 | `AlbumTracks` | The tracks of one album, in its own order |
 | `PlaylistTracks` | The tracks of one playlist, in its own order |
+
+Three more in the same module handle input: `WheelForwarder`,
+`ScrollGestureController` and `Pointer`, from `app/gui/`.
 
 See [Declaring your own lists](#declaring-your-own-lists) and
 [Declaring your own pages](#declaring-your-own-pages).
@@ -484,7 +83,7 @@ See [Declaring your own lists](#declaring-your-own-lists) and
 |---|---|
 | `image://cover/<hash>` | Album art from the artwork cache. `<hash>` comes from the `coverHash` role or `playerVM.current_track_cover_hash`. |
 | `image://localart/<path>` | Art embedded in a local audio file, for import previews. `<path>` comes from the `coverFilePath` role. |
-| `image://plugin/<id>/<file>` | A picture a plugin ships — the `iconUrl` the plugin members hand out. Never build one yourself. |
+| `image://plugin/<id>/<file>` | A picture a plugin ships — the `iconUrl` the plugin members hand out. Never build one in QML. |
 
 Always set `sourceSize` on cover images — it selects the cached thumbnail tier
 (128 px for rows, 512 px for now-playing) instead of decoding the master. Use
@@ -541,7 +140,6 @@ delegate; never by number.
 | `externalIds` | map | The ids an **enabled** plugin declares, as `{"provider:kind": value}`. An id whose plugin is off is still on the track and absent here. |
 | `externalUrl` | string | Where the row's own id points, from the declaring plugin's link template, or `""`. |
 | `sourceLabel` | string | What that id's source is called, as the plugin names it — for a SOURCE column. |
-| `spotifyId` | string | |
 | `coverHash` | string | Key for `image://cover/`. |
 | `coverUrl` | string | Remote art URL — online search results only. |
 | `notFound` | bool | Import only: a plugin was asked to identify this file and found nothing. |
@@ -584,8 +182,8 @@ An artist, album or playlist row also mirrors its name onto `title` and its pict
 `coverHash`, so a delegate that has never heard of `rowKind` draws something
 sensible rather than a blank row. A delegate that has heard of it should draw the
 artist's portrait **round** and the album's sleeve **square**: that is the whole
-visual difference between a person and a record, and the bundled GUI leans on it
-in every other list too.
+visual difference between a person and a record, and every other list leans on it
+too.
 
 **Name rows only appear if you ask for them.** See `searchVM.kind`.
 
@@ -599,15 +197,15 @@ for (let i = 0; i < listVM.rowCount(); i++) {
 }
 ```
 
-Role numbers are an internal detail and are **not** part of this API. A GUI that
-hardcodes `Qt.UserRole + 15` will break silently the day a role is inserted.
+Role numbers are an internal detail. Code that hardcodes `Qt.UserRole + 15`
+breaks silently the day a role is inserted.
 
 ### `selectionChanged`
 
 Every track list model except `importVM` carries this signal. It fires whenever
-the selection moves — including when the GUI did not move it.
+the selection moves — including when the view did not move it.
 
-That second case is the one worth designing for. A GUI that mirrors the
+That second case is the one worth designing for. A view that mirrors the
 selection locally (worth doing: a JS `Set` of uids repaints faster than a role
 does) has to treat the mirror as a cache, because playback edits the real thing
 behind its back. Reordering the queue does not fire it; playing a track through,
@@ -639,8 +237,7 @@ row over.
 A track list holds an ordered vector of track ids. Row *data* is read only
 because something tried to paint it.
 
-You do not have to do anything to make this work, and there is nothing to
-configure. When your delegate binds `title`, the model notices that row's title
+There is nothing to set up. When a delegate binds `title`, the model notices that row's title
 is not loaded, fills a page of rows around it, and repaints. When it binds
 `bpm`, the same happens for `bpm`. Fields no delegate ever reads are never read
 from the database at all.
@@ -648,21 +245,21 @@ from the database at all.
 Two consequences worth knowing:
 
 - **The first read of a row returns an empty value.** Not an error — the value
-  arrives a moment later via `dataChanged`, which your delegate is already
+  arrives a moment later via `dataChanged`, which the delegate is already
   bound to. Do not treat a blank field on first paint as "no data".
 - **Opening a list is cheap regardless of size.** A 50,000-track library
   resolves to a count and a scrollbar in one query. `count` is correct
   immediately.
 
-There is an optional `setVisibleRange(first, last)` slot. Call it whenever your
+There is an optional `setVisibleRange(first, last)` slot. Call it whenever the
 view scrolls — on every change of scroll position, not on a timer, and without
 throttling it to page boundaries.
 
 It is still optional for *correctness*: `data()` drives loading on its own, and
-a GUI that never calls it behaves exactly as it always did. But it does two
-things now, and the second one matters on a long list.
+a view that never calls it still fills in. But it does two
+things, and the second one matters on a long list.
 
-The first is the old one: warm pages slightly ahead of paint, so columns are
+The first is to warm pages slightly ahead of paint, so columns are
 filled rather than blank by the time a row is drawn.
 
 The second is that it tells the model where the viewport actually *is*. Without
@@ -675,12 +272,12 @@ defers briefly during a sweep; that is why sampling or rounding the values you
 report will make ordinary scrolling look like a jump and needlessly delay its
 data.
 
-A GUI that skips this slot forfeits that and nothing else.
+A view that skips this slot forfeits that and nothing else.
 
 ### Declaring your own lists
 
 `queueVM` and `historyVM` exist because the queue is application state. Any
-*view* of the library is yours to define:
+*view* of the library is the QML's to define:
 
 ```qml
 import Kroma.Library 1.0
@@ -742,7 +339,7 @@ list to sort by — it is a filter and nothing else. Two of them AND-ed means
 "credits both of these artists".
 
 This is the whole of what an artist page needs: no artist-specific list model, no
-new paging, no new selection. The bundled GUI's artist page is this query and a
+new paging, no new selection. The artist page is this query and a
 `TrackTable`.
 
 `trackIds()` hands back every library id the list holds, in display order, which
@@ -794,10 +391,10 @@ their data when QML destroys them, and no call is needed.
 ### Columns are yours
 
 There is no column system in the backend. Column order, widths, labels,
-colours, which cells are draggable — all of that is a decision about how your
-interface looks, so it lives in your package.
+colours, which cells are draggable — all of that is a decision about how the
+interface looks, so it lives in the QML.
 
-What the application gives you instead is the **field catalog**: what exists,
+What the backend supplies instead is the **field catalog**: what exists,
 and what type it is.
 
 ```js
@@ -811,11 +408,11 @@ operators a filter on it may use is `libraryVM.operatorsFor(key)`, from the
 filter vocabulary rather than from `type`.
 
 Notice what is *not* there: no label, no width, no colour. A field is called
-`bpm`; whether your header says "BPM" or "Tempo" is your business.
+`bpm`; whether the header says "BPM" or "Tempo" is the QML's business.
 
-The bundled `nocturne` GUI implements draggable, resizable, toggleable columns
-entirely in QML — see `components/TrackColumns.js` and
-`components/TrackColumnLayout.qml` if you want a worked example to copy.
+Draggable, resizable, toggleable columns are entirely QML — see
+`gui/components/tracks/TrackColumns.js` and
+`gui/components/tracks/TrackColumnLayout.qml`.
 
 ---
 
@@ -825,7 +422,65 @@ Properties are read-only unless marked **(writable)**. Slots are callable as
 QML methods. Signals are received with `Connections { target: … }`.
 
 Slots whose names begin with `_` are internal worker callbacks. They appear in
-Qt's metaobject but are **not** API — never call them.
+Qt's metaobject — never call them from QML.
+
+### `homeVM` — the Home page
+
+What each shelf holds and why is in [Activity](architecture/03-components/activity.md).
+
+| Property | Type |
+|---|---|
+| `sections` | list of `{key, title, kind, count}` in display order. `kind` is `"tracks"` or `"cards"` |
+| `reasons` | map from a shelf's key to `{track id: sentence}`. The ids are strings |
+| `stats` | map — `today_ms`, `week_ms`, `plays`, `distinct_tracks`, `top_artist`, `open_ms`, `foreground_ms`, `launches` |
+| `recap` | map — the last complete week, or empty when there is too little to summarise |
+| `state` | string — `"ready"`, or `"error"` with the reason in `activityVM.status` |
+| `trackingSince` | string — a date, or `""` |
+
+| Slot | Effect |
+|---|---|
+| `tracks(key)` | The list model of a `"tracks"` shelf |
+| `cards(key)` | A `"cards"` shelf: `{id, kind, title, coverHash, …}` |
+| `setActive(bool)` | Whether Home is showing. Shelves are only built while it is |
+| `refresh()` | Rebuild now |
+| `playTrack(key, row)` · `playCard(key, index)` · `playRecapTrack(row)` | Play from a shelf |
+| `openCard(key, index)` | Emits `open_requested` |
+| `continueListening()` | Resume the current track |
+
+Signals: `changed`, `open_requested(kind, id)`. The backend does not navigate: the
+QML opens the artist, album or playlist.
+
+### `activityVM` — listening history and diagnostics
+
+**What is recorded:**
+
+| Property | Type |
+|---|---|
+| `enabled` | bool, **writable** — off pauses recording and keeps what is there |
+| `privateSession` | bool, **writable** — never saved, so it is off at every launch |
+| `retentionDays` | int, **writable** — `0` for ever, `90`, `365`, `730` or `1825`. Anything else is ignored |
+| `available` · `status` · `trackingSince` | bool, string, string |
+| `busy` · `error` | bool, string — a clear or a change of retention is running, and why the last one failed |
+| `explainerDismissed` | bool — `dismissExplainer()` sets it |
+
+`clearHistory(period)` takes `"hour"`, `"today"`, `"week"` or `"everything"` and
+cannot be undone, so confirm first. `clear_finished(message)` follows once it is
+written.
+
+**The history page:** `historyModel` lists finished plays, newest first, with the
+roles `playKey`, `trackId`, `title`, `artist`, `startedAt`, `when`, `localDay`,
+`listenedMs`, `outcome`, `contextKind`, `contextTitle`, `intent` and `removed`. A
+deleted track stays in the list with `removed` set and cannot be played.
+`setHistoryActive(bool)`, `refreshHistory()`, `loadMoreHistory()` and
+`playHistoryRow(row)` drive it, and `historyLoading`, `historyHasMore` and
+`historyError` say how it stands. `exportHistory(destination)` writes a `.json`
+file while `exportBusy` is true, then emits `history_exported(path)`.
+
+**Diagnostics:** `diagnosticsEnabled` **(writable)** is independent of `enabled`.
+`recentProblems` is a list of `{at, kind, ok, detail}`, newest first.
+`refreshProblems()` re-reads it, `clearDiagnostics()` empties it, and
+`copyDiagnosticReport()` puts a report on the clipboard and emits
+`diagnostic_report_copied`.
 
 ### `artworkPaletteVM` — cover colours
 
@@ -837,7 +492,7 @@ adjusting luminance for readable text and fills. Use dark ink on the dark-mode
 accents and white ink on the light-mode accents.
 
 An empty map means no artwork, a pending extraction, or unreadable artwork;
-use your GUI's fallback palette. Results are cached by cover hash, and a late
+use the theme's own colours. Results are cached by cover hash, and a late
 result for an older cover cannot replace the current cover's palette.
 Nocturne's Appearance → Follow the artwork preference enables this binding
 and leaves its selected accent preset available as the fallback.
@@ -896,13 +551,17 @@ Play slots take lists, so a multi-row selection is one call.
 Entry-aware slots accept `{id, sourceType?, sourceId?}`. Source metadata follows
 queue entries through reordering, history, Next and Previous. It describes the
 loaded track even if its queue row is removed; direct ID playback clears it.
-Pausing retains it. Provenance is session-only: persisted queues contain track
-IDs as before. Rows are
-placed in the order given, which for a selection means display order.
+Pausing retains it. The saved queue keeps `sourceType`, and `sourceId` for a
+collection, and never the text of a search or a filter. Rows are placed in the
+order given, which for a selection means display order.
 
 Signals: `current_track_changed`, `is_playing_changed`, `position_changed`,
 `duration_changed`, `volume_changed`, `playback_settings_changed`,
-`backing_track_changed`, `audio_devices_changed`, `seeked(seconds)`.
+`backing_track_changed`, `audio_devices_changed`, `seeked(seconds)`,
+`playback_error(trackId, reason)`.
+
+`playback_error` fires once for each load that fails, and only for the track that
+was meant to be heard.
 
 `seeked` carries the new position and fires **only** when the playhead jumps —
 a `seek()` call, or `previous()` restarting the track. `position_changed` also
@@ -917,8 +576,8 @@ that must be exact.
 
 ### Output device
 
-Which device playback comes out of is backend state, like the volume — a GUI
-picks it, it does not own it.
+Which device playback comes out of is backend state, like the volume — the
+interface picks it, it does not own it.
 
 `audioOutputDeviceId` is `""` by default, which means *follow the system
 default*: the app tracks the machine's current default output live, so plugging
@@ -953,7 +612,7 @@ at the same position over 150 ms rather than restarting anything.
   It updates on its own when an instrumental is imported or generated, so a
   button bound to it lights up the moment one appears for the playing track.
 * Turning the mode on with no instrumental available is harmless — the mix
-  keeps playing and the mode stays on for tracks that do have one. A GUI that
+  keeps playing and the mode stays on for tracks that do have one. A view that
   wants to offer generation at that point should route to `backingVM` itself.
 * `backingMissingBehavior` only applies to *automatic* advancement (`next()`
   and end-of-track). Asking for a specific track always plays it, whatever the
@@ -966,13 +625,12 @@ at the same position over 150 ms rather than restarting anything.
   which is what makes it possible to dial in by ear. Values outside `±12` are
   clamped. A boost is bounded by the output's ceiling: at a master `volume` near
   `1.0` there is no headroom left to raise the instrumental into, so the
-  difference between the variants narrows there — worth a note in a GUI that
-  exposes the setting.
+  difference between the variants narrows there — worth a note beside the
+  setting.
 
 ### Queue and history rules
 
-The backend owns these; a GUI does not get to reimplement them, and does not
-need to.
+The backend owns these. No view reimplements them, or needs to.
 
 * **The queue is resilient.** A track leaves it only by being played through,
   by being skipped with `next()`, or by being removed by hand. Playing row 8
@@ -1030,12 +688,12 @@ move under you. So `moveRows([2, 5, 6], 3)` puts those three at rows 3, 4 and 5.
 
 Neither slot protects queue row 0. It is the track that is playing, and moving
 it — or moving anything on top of it — leaves the audio running while the queue
-believes something else is current. A GUI that offers reordering owns that rule:
+believes something else is current. A view that offers reordering owns that rule:
 keep row 0 out of the source rows and clamp `to` to 1 or more while
 `playerVM.has_current_track`.
 
 Clear the queue with `clearAll()`, not by walking `removeAt(0)`. Emptying the
-list is one act, and a GUI is entitled to animate a removed row leaving — a walk
+list is one act, and a view is entitled to animate a removed row leaving — a walk
 would ask it to animate the whole queue leaving one track at a time. `clearAll()`
 arrives as a single reset. It does not stop playback; call
 `playerVM.stop_player()` first if that is what you mean.
@@ -1044,11 +702,11 @@ arrives as a single reset. It does not stop playback; call
 |---|---|
 | `advance_removed(uid)` | Queue row 0 is leaving because the player moved on from it. |
 
-`advance_removed` exists because a GUI cannot otherwise tell the two kinds of
+`advance_removed` exists because a view cannot otherwise tell the two kinds of
 removal apart. A track the user removed and a track that simply ended both reach
 a view as the same `rowsRemoved`, but they mean opposite things — one was thrown
-out, the other was played — so a GUI may want to show them leaving differently.
-Nocturne does: every departing row fades, and a row the user removed also flies
+out, the other was played — so a view may want to show them leaving differently.
+The queue does: every departing row fades, and a row the user removed also flies
 off the right-hand edge, while a row named here stays where it is. (A row dragged
 off by its grip needs nothing extra from the backend — it is a removal like any
 other and leaves through the same animation, just starting from wherever the hand
@@ -1092,7 +750,7 @@ track played through leaves the queue unselected and does **not** arrive in
 history selected, and one pulled back by Previous re-enters the queue as a fresh
 instance with no selection to inherit.
 
-That last part is why a GUI must not treat its own copy of the selection as
+That last part is why a view must not treat its own copy of the selection as
 authoritative: playback changes it without anyone clicking anything. Listen to
 `selectionChanged` (below) and re-read.
 
@@ -1145,7 +803,7 @@ a way in, and must never push the song that was typed off the top.
 
 `artists`, `albums` and `playlists` replace the list with rows of that kind,
 drawn by `rowKind`. Setting `kind` re-runs the current query. `kindCounts` says
-how many each would show, so a GUI can offer only the kinds that matched.
+how many each would show, so a view can offer only the kinds that matched.
 
 **Filters are about tracks.** While any is set, `effectiveKind` is `tracks` and
 `topMatches` is empty; `kind` keeps what was chosen for when they go.
@@ -1258,7 +916,7 @@ and changes nothing.
 This is what `importVM.importFileAs` wants; see
 [`importVM`](#importvm--bringing-music-in).
 
-**Downloads run one at a time.** The limit is enforced in the backend, so a GUI
+**Downloads run one at a time.** The limit is enforced in the backend, so a view
 cannot start two by calling twice: a download finishes by writing to the
 library through a database session shared with everything else, and two doing
 that at once can corrupt the write. Show it rather than fight it — bind a row's
@@ -1334,13 +992,13 @@ Plus the standard selection and accessor slots.
 The three mutating slots are the same shape and the same names as `queueVM`'s,
 and mean the same things — `moveRows`' `to` is again an index into the list
 **with the moved rows already taken out**. That is deliberate: it is what lets a
-GUI drive both lists with one piece of code, which is how Nocturne's drag handles
+view drive both lists with one piece of code, which is how the drag handles
 work on either.
 
 They differ from `queueVM`'s in two ways worth knowing. A playlist has no
 protected row — nothing here corresponds to the queue's "row 0 is what is
 playing", because playing a playlist copies its ids into the queue and the two
-are independent afterwards, so a GUI may offer every row. And the new ordering is
+are independent afterwards, so a view may offer every row. And the new ordering is
 **persisted**, so it survives a restart; `moveRows` writes once at the end of the
 move rather than per step.
 
@@ -1361,7 +1019,7 @@ menu visibility. `refresh()` forces a reload; library events normally coalesce
 refreshes automatically. `error(message)` reports a failed read or write.
 
 Pins live in `tracks.db` and follow the vault. Labels, artwork and counts are
-queried from their owners; deleting an owner cascades its pin away. The GUI
+queried from their owners; deleting an owner cascades its pin away. The interface
 should hide the Pinned section when `items` is empty and offer unpinning on
 sidebar entries. Track shortcuts play the track; collection shortcuts open
 the corresponding detail page.
@@ -1369,14 +1027,13 @@ the corresponding detail page.
 ### `sidebarVM` — formatted track metadata
 
 Everything here is a preformatted display string, ready to paint. Set
-`active` **(writable)** to `false` while your metadata panel is hidden — the
+`active` **(writable)** to `false` while the metadata panel is hidden — the
 backend then skips all database and file reads.
 
 `mode` · `trackId` · `coverHash` · `title` · `artists` · `album` ·
 `releaseDate` · `genres` · `key` · `tempo` · `duration` · `isrc` · `copyright` ·
-`externalLinks` · `spotifyId` · `hasSpotify` · `localIdHex` ·
-`fileSize` · `dateAdded` · `selectionCount` · `combinedDuration` ·
-`combinedSize`
+`externalLinks` · `localIdHex` · `fileSize` · `dateAdded` · `selectionCount` ·
+`combinedDuration` · `combinedSize`
 
 `externalLinks` is a list, `[{key, label, value, url}]`: one per recording id an
 enabled plugin declares, labelled the way that plugin names its source, with
@@ -1385,7 +1042,7 @@ the ids are still on the track, and come back here with the plugin.
 
 `trackId` is the exception to "everything here is a display string" — an int,
 or `-1`. It exists because a panel that only has formatted text has no way to
-act on the track it is describing; it is what `nocturne`'s details-pane **Edit**
+act on the track it is describing; it is what the details pane's **Edit**
 button hands to `editVM.load()`.
 
 `setSelection(trackIds)` feeds it. With an empty list it falls back to the
@@ -1430,7 +1087,7 @@ it: `currentIndex: -1` is fine for a `ListView`, but a delegate that decides
 "past" with `index < current_line_index` needs to give the right answer when
 nothing has been reached yet.
 
-Set `active` to `false` while your lyrics panel is hidden. Lyrics are loaded on
+Set `active` to `false` while the lyrics panel is hidden. Lyrics are loaded on
 demand and the backend skips that work while inactive. `current_line_index`
 stands still too, and setting `active` back to `true` brings both up to date at
 once, paused or not. The first time you
@@ -1491,9 +1148,8 @@ refuses the same way, also when the track has since been deleted.
 
 #### The editor's rules
 
-Four questions come up while a draft is open, and the answers are published so
-that an editor written into a different GUI behaves the same way rather than
-inventing its own arithmetic:
+Four questions come up while a draft is open. The backend answers them, so the
+QML does no arithmetic of its own:
 
 ```qml
 lyricVM.insertionTimes(times, index, count)  // timecodes for new lines
@@ -1503,8 +1159,8 @@ lyricVM.parseTimes(times)                    // the whole column, as numbers
 ```
 
 `times` is the draft's whole column of timecodes. Entries may be numbers or the
-raw text of a timecode field — the same latitude `saveLyrics` allows — so no GUI
-needs its own copy of the timecode parser. `-1` means "no time" throughout, the
+raw text of a timecode field — the same latitude `saveLyrics` allows — so the QML
+needs no copy of the timecode parser. `-1` means "no time" throughout, the
 same convention `retime_times` uses.
 
 `insertionTimes` places new lines against their nearest *timed* neighbours, not
@@ -1525,7 +1181,7 @@ row out from under the cursor.
 
 A single-line text field will take a multi-line paste and render it as one
 unreadable run, so intercept the paste yourself and ask `splitPastedLines` where
-it breaks. `nocturne` does this in `LyricsPane.qml`: each row's field takes the paste key
+it breaks. `gui/components/playback/LyricsPane.qml` does this: each row's field takes the paste key
 itself when the clipboard holds more than one line.
 
 `parseTimes` is the fourth for editors that *draw* the timings rather than only
@@ -1570,7 +1226,7 @@ Nothing is highlighted until the first press, which starts the track and marks
 line one together. `undoMark()` takes that opening press back whole: paused,
 returned to 0:00, nothing lit.
 
-Bind whatever key you like to `markLine()` — `nocturne` uses space, which means
+`markLine()` is bound to space in Nocturne, which means
 the transport binding has to check `is_retiming` first. While a session runs:
 
 - `retime_lines` is the model to draw. It is usually the same as `synced_lines`,
@@ -1596,7 +1252,7 @@ unsaved work.
 
 Show whichever of these earn their space. `holes` counts gaps in the track-id
 sequence, which is a fact about the id allocator rather than about free storage —
-`nocturne` reports only `total` and `vaultMb`, with `trackMb` folded in as the
+Nocturne reports only `total` and `vaultMb`, with `trackMb` folded in as the
 share of the vault that is audio.
 
 ### `importVM` — bringing music in
@@ -1718,7 +1374,7 @@ control moves. Before a scan lands it is `{}`.
 The three identity buckets and `unreadable` describe what was **found**, so they
 do not move when an option does. `selected` — on the whole and per format — is
 what the run will take, and it accounts for both options already. **Read it
-rather than working it out.** A GUI summing its own totals would be a second
+rather than working it out.** A view summing its own totals would be a second
 statement of the selection rule, free to drift from the one `beginImport` runs;
 this is the same reason `stashAll()` publishes `importState`.
 
@@ -1730,7 +1386,7 @@ decides the fate of.
 
 `beginImport(useFilenameFallback, excludedFormats)` starts the run and is the
 **only** commit point: it is also where the two options become remembered, so a
-GUI should not write them as its controls move. An import the user backs out of
+view should not write them as its controls move. An import the user backs out of
 must not change the next one's defaults. `filenameFallback` and
 `excludedFormats` are read-only properties holding what was last committed, and
 are what a dialog should open with; they change through `import_options_changed`.
@@ -1741,15 +1397,12 @@ row is dropped from the import list, not from the library.
 ##### The two menus this replaced
 
 `chooseMetadata(bool)`, `file_type_required(bool)` and `beginSearch(opusOnly)`
-asked the same two questions in sequence, the second only when a non-Opus file
-was present. **They still work and are not deprecated in the sense of being
-scheduled for removal** — they run through the same selection rule and always
-will. But they cannot express an exclusion narrower than "not Opus", they ask
+are the older way in: the same two questions in sequence, the second only when a
+non-Opus file is present. They run through the same selection rule. But they cannot express an exclusion narrower than "not Opus", they ask
 for an answer before showing the numbers it turns on, and neither answer is
-remembered. A new GUI wants `importPreview` and `beginImport`.
+remembered. Use `importPreview` and `beginImport`.
 
-They also do not write the remembered options, deliberately: a GUI still driving
-the menus must not silently rewrite the defaults of one that is not.
+They also do not write the remembered options, deliberately.
 
 `cancelImport()` is how a dismissed options dialog is backed out of. The scan is
 finished and holds a candidate set nothing else on the page can reach, so a
@@ -1794,7 +1447,7 @@ of amber describing a search that never ran. `lastRunIdentified` says whether
 the run just finished asked anything at all; quote "matched 3 of 8" only when it
 did.
 
-`inLibrary` is the state a GUI may not see *on screen*. `clearImported` — a user
+`inLibrary` is the state a view may not see *on screen*. `clearImported` — a user
 setting, on by default — keeps the list *showing* only rows that still have work
 in them: a match the library already has arrives hidden, and a row that finishes
 importing goes off screen as it finishes. Draw the state anyway; it is what the
@@ -1808,16 +1461,16 @@ positions. So a legend can say "3 in library" over a list showing none of them,
 which is the one moment that number is worth saying.
 
 `stashAll()` queues exactly `download`, `stash` and `tagsOnly`; the other three
-it skips. **Read this rather than working it out.** A GUI that re-derived the
+it skips. **Read this rather than working it out.** A view that re-derived the
 rule from `isDownload` / `notFound` / `title` / `artist` would be a second
 statement of it, free to drift — which is what this role replaced. Anything
-about a row that a GUI wants to draw differently should key off this string, and
+about a row that a view wants to draw differently should key off this string, and
 a value it does not recognise should fall through to something inert rather than
 to a button.
 
 `sourceFormat` is the bare container name, not a phrase: the field catalog holds
 no presentation, so whether `flac` reads as "FLAC → Opus" or anything else is
-the GUI's decision. Non-Opus files are transcoded to Opus on import, and this is
+the interface's decision. Non-Opus files are transcoded to Opus on import, and this is
 the only place a row says so before the user commits.
 
 `isDownloadMode` describes the **run**, not the list — it is there to word a
@@ -1825,7 +1478,7 @@ progress line ("Fetching online") and the completion toast ("matched 3 of 8
 tracks" rather than "files"). A run has one kind; the list it adds to need
 not. The two pending counts are what a header speaks for a list with: they count
 the rows an `stashAll()` would actually queue, so a button labelled off them
-cannot promise work the press would skip. `nocturne` says "Download all" only
+cannot promise work the press would skip. Nocturne says "Download all" only
 when `pendingStashCount` is 0, and "Import all" otherwise.
 
 `importFileAs(url, metadata)` skips steps 1–4 entirely. The sequence above
@@ -1847,7 +1500,7 @@ supplied rather than guessed, and the row is marked matched because it is.
   `artist`, `album`, `duration`, `release_date`, `external_ids`,
   `artwork_urls`, `cover_url`. Anything missing degrades to empty, and so does `null`,
   which is what `sourceRow` answers for a uid it no longer knows; the file is
-  the only part that has to be real. Nothing stops a GUI building the dict
+  the only part that has to be real. The QML may build the dict
   itself.
 * **It appends.** Several results can be paired with several files and taken in
   one `stashAll()`. An existing selection and scroll position survive, because
@@ -1880,7 +1533,7 @@ already answer.
 
 `stashAll(includeUnmatched)` decides what happens to files that matched nothing.
 They can still be imported from their own tags, but with no album, artwork or
-release date, so `nocturne` asks first; read `unmatchedImportableCount` for the
+release date, so Nocturne asks first; read `unmatchedImportableCount` for the
 number the question turns on. The no-argument form imports everything.
 
 `abortStash()` stops a run: the queue empties and the row being written stops at
@@ -1920,9 +1573,8 @@ the **run**, and it is what a completion toast quotes against `searchTotal`;
 `inDatabaseCount` is the same question asked of the list, and answers it whether
 those rows are on screen or not.
 
-`clearImported` is writable, and it is a *user* setting rather than a GUI's own
-presentation state — it belongs in a settings pane, not in a view's local state,
-and every GUI shares one value for it. Writing it sweeps the list it is turned on
+`clearImported` is writable, and it is a *user* setting rather than a view's own
+presentation state — it belongs in a settings pane, and there is one value for it. Writing it sweeps the list it is turned on
 over, announcing each row through `imported_removed` first — and turned off
 again, brings those rows back where they were, as ordinary inserts.
 
@@ -1942,7 +1594,7 @@ Slots: `analyzePaths(paths)`, `analyzeCsv(path)`, `importFromSource(key, text)`,
 `claimTracksForAlbum(albumId, trackIds)`,
 `removeSelected()`, `clearResults()`, `cancelImport()`, `uidsInState(state)`,
 plus selection and accessor slots — including `selectedUids()`, and the
-`selectionChanged` signal that goes with it, which is what tells a GUI holding
+`selectionChanged` signal that goes with it, which is what tells a view holding
 its own copy of the selection that something other than the list changed it.
 
 Signals: `analysis_ready`, `file_type_required(bool)`, `search_completed`,
@@ -1958,7 +1610,7 @@ it finished, or `clearImported` was turned on with it already listed. The row
 stays *in* the list; only the model stops exposing it. It is
 [`queueVM.advance_removed`](#queuevm--the-play-queue) for the import list and
 carries the same obligation: it fires **before** the row goes, because afterwards
-there is no model row left to read a uid off, and a GUI that animates removals
+there is no model row left to read a uid off, and a view that animates removals
 needs the uid to tell this departure from one the user asked for. A row that
 finished was sent nowhere, so it should not be thrown anywhere. `stash_completed`
 does not answer this — it says a row finished, not that it went.
@@ -1967,11 +1619,11 @@ does not answer this — it says a row finished, not that it went.
 else answers that: `search_completed` reports that a run finished, not what it
 left behind or at which index, and `importFileAs` raises no `search_completed`
 at all. Because the list accumulates and keeps its scroll position when it
-grows, an arrival goes below the fold — so a GUI that wants to point at what
+grows, an arrival goes below the fold — so a view that wants to point at what
 just came in has this and nothing else to ask. It fires for a first batch too,
 with `firstRow` 0; whether an arrival onto an empty list is worth pointing out
 is a question about presentation, and the answer belongs where the pointing
-happens. `nocturne` skips it, scrolls the first new row to just below the top,
+happens. Nocturne skips it, scrolls the first new row to just below the top,
 and washes the new rows in the accent for a moment. Rows filled in rather than
 added — `importFileAs` landing on the `needsMetadata` row that asked for it —
 raise `dataChanged` instead, because nothing was appended.
@@ -1987,11 +1639,11 @@ per row.
 
 ### `settingsVM` — persistence
 
-A scoped key/value store. The application writes what you give it and never looks
-inside, so it is yours for the accent, column widths, window geometry, which pane
+A scoped key/value store. The backend writes what it is given and never looks
+inside, so it takes the accent, column widths, window geometry, which pane
 was open, anything.
 
-**Two pairs, because you have two kinds of state.**
+**Two pairs, because there are two kinds of state.**
 
 | Slot | Lands in | |
 |---|---|---|
@@ -2004,17 +1656,18 @@ was open, anything.
 | `sync()` | both | Flush now — worth calling before a restart |
 
 The test for which pair to use: **session is where you were; settings is how you
-like it.** The accent, the sort order and a column width are preferences even
-though you own them. The window's size, which page was open and which pane was
+like it.** The accent, the sort order and a column width are preferences. The window's size, which page was open and which pane was
 showing are session state.
 
 It matters because the two files have different lifetimes. `session.json` is
 disposable — a user who deletes it gets a fresh-looking launch and keeps every
 preference. `settings.json` is written atomically and travels in a backup.
 
-Keys are placed inside your package's own subtree (`guiPackage`), so two GUIs
-installed side by side never tread on each other, and an uninstalled GUI's state
-sits inert rather than confusing its successor.
+Keys are placed under `gui.nocturne` in both files, so nothing written here can
+reach the backend's own settings or a plugin's. The name is older than the rule
+that there is one interface, and stays because it is in every user's vault. A
+vault may hold other interfaces' subtrees beside it, which are kept and never
+read.
 
 ```qml
 Window {
@@ -2049,9 +1702,8 @@ on change, as above, or nothing will repaint when the value changes. Guard the
 writeback until `Component.onCompleted`, or every default will be written straight
 back on a first launch.
 
-Unlike the `sessionVM.save()` it replaces, this carries nothing but your own
-state. The queue and the selected GUI are persisted by the application on its own
-schedule, so a GUI that never touches `settingsVM` loses only its window size.
+This carries the interface's own state and nothing else. The backend saves the
+queue and everything else it owns on its own schedule.
 
 ### `libraryVM` — the field catalog
 
@@ -2063,83 +1715,47 @@ schedule, so a GUI that never touches `settingsVM` loses only its window size.
 
 Slots: `refresh()`, `operatorsFor(fieldKey)`.
 
-### `guiVM` — GUI discovery and switching
-
-Implement a picker with this, or leave it out — the user can always fall back to
-the `KROMA_GUI` environment variable.
-
-| Property | Type |
-|---|---|
-| `currentName` · `currentTitle` · `currentVersion` | string |
-| `currentBundle` | string — the `.kpi` the running GUI was loaded from |
-| `currentBuildId` | string — which build of it |
-| `apiVersion` | int — the API version this build provides |
-| `guiFolder` | string — where bundles are installed |
-| `isFallback` | bool — the requested GUI failed and this one stood in |
-| `selectedName` | string — what loads next launch |
-| `restartRequired` | bool |
-| `available` | list of `{name, title, version, author, description, homepage, apiVersion, bundle, buildId, loadable, error, bundled, current}` |
-
-Slots: `select(name)` → bool, `refresh()`, `openGuiFolder()`. Signals:
-`available_changed`, `selection_changed`.
-
 ### `backingVM` — generating instrumentals
 
-List model of generation jobs, run strictly one at a time. Building UI for this
-is optional; if your GUI ignores it, importing instrumentals still works and
-`playerVM`'s toggle still switches between them.
+List model of generation jobs, run strictly one at a time. Importing an
+instrumental does not go through this, and `playerVM`'s toggle switches between
+the two either way.
 
-Kroma cannot run the model itself — PyTorch publishes no wheels for the Python
-it ships on, and the right build depends on the user's accelerator — so
-separation runs in an interpreter the user points at in your settings UI. Until
-they do, `canGenerate` is false and `deviceError` says why.
+Kroma does not make them itself. An enabled plugin that offers `instrumentals`
+does, and the queue knows nothing about how. With no such plugin `available` is
+false and `generate()` reports why. Instrumentals already in the library play
+either way.
 
 Roles: `trackId`, `title`, `artist`, `state`, `progress`, `message`.
 `state` is one of `queued`, `running`, `done`, `failed`, `cancelled`.
 
 | Property | Type |
 |---|---|
-| `jobCount` · `completedCount` · `succeededCount` · `failedCount` | int |
+| `jobCount` · `completedCount` · `succeededCount` · `failedCount` | int — completed means it will not run again, whatever the outcome |
 | `isRunning` | bool |
 | `activeProgress` | int — `0`–`100` within the running track |
 | `activeStage` · `activeTitle` | string |
-| `models` | list of `{name, path, config, configName, usable, reason}` |
-| `selectedModel` | string, **writable** — file name within the vault's models folder |
-| `device` | string, **writable** — `auto`, `cuda`, `rocm` or `cpu` |
-| `deviceChoices` | list — every device the UI may offer |
-| `availableDevices` | list — what the configured interpreter actually reported |
-| `deviceError` | string — why `availableDevices` is empty |
-| `isProbing` | bool |
-| `pythonPath` | string, **writable** — accepts a `file://` URL |
-| `canGenerate` | bool — an interpreter and a usable model are both set |
+| `available` | bool — whether an enabled plugin makes them. What a Generate button needs |
+| `makerName` | string — that plugin's name, or `""` |
+| `status` | string — what the plugin last said about being ready, in its own words |
+| `statusReady` | bool |
+| `isCheckingStatus` | bool |
 
 | Slot | Effect |
 |---|---|
 | `enqueue(ids)` | Add tracks to the batch. Does not start it. |
 | `generate()` | Work through the queue. |
-| `cancel()` | Abandon the running job and drop everything still queued. |
-| `removeJob(trackId)` · `clearFinished()` · `clearAll()` | |
-| `refreshModels()` | Rescan the vault's models folder. |
-| `importModel(path)` | Copy a model in. Accepts a `file://` URL. |
-| `probeDevices()` | Ask the interpreter what it can run on. Async. |
+| `cancel()` | Stop the running job if it can be interrupted, and mark everything still queued as cancelled. |
+| `removeJob(trackId)` | Drop one job. The running one can only be cancelled. |
+| `clearFinished()` · `clearAll()` | |
+| `checkStatusIfNeeded()` | Ask the plugin whether it is ready, unless that is known. Call it when a page showing the answer opens. |
+| `checkStatus()` | Ask again. Async, and it may cost the plugin seconds of work. |
 
-Signals: `queue_changed`, `running_changed`, `devices_changed`,
-`models_changed`, `settings_changed`, `error_occurred(message)`,
-`batch_finished`.
+Signals: `queue_changed`, `running_changed`, `availability_changed`,
+`status_changed`, `error_occurred(message)`, `batch_finished`.
 
-A model is only selectable once a `.yaml` config has been paired with the
-`.ckpt` — the checkpoint is weights alone and the two are useless apart. The
-config does **not** have to share the checkpoint's name: a same-named one wins
-if present, otherwise a lone unclaimed config is adopted by a lone unpaired
-checkpoint. When the pairing was inferred, `configName` holds the config's file
-name so the UI can show which file is actually in play; it is empty when the
-names already match. Unusable models are still listed, carrying a `reason` that
-names the fix, so one the user clearly meant to install shows as broken rather
-than vanishing.
-
-`refreshModels()` matters here: the models folder is an ordinary directory, so
-files arrive in it without the application being told. Offer the user a way to
-call it.
+`status` keeps its last answer when the plugins change, until it is asked again.
+An answer that may be out of date is more use on screen than a blank.
 
 `enqueue` skips tracks that already have an instrumental, so it is safe to pass
 a whole selection.
@@ -2149,7 +1765,7 @@ a whole selection.
 Holds a single track while the user changes it. One track, not a selection:
 this is where per-track tools belong, and offering "detect this track's key"
 for forty rows at once would mean something else entirely. Give the entry point
-that calls `load()` the same rule — `nocturne` hides its **Edit** menu item
+that calls `load()` the same rule — Nocturne hides its **Edit** menu item
 whenever more than one row is selected.
 
 Edits are staged. `load()` snapshots the track; the writable properties below
@@ -2163,7 +1779,7 @@ nobody touched.
 | `trackId` | int, or `-1` |
 | `title` · `artists` · `album` · `releaseDate` · `genres` | string, **writable** |
 | `musicalKey` · `bpm` | string, **writable** |
-| `spotifyId` · `isrc` · `copyrightText` | string, **writable** |
+| `isrc` · `copyrightText` | string, **writable** |
 | `externalIdFields` | list — the id fields the enabled plugins declare; see below |
 | `gainDb` | real, **writable** — `-12.0`–`12.0`, this recording's level trim |
 | `coverHash` · `durationSeconds` · `dateAdded` · `localIdHex` | read-only context |
@@ -2202,7 +1818,7 @@ artist and neither has the whole catalogue. An id says which row was meant.
 
 Assigning `artists` abandons any staged id selection — the names are then what
 the user means. Use `artistsVM.suggest` and `artistsVM.idForName` to turn typing
-into ids; `nocturne`'s `components/ArtistChips.qml` is a worked example.
+into ids; `gui/components/chips/ArtistChips.qml` does it.
 
 #### Albums are a list, and the head of it means something
 
@@ -2228,15 +1844,14 @@ difference between a field showing one name and a field showing all of them: wha
 is not in the list the user is looking at was taken off on purpose.
 
 Assigning `album` abandons a staged `setAlbums` selection, the same way assigning
-`artists` abandons staged ids. `nocturne`'s `components/AlbumChips.qml` is the
-worked example.
+`artists` abandons staged ids. `gui/components/chips/AlbumChips.qml` does it.
 
 **`artworkWillChange`** is true when saving now would move the track's artwork:
 the staged primary is a different album from the one loaded, that album has a
 cover, and it is not the one the track already carries. Ask before calling
 `save()` when it is set — the write reaches the audio file, and `primaryAlbumName`
-is there to name the album in the question. A GUI that ignores it still works;
-the save simply happens without asking. A brand-new album never sets it, because
+is there to name the album in the question. Ignored, the save simply
+happens without asking. A brand-new album never sets it, because
 an album that does not exist yet has no artwork to adopt.
 
 Refusals stay all-or-nothing here too: if the album's cover cannot be read back
@@ -2258,7 +1873,7 @@ in the library database, so moving it never opens the audio file. Values outside
 rather than a request to clear anything.
 
 The two gain signals are wired to `playerVM.set_gain_preview` and
-`clear_gain_preview` in the backend, so **a GUI does not have to connect them**:
+`clear_gain_preview` in the backend, so **the QML does not have to connect them**:
 assigning `gainDb` is already audible if that track is playing, and `revert()`,
 `clear()` and opening another track already take it back. A level is set by ear,
 and a slider you cannot hear until you press Save is a guess. Do not bind the
@@ -2338,8 +1953,7 @@ a visible field is the one way to clear an id.
 A save that changes a recording id to a new non-empty value emits
 **`overwrite_offered(value)`** once the save itself has landed, when a plugin can
 refresh it. Ask the user a yes/no question with it and call `refreshFromSource()`
-on yes; ignoring the signal entirely is a valid GUI. `canRefresh` and
-`refreshLabel` let a GUI offer the same thing as a button.
+on yes. `canRefresh` and `refreshLabel` offer the same thing as a button.
 
 The reason it is worth asking is that a wrong id is rarely wrong alone. A track
 matched to the wrong recording on import took that recording's title, artist,
@@ -2394,7 +2008,7 @@ The sort pair is named as `TrackQuery`'s is, so a sort control written against
 one reads the other unchanged — only the keys differ. `"dateAdded"` orders by the artist row id, because artists carry no
 timestamp and the id is the order they were created in. An unrecognised key
 falls back to `"trackCount"` rather than raising, so a preference left over from
-an older GUI shows a library instead of an error. Existing sorts happen in SQL;
+an older version shows a library instead of an error. Existing sorts happen in SQL;
 aggregate duration sorting uses the batched summary. Changing either property resets the model.
 
 Unlike a track list this one is not demand-driven — it loads whole and resets on
@@ -2512,7 +2126,7 @@ the artist has is re-credited to the named artists and the original row is
 deleted. `proposedSplit()` suggests names from the separators in the current one
 — **a suggestion only**: it flags `AC/DC` exactly as readily as `person1/person2`,
 and nothing but a person can tell those apart. Show it, let it be edited, and
-confirm before acting; the bundled GUI names the number of tracks that will move.
+confirm before acting; name the number of tracks that will move.
 
 Names that already exist are **reused rather than duplicated**, which quietly
 makes this the merge tool as well: splitting `person1/person2` in a library that
@@ -2562,7 +2176,7 @@ disagrees with the cover shown beside them while the covers among the tracks
 agree perfectly. An album with no cover of its own is not in disagreement with
 anything. `idForName` can be genuinely
 ambiguous here where the artist version cannot: two albums may share a name, so
-it answers with the oldest and a GUI that cares should use `suggest` and let the
+it answers with the oldest and a view that cares should use `suggest` and let the
 user see which record they are picking.
 
 Collection sorting uses stable ID tie-breaking.
@@ -2585,7 +2199,7 @@ answer and leaves the flag alone.
 **It clears itself on any change to the album's membership** — a track added,
 removed, split out, or deleted. Re-ordering does not clear it, and neither does
 making a track primary for a different album; neither changes what is on the
-record. A GUI can therefore treat it as live rather than as something it has to
+record. A view can therefore treat it as live rather than as something it has to
 re-verify, and `albumVM.isComplete` is writable for the record the application
 cannot check: local rips, a release no plugin's catalogue carries.
 
@@ -2646,7 +2260,7 @@ Ties go to whoever the record introduces first: earliest in the running order,
 and within one track, earliest in that track's credits. Both of those are
 orderings a user arranged by hand, which is what makes the head of the list read
 as a record's billing rather than as an alphabet — on a split EP the two leads
-tie on count and the one who opens the record leads the chips. A GUI should draw
+tie on count and the one who opens the record leads the chips. A view should draw
 the list in the order it arrives and never re-sort it; the tie-break is not
 visible in any field of the returned rows.
 
@@ -2655,15 +2269,13 @@ who made it, as opposed to who visited it. Exactly half is not a majority, so a
 split release where two artists take a side each has no main artist rather than
 two of them. The denominator is every track on the album, including one nobody
 is credited on at all: such a track appears in none of these rows, but it is
-still a track the others are not on, and it is counted in the track count a GUI
+still a track the others are not on, and it is counted in the track count a view
 prints beside these names.
 
-Two consequences worth relying on. The main artists are always a **leading run**
+The main artists are always a **leading run**
 of the list — a majority count beats every non-majority count, and the list is
-already ordered by count — so a GUI drawing them larger never has a large chip
-turn up behind a small one. And the field arrived after GUI API version 12: it
-is a new key on the same rows, so a GUI that has never heard of it reads the
-other four and is correct, simply without the distinction.
+already ordered by count — so a view drawing them larger never has a large chip
+turn up behind a small one.
 
 **Every track counts, including one this album is not primary for.** A single
 visiting from another record is still on this one, and the `trackCount` beside
@@ -2676,7 +2288,7 @@ A slot rather than a property, so nothing signals when the answer changes: it is
 a join over every track on the record, and recomputing it on each
 `album_changed` would cost one per keystroke in the name field. Read it when the
 album opens, when `albumTracksVM`'s `album_changed` fires — that is the set of
-tracks moving — and when your album page becomes visible again, because a credit
+tracks moving — and when the album page becomes visible again, because a credit
 is edited through [`editVM`](#editvm--editing-one-tracks-metadata), which
 touches neither of these view models.
 
@@ -2720,7 +2332,7 @@ knowing about.
 
 #### Artwork: where an album's cover comes from
 
-In order of preference, and the GUI should say which case it is in:
+In order of preference, and the interface should say which case it is in:
 
 1. If the album is identified (`isIdentified`), its cover comes from the release
    and is authoritative — it is the release's own artwork rather than whatever a
@@ -2739,10 +2351,10 @@ turning up on a compilation — carries its own record's cover, correctly. So:
 
 - `needsAttention` and `coverGroups()` consider **only** the tracks this album is
   primary for. A visiting track can never make an album look broken.
-- `visitingTrackIds()` returns the others, so a GUI can explain why an album
+- `visitingTrackIds()` returns the others, so a view can explain why an album
   legitimately shows more than one cover.
 - `unify(coverHash, trackIds)` rewrites **exactly** the tracks it is given and
-  never widens the set. Which tracks change is the user's judgement; a GUI must
+  never widens the set. Which tracks change is the user's judgement; a view must
   offer the choice rather than acting on a whole album.
 
 `unify` always points the album's own `coverHash` at the keeper too, and it does
@@ -2754,9 +2366,9 @@ while a user who picked a cover out of a dialog looked at both.
 **An empty `trackIds` is a valid call**, not a no-op. It is the repair for the
 case where every track already agrees and only the album row is out of step:
 nothing is embedded, no file is opened, and `unify_completed` reports `0` — which
-means "the sleeve moved", not "nothing happened". A GUI that disables its button
+means "the sleeve moved", not "nothing happened". A view that disables its button
 on an empty selection makes that repair unreachable, which is exactly what the
-bundled one used to do.
+button here once did.
 
 `coverGroups()` returns `[{coverHash, trackIds, titles, isAlbumCover}]`, biggest
 group first, and never leads with the empty-hash group — unifying *onto* "no
@@ -2805,7 +2417,7 @@ a field.
 | `moveRows(rows, to)` | Move the given rows so they land contiguously at `to`, in their own order. `to` is an index into the list **with the moved rows already taken out** — the only phrasing that stays unambiguous when the selection straddles the drop point |
 | `removeAtRows(rows)` | Take those rows off the **album**, not out of the library |
 
-A GUI that implements a drag should call these; the bundled table finds them by
+A view that implements a drag should call these; `TrackTable` finds them by
 name and turns the row-number column into a grip when it does. One database write
 lands per gesture, at the end.
 
@@ -2874,7 +2486,7 @@ Three behaviours worth designing around:
 ### `backupVM` — replicating the vault
 
 Export copies music *out*. Backup copies the whole vault — audio,
-instrumentals, both databases, settings and installed interfaces — to a second
+instrumentals, the databases and settings — to a second
 location, and does it incrementally: a library of 1000 tracks that gained 50
 writes 50 files, not 1050.
 
@@ -2882,7 +2494,7 @@ The finished backup is itself a valid vault, so recovering from a lost drive is
 a matter of opening it in the normal picker. There is no restore direction and
 does not need to be one.
 
-**This runs in two passes with the user in between, and a GUI must not collapse
+**This runs in two passes with the user in between, and a view must not collapse
 them.** A vault names every audio file by its track id alone, so two unrelated
 libraries have colliding filenames from top to bottom. A sync pointed at
 somebody else's backup would overwrite it file for file with neither side
@@ -2896,7 +2508,7 @@ looking wrong. `scan()` therefore writes nothing and produces a plan; only
 | `destination` | string, **writable** — a plain path; assigning a `file://` URL works |
 | `destinationValid` · `destinationIsBackup` | bool |
 | `actionLabel` | string — `"Create backup"` or `"Sync backup"` |
-| `includeTracks` · `includeBacking` · `includeGuis` · `includeModels` | bool, **writable** — persisted |
+| `includeTracks` · `includeBacking` · `includeHistory` | bool, **writable** — persisted. Leaving history out keeps any copy an earlier backup made |
 | `canScan` · `canConfirm` | bool |
 | `stage` · `processed` · `total` · `progress` | string, int, int, 0–100 |
 | `addedCount` · `updatedCount` · `unchangedCount` · `extraCount` | int — the plan |
@@ -2952,10 +2564,10 @@ Four behaviours worth designing around:
 
 Everything online in Kroma Player is a plugin's — see the
 [Plugin API](PLUGIN_API.md). A plugin adds capabilities to the backend and
-**slots** to the GUI: id fields, import sources, menu actions, search sources,
-settings. This object is how a GUI lists, installs and turns plugins on, and how
+**slots** to the interface: id fields, import sources, menu actions, search sources,
+settings. This object is how the interface lists, installs and turns plugins on, and how
 it asks what the enabled ones add. With none enabled every list here is empty
-and every capability false — a GUI should then draw nothing online at all.
+and every capability false, and nothing online is drawn at all.
 
 | Property | Type |
 |---|---|
@@ -2987,7 +2599,7 @@ Signals: `plugins_changed`, `jobs_changed`, `notice_changed`,
 `error_occurred(message)`, `consent_required(id, name, text)`,
 `installed(id, version)`, `plugin_crashed(name, reason)`.
 
-What a GUI is expected to do:
+What the QML is expected to do:
 
 - **Show what a package declares before installing it.** `inspect` reads it
   without writing anything; `declares` and `programs` are the user's last chance
@@ -2996,18 +2608,18 @@ What a GUI is expected to do:
   backend records agreement to, hashed — show `text`, offer cancel and agree, and
   call `acceptConsent` only on agree. Changed terms ask again.
 - **Draw slots from these lists, never from knowledge of a plugin.** Nothing in
-  a GUI should name a service.
+  the QML names a service.
 - **Answer `download_blocked(uid, reason)`** from `sourceVM` and `importVM` with
-  the reason and a route to your plugins page — not an error toast.
-- **Show `notice` once** when it is non-empty, with a way to your plugins page,
+  the reason and a route to the Plugins tab — not an error toast.
+- **Show `notice` once** when it is non-empty, with a way to the Plugins tab,
   and call `dismissNotice()`. It appears for a library from before plugins that
   holds ids no enabled plugin declares, and its job is to say nothing was lost.
 
 Plugin pictures arrive as `image://plugin/…` URLs in `iconUrl`. Draw them as
-they are; tint only `iconName`s, which name your own glyphs.
+they are; tint only `iconName`s, which name the theme's own glyphs.
 
-None of this is enforced in the GUI. The backend refuses at the point it would
-otherwise reach a plugin, so a package that skips a check simply produces
+None of this is enforced in QML. The backend refuses at the point it would
+otherwise reach a plugin, so a view that skips a check simply produces
 refusals with reasons.
 
 ### `dependenciesVM` — the external programs
@@ -3042,12 +2654,12 @@ names the version wanted. A version string the backend cannot parse is never
 reported stale, so `stale` false means "no reason to worry", not "verified
 current". Updating is the user's to do.
 
-Two things worth knowing if you surface this:
+Two things worth knowing:
 
 - **Results are cached for the life of the process**, so a program installed
   while the app is open stays missing until `refresh()` is called. That is what
   the slot is for — without it the user has to restart to be believed.
-- **Do not gate your own UI on these.** The backend already refuses where it
+- **Do not gate a control on these.** The backend already refuses where it
   matters, with a message naming the missing program (`exportVM` blocks MP3
   this way). Treat `dependenciesVM` as somewhere to *explain* the situation —
   a settings page, a first-run notice — not as a reason to hide a button.
@@ -3075,30 +2687,37 @@ buttons.** A control that cannot work is worse than a clear reason it is absent.
 | `currentVersion` | string — the running build's `APP_VERSION`. |
 | `latestVersion` | string — the newest release found, or `""`. |
 | `releaseNotes` | string — the release body. **Markdown**; see below. |
+| `releaseSummary` | string — only its highlights, also Markdown. For a dialog with room for a paragraph. |
 | `releaseUrl` | string — the release page, or the releases index. |
 | `publishedAt` | string — ISO-8601, as GitHub returned it. |
 | `downloadMb` | real — the size of the artifact for this install kind. |
 | `updateAvailable` | bool — a newer release exists *and* ships something this copy can install. |
 | `willMigrateVault` | bool — installing it would upgrade the vault's layout. |
 | `vaultVersionAfter` | int — the layout it would move to. |
+| `willMigrate` | bool — installing it would upgrade the layout **or** the database. Either one is a one-way door, and the database is the one that usually moves. |
 | `phase` | string — see the state list below. |
 | `isBusy` | bool — a check, a download or an install is running. |
 | `progress` | int — 0–100 while downloading. |
 | `stage` | string — what the download is doing. |
+| `installWhenReady` | bool — the download under way will install and restart by itself, because `updateNow()` asked for it. |
+| `lastUpdateFailed` | bool — the last launch started an update and this is still the older build. |
+| `failedVersion` | string — the version that did not install, or `""`. |
 | `checkOnLaunch` | bool — **read/write**. Whether to look at launch. |
 | `lastChecked` | string — local date and time of the last check, or `""`. |
 
 | Slot | Effect |
 |---|---|
 | `check()` | Ask now. Ignores the once-a-day gate — a click is owed an answer. |
-| `checkOnStartup()` | The launch check. Honours `checkOnLaunch` and the 24 h gate, and does nothing if either says so. Call it a few seconds after your window appears. |
-| `refresh()` | Re-read `eligible` and `lastChecked`. **Never touches the network** — safe to call whenever your settings page becomes visible. |
+| `checkOnStartup()` | The launch check. Honours `checkOnLaunch` and the 24 h gate, and does nothing if either says so. Call it a few seconds after the window appears. |
+| `refresh()` | Re-read `eligible` and `lastChecked`. **Never touches the network** — safe to call whenever the settings page becomes visible. |
 | `download()` | Fetch the artifact and verify it against the checksum published with the release. |
 | `installAndRestart()` | Install it and restart. The irreversible one. |
+| `updateNow()` | Download, verify, install and restart from one click. |
 | `cancel()` | Stop a download at the next chunk. |
 | `skipThisVersion()` | Stop offering this release. A later one is still offered. |
 | `openReleasePage()` | Open the release on GitHub. |
 | `revealDownload()` | Open the folder holding the downloaded file. For the `manual` state. |
+| `revealInstallLog()` · `dismissUpdateFailure()` | For `lastUpdateFailed`: open the installer's log, or stop reporting it. |
 
 Signals: `phase_changed`, `release_changed`, `progress_changed`,
 `settings_changed`, `error_occurred(string)`, `update_available(string)`.
@@ -3122,532 +2741,42 @@ Three things worth knowing before you draw any of it:
   link to `releaseUrl` for the real thing. Pulling in a Markdown renderer so a
   settings pane can draw headings is a large dependency for a paragraph nobody
   reads twice.
-- **`willMigrateVault` is a one-way door, and it belongs *above* the install
-  button.** After the update the vault is at a newer layout, and every older
+- **`willMigrate` is a one-way door, and it belongs *above* the install
+  button.** After the update the library is in a newer form, and every older
   build refuses to open it — with a message telling the user to update, which is
-  no help if they were trying to go back. Name the layout number, and point at
-  the backup flow rather than taking a backup for them.
-- **Nothing downloads without a click, and nothing installs without a second
-  one.** `checkOnStartup()` reads a few kilobytes of JSON at most once a day. If
-  you build a flow where `download()` follows a check automatically, you have
-  changed what this feature is; see
+  no help if they were trying to go back. Point at the backup flow rather than
+  taking a backup for them.
+- **Nothing downloads or installs without a click.** `updateNow()` is one click
+  for both, and has to say so. `checkOnStartup()` reads a few kilobytes of JSON
+  at most once a day. If you build a flow where `download()` follows a check
+  automatically, you have changed what this feature is; see
   [ADR 0014](architecture/decisions/0014-kroma-updates-itself.md).
 
 ---
 
-## Compatibility policy
+## Working rules
 
-`api_version` is a single integer, not a range. The app loads any GUI whose
-`api_version` falls between its minimum supported version and its current one;
-both are reported by `guiVM.apiVersion` and in the log.
+**Fields load because something reads them.** Bind to a role and its value
+arrives with an update. Whether it is there yet is not something to test for.
 
-**The version is bumped only for breaking changes** — a property or slot
-removed or renamed, a signal signature changed, a role name dropped, a
-context object removed. Adding a property, slot, signal, role, or context
-object is a compatible change and does not bump it.
+**Never keep a role number.** They are assigned at run time. Use role names, and
+`uidAt()` or `trackIdAt()` for a row.
 
-So a GUI keeps working as the app gains features. It stops loading only when
-something it may have depended on is genuinely gone — and then it is refused
-with an explanation rather than crashing halfway through startup.
+**Backend work happens on other threads.** Downloads, imports, searches and
+artwork run on workers and report through signals. Bind to those, and never poll
+with a `Timer`.
 
-### `version` and `api_version` are on separate clocks
-
-This is the part worth internalising, because the two numbers look alike and
-answer different questions.
-
-| | `version` | `api_version` |
-|---|---|---|
-| Shape | semver string, `"1.2.0"` | integer, `2` |
-| Says | which release of *your GUI* this is | the oldest backend contract it needs |
-| Moves when | you ship anything | you start using something that did not exist before |
-| Compared how | ordered, for display | against the app's supported range |
-| Gates loading | never | always |
-
-Ship 1.2.0 → 1.3.0 → 2.0.0 with new views, fixes and a restyle, and
-`api_version` stays where it is. Bump `api_version` only when your GUI would be
-broken on an older backend — it is you declaring a *floor*, not announcing a
-release. In the other direction, Kroma Player raises `GUI_API_VERSION` only when
-it removes or renames something, and its minimum only when supporting an old
-contract genuinely becomes impossible.
-
-Neither of them is what decides whether an installed bundle gets replaced —
-that is `build_id`. See
-[`docs/architecture/cross-cutting/versioning.md`](architecture/cross-cutting/versioning.md)
-for the same rules applied to every version in the system.
-
-#### What changed in version 18
-
-Additive. GUI APIs 15–17 remain supported. Plugin API remains 14, minimum 13.
-
-- `homeVM.reasons`: a map from shelf key to track-id/string explanations.
-  `homeVM.recap`: the last complete week's summary, or an empty map until its
-  full-week/30-minute gate is met. `playRecapTrack(row)` plays a live recap track.
-- `homeVM.tracks(key)` also accepts rediscover, overlooked, more_from_artists and
-  from_playlists. Albums on rotation use `cards("albums_on_rotation")`.
-- `homeVM.stats` adds open_ms, foreground_ms and launches for the current week.
-- `activityVM.historyModel`: a paginated list of finalized listening instances,
-  retaining deleted tracks with disabled playback. Roles include playKey,
-  trackId, title, artist, startedAt, when, localDay, listenedMs, outcome,
-  contextKind, contextTitle, intent and removed.
-- `activityVM.setHistoryActive(bool)`, `refreshHistory()`, `loadMoreHistory()` and
-  `playHistoryRow(row)` manage the history view. `historyLoading`,
-  `historyHasMore` and `historyError` describe its state.
-- `activityVM.exportHistory(destination)` asynchronously writes JSON atomically.
-  `exportBusy` describes the operation; `history_exported(path)` announces success.
-  Native file URLs are accepted. The destination must be a .json file outside
-  managed .data directories. Diagnostic events are excluded.
-- Session queue_entries/history_entries persist only id, allowlisted sourceType,
-  collection sourceId and via. Legacy bare-id vectors remain available. Search,
-  library, queue, history and Home surfaces never carry query/filter text.
-- `lyricVM.saveLyricsFor(trackId, times, lines)`: `saveLyrics` for a named track,
-  so a draft that outlives its track does not land on the next one.
-- `lyricVM.current_line_index` no longer moves while `active` is `false`. It is
-  brought up to date when `active` becomes `true`.
-
-- `LibraryArtist`, `LibraryAlbum`, `AlbumTracks` and `PlaylistTracks` join
-  `TrackQuery` in `Kroma.Library 1.0`, for showing more than one artist, album or
-  playlist at a time. See [Declaring your own pages](#declaring-your-own-pages).
-- `albumTracksVM.albumId` and `playlistTracksVM.playlistId` are writable. Setting
-  one is the same as calling `load()`.
-- A `TrackQuery` filtered by `artistId` or `albumId` follows an edit that moves a
-  track in or out. After a change elsewhere in the library, a query whose result
-  is the same no longer resets, so a view of it keeps its scroll position.
-- `artistVM`, `albumVM` and `editVM` re-read a record that was changed elsewhere
-  while it was open, and keep what is staged. A refresh or an identification that
-  finishes after you moved on is stored on the record it was started for.
-  `albumVM` clears itself when its album is deleted.
-
-#### What changed in version 17
-
-Additive; version-15 and version-16 interfaces remain supported. Plugin API is
-unchanged (14, minimum 13).
-
-- `activityVM.diagnosticsEnabled`: writable boolean, independent of listening.
-- `activityVM.recentProblems`: list of `{at, kind, ok, detail}` for up to 50
-  problems, newest first. Private access omits messages and reasons; copied
-  title, artist and name fields are always omitted.
-- `activityVM.refreshProblems()`, `copyDiagnosticReport()` and
-  `clearDiagnostics()`: asynchronous writer operations. Copy refreshes first;
-  clear requires UI confirmation and uses the existing busy/error notifications.
-  diagnostic_report_copied fires after the clipboard is updated.
-- `backupVM.includeHistory`: writable, persisted boolean (default true).
-  Includes a SQLite activity snapshot; off preserves any existing backup copy.
-- `playerVM.playback_error(int track_id, str reason)`: active-deck failure,
-  deduplicated per load. Existing player lifecycle signals are unchanged.
-
-#### What changed in version 16
-
-Additive: MIN_GUI_API_VERSION remains 15; the plugin API is unchanged.
-
-- `homeVM`: sections (key/title/kind/count), tracks(key) as a shared-cache list
-  model, cards(key), stats, trackingSince, state; setActive(bool), refresh(),
-  playTrack(key,row), openCard(key,index), playCard(key,index), continueListening().
-- `homeVM.open_requested(kind,id)` asks the GUI to open a collection. The GUI
-  owns routing. Recently added's See all uses the existing stashedDate/last/30d
-  filter, without a new search member.
-- `activityVM`: enabled, privateSession, retentionDays (0/90/365/730/1825),
-  explainerDismissed, busy, available, trackingSince, status, error;
-  dismissExplainer(), clearHistory(period). Period is hour/today/week/everything.
-  A GUI confirms destructive clearing before calling it and disables another
-  operation while busy. clear_finished(message) follows a successful commit.
-- Private sessions reset at launch, discard the active listen, and stop adding
-  recent searches. Existing history remains visible. Recording resumes at the
-  next track start when collection is re-enabled.
-- Home and the private transport indicator are provided by Nocturne; the backend
-  remains usable by a version-15 GUI.
-
-#### What changed in version 15
-
-Search was reworked end to end: one query of text, filters, an order and a kind,
-matched on Unicode-folded text, with filters that combine with what was typed,
-names beside the tracks instead of among them, and online failures that are
-states instead of toasts. Members were removed, so both numbers moved:
-`GUI_API_VERSION` and `MIN_GUI_API_VERSION` are 15, and a GUI stamped 14 or lower
-is refused with the reason. `nocturne` is stamped 15. The plugin API is
-unaffected and stays at 13–14.
-
-Searching the library and asking a plugin's track source are now two objects:
-`searchVM` is the library and nothing else, and the new `sourceVM` is every
-track source a plugin declares — with the plugin, not the core, saying how it
-wants to be asked.
-
-Added on `searchVM`: `query`, `filters`, `sortField`, `sortAscending`,
-`setSort()`, `kind`, `effectiveKind`, `state`, `error`, `summary`,
-`kindCounts`, `topMatches`, `recentSearches`, `filterFields`, `runSearch()`,
-`addFilter()`, `replaceFilter()`, `removeFilter()`, `clearFilters()`,
-`previewFilter()`, `filterValues()`, `absorbShortcuts()`, `rememberSearch()`,
-`applyRecent()`, `clearRecent()`, `reset()`.
-Added: the `sourceVM` context object — see
-[`sourceVM`](#sourcevm--plugin-track-sources) for its members. Added
-elsewhere: the `playlistId`, `playlistName`, `playlistCoverHash`,
-`playlistTrackCount` and `matchHint` roles; `"playlist"` as a `rowKind`;
-`libraryVM.filterFields`.
-
-Removed or reshaped:
-
-| Was | Is |
-|---|---|
-| `searchVM` text_search(text) | set `query`; for a plugin's source, `sourceVM.query` then `runSearch()` |
-| `searchVM` advanced_search(filters) | set `filters` — they combine with `query` now |
-| `searchVM` load_all_tracks() | gone: the whole library is the Library page's. A filter-only search lists everything it matches |
-| `searchVM` clear_results() | `reset()` |
-| `searchVM` toggle_search_source(), currentSource, setSource(key) | `sourceVM.setSource(key)` — `searchVM` is always the library |
-| `searchVM` search_in_database | gone: `searchVM` is always the library |
-| `searchVM` sources, unavailableSources, downloadRow(uid), downloadingUid, isDownloading, every download signal | the same names on `sourceVM` |
-| `searchVM` webResult(uid) | `sourceVM.sourceRow(uid)` |
-| `searchVM` searchMode — `tracks`, `artists`, `best`, `albums` | `kind` — `all`, `tracks`, `artists`, `albums`, `playlists`. `"best"` is gone: names are in `topMatches`, never interleaved |
-| `searchVM` isSearching | `sourceVM.state == "searching"`; a library search is synchronous |
-| `searchVM` get_result_ids() | `trackIds()` |
-| `searchVM` error_occurred(message) for a failed search | `sourceVM.state == "error"` and `sourceVM.error` |
-| search_in_database_changed, search_mode_changed, is_searching_changed | `source_changed`, `kind_changed`, `state_changed` |
-| filter operators `"Equals"`, `"Contains"`, `"="`, `">"`, `"<"`, `">="`, `"<="`, under the key `operator` | the key `op`, with `eq`, `contains`, `eq`, `gt`, `lt`, `gte`, `lte` — and `ne between notContains startsWith anyOf noneOf known unknown last` |
-| a date filter comparing the raw `yyyymmdd` integer — `date > 2024` was always true | dates as spans: `{op: "gt", value: "2024"}` is 2025 onwards |
-| `libraryVM` textOperators, numericOperators | `libraryVM.filterFields`, `operatorsFor(key)` |
-
-A `TrackQuery` whose filters still say `operator: "Equals"` does not fail: the
-filter is dropped as malformed, and the list shows **every** track. Search a
-GUI for `operator:` when moving it to 15.
-
-#### What changed in version 13
-
-Everything online moved out of Kroma Player and into plugins (see
-[ADR 0015](architecture/decisions/0015-online-features-are-out-of-process-plugins.md)).
-This is the first version that **removes and renames**, so both numbers moved:
-`GUI_API_VERSION` and `MIN_GUI_API_VERSION` are both 13, and a GUI stamped 12 or
-lower is refused with the reason rather than loaded half-broken. `nocturne` is
-stamped 13.
-
-Added: the `pluginsVM` context object; `image://plugin/`; the `externalIds`,
-`externalUrl` and `sourceLabel` track roles; `externalIds` and `isIdentified` on
-`artistsVM` and `albumsVM`; `sidebarVM.externalLinks`; `searchVM.sources`,
-`currentSource`, `setSource()`, `download_progress`; `importVM.importFromSource()`
-and `lastRunIdentified`; on all three editors `externalIdFields`,
-`setExternalId()`, `isFetching`, `canRefresh`, `refreshLabel` and
-`refreshFromSource()`; `canIdentify`, `identifiedLabel` and `identifiedIcon` on
-the artist and album editors; `isIdentified`, `canFindTracks` and `canReorder`
-on `albumVM`; `editVM.canFetchInstrumental`, `isFetchingInstrumental` and
-`fetchInstrumental()`; `dependenciesVM.programs`.
-
-Renamed or reshaped:
-
-| Was | Is |
-|---|---|
-| the `youtubeId` role | `externalIds`, `externalUrl`, `sourceLabel` |
-| `searchVM` download_track(youtubeId), downloadingId | `downloadRow(uid)`, `downloadingUid` — every download signal is keyed by uid, and `download_blocked` carries a reason |
-| `importVM` analyzeYoutube(text) | `importFromSource(key, text)`, a plugin's import source |
-| `importVM` analyzeAlbum(browseId) | `findAlbumTracks(albumId)`, keyed by the library album |
-| `importVM` withYoutubeId | `withExternalId` |
-| overwriteFromYoutube on each editor, youtube_overwritten | `refreshFromSource()`, `refreshed` |
-| `albumVM` reorderFromYoutube | `reorderFromSource()` |
-| `editVM` downloadInstrumental, instrumentalYoutubeId | `fetchInstrumental(text)`, and the instrumental id field in `externalIdFields` |
-| youtubeId on the three editors | `externalIdFields` and `setExternalId()` |
-| isFetchingYoutube, isDownloadingInstrumental | `isFetching`, `isFetchingInstrumental` |
-| `sidebarVM` youtubeId, hasYoutube | `externalLinks` |
-
-Removed: the `downloadsVM` object — consent belongs to each plugin now, through
-`pluginsVM` — and the deno and yt-dlp members of `dependenciesVM`, which are a
-plugin's programs and arrive in `programs` with it.
-
-A GUI that draws nothing online keeps working once restamped; it simply offers
-no plugin features. A GUI that draws online features must draw them from the
-slots — nothing a GUI says may name a service.
-
-#### What changed in version 12
-
-An album became able to say who is on it.
-
-Added: `albumVM.contributingArtists()` — everyone credited on the album's
-tracks, most-credited first, ties going to whoever the running order meets
-first. Additive as ever, and the ceiling moved for the reason it has each time:
-`nocturne` now draws those names as chips in the album hero and says so with
-`api_version: 12`. `MIN_GUI_API_VERSION` stays at 2.
-
-A version 11 GUI is untouched. Nothing about an album changed — there is still
-no artist on the row, and there never will be, because the tracks already carry
-the fact and a copy of it would go stale the first time one was re-credited.
-What a version 11 GUI lacks is the derivation: to answer "who is on this
-record" it has to read the artist column down the whole track list, which is
-what every GUI including this one was doing until now.
-
-#### What changed in version 11
-
-Kroma Player gained the ability to notice a newer release of itself and install
-it (see [ADR 0014](architecture/decisions/0014-kroma-updates-itself.md), and
-[ADR 0013](architecture/decisions/0013-releases-are-installed-not-unzipped.md)
-for the packaging that makes it possible).
-
-Added: the `updatesVM` context object. Additive as ever — a GUI stamped 10 never
-names it and behaves exactly as before, and simply has no way to tell the user
-their build is old. The ceiling moved for the reason it has each time: `nocturne`
-now draws the pane and says so with `api_version: 11`. `MIN_GUI_API_VERSION`
-stays at 2.
-
-A version 10 GUI is worth thinking about for a moment, because this is the first
-addition whose absence a user can *feel*: on Windows, where no package manager is
-in the loop, a GUI that never surfaces `updatesVM` leaves its users on whatever
-build they first installed until they think to check GitHub. Nothing breaks —
-which is exactly the problem.
-
-#### What changed in version 10
-
-yt-dlp stopped being something the app ships and became something the user
-installs, like ffmpeg and deno before it (see
-[ADR 0012](architecture/decisions/0012-yt-dlp-is-the-users-to-install.md)). All
-of this moved into a plugin in version 13.
-
-Added on `dependenciesVM`: `ytDlpAvailable`, `ytDlpStale` and
-`ytDlpMinimumVersion` — a downloader that can now be *missing* as well as out of
-date, and a floor to compare it against. Additive, and the ceiling moved for the
-reason it has each time: `nocturne` draws yt-dlp as a third dependency row with a
-staleness warning and says so with `api_version: 10`. `MIN_GUI_API_VERSION` stays
-at 2.
-
-**`ytDlpPath` changed meaning without changing name or type.** It was the
-directory the Python package had been imported from; it is now the path to the
-executable that was resolved. A version 9 GUI keeps working and keeps showing it
-— it will simply start displaying a different kind of string. `ytDlpVersion`
-likewise now comes from `yt-dlp --version` rather than from
-`yt_dlp.version.__version__`, which for the same installed copy prints the same
-thing.
-
-A version 9 GUI shows no yt-dlp install command and no staleness warning, so on
-a machine without yt-dlp its Dependencies page reports two programs found and a
-blank version, and the news arrives at the first failed download instead — the
-same place it arrived before any of this existed.
-
-#### What changed in version 9
-
-An album search became able to *give the record back* the tracks it found.
-
-Added: `importVM.album_claim_offered(albumId, albumName, trackIds, titles)` and
-`importVM.claimTracksForAlbum(albumId, trackIds)` — the tracks a release names
-that the library already holds on some other record, offered to the album the
-listing came from. Additive, and the ceiling moved for the reason it has each
-time: `nocturne` raises the dialog and says so with `api_version: 9`.
-`MIN_GUI_API_VERSION` stays at 2.
-
-A version 8 GUI is untouched. It never connects the signal, so nothing is
-offered and nothing is written; *Find tracks* lists the release exactly as it
-did, and a claim it does not make cannot change a track's primary album — which
-this one never does either.
-
-See [the claim](#the-claim-tracks-you-own-that-the-record-does-not-hold) for what
-accepting writes.
-
-#### What changed in version 7
-
-An album became able to say it holds the whole release.
-
-Added: the `isComplete` role on `albumsVM`, the writable and staged
-`albumVM.isComplete`, and the `albumIsComplete` row role beside the other four
-`album*` ones. Additive, and the ceiling moved for the reason it has each time —
-`nocturne` draws a mark beside every album's track count and says so with
-`api_version: 7`. `MIN_GUI_API_VERSION` stays at 2.
-
-Nothing a version 6 GUI does changes. It shows the same track counts without the
-mark beside them, and the flag is still set and cleared underneath it, so a user
-who switches interfaces does not lose the checks they have made.
-
-See [`albumsVM`](#albumsvm--every-album) for what the flag asserts, the three
-paths that set it, and the one rule that clears it.
-
-#### What changed in version 6
-
-What an album's browse id is worth, beyond a name and a sleeve.
-
-Added: `importVM` analyzeAlbum — what is *on* the release — and `albumVM`
-reorderFromYoutube with its `reorder_completed` signal — what order it goes in.
-(Renamed in version 13 to `findAlbumTracks()` and `reorderFromSource()`.) Additive, and the ceiling moved because `nocturne` depends on both
-and says so with `api_version: 6`. `MIN_GUI_API_VERSION` stays at 2.
-
-A version 5 GUI is untouched; it simply cannot ask an identified album what it is
-missing.
-
-#### What changed in version 5
-
-A record became something you can search **for** rather than only through.
-
-Added: the `"albums"` value of `searchVM.searchMode`, `"album"` as a third
-`rowKind`, and the `albumId`, `albumName`, `albumCoverHash` and `albumTrackCount`
-roles. Additive, and the ceiling moved for the reason it did at 3 and 4 —
-`nocturne` depends on them and says so with `api_version: 5`.
-`MIN_GUI_API_VERSION` stays at 2.
-
-`"best"` is unchanged and deliberately so: albums are not interleaved into it.
-(`searchMode` was replaced by `searchVM.kind` in version 15.)
-
-Two behaviour changes for every GUI, neither of them a new symbol:
-
-- `albumVM.unify()` accepts an **empty** `trackIds` and treats it as "move the
-  album's sleeve to the keeper, rewrite nothing". A GUI that gates its confirm
-  button on a non-empty selection leaves that repair unreachable.
-- `unify()` now moves the sleeve of an album that has a `youtubeId` too.
-  `useFirstTrackArtwork()` still refuses one.
-
-#### What changed in version 4
-
-The track editor's album field became a list. Version 3 made albums entities but
-left the editor able to name only one of them — a track could sit on a release
-and three compilations, and the only place to arrange that was the album's own
-page.
-
-Added on `editVM`: `albumIds`, `setAlbums(entries)`, `primaryAlbumName` and
-`artworkWillChange`. Additive again, and for the same reason the version still
-moved: `nocturne` now depends on all four and says so with `api_version: 4`.
-`MIN_GUI_API_VERSION` stays at 2.
-
-`editVM.album` is untouched — it still reads the primary's name, and assigning it
-still sets the primary without removing anything. A version 2 or 3 GUI keeps
-working and simply cannot express the compilations.
-
-One behaviour changed for every GUI, `coverGroups()` and `needsAttention`
-included: **an album's own sleeve now counts as one of the pictures that has to
-agree.** An album whose cover no track carries is flagged where it was not
-before, and `coverGroups()` returns that sleeve as a group — marked
-`isAlbumCover`, possibly with no `trackIds` — so Unify can reach it. A GUI that
-drew group counts should expect a zero; a GUI that splits by group should drop
-the empty ones.
-
-#### What changed in version 3
-
-Albums became entities with a page, a cover, an identity and a running order.
-Every part of it is an addition — nothing was removed, nothing was renamed, and
-no role number moved — so **a version 2 GUI keeps working untouched** and the
-backend still accepts one (`MIN_GUI_API_VERSION` stays at 2).
-
-The version moved for the opposite reason: `nocturne` now *depends* on the three
-new context objects and says so with `api_version: 3`, and a GUI cannot declare a
-floor the backend's ceiling has not reached.
-
-Added: the `albumsVM`, `albumVM` and `albumTracksVM` context objects; `albumId`
-as a `TrackQuery` filter; and the `album.*` events.
-
-One thing changed shape without changing its contract, and it is worth knowing
-about if you were relying on internals: `album` was a column on `tracks` and is
-now the name of the track's **primary** album, read through a join. The role
-keeps its name and its number, still sorts and still filters, and a delegate
-reading `model.album` sees no difference. What did change is that filtering on
-`album` now matches *any* album a track is on rather than only its primary —
-which is the right answer for a filter, and the only observable difference.
-
-#### What changed in version 2
-
-The backend stopped knowing about columns, screens, and formatting.
-
-| Gone | Instead |
-|---|---|
-| `<listVM>.columnLayout` and the whole column API | Build columns in QML; `libraryVM.fields` says what exists |
-| `sessionVM` | `settingsVM.value` / `setValue` — and the queue persists itself |
-| `settingsVM.theme` | An ordinary `settingsVM` key, if your GUI wants one |
-| Fields following the column layout | Fields follow what your delegate reads |
-
-Added: the `TrackQuery` QML type, `libraryVM`, a `count` property on every list
-model, and `selectedTrackIds()` alongside `selectedUids()`.
-
-A version 1 GUI is refused rather than loaded half-working. `nocturne` ships as
-version 2 and is worth reading if you are porting one.
-
-#### Artists, added in version 2
-
-Artists became entities with a page, a portrait and an identity. Every part of it
-is an addition, so **the version did not move** and a GUI that ignores all of it
-behaves exactly as it did.
-
-Added: the `artistsVM` and `artistVM` context objects; the `rowKind`, `artistId`,
-`artistName`, `artistImageHash` and `artistTrackCount` roles; `searchVM.searchMode`
-and its `search_mode_changed` signal; `editVM.artistIds` and `setArtistIds`; and
-`artistId` as a `TrackQuery` filter.
-
-**One thing was later removed rather than added**, so the promise above does not
-hold for it. `artistVM.lookupOnYoutube(query)`, its `lookup_results(list)` and
-`lookup_changed` signals, and its `isLookingUp` property are gone, replaced by
-[`identifyFromTracks()`](#identity-and-finding-it) and
-the then-existing isFetchingYoutube (`isFetching` since version 13). A GUI still calling any of them fails at
-runtime. The old slot searched YouTube Music by *name* and handed back candidates
-for a person to choose between — which asks the user to recognise a channel id,
-the one thing nobody can do. Working the answer out from a video the artist is
-actually on is not a better version of that feature; it is the feature the other
-one was standing in for. `api_version` stays 2: the artist API was one release
-old and Nocturne was its only consumer.
-
-The one place a default was chosen to protect older GUIs was `searchMode`, which
-started at `"tracks"` — the behaviour that existed before artists did. Artist rows
-reached a list only when a GUI asked for them. Version 15 replaced it with
-`kind`, whose default keeps names out of the list for the same reason.
-
-#### The import options, added in version 2
-
-The local import asked its two questions through `chooseMetadata`,
-`file_type_required` and `beginSearch`, one dialog after another. It asks them
-together now, over a summary of what the scan held — see
-[the import options](#the-import-options).
-
-Added: `importVM.importPreview`, `beginImport`, the read-only `filenameFallback`
-and `excludedFormats` properties, and `import_options_changed`.
-
-**Nothing was removed, so the version did not move.** The three older members go
-on working and go on meaning what they meant; they are simply a narrower way to
-say the same thing, and a GUI that only knows them behaves exactly as it did.
-
-What is *not* covered by this promise:
-
-- Qt role numbers. Use `uidAt`/`trackIdAt` and role names.
-- Anything reached through `_`-prefixed names.
-- The exact wording of display strings from `sidebarVM`.
-- Whether a field is loaded yet. Read it, and bind to the update.
-- Internal Python modules. QML has no access to them, by design.
-
----
-
-## Publishing a GUI
-
-Distribute the `.kpi`. It is one file — users drop it into
-`~/Music/venomvault/.data/gui/` and select it in **Settings → Appearance**. No
-zip, no folder to unpack, nothing to get half-copied.
-
-Include in your `README`: the `api_version` you target, the Kroma Player version
-you tested against, the Qt minor version you built for, and a screenshot. Ship
-the source too, if you want people to be able to fork it — the bundle is a build
-product, not a readable package.
-
-Please pick a `name` that is not `nocturne`; that one is taken by the official
-GUI, and a `nocturne.kpi` of your own would simply be overwritten on the next
-app upgrade.
-
----
-
-## Caveats
-
-**Installing a GUI runs its code.** QML executes JavaScript, reads and writes
-files, and makes network requests. A Kroma Player GUI is a plugin, not a theme.
-Install ones you have reason to trust, the same way you would a browser
-extension.
-
-**Switching requires a restart.** The QML tree cannot be swapped under a live
-engine — the objects handling the click are the ones being torn down.
-`guiVM.select()` records the choice; the next launch acts on it.
-
-**Backend work happens on other threads.** Downloads, imports, searches, and
-artwork backfill run on worker threads and report progress via signals. Bind to
-the signals; never poll in a `Timer`.
-
-**Do not block the UI thread.** Every slot listed here returns promptly, but a
-long JavaScript loop in a delegate will freeze the window. Use
-`setVisibleRange` — on every scroll — and let the backend page data in. It is
-also what stops a fast scrollbar drag reading every page it crosses.
-
-**Test your error paths.** A QML error that prevents your window from being
-created sends the user back to the bundled GUI with a warning on the Settings
-page —
-recoverable, but they will not see your interface.
+**Do not block the UI thread.** Every slot here returns promptly, but a long
+JavaScript loop in a delegate freezes the window. Call `setVisibleRange()` on
+every scroll and let the backend page data in: it is also what stops a fast
+scrollbar drag reading every page it crosses.
 
 ---
 
 ## See also
 
-- [`gui/nocturne/`](../gui/nocturne) — the official GUI's source, a complete worked example
+- [`gui/README.md`](../gui/README.md) — how the QML is organised
 - [`app/viewmodels/`](../app/viewmodels) — the Python side of every object here
-- [`app/gui/`](../app/gui) — compiling, mounting, installing and resolving a bundle
-- [`scripts/build-gui`](../scripts/build-gui) — the compiler's command line
+- [Activity](architecture/03-components/activity.md) — `homeVM` and `activityVM`
 - [`app/library/fields.py`](../app/library/fields.py) — the field catalog every role derives from
 - [`app/library/roles.py`](../app/library/roles.py) — the field-to-Qt-role adapter

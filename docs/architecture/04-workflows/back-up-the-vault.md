@@ -10,7 +10,7 @@ refuses.
 
 ## 1. Trigger
 
-`gui/nocturne/components/BackupDialog.qml`:
+`gui/components/dialogs/BackupDialog.qml`:
 
 ```qml
 backupVM.scan()      // pass 1 — reads both sides, writes nothing
@@ -206,7 +206,7 @@ it is opened.
 | `<backup>/mix/`, `bt/` | copied audio |
 | `<backup>/.data/tracks.db`, `covers.db` | consistent snapshots |
 | `<backup>/.data/session.json`, `settings.json`, `vault.json` | copied, so the backup is a usable vault |
-| `<backup>/.data/gui/`, `models/` | if included |
+| `<backup>/.data/activity.db` | the listening history, if included |
 | `<backup>/.data/backup.json` | the manifest, rewritten at the end of every run |
 | `<backup>/.data/backup.lock` | held for the duration |
 | `backup_*` in `settings.json`, `app` scope | destination and scope |

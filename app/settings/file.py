@@ -1,7 +1,7 @@
 """Settings persistence — the durable half of what a launch remembers.
 
 ``<vault>/.data/settings.json`` holds *how you like it*: everything in the
-Settings tab, and every GUI look-and-feel preference. Its counterpart is
+Settings tab, and every look-and-feel preference. Its counterpart is
 ``session.json`` (see :mod:`app.session`), which holds where you were.
 
 Two files rather than one because they have two lifetimes and two blast radii.

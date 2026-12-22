@@ -9,14 +9,14 @@ has a state machine of its own.
 [import](../03-components/import.md) ·
 [Threading](../cross-cutting/threading.md).
 
-`gui/nocturne/README.md` documents the import states from the UI side. This
+`gui/README.md` documents the import states from the UI side. This
 document does not restate them.
 
 ---
 
 ## 1. Trigger
 
-`gui/nocturne/views/ImportView.qml`:
+`gui/views/importing/ImportView.qml`:
 
 ```qml
 onAccepted: importVM.analyzePaths(selectedFiles)     // files
@@ -25,7 +25,7 @@ onClicked:  importVM.beginImport(fallback, excluded) // the options card
 onClicked:  importVM.stashAll()
 ```
 
-and per row, `gui/nocturne/components/TrackStatusCell.qml`:
+and per row, `gui/components/tracks/TrackStatusCell.qml`:
 
 ```qml
 importVM.stashTrack(Number(root.uid));
@@ -35,8 +35,8 @@ Two **side doors** skip straight past the scan:
 
 | Call | For | Triggered from |
 |---|---|---|
-| `importFileAs(url, metadata)` | a file the caller has already identified — an online result the user pointed at | `gui/nocturne/components/TrackTable.qml` |
-| `importFromSource(key, text)` | whatever a plugin's import source resolves — a link, an id, a file of its own kind | `gui/nocturne/views/ImportView.qml` |
+| `importFileAs(url, metadata)` | a file the caller has already identified — an online result the user pointed at | `gui/components/tracks/TrackTable.qml` |
+| `importFromSource(key, text)` | whatever a plugin's import source resolves — a link, an id, a file of its own kind | `gui/views/importing/ImportView.qml` |
 
 Both produce rows indistinguishable from matched ones thereafter.
 
@@ -169,10 +169,11 @@ candidate set nothing else on the page can reach, so a card that merely closed
 would strand it and the next `analyzePaths()` would be refused.
 
 `chooseMetadata()`, `file_type_required` and `beginSearch()` asked the same two
-questions in sequence and are still there, still working, running through the
-same `selection()`. They are GUI API 2 and a replacement GUI may still be using
-them; what they are no longer allowed to be is a second implementation of what a
-candidate is.
+questions in sequence. They are still there, running through the same
+`selection()`, but Nocturne no longer calls them. They were kept for interfaces
+other people might have written, and since
+[there is only one interface](../decisions/0017-kroma-ships-one-interface.md)
+they can go.
 
 ### Identify — or not
 

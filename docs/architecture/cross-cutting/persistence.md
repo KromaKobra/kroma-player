@@ -18,8 +18,8 @@ flowchart TB
   subgraph vault["&lt;vault&gt;/.data/"]
     tracks[("tracks.db<br/><i>SQLite · durable · the library</i>")]
     covers[("covers.db<br/><i>SQLite · disposable · content-addressed</i>")]
-    session[("session.json<br/><i>queue, history, window, chosen GUI</i>")]
-    settings[("settings.json<br/><i>every preference, app and per-GUI</i>")]
+    session[("session.json<br/><i>queue, history, window</i>")]
+    settings[("settings.json<br/><i>every preference, the app's and Nocturne's</i>")]
     vaultid[("vault.json<br/><i>this library's identity</i>")]
   end
 
@@ -30,7 +30,7 @@ flowchart TB
 |---|---|---|---|
 | `tracks.db` | `app/repositories/` through one shared session | **Durable.** This is the library | The library is gone. Audio files remain, named only by ids nothing maps any more |
 | `covers.db` | `CoverStore`, from several threads | **Disposable cache** | Album art rebuilds from the Opus files. Artist portraits rebuild over the network from the artist's external id, through a plugin with artist artwork, and a portrait for an artist with no external id is genuinely lost |
-| `session.json` | `SettingsStore.flush()`, debounced | Convenience | Queue, history, window geometry, which page was open and the chosen GUI go back to defaults. Preferences are untouched. Nothing about the library changes |
+| `session.json` | `SettingsStore.flush()`, debounced | Convenience | Queue, history, window geometry and which page was open go back to defaults. Preferences are untouched. Nothing about the library changes |
 | `settings.json` | `SettingsStore.flush()`, debounced, written atomically | Convenience, but the expensive kind | Every preference goes back to its default: accent, sort orders, column widths, export format, the backup destination, the separation interpreter, and the download agreement — which is re-asked, because it fails closed |
 | `kord-config.json` | `save_config()` | Convenience | The user is asked for their vault again on next launch |
 | `vault.json` | `ensure_vault_id()`, once | **Durable, and the one thing that must not be regenerated** | The vault would invent a new id and refuse to sync with its own backups |
@@ -103,8 +103,8 @@ column order, and **it must never grow code that does.**
 
 | Document | Holds | Write |
 |---|---|---|
-| `settings.json` | *How you like it.* Every preference in the Settings tab, plus every GUI look-and-feel choice | Atomic, through `write_json_atomic()` |
-| `session.json` | *Where you were.* The queue, the history, the window, which page was open, which GUI to load next | In place, error swallowed |
+| `settings.json` | *How you like it.* Every preference in the Settings tab, plus every look-and-feel choice | Atomic, through `write_json_atomic()` |
+| `session.json` | *Where you were.* The queue, the history, the window, which page was open | In place, error swallowed |
 
 They are separate files because they have separate blast radii. `load_session()`
 returns `{}` on any error, so when they shared one file a torn write to the queue
@@ -112,26 +112,27 @@ also revoked the download agreement and forgot which drive backups went to.
 
 Which document a key belongs in has the same shape of test as the `app`/`gui`
 split below, asked the other way round: **session is where you were; settings is
-how you like it.** A column width is a preference even though a GUI owns it; the
-window's size is session state even though the same GUI owns that too.
+how you like it.** A column width is a preference even though the GUI owns it;
+the window's size is session state even though the GUI owns that too.
 
 **Whose state it is** — the scope inside each document:
 
 | Scope | Holds | Written by |
 |---|---|---|
-| `app` | Backend state: playback policy, export and backup preferences, the download permission (in `settings.json`); the queue and history (in `session.json`) | The backend, on its own schedule — never as a side effect of a GUI call |
-| `gui.<package>` | Whatever a GUI wants to remember: column widths and the accent (in `settings.json`); window geometry and which pane was open (in `session.json`) | The GUI, through `settingsVM.setValue()` and `setSessionValue()` |
+| `app` | Backend state: playback policy, export and backup preferences, the download permission (in `settings.json`); the queue and history (in `session.json`) | The backend, on its own schedule — never as a side effect of a call from QML |
+| `gui.nocturne` | Whatever Nocturne wants to remember: column widths and the accent (in `settings.json`); window geometry and which pane was open (in `session.json`) | The GUI, through `settingsVM.setValue()` and `setSessionValue()` |
 
-The scoping is per **package**, so two GUIs cannot collide and an uninstalled
-GUI's state sits inert rather than confusing its successor.
+The scope is named because interfaces used to be interchangeable, one scope each.
+Others in a vault from then sit inert: nothing reads them, and every write keeps
+them.
 
 This split is also a security boundary, and it is **structural** rather than a
 naming convention. `settingsVM.setValue()` hands its key to
 `SettingsStore.gui_set()`, which places the value at `doc["gui"][package][key]`
-— and the package comes from the resolved manifest, never from QML. A GUI cannot
+— and the package is a constant in the backend, never from QML. QML cannot
 reach `app` because **there is no code path that would put its key there**, not
-because a prefix makes the resulting string fail to match. That is what stops a
-GUI turning a plugin on, or agreeing to its terms, through the generic settings
+because a prefix makes the resulting string fail to match. That is what stops
+QML turning a plugin on, or agreeing to its terms, through the generic settings
 channel; those live in the `plugins` scope, reachable only through the plugin
 host, whose one consent path records a hash of the terms the user was shown.
 See [plugins](../03-components/plugins.md).
@@ -175,8 +176,7 @@ with a consistent answer: none of it is presentation. "How long must a track pla
 before it counts as listened" changes what the queue *does*, and would still make
 sense if the frontend were a CLI — unlike a column width, which the GUI owns
 outright. The generation settings are there for a duller reason: they are machine
-configuration, and a GUI that stored them would lose them the moment the user
-switched interfaces.
+configuration, and only the backend uses them.
 
 ### On disk
 
@@ -211,7 +211,6 @@ both.
 ```json
 {
   "version": 2,
-  "selected_gui": "nocturne",
   "app": {
     "queue_track_ids": [42, 43, 44],
     "history_track_ids": [41, 40]

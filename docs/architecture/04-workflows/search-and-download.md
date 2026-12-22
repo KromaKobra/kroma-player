@@ -19,15 +19,15 @@ download.
 **The search box always searches the library.** A plugin's source is not a mode
 of the box — a switch can be left in the wrong position, and then the same
 keystrokes search somewhere else. It is somewhere a search is *taken*: its own
-page (`gui/nocturne/views/sources/SourceView.qml`, view 14), with a back arrow
+page (`gui/views/sources/SourceView.qml`, view 14), with a back arrow
 and a history entry of its own.
 
 ---
 
 ## 1. Trigger
 
-Typing anywhere is `typeSearch` in `gui/nocturne/main.qml`, which
-always lands on the library — leaving a source's page if one was on screen. `gui/nocturne/views/search/SearchView.qml` then debounces for 120 ms:
+Typing anywhere is `typeSearch` in `gui/main.qml`, which
+always lands on the library — leaving a source's page if one was on screen. `gui/views/search/SearchView.qml` then debounces for 120 ms:
 
 ```qml
 var rest = searchVM.absorbShortcuts(String(text), false)   // bpm>120 → a chip
@@ -48,7 +48,7 @@ sourceVM.query = String(route.query || "")
 sourceVM.setSource(key)            // with unanswered text, this asks it — cache first
 ```
 
-And `gui/nocturne/components/tracks/TrackStatusCell.qml`, on the per-row action:
+And `gui/components/tracks/TrackStatusCell.qml`, on the per-row action:
 
 ```qml
 sourceVM.downloadRow(Number(root.uid));
@@ -265,7 +265,7 @@ function the local-file importer ends at — see
 
 A search result is one recording. An **album** is a set of them with an order,
 and `importVM.findAlbumTracks(albumId)` is how the whole set arrives — pressed
-from `gui/nocturne/views/library/AlbumView.qml` on an album that carries an id and while
+from `gui/views/library/AlbumView.qml` on an album that carries an id and while
 a plugin that can list a release is enabled (`albumVM.canFindTracks`).
 
 It takes a different route to the same list. `AlbumTracksWorker` asks the
@@ -305,7 +305,7 @@ It works from the **raw** listing rather than from the run's counters, and that
 is load-bearing. `_without_matched()` drops rows already on the list, so a second
 press of *Find tracks* merges almost nothing and every per-run figure collapses
 — while the release is exactly as long as it ever was. See
-[`albumsVM`](../../GUI_API.md#albumsvm--every-album) for what the flag asserts
+[`albumsVM`](../../VIEWMODELS.md#albumsvm--every-album) for what the flag asserts
 and the membership change that clears it.
 
 The same two inputs answer a second question. `AlbumService.split_owned()`
@@ -382,7 +382,7 @@ shown.
 
 The plugin decides, in its manifest — see
 [plugins](../03-components/plugins.md#track-sources). On the page, `takeTo` and
-`submitQuery` in `gui/nocturne/views/search/SearchView.qml` decide when a search
+`submitQuery` in `gui/views/search/SearchView.qml` decide when a search
 is taken there; in the core, `_submit()` and `_ask()` in
 `app/viewmodels/track_source_view_model.py` apply the policy — the token, the
 cache, the one request in flight.
@@ -420,7 +420,7 @@ the two calls inside `claim_tracks()` is the correctness argument, not a style:
 `AlbumRepository.add_tracks()` clears the complete flag, and the reorder that
 follows is what sets it again. Whether the offer is *made* is
 `_offer_album_claim()` in `app/viewmodels/import_view_model.py`; the dialog it
-raises is in `gui/nocturne/views/importing/ImportView.qml`.
+raises is in `gui/views/importing/ImportView.qml`.
 
 ### Allow concurrent downloads
 

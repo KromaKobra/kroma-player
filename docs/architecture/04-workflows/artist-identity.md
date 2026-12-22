@@ -99,7 +99,7 @@ avoid claiming the same entry.
 
 ## 2. Identification — working out an artist's id from their tracks
 
-**Trigger:** `gui/nocturne/views/ArtistEditView.qml` →
+**Trigger:** `gui/views/editing/ArtistEditView.qml` →
 `artistVM.identifyFromTracks()`, offered while `artistVM.canIdentify` — an
 enabled identity provider for artists, and an artist with no id yet.
 
@@ -160,7 +160,7 @@ silently useless lookup.
 
 ## 3. Splitting — repairing a badly-credited artist
 
-**Trigger:** `gui/nocturne/views/ArtistEditView.qml` →
+**Trigger:** `gui/views/editing/ArtistEditView.qml` →
 `artistVM.splitInto(names)`, offered when `looks_malformed()` matches a
 separator.
 
@@ -329,8 +329,8 @@ genuinely loses one set for an artist with no id.
 | Change what enrichment fetches | `_portrait_hash()` in `app/importer/artist_enrichment.py`. It must stay incapable of failing a track |
 | Change credit ordering | `write_artist_positions()` in `app/repositories/track_repository.py`, and **every caller that assigns artists** |
 | Change who counts as on an album, or in what order | `contributing_artists()` in `app/services/album_service.py`. The sort is deliberately keyed on the count alone — read the tie-break note above before adding a second key |
-| Change what makes an artist a *main* one | The `is_main` line in `contributing_artists()`. Strictly more than half is what makes the main artists a leading run of the list, which `gui/nocturne/components/ContributorChips.qml` relies on to draw them larger |
-| Give an artist another field | The model, a migration, `ArtistService.update()`, `ArtistEditViewModel`, `docs/GUI_API.md` |
+| Change what makes an artist a *main* one | The `is_main` line in `contributing_artists()`. Strictly more than half is what makes the main artists a leading run of the list, which `gui/components/chips/ContributorChips.qml` relies on to draw them larger |
+| Give an artist another field | The model, a migration, `ArtistService.update()`, `ArtistEditViewModel`, `docs/VIEWMODELS.md` |
 | Emit an event when the orphan sweep deletes | `sweep_orphans()`, per returned id — see [the known gap](../cross-cutting/events-and-invalidation.md#artist) |
 
 ---

@@ -1,6 +1,8 @@
 # Building the dock shell
 
-Read this when you are ready to change `gui/nocturne/main.qml`. It walks the
+> **Historical.** Written when the interface was a replaceable package, compiled into one `.kpi` file with a `gui.json` manifest. All of that is gone: the QML in `gui/` ships as plain files ([ADR 0017](../architecture/decisions/0017-kroma-ships-one-interface.md)). The shell that was built is described in the [workspace guide](shell/README.md).
+
+Read this when you are ready to change `gui/main.qml`. It walks the
 change in the order you would make it, with the code for each part.
 
 **Prerequisites:** [How the two fit together](01-how-the-two-fit.md) ·
@@ -159,7 +161,7 @@ its width is the panel's.
 
 ### The `hosted` switch in `NavRail`
 
-`gui/nocturne/components/shell/NavRail.qml` sizes itself today
+`gui/components/shell/NavRail.qml` sizes itself today
 (`width: displayedWidth`) and carries its own drag edge, a
 `SidebarResizeHandle`. Inside a dock both of those must stop, or the rail and
 Quilt fight over the width. The change is small and keeps the standalone

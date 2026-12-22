@@ -47,9 +47,10 @@ the column catalog, and `importing/ImportSources.js` defines offered sources.
 Resolve relative assets from the QML file's directory. `shell/NavigationTools.qml` uses
 `../../assets/icon.png`; image-provider URLs remain independent of file location.
 
-The bundle compiler recursively includes this tree and fingerprints paths as
-well as contents, so moving a file automatically invalidates the compiled GUI.
-Directory imports work in both source checkouts and compiled resource bundles.
+Packaging collects this whole tree, so a moved file needs no build change. Track
+it in git: `scripts/smoke-quilt` compares a packaged build with the tracked files
+and fails on one that is missing. Match upper and lower case exactly in imports.
+Windows forgives a mismatch and Linux does not.
 Moving files does not add visual objects, loaders, or forwarding components;
 existing component bodies, delegates, caches, and shared mask ownership remain
 the same.

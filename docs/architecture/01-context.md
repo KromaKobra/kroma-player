@@ -86,7 +86,7 @@ so that no entry in it reads "the app does not start".
 | **Lyric providers** | `syncedlyrics` | Fetching synced lyrics when a track arrives and on a metadata refresh | Tracks arrive with no `LYRICS` tag. The lyrics pane shows nothing for them and everything else proceeds |
 | **Desktop shell** | MPRIS over D-Bus on Linux, SMTC on Windows | Hardware media keys, desktop media controls and headset buttons | Registration failures are logged at debug level. In-app playback continues normally |
 | **Audio server** | PulseAudio / PipeWire, through Qt Multimedia | Playback, and naming the stream so the mixer shows *Kroma Player* rather than `python3` | No sound. This is the one dependency the application genuinely cannot work around, and it is also the one that is always present on a desktop |
-| **User filesystem** | direct | The vault — audio, both databases, the session, installed GUI packages — and any backup target | There is no library. The first-run setup window asks for a vault before anything else is built |
+| **User filesystem** | direct | The vault — audio, both databases, the session, settings — and any backup target | There is no library. The first-run setup window asks for a vault before anything else is built |
 | **User's Python** | child process | Running a vocal-removal model to generate an instrumental | The backing-track tab is present and inert. PyTorch publishes no wheels for the interpreter this app runs on, and the right build depends on the user's accelerator, so the interpreter is theirs to configure — see `app/separation/__init__.py` |
 
 **ffmpeg**, and every program a plugin lists, are ordinary programs the user
@@ -100,7 +100,7 @@ build, then beside the executable, then `PATH`.
 
 ## The user's journeys
 
-Four sequences, kept strictly at "user ↔ app ↔ outside world". No internals —
+Three sequences, kept strictly at "user ↔ app ↔ outside world". No internals —
 those begin at [Level 2](02-containers.md) and are traced properly in
 [the workflow documents](04-workflows/README.md).
 
@@ -202,36 +202,13 @@ Three things make that safe, and all three are in
 - A finished backup *is* a valid vault. There is no separate restore step and no
   code implementing one.
 
-### 4. Replace the interface
-
-```mermaid
-sequenceDiagram
-    actor User
-    participant Kroma as Kroma Player
-    participant Disk as Vault/.data/gui/
-
-    User->>Disk: drop a .kpi bundle in
-    User->>Kroma: Settings → this one
-    Kroma->>Disk: mount it, read its gui.json
-    Kroma-->>User: "loads next time you start"
-    User->>Kroma: restart
-    Kroma->>Disk: load that package
-    alt it fails to load
-        Kroma-->>User: the shipped interface instead, with a log line
-    end
-```
-
-The interface is **not compiled into the application**. It is a `.kpi` bundle
-resolved from inside the vault at startup, which is this application's most
-unusual architectural property and gets the clearest diagram in
-[Containers](02-containers.md#the-gui-is-not-compiled-in).
-
 ---
 
 ## What is deliberately not here
 
 | Not present | Why |
 |---|---|
+| Swappable interfaces | There is one, Nocturne, and it ships with the application. It is themed and rearranged from inside, not replaced ([ADR 0017](decisions/0017-kroma-ships-one-interface.md)) |
 | Any server, account or sync service | The library is a folder. Portability is achieved by copying it, and backup is a file diff |
 | Shuffle and repeat *modes* | Shuffle is an action that builds a shuffled queue, not a state. MPRIS therefore does not advertise `LoopStatus` or `Shuffle`, and clients grey those buttons out — see `app/system/mpris.py` |
 | Online code in the core | Every online feature is a plugin, in its own process, and none of it ships with Kroma — so a plain install has none of it, and a plugin's upstream can change without a Kroma release ([ADR 0015](decisions/0015-online-features-are-out-of-process-plugins.md)) |

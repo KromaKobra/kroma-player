@@ -16,13 +16,13 @@ between pages are still Kroma's.
 
 | Concern | Owner | Notes |
 |---|---|---|
-| The window and its title bar | **Quilt** (`C.ApplicationWindow`, `C.TitleBar`) | `gui/nocturne/main.qml`; the native frame repair stays in `app/gui/native_window.py` |
+| The window and its title bar | **Quilt** (`C.ApplicationWindow`, `C.TitleBar`) | `gui/main.qml`; the native frame repair stays in `app/gui/native_window.py` |
 | Panel arrangement: split, tab, resize, maximize, pop out | **Quilt** (`DockArea`, `DockPanel`) | Kroma's dock shell is `components/docking/DockShell.qml` |
-| The split lines between panels, and their limits | **Quilt** (`SplitHandles`, `LayoutTree.js`) | The navigation rail stays outside the dock and uses `gui/nocturne/components/controls/ElasticResizeHandle.qml` |
+| The split lines between panels, and their limits | **Quilt** (`SplitHandles`, `LayoutTree.js`) | The navigation rail stays outside the dock and uses `gui/components/controls/ElasticResizeHandle.qml` |
 | Saving and restoring the arrangement | **Quilt** produces/consumes the JSON; **Kroma** stores it through `settingsVM` | See [5](05-layouts-and-windows.md#saving-the-layout) |
 | Buttons, fields, menus, tooltips, scroll bars, icons | **Quilt** (`Quilt.Controls`, `Quilt.Style`) | Kroma has no controls of its own that duplicate them |
-| Colours, fonts, sizes, timings, glyphs, how each kind of part looks | **Nocturne**, a Quilt theme (`gui/nocturne/Nocturne/`) | Its [guide](../../gui/nocturne/Nocturne/README.md) says where to change what |
-| The listener's choices: mode, accent, following the artwork, ambient, reduced motion | **Kroma** (`gui/nocturne/App/Appearance.qml`) | Hands Nocturne to Quilt's `S.Theme`, one way |
+| Colours, fonts, sizes, timings, glyphs, how each kind of part looks | **Nocturne**, a Quilt theme (`gui/Nocturne/`) | Its [guide](../../gui/Nocturne/README.md) says where to change what |
+| The listener's choices: mode, accent, following the artwork, ambient, reduced motion | **Kroma** (`gui/App/Appearance.qml`) | Hands Nocturne to Quilt's `S.Theme`, one way |
 | The player bar | **Kroma** (`components/playback/PlayerBar.qml`) | The window's footer, outside the `DockArea` |
 | Which page is showing, history, tabs-inside-tabs, editors | **Kroma** (`RouteScope`, `LiveRoutes`, `NavigationHistory`) | |
 | Everything a view draws, every view model it talks to | **Kroma** | Built from Quilt's controls and parts, in Quilt's roles |
@@ -36,7 +36,7 @@ it under Soft and Bauhaus.
 
 ```mermaid
 flowchart TB
-  subgraph pkg["gui/nocturne (one .kpi)"]
+  subgraph pkg["gui/"]
     main["main.qml<br/><i>C.ApplicationWindow, dock shell, player bar</i>"]
     appearance["App/Appearance<br/><i>the listener's choices</i>"]
     views["views/ and components/<br/><i>read S.ThemeScope.instance</i>"]
@@ -108,7 +108,7 @@ more. More panels come later by **peeling views out of the router**, below.
 
 ### Why the router stays
 
-`navigate()` in `gui/nocturne/main.qml` is the heart of Nocturne. It decides
+`navigate()` in `gui/main.qml` is the heart of Nocturne. It decides
 which of sixteen views is visible, keeps per-tab state (`tabTops`), drives the
 slide direction, guards editors with unsaved changes and records every move in
 `NavigationHistory`. All of that assumes **one** page area showing **one**
@@ -155,10 +155,13 @@ keeps its state alive.
 
 ## What does not change
 
+This was the promise when the work began. The first two entries describe the
+package system that [ADR 0017](../architecture/decisions/0017-kroma-ships-one-interface.md) later removed.
+
 - **The GUI API.** No view model, role, signal or property is added or
   removed. `api_version` in `gui.json` stays 18.
 - **The package format.** Quilt is more QML files in the same folder; the
-  compiler in `app/gui/compiler.py` bundles every file under the source tree
+  compiler in app/gui/compiler.py bundles every file under the source tree
   already (see [2](02-vendoring-quilt.md#how-it-gets-into-the-kpi)).
 - **The backend.** No Python changes are required. One optional one is
   discussed for pop-outs on Windows in

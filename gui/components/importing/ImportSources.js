@@ -3,10 +3,9 @@
 /*
  * The ways music gets into the library, in the order they are offered.
  *
- * This is presentation, so it lives in the GUI package: the labels and glyphs
- * are decisions about how *this* interface reads, and another GUI would name
- * the same three sources differently or offer them somewhere else entirely.
- * What the backend supplies is the behaviour behind `kind`.
+ * This is presentation, so it lives here and not in the backend: the labels,
+ * the glyphs and the order are about how the interface reads. What the backend
+ * supplies is the behaviour behind `kind`.
  *
  * The first entry is the button. The rest are its dropdown — see
  * ImportButton.qml, which slices this list in exactly that place. Order here is

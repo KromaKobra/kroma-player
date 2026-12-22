@@ -21,8 +21,8 @@ first row that applies:
 | another thing a track exposes | one `Field` | [Add a track column](add-a-track-column.md) |
 | something the user configures | one settings key | [Add a settings toggle](add-a-settings-toggle.md) |
 | another way music gets in | one parser | [Add an import source](add-an-import-source.md) |
-| something a GUI needs to call | one view model | [Add a ViewModel](add-a-viewmodel.md) |
-| purely visual | **the GUI's**. Nothing in `app/` changes | `docs/GUI_API.md` |
+| something QML needs to call | one view model | [Add a ViewModel](add-a-viewmodel.md) |
+| purely visual | **Nocturne's**. Nothing in `app/` changes | `gui/README.md` |
 
 If none fits, you are adding a subsystem. Read on.
 
@@ -139,11 +139,11 @@ call it from `persist_app_state()`.
 A module in `app/settings/`, named for the feature. See
 [Add a settings toggle](add-a-settings-toggle.md).
 
-### 8. The contract
+### 8. The reference
 
-`docs/GUI_API.md`, and a section under
+`docs/VIEWMODELS.md`, and a section under
 `docs/architecture/03-components/`. `scripts/check-docs` fails until the view
-model is mentioned.
+model is mentioned in both.
 
 ### 9. Documentation
 
@@ -199,7 +199,7 @@ stopping between the two.
 - [ ] References released in `on_stopped`
 - [ ] Anything that outlives the window has a `shutdown()`
 - [ ] New events are in the catalogue
-- [ ] The view model is in `docs/GUI_API.md` and in
+- [ ] The view model is in `docs/VIEWMODELS.md` and in
       `docs/architecture/03-components/`
 - [ ] A workflow document if this is a user action
 - [ ] An ADR if you made a choice worth remembering

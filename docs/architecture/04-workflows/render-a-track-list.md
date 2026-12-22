@@ -15,7 +15,7 @@ application assumes it.
 
 A GUI **declares** a list. It is not handed one.
 
-`gui/nocturne/views/LibraryView.qml`:
+`gui/views/library/LibraryView.qml`:
 
 ```qml
 TrackQuery {
@@ -25,9 +25,9 @@ TrackQuery {
 }
 ```
 
-and binds it as a model, in `gui/nocturne/components/TrackTable.qml`.
+and binds it as a model, in `gui/components/tracks/TrackTable.qml`.
 
-`gui/nocturne/views/ArtistView.qml` declares a second one filtered on
+`gui/views/library/ArtistView.qml` declares a second one filtered on
 `artistId`, which is how an artist page exists without a backend list model of
 its own.
 

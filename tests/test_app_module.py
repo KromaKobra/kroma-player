@@ -177,7 +177,7 @@ def test_theme_draws_with_the_listeners_choices(store, load):
 def test_theme_prefs_appears_nowhere():
     """A guard from the migration plan: the choices left Theme for good.
 
-    It covers the GUI package, the tests and the scripts. The design notes
+    It covers gui/, the tests and the scripts. The design notes
     under docs/ describe earlier code and may still quote it.
     """
     roots = [GUI, REPO_ROOT / "tests", REPO_ROOT / "scripts"]

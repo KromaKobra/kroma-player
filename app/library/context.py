@@ -2,11 +2,11 @@
 
 A type registered with ``qmlRegisterType`` is instantiated by QML, which means
 it must be default-constructible — QML cannot pass it a repository. So the
-services are parked here once, during bootstrap, and every ``TrackQuery`` a GUI
+services are parked here once, during bootstrap, and every ``TrackQuery`` that QML
 declares resolves through this module.
 
 This is the only global in the library core, and it is deliberate: the
-alternative is making every GUI thread a service object through its QML tree,
+alternative is threading a service object through the whole QML tree,
 which would put backend plumbing back into the thing we are trying to keep free
 of it.
 """

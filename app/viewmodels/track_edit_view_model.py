@@ -166,7 +166,7 @@ class TrackEditViewModel(QObject):
         self._staged: Dict[str, str] = {}
         self._saving = False
 
-        # The artist set as ids, for GUIs that pick artists rather than type them.
+        # The artist set as ids, for a picker rather than a typed name.
         # See `setArtistIds` for why an id path exists at all.
         self._artist_ids: list[int] = []
         self._baseline_artist_ids: list[int] = []

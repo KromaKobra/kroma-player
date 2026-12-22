@@ -84,7 +84,7 @@ release supports.
 
 **NixOS is detected and deferred to, not served.** `flake.nix` exposes only
 `devShells.default`; a `packages.default` with `buildPythonApplication`,
-`wrapQtAppsHook` and the `.kpi` build step is a separate deliverable.
+`wrapQtAppsHook` and the native Quilt modules is a separate deliverable.
 `install_kind()` recognises `/nix/store` and the rest as `MANAGED` and says so.
 
 ---
