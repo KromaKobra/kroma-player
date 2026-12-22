@@ -31,6 +31,12 @@ var glyphs = {
                  + '<path d="M3.5 11.5v-1a4 4 0 014-4h13"/>'
                  + '<path d="M7 21.5L3.5 18 7 14.5"/>'
                  + '<path d="M20.5 12.5v1a4 4 0 01-4 4h-13"/>',
+    // The same loop with the "1" where its upper arrow was. Inside the loop
+    // there is only room for one three pixels tall.
+    "repeat-one": '<path d="M3.5 11.5v-1a4 4 0 014-4h5"/>'
+                 + '<path d="M7 21.5L3.5 18 7 14.5"/>'
+                 + '<path d="M20.5 13.9a4 4 0 01-4 3.6h-13"/>'
+                 + '<path d="M15.9 4.4l2.85-1.9v8.4"/>',
 
     "volume-high": '<path d="M11 4.5L6 9H2.5v6H6l5 4.5z"/>'
                     + '<path d="M15.2 8.6a4.8 4.8 0 010 6.8"/>'

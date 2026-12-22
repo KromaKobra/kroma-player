@@ -789,6 +789,12 @@ Item {
                      trackIds.length > 0 ? trackIds[0] : -1)
     }
 
+    // The whole list, as the collection being played: a page's own Play and
+    // Shuffle buttons. Each names an order, so each sets the shuffle switch.
+    function playAll(shuffled) {
+        playerVM.playCollection(entriesFor(listVM.trackIds()), -1, shuffled)
+    }
+
     function playRow(row, trackId) {
         playRows([row], trackId > 0 ? [trackId] : [])
     }

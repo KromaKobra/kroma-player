@@ -25,6 +25,7 @@ Row {
         iconName: root.glyph
         implicitWidth: 30
         implicitHeight: implicitWidth
+        focusPolicy: Qt.TabFocus    // As in PlayerBar: a click leaves the keyboard alone
         tip: root.volume <= 0.001 ? "Unmute" : "Mute"
         onClicked: {
             if (root.volume > 0.001) {

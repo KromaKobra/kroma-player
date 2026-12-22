@@ -9,7 +9,7 @@ Lifecycle:
 - The header binds ``playlistName`` / ``trackCount`` / ``coverHash``; the
   window reads ``hasPlaylist`` to refuse a history entry whose playlist is gone.
 - The context menu calls ``removeSelectedFromPlaylist()``; the play button reads
-  ``trackIds()`` and hands them to ``playerVM.replaceQueueAndPlayEntries()``.
+  ``trackIds()`` and hands them to ``playerVM.playCollection()``.
 - It listens on the EventBus so the open playlist stays current when tracks are
   added or removed elsewhere, or leave the library entirely — and when the
   playlist itself is renamed or deleted.

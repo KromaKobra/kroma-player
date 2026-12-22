@@ -54,14 +54,6 @@ Item {
         sortAscending: root.effectiveAscending
     }
 
-    function shuffled(ids) {
-        for (var i = ids.length - 1; i > 0; i--) {
-            var j = Math.floor(Math.random() * (i + 1))
-            var t = ids[i]; ids[i] = ids[j]; ids[j] = t
-        }
-        return ids
-    }
-
     // ------------------------------------------------------------------ head
 
     Item {
@@ -77,9 +69,8 @@ Item {
             anchors.fill: parent
             songCount: libraryTracks.count
             totalDuration: libraryTracks.totalDuration
-            onPlayRequested: playerVM.replaceQueueAndPlayEntries(libraryTable.entriesFor(libraryTracks.trackIds()))
-            onShuffleRequested: playerVM.replaceQueueAndPlayEntries(
-                                    libraryTable.entriesFor(root.shuffled(libraryTracks.trackIds())))
+            onPlayRequested: libraryTable.playAll(false)
+            onShuffleRequested: libraryTable.playAll(true)
             showSort: ViewPrefs.songGrid || !libraryTable.columnLayout
             onSortRequested: sortMenu.popup(sortAnchor,
                                             sortAnchor.width - sortMenu.width,

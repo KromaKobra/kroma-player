@@ -177,6 +177,7 @@ you whether you changed its cost.
 | `tests/test_queue_policy.py` | The three queue rules: resilience, the listen threshold, and Next as a deliberate "done with this" |
 | `tests/test_queue_session.py` | The saved queue: restored whole, refused when damaged, and overruled by an earlier version that ran since |
 | `tests/test_queue_rules.py` | What sits under them: up next, the collection, passes, shuffle and repeat, including random actions on fixed seeds |
+| `tests/test_player_bar.py` | The shuffle and repeat buttons, their keys, and Play and Shuffle on every page, in the real window |
 | `tests/test_queue_removal.py`, `tests/test_queue_dismiss.py` | Removal paths and what happens to selection |
 | `tests/test_audio_device.py` | `resolve_output_device()` when the saved device is gone |
 | `tests/test_mpris.py` | Metadata conversion, the adaptors, and inertness without a bus |

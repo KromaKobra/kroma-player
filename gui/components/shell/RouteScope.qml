@@ -243,7 +243,22 @@ FocusScope {
     readonly property bool retiming: lyricVM.is_retiming
                                      && pages.lyrics.visible
 
+    // Ctrl+S means save to anyone who is editing, so shuffle stays off it then.
+    function editorOpen() {
+        return Workspace.editing.some(shows) || (pages.lyrics.editing && pages.lyrics.visible)
+    }
+
     Keys.onPressed: function (event) {
+        if (event.modifiers === Qt.ControlModifier
+                && (event.key === Qt.Key_R || event.key === Qt.Key_S && !editorOpen())) {
+            // Holding the key down is one press, not a flicker.
+            if (!event.isAutoRepeat) {
+                if (event.key === Qt.Key_S) playerVM.toggleShuffle()
+                else playerVM.cycleRepeatMode()
+            }
+            event.accepted = true
+            return
+        }
         switch (event.key) {
         case Qt.Key_Escape:
             if (scope.retiming)

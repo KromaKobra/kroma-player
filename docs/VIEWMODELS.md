@@ -343,7 +343,7 @@ new paging, no new selection. The artist page is this query and a
 
 `trackIds()` hands back every library id the list holds, in display order, which
 is what "play all of this" wants:
-`playerVM.replaceQueueAndPlayEntries(browse.trackIds().map(id => ({id: id})))`.
+`playerVM.playCollection(browse.trackIds().map(id => ({id: id})), -1, false)`.
 Rows that are not library tracks — a web result, an unstashed import candidate —
 are skipped. Every list model has it, not just `TrackQuery`.
 
@@ -545,6 +545,8 @@ and leaves its selected accent preset available as the fallback.
 | `set_gain_preview(trackId, db)` | Hear a track gain before it is saved. Ignored unless `trackId` is playing. |
 | `clear_gain_preview()` | Drop a previewed gain; the playing track goes back to its stored one. |
 | `deleteTrack(trackId)` | **Deletes from the library.** Confirm first. |
+| `toggleShuffle()` | Turn shuffle on or off. |
+| `cycleRepeatMode()` | One press of the repeat button: off, all, one, off again. |
 | `toggleBackingTrack()` | Switch between the instrumental and the mix. |
 
 Play slots take lists, so a multi-row selection is one call.

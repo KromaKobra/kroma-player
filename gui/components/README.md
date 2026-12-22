@@ -107,7 +107,9 @@ The collection models expose stable-ID selection (`uidAt`, `selectedUids`,
 `selectedRows`, `setSelectedExclusive`, `setSelectedMultiple`, `clearSelection`)
 and `playbackEntries(entityIds)`, returning `{id, sourceType, sourceId}` in display
 order with overlapping tracks deduplicated. `playerVM.playEntries` preserves the
-queue; `replaceQueueAndPlayEntries` replaces it. `queueVM.insertNextEntries` and
+queue; `playCollection` replaces the album or list being played and keeps what was
+added by hand. `TrackTable.playAll(shuffled)` calls it with the whole list.
+`queueVM.insertNextEntries` and
 `appendEntries` preserve source metadata. `currentSourceType`/`currentSourceId`
 describe the loaded track, including while paused; provenance is session-only.
 Album collection roles add `totalDuration`, `primaryArtists`, and `releaseDate`;

@@ -6,11 +6,6 @@ import "../artwork"
 
 // Persistent transport. Three zones: what is playing, how to control it, and
 // backing track and volume controls.
-//
-// There are deliberately no shuffle or repeat buttons — the Kroma backend
-// exposes no such modes, and a control that silently does nothing is worse than
-// no control. "Shuffle all" lives in the Library view, where it can genuinely
-// shuffle the queue it builds.
 S.Part {
     id: root
     name: "playerBar"
@@ -130,6 +125,35 @@ S.Part {
 
     // -------------------------------------------------------------- transport
 
+    // Tab reaches these buttons and a click does not. A click that took the
+    // keyboard out of the page would leave Space pressing the button again
+    // instead of pausing, and the other transport keys doing nothing.
+    component TransportButton: C.IconButton {
+        styleName: "transportButton"
+        anchors.verticalCenter: parent.verticalCenter
+        implicitWidth: 34
+        implicitHeight: implicitWidth
+        focusPolicy: Qt.TabFocus
+    }
+
+    // One that stays on. The accent comes from the cover, so there are covers
+    // it is too faint to tell apart on: the dot says it as well.
+    component ModeButton: TransportButton {
+        id: mode
+
+        Rectangle {
+            objectName: "modeDot"
+            visible: mode.checked
+            anchors.horizontalCenter: parent.horizontalCenter
+            anchors.bottom: parent.bottom
+            anchors.bottomMargin: 3
+            width: 4
+            height: 4
+            radius: 2
+            color: theme.palette.accent
+        }
+    }
+
     Item {
         id: centre
         anchors.horizontalCenter: parent.horizontalCenter
@@ -143,12 +167,16 @@ S.Part {
             anchors.top: parent.top
             spacing: theme.metrics.spacingSmall
 
-            C.IconButton {
-                styleName: "transportButton"
-                anchors.verticalCenter: parent.verticalCenter
+            ModeButton {
+                objectName: "shuffleButton"
+                iconName: "shuffle"
+                checked: playerVM.shuffle
+                tip: checked ? "Shuffle is on" : "Shuffle is off"
+                onClicked: playerVM.toggleShuffle()
+            }
+
+            TransportButton {
                 iconName: "prev"
-                implicitWidth: 34
-                implicitHeight: implicitWidth
                 tip: "Previous"
                 enabled: playerVM.has_current_track
                 onClicked: playerVM.previous()
@@ -159,20 +187,26 @@ S.Part {
                 height: 42
                 anchors.verticalCenter: parent.verticalCenter
                 styleName: "playButton"
+                focusPolicy: Qt.TabFocus
                 iconName: playerVM.is_playing ? "pause" : "play"
                 tip: playerVM.is_playing ? "Pause" : "Play"
                 onClicked: playerVM.toggle_playback()
             }
 
-            C.IconButton {
-                styleName: "transportButton"
-                anchors.verticalCenter: parent.verticalCenter
+            TransportButton {
                 iconName: "next"
-                implicitWidth: 34
-                implicitHeight: implicitWidth
                 tip: "Next"
                 enabled: playerVM.has_current_track || queueVM.rowCount() > 0
                 onClicked: playerVM.next()
+            }
+
+            ModeButton {
+                objectName: "repeatButton"
+                readonly property bool one: playerVM.repeatMode === "one"
+                iconName: one ? "repeat-one" : "repeat"
+                checked: playerVM.repeatMode !== "off"
+                tip: one ? "Repeating this song" : checked ? "Repeat is on" : "Repeat is off"
+                onClicked: playerVM.cycleRepeatMode()
             }
         }
 
@@ -227,15 +261,12 @@ S.Part {
         // Backing track. Lit when the instrumental is playing; pressing it with
         // nothing to switch to is not a dead end when a plugin can make one —
         // it offers to. With none, there is nothing to press for.
-        C.IconButton {
-            styleName: "transportButton"
+        TransportButton {
             id: backingButton
             objectName: "backingButton"
             readonly property bool canMake: backingVM.available
-            anchors.verticalCenter: parent.verticalCenter
             iconName: "mic"
             implicitWidth: 32
-            implicitHeight: implicitWidth
             checked: playerVM.backingTrackEnabled && playerVM.currentTrackHasBacking
             enabled: playerVM.has_current_track
                            && (playerVM.currentTrackHasBacking || canMake)

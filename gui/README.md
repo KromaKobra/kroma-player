@@ -114,6 +114,8 @@ including tiling window managers; no manual window geometry is used.
 | `Space` | Play / pause |
 | `→` / `←` | Seek ±5 seconds |
 | `Ctrl + →` / `Ctrl + ←` | Next / previous track |
+| `Ctrl + S` | Shuffle on / off, except while an editor is open |
+| `Ctrl + R` | Repeat: off, all, one |
 | `↑` / `↓` | Volume |
 | `Ctrl + F` | Focus and select the global search text |
 | `Ctrl + Enter` | On Search: take the text to the first plugin source |
@@ -124,7 +126,9 @@ including tiling window managers; no manual window geometry is used.
 | `Esc` | Close a dialog, clear the search box |
 
 Transport keys are bound on a focus scope rather than as global shortcuts, so
-typing a space into the search box types a space.
+typing a space into the search box types a space. The buttons in the player bar
+take the keyboard from Tab but not from a click, so these keys go on working
+after one is pressed with the mouse.
 
 While a **retime** is running and its lines are on screen, four of them mean
 something else — the one place in the interface where that is true:
@@ -140,16 +144,16 @@ something else — the one place in the interface where that is true:
 
 ## Notes
 
-**No shuffle or repeat buttons in the transport.** The Kroma backend exposes no
-such modes, and a control that silently does nothing is worse than no control.
-Shuffle instead appears where it can genuinely act — *Shuffle whole library* in
-Library, and *Shuffle* on a playlist — both of which build a shuffled queue.
+**Shuffle and repeat are switches, and the backend holds them.** The two buttons
+in the transport show `playerVM.shuffle` and `playerVM.repeatMode` and ask for a
+change; nothing in QML orders songs. A page's own *Play* and *Shuffle* buttons
+each name an order, so they set the switch too (`TrackTable.playAll()`). A button
+that is on has the accent colour and a dot, because the accent comes from the
+cover and is sometimes too faint to tell by itself. How the two should behave is
+in [the plan](../docs/plans/SHUFFLE_AND_REPEAT_PLAN.md).
 
-The MPRIS service follows the same rule for the same reason: `Shuffle` and
-`LoopStatus` are optional in the spec and are left out, so the system media
-widget greys those two buttons out rather than offering switches that do
-nothing. That is an omission, not an oversight — `app/system/mpris.py` documents
-what to change if the queue ever grows the modes.
+The system media widget still greys both out: `app/system/mpris.py` leaves
+`Shuffle` and `LoopStatus` out, and documents what to add.
 
 **The window is frameless.** Nocturne draws its own title bar so it can be part
 of the layout. Dragging, double-click-to-maximise, and all eight resize edges

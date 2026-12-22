@@ -259,6 +259,16 @@ class PlayerViewModel(QObject):
     #: "off", "all" or "one".
     repeatMode = Property(str, _get_repeat_mode, _set_repeat_mode, notify=repeat_mode_changed)
 
+    @Slot()
+    def toggleShuffle(self) -> None:  # noqa: N802  (Qt slot, camelCase for QML)
+        self.shuffle = not self.queue_manager.shuffle
+
+    @Slot()
+    def cycleRepeatMode(self) -> None:  # noqa: N802  (Qt slot, camelCase for QML)
+        """What one press of the repeat button does: off, all, one, off again."""
+        following = REPEAT_MODES.index(self.queue_manager.repeat) + 1
+        self.repeatMode = REPEAT_MODES[following % len(REPEAT_MODES)]
+
     @Property(bool, notify=current_track_changed)
     def can_go_previous(self) -> bool:
         """Whether Previous does anything.
@@ -439,7 +449,6 @@ class PlayerViewModel(QObject):
         Library, search, playlist or history rows, as ``{id, …}`` with optional
         collection provenance. They go to the front of the queue in the order
         given and the first one plays; the existing queue survives below them.
-        Only ``replaceQueueAndPlayEntries`` discards it.
         """
         entries = self._resolve_entry_data(entries)
         if not entries:

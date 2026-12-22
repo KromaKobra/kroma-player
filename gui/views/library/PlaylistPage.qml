@@ -49,9 +49,8 @@ Item {
         backTooltip: root.docked ? "Back" : "Back to Playlists"
 
         onBackRequested: root.done()
-        onPlayRequested: playerVM.replaceQueueAndPlayEntries(table.entriesFor(root.tracks.trackIds()))
-        onShuffleRequested: playerVM.replaceQueueAndPlayEntries(
-                                table.entriesFor(hero.shuffled(root.tracks.trackIds())))
+        onPlayRequested: table.playAll(false)
+        onShuffleRequested: table.playAll(true)
         onExportRequested: root.exportRequested(root.playlistId, title, table.count)
         onMenuRequested: root.menuRequested(root.playlistId, title, table.count)
     }

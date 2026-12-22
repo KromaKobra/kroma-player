@@ -97,9 +97,8 @@ Item {
         showBack: true
         backTooltip: root.docked ? "Back" : "Back to Artists"
         onBackRequested: root.done()
-        onPlayRequested: playerVM.replaceQueueAndPlayEntries(table.entriesFor(artistTracks.trackIds()))
-        onShuffleRequested: playerVM.replaceQueueAndPlayEntries(
-                                table.entriesFor(hero.shuffled(artistTracks.trackIds())))
+        onPlayRequested: table.playAll(false)
+        onShuffleRequested: table.playAll(true)
         onMenuRequested: artistMenu.popup()
     }
 

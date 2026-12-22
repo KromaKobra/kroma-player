@@ -81,17 +81,6 @@ Item {
     signal exportRequested()
     signal menuRequested()
 
-    // Shuffle is a GUI-side shuffle — the backend has no shuffle mode, only a
-    // queue — so the three pages each had their own copy of this. One copy, on
-    // the component whose button asks for it.
-    function shuffled(ids) {
-        for (var i = ids.length - 1; i > 0; i--) {
-            var j = Math.floor(Math.random() * (i + 1))
-            var t = ids[i]; ids[i] = ids[j]; ids[j] = t
-        }
-        return ids
-    }
-
     height: compact ? 150 : 232
     clip: true
 
@@ -194,6 +183,7 @@ Item {
                         onClicked: root.playRequested()
                     }
                     C.Button {
+                        objectName: "heroShuffle"
                         text: "Shuffle"
                         iconName: root.compact ? "" : "shuffle"
                         horizontalPadding: root.compact ? 12 : 16

@@ -205,7 +205,7 @@ class HomeViewModel(QObject):
             ids = self._playlists.get_track_ids(identifier)
         else:
             ids = self._artists.get_track_ids(identifier)
-        self.player.replaceQueueAndPlayEntries([dict(id=i, sourceType=kind, sourceId=identifier) for i in ids])
+        self.player.playCollection([dict(id=i, sourceType=kind, sourceId=identifier) for i in ids])
 
     @Slot(str, int)
     def playTrack(self, key, row):

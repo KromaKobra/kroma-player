@@ -229,7 +229,7 @@ Item {
             visible: root.showingSongs && searchVM.count > 0
             onClicked: {
                 searchVM.rememberSearch()
-                playerVM.replaceQueueAndPlayEntries(table.entriesFor(searchVM.trackIds()))
+                table.playAll(false)
             }
         }
 
@@ -242,13 +242,8 @@ Item {
             Accessible.role: Accessible.Button
             Accessible.name: "Shuffle these songs"
             onClicked: {
-                var ids = searchVM.trackIds()
-                for (var i = ids.length - 1; i > 0; i--) {
-                    var j = Math.floor(Math.random() * (i + 1))
-                    var t = ids[i]; ids[i] = ids[j]; ids[j] = t
-                }
                 searchVM.rememberSearch()
-                playerVM.replaceQueueAndPlayEntries(table.entriesFor(ids))
+                table.playAll(true)
             }
         }
 

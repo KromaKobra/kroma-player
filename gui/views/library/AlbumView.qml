@@ -176,9 +176,8 @@ Item {
         backTooltip: root.docked ? "Back" : "Back to Albums"
         onBackRequested: root.done()
         onContributorClicked: function (id) { root.openArtistRequested(id) }
-        onPlayRequested: playerVM.replaceQueueAndPlayEntries(table.entriesFor(root.tracks.trackIds()))
-        onShuffleRequested: playerVM.replaceQueueAndPlayEntries(
-                                table.entriesFor(hero.shuffled(root.tracks.trackIds())))
+        onPlayRequested: table.playAll(false)
+        onShuffleRequested: table.playAll(true)
         onExportRequested: exportDialog.openForTracks(root.tracks.trackIds(), root.source.name)
         onMenuRequested: albumMenu.popup()
     }

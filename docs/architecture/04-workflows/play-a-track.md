@@ -28,7 +28,7 @@ Three other entry points reach the same place:
 |---|---|---|
 | A row, anywhere but the queue | `playEntries()` | Tracks go to the front; **the existing queue survives below them** |
 | A row in the queue | `play_queue_rows()` | The same, by index |
-| A header Play or Shuffle button | `replaceQueueAndPlayEntries()` | **The one path that discards a queue.** History untouched |
+| A header Play or Shuffle button, a card on Home | `playCollection()` | **Takes the place of the album or list being played.** Songs added by hand stay |
 | Transport buttons, media keys | `next()`, `previous()`, `toggle_playback()` | See [navigation](#navigation-and-the-three-rules) |
 
 ---
@@ -118,10 +118,10 @@ repeating need. The module docstring defines the words, and `order.py` holds the
 mix.
 
 `PlayerViewModel` exposes all of it as `playCollection()`, `shuffle` and
-`repeatMode`, but no view calls them yet. The Play buttons still go through
-`replaceQueueAndPlayEntries()` and `set_queue()`, which make a hand-built
-collection: one plain list, where adding goes to the end. See
-[the migration plan](../../plans/SHUFFLE_AND_REPEAT_MIGRATION_PLAN.md).
+`repeatMode`. The page buttons go through `TrackTable.playAll()`, which hands over
+the whole list in its own order; nothing in QML shuffles. A queue built only by
+adding songs is a hand-built collection: one plain list, where adding goes to the
+end.
 
 ### History is the back-stack
 
@@ -306,15 +306,13 @@ rules untrue somewhere, it belongs in `_displace_current()`, not in a caller.**
 
 ### Add a playback mode (shuffle, repeat)
 
-In the app, shuffle is still an *action* — `replaceQueueAndPlayEntries()` with a
-shuffled list built in QML — not a state. The backend has both switches, saved and
-all. What is left, in the order
-[the migration plan](../../plans/SHUFFLE_AND_REPEAT_MIGRATION_PLAN.md) takes it:
-
-1. the controls themselves, and the views that should call `playCollection()`;
-2. `LoopStatus`/`Shuffle` on `_PlayerAdaptor` — see
-   [ADR 0006](../decisions/0006-mpris-omits-shuffle-and-repeat.md), which
-   describes exactly what to add.
+Both are in the app: the state is in `QueueManager`, the switches are on
+`PlayerViewModel`, and the buttons are in `gui/components/playback/PlayerBar.qml`.
+The desktop's media controls do not have them yet. That is `LoopStatus`/`Shuffle`
+on `_PlayerAdaptor`, and
+[ADR 0006](../decisions/0006-mpris-omits-shuffle-and-repeat.md) describes exactly
+what to add. [The migration plan](../../plans/SHUFFLE_AND_REPEAT_MIGRATION_PLAN.md)
+says what else is left.
 
 ### Change what "listened" means
 
@@ -354,6 +352,7 @@ reimplement the logic on the MPRIS side**; it is a mirror.
 | `tests/test_queue_rules.py` | Up next, the collection, passes, shuffle and repeat: one example per rule, then random actions checked against a plain list |
 | `tests/test_queue_session.py` | What comes back after a restart |
 | `tests/test_activity_playback.py` | Repeat, shuffle and `playCollection()` through the player, and what listening history records |
+| `tests/test_player_bar.py` | The shuffle and repeat buttons, their keys, and Play and Shuffle on every page, in the real window |
 | `tests/test_queue_playback.py` | Loading, advancing, previous-as-back-stack |
 | `tests/test_queue_removal.py`, `tests/test_queue_dismiss.py` | Removal, and what happens to selection |
 | `tests/test_audio_device.py` | `resolve_output_device()` when the saved device has gone |

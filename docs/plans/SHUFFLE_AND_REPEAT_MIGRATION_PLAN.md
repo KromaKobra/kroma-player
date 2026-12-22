@@ -1,6 +1,6 @@
 # Build shuffle and repeat
 
-> **Status: phases 1 and 2 are done (2026-12-21).** Phase 3 is next. Update the table under [The phases](#the-phases) as each one lands.
+> **Status: phases 1 to 3 are done (2026-12-21).** Phase 4 is next. Update the table under [The phases](#the-phases) as each one lands.
 
 Read this if you are implementing shuffle, repeat or Autoplay in Kroma Player.
 
@@ -12,7 +12,7 @@ Read this if you are implementing shuffle, repeat or Autoplay in Kroma Player.
 | --- | --- | --- |
 | 1. Queue core | Nothing, apart from two bugs fixed | Done |
 | 2. Switches and saved state | Nothing new on screen except one setting | Done |
-| 3. Player bar | Shuffle and repeat work | |
+| 3. Player bar | Shuffle and repeat work | Done |
 | 4. Queue panel | The queue shows *Up next* and what follows it | |
 | 5. Playing from lists | Double-clicking a song plays the album from there | |
 | 6. Desktop controls and documentation | Media widgets show both switches | |
@@ -140,21 +140,28 @@ The model has no interface, saved state, playback or backing tracks. Those need 
 
 ## 3. Player bar
 
+**Done on 2026-12-21.** The buttons are in `gui/components/playback/PlayerBar.qml` and the page buttons share `TrackTable.playAll()`.
+
 **Goal:** shuffle and repeat become usable.
 
 1. In `gui/components/playback/PlayerBar.qml`, add shuffle on the left of Previous and repeat on the right of Next, using the existing `transportButton` style. An active button gets the accent color and a small dot. Remove the comment that explains why there are none.
-2. Add a repeat-one icon to `gui/Nocturne/Icons.js`.
+2. Add a repeat-one icon to `gui/Nocturne/Icons.js`. The "1" takes the place of the upper arrow, because inside the loop it is too small to read.
 3. In `gui/components/shell/RouteScope.qml`, add `Ctrl+S` and `Ctrl+R`. Ignore `Ctrl+S` while an editor is open, where people expect it to save. List both in `gui/views/settings/tabs/AboutTab.qml`.
 4. Point the Play and Shuffle buttons on the Songs, album, artist, playlist and Search pages at `playCollection`. Play turns shuffle off, Shuffle turns it on.
 5. Delete the three shuffles in `gui/components/library/DetailHero.qml`, `gui/views/library/LibraryView.qml` and `gui/views/search/SearchView.qml`.
+6. Point *Play* on Home's cards at `playCollection`, moved here from phase 5. The old call ignored a lit shuffle button and deleted songs added by hand.
+7. Stop a mouse click in the player bar from taking the keyboard. After a click on Next, `Space` skipped again instead of pausing, and the two new buttons would have done the same.
 
 From here a real collection exists, so *Add to queue* starts using its new place. Phase 4 follows immediately, because it labels it.
 
-**Tests:** both buttons by mouse and keyboard, their names for screen readers, the narrowest window, and light and dark themes.
+**Tests:** `tests/test_player_bar.py` covers both buttons by mouse and keyboard, their names for screen readers, the smallest window, the shortcuts, and Play and Shuffle on all five pages.
 
 **Done when**
-- [ ] No QML file shuffles anything.
-- [ ] Toggling shuffle never interrupts the song, and the artwork and lyrics do not flicker with repeat one.
+- [x] No QML file shuffles anything.
+- [x] Toggling shuffle never interrupts the song, and the artwork and lyrics do not flicker with repeat one. Checked by comparing about 600 frames around the moment a real file looped.
+
+**Good to know for later phases**
+- *Play* on an album, artist or playlist card in the library still goes through `playEntries()` until phase 5. It plays in order even when shuffle is on.
 
 ## 4. Queue panel
 
@@ -179,7 +186,7 @@ From here a real collection exists, so *Add to queue* starts using its new place
 1. In `gui/components/tracks/TrackTable.qml`, add a property saying that this list plays as a collection. Turn it on for the album, artist, playlist and Songs pages. Leave it off for Search, History and Import.
 2. On those pages, a double-click or a press on the artwork's play button calls `playCollection` with the row number. Use the row, not the track id, because a playlist can hold the same song twice. Double-clicking in Songs still opens the editor.
 3. Update the right-click menu there: *Play from here*, *Play only this song*, *Play next*, *Add to queue*. A selection keeps *Play 3 tracks*, which plays only those.
-4. Point *Play* on album, artist and playlist cards at `playCollection`. The code is in `gui/components/library/LibraryEntityView.qml`, `gui/components/library/LibraryCollectionMenu.qml` and `app/viewmodels/home_view_model.py`. Several albums played together form one collection, headed "Next from your selection".
+4. Point *Play* on album, artist and playlist cards at `playCollection`. The code is in `gui/components/library/LibraryEntityView.qml` and `gui/components/library/LibraryCollectionMenu.qml`. Home's cards already do this since phase 3. Several albums played together form one collection, headed "Next from your selection".
 5. Delete `replaceQueueAndPlayEntries()` and update the tests that call it. Keep `playEntries()` for one-off songs.
 6. Check that the song you chose counts as a direct play and the rest as context, so Home's recommendations keep their meaning. `playCollection` does this since phase 2.
 

@@ -17,6 +17,8 @@ SettingsPane {
                 { keys: ["Space"],       what: "Play / pause" },
                 { keys: ["Ctrl", "→"],   what: "Next track" },
                 { keys: ["Ctrl", "←"],   what: "Previous track" },
+                { keys: ["Ctrl", "S"],   what: "Shuffle on / off" },
+                { keys: ["Ctrl", "R"],   what: "Repeat: off, all, one" },
                 { keys: ["→", "←"],      what: "Seek ±5 seconds", either: true },
                 { keys: ["↑", "↓"],      what: "Volume", either: true },
                 { keys: ["Ctrl", "F"],   what: "Search" },

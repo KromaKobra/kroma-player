@@ -52,12 +52,16 @@ QtObject {
     property real volume: 0.6
     property bool currentTrackHasBacking: true
     property bool backingTrackEnabled: false
+    property bool shuffle: true
+    property string repeatMode: "off"
     function toggle_playback() { is_playing = !is_playing }
     function previous() { position = 0 }
     function next() { position = 0 }
     function seek(seconds) { position = seconds }
     function set_volume(value) { volume = value }
     function toggleBackingTrack() { backingTrackEnabled = !backingTrackEnabled }
+    function toggleShuffle() { shuffle = !shuffle }
+    function cycleRepeatMode() { repeatMode = { off: "all", all: "one", one: "off" }[repeatMode] }
     property Timer clock: Timer {
         interval: 1000
         repeat: true
