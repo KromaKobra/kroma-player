@@ -536,9 +536,8 @@ and leaves its selected accent preset available as the fallback.
 | `next()` | Advance the queue; stops when it empties, or goes round again with repeat on. |
 | `previous()` | Restarts the track if past the threshold, else steps back. |
 | `play_queue_rows(rows)` | Play rows *of the queue*; they move to the front in order. |
-| `playEntries(entries)` | Play tracks from anywhere else — library, search, history. They go to the front of the queue, which is otherwise kept. |
+| `playEntries(entries)` | Play tracks by themselves, such as a search result or a selection. They go to the front of the queue, which is otherwise kept. |
 | `playCollection(entries, start, shuffle)` | Play an album, playlist or other list in place of the last one. Tracks added by hand stay queued. |
-| `replaceQueueAndPlayEntries(entries)` | Discard the queue, refill it with `entries`, play the first. |
 | `stop_player()` | Stop and clear the loaded track. |
 | `seek(seconds)` | |
 | `set_volume(v)` | `0.0`–`1.0`. |
@@ -552,10 +551,12 @@ and leaves its selected accent preset available as the fallback.
 Play slots take lists, so a multi-row selection is one call.
 
 `playCollection` takes all three arguments. `start` is a row of `entries`, not a
-track id, because a playlist can hold a track twice; `-1` means the top, or
+track id, because a list may hold a track twice; `-1` means the top, or
 anywhere when shuffle is on. `shuffle` is `true` or `false` to set the switch and
 `null` to leave it. So a Play button passes `-1, false`, a Shuffle button
-`-1, true`, and a double-click on a row `row, null`. Pass the whole list and let
+`-1, true`, a double-click on a row `row, null`, and *Play* on an album card
+`-1, null`. The track at `start` is recorded as chosen (`via` is `"direct"`) and the
+others as having come with it (`"context"`). Pass the whole list and let
 it do the shuffling: it needs the real order to go back to.
 
 With `repeatMode` `"one"`, a track that ends plays again and counts as a new play.
@@ -648,7 +649,8 @@ The backend owns these. No view reimplements them, or needs to.
 
 * **The queue is resilient.** A track leaves it only by being played through,
   by being skipped with `next()`, or by being removed by hand. Playing row 8
-  leaves rows 1–7 exactly where they are.
+  leaves rows 1–7 exactly where they are. `playCollection()` drops what is left
+  of the last album, but never what was added by hand.
 * **A track heard for less than `listenedThresholdSeconds` never enters
   history.** If the user starts something else that soon, it is not discarded
   either — it drops to queue position 1 and plays next.

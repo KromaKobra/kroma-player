@@ -54,7 +54,7 @@ def test_panels(qt_app, db, isolated_library_root):
         lyrics.save(track, "\n".join(f"[00:{s:02}.00]Track {track} line {s}" for s in range(0, 60, 2)),
                     "manual", write_tag=False)
     window.resize(1440, 900)
-    player.replaceQueueAndPlayEntries([{"id": i} for i in range(1, 61)])
+    player.playCollection([{"id": i} for i in range(1, 61)])
     QTest.qWait(800)
     assert player.is_playing
 

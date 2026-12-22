@@ -107,6 +107,11 @@ not been let go (`{rows, to}`), or null for the list as it is. A click on a gap 
 the selection, like any empty part of the list.
 
 `TrackTable.activationAction` defaults to `"play"`; Songs sets it to `"edit"`.
+`playsAsCollection` says that playing a row plays the list from there on. It is off by
+default, and on for the Songs, album, artist and playlist pages. It also puts *Play from
+here* and *Play only this song* in the right-click menu in place of *Play now*. A
+selection of several rows always plays by itself. Only turn it on for a list whose rows
+are all tracks in the library.
 Collection detail tables supply `sourceType`/`sourceId` so playback entries retain
 provenance without tying the playing highlight to a loaded detail page.
 
@@ -115,7 +120,8 @@ The collection models expose stable-ID selection (`uidAt`, `selectedUids`,
 and `playbackEntries(entityIds)`, returning `{id, sourceType, sourceId}` in display
 order with overlapping tracks deduplicated. `playerVM.playEntries` preserves the
 queue; `playCollection` replaces the album or list being played and keeps what was
-added by hand. `TrackTable.playAll(shuffled)` calls it with the whole list.
+added by hand. `TrackTable.playAll(shuffled)` and `playFrom(row)` call it with the
+whole list.
 `queueVM.insertNextEntries` and
 `appendEntries` preserve source metadata. `currentSourceType`/`currentSourceId`
 describe the loaded track, including while paused; provenance is session-only.

@@ -10,25 +10,26 @@ coming out — or what happens to everything else in the queue when it does.
 
 ## 1. Trigger
 
-`gui/components/tracks/TrackTable.qml`, in `playRows()`:
+`gui/components/tracks/TrackTable.qml`, in `playRow()`:
 
 ```qml
-if (mode === "queue")
-    playerVM.play_queue_rows(rows)
-else if (trackIds.length > 0)
-    playerVM.playEntries(root.entriesFor(trackIds))
+if (playsAsCollection) playFrom(row)
+else playRows([row], trackId > 0 ? [trackId] : [])
 ```
 
-> In the queue, position is the identity — the same track can sit in it twice —
-> so queue rows go by index and everything else by track id.
+`playsAsCollection` says that this is a list somebody plays through. The Songs,
+album, artist and playlist pages set it, so a song chosen there is followed by the
+rest of the page. Search, a plugin source and the import list leave it off.
 
-Three other entry points reach the same place:
+What a gesture does to the queue depends on which of three calls it makes:
 
 | Gesture | Call | Difference |
 |---|---|---|
-| A row, anywhere but the queue | `playEntries()` | Tracks go to the front; **the existing queue survives below them** |
+| Double-clicking a song on an album, artist or playlist page, pressing the play button of a row there or in Songs, *Play from here* | `playCollection(…, row, null)` | **Takes the place of the album or list being played.** Songs added by hand stay |
+| A page's own Play or Shuffle button | `playCollection(…, -1, false)` or `(…, -1, true)` | The same, and sets the shuffle switch |
+| *Play* on an album, artist or playlist card, in the library or on Home | `playCollection(…, -1, null)` | The same, and follows the shuffle switch |
+| A row in Search, Home or History, a pinned song, *Play only this song*, *Play 3 tracks* | `playEntries()` | Tracks go to the front; **the existing queue survives below them** |
 | A row in the queue | `play_queue_rows()` | The same, by index |
-| A header Play or Shuffle button, a card on Home | `playCollection()` | **Takes the place of the album or list being played.** Songs added by hand stay |
 | Transport buttons, media keys | `next()`, `previous()`, `toggle_playback()` | See [navigation](#navigation-and-the-three-rules) |
 
 ---
@@ -46,10 +47,10 @@ sequenceDiagram
     participant Audio as audio server
     participant MP as MprisService
 
-    QML->>PVM: playEntries([{id: 42}, {id: 43}])
-    PVM->>TS: get_tracks_by_ids([42, 43])
-    Note over PVM,TS: one query — ids that no longer resolve are dropped
-    PVM->>QM: play_entries(entries, listened)
+    QML->>PVM: playCollection([{id: 41}, {id: 42}, {id: 43}], 1, null)
+    PVM->>TS: existing_ids([41, 42, 43])
+    Note over PVM,TS: one query — tracks that have left the library are dropped
+    PVM->>QM: play_collection(entries, 1, null, listened)
     QM->>QM: displace the current track per the policy
     QM-->>PVM: QueueMutation
     PVM->>QVM: notify_played / notify_removed / notify_inserted / notify_reset
@@ -84,7 +85,9 @@ because everything about the queue follows from them:
 > - **The queue is resilient.** A track leaves it only by being played through,
 >   by being skipped with the Next button, or by being removed by hand. Nothing
 >   leaves it by being *passed over* — jumping to the bottom of the queue plays
->   that track and leaves everything above it exactly where it was.
+>   that track and leaves everything above it exactly where it was. What is left
+>   of an album goes when another list is started in its place, and what was added
+>   by hand stays even then.
 > - **A track heard for less than the listen threshold never lands in history.**
 >   If something else starts playing while it is still that young, it does not
 >   disappear: it drops to `queue[1]` and plays next.
@@ -118,8 +121,8 @@ repeating need. The module docstring defines the words, and `order.py` holds the
 mix.
 
 `PlayerViewModel` exposes all of it as `playCollection()`, `shuffle` and
-`repeatMode`. The page buttons go through `TrackTable.playAll()`, which hands over
-the whole list in its own order; nothing in QML shuffles. A queue built only by
+`repeatMode`. `TrackTable.playAll()` and `playFrom()` hand over the whole list in its
+own order and say where to begin; nothing in QML shuffles. A queue built only by
 adding songs is a hand-built collection: one plain list, where adding goes to the
 end.
 
@@ -163,10 +166,11 @@ and the move **as one call**, not a removal followed by a reorder, because the
 steps are indexed against each other's intermediate states and have to be walked
 together.
 
-`play_entries()` is the one navigation method that still resets, and only when
-it moves more than one thing at once — a block of new rows arriving while the
-track that was playing leaves for history is a creation and a removal together,
-and no single row signal says both.
+Starting a list, starting it again on repeat and turning shuffle on or off each
+make a new list, so those do reset. So does `play_entries()` when it moves more
+than one thing at once — a block of new rows arriving while the track that was
+playing leaves for history is a creation and a removal together, and no single
+row signal says both.
 
 Previous is deliberately not in that company. Every rewind is one insert at the
 front of the queue and one removal from the top of history, because the outgoing
@@ -357,6 +361,7 @@ reimplement the logic on the MPRIS side**; it is a mirror.
 | `tests/test_queue_policy.py` | The three rules, including that a passed-over track stays |
 | `tests/test_queue_rules.py` | Up next, the collection, passes, shuffle and repeat: one example per rule, then random actions checked against a plain list |
 | `tests/test_queue_session.py` | What comes back after a restart |
+| `tests/test_play_from_lists.py` | What playing a song, a selection or a card on each page does to the queue, by mouse in the real window |
 | `tests/test_activity_playback.py` | Repeat, shuffle and `playCollection()` through the player, and what listening history records |
 | `tests/test_player_bar.py` | The shuffle and repeat buttons, their keys, and Play and Shuffle on every page, in the real window |
 | `tests/test_queue_panel.py` | The queue page's headings, the line at its end, and Clear, in the real window |

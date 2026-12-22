@@ -5,7 +5,9 @@ The rules the whole app hangs off, stated once:
 * The queue is resilient. A track leaves it only by being played through, by
   being skipped with the Next button, or by being removed by hand. Nothing
   leaves it by being *passed over* — jumping to the bottom of the queue plays
-  that track and leaves everything above it exactly where it was.
+  that track and leaves everything above it exactly where it was. What is left
+  of an album goes when another list is started in its place, and what was added
+  by hand stays even then.
 * A track heard for less than the listen threshold never lands in history. If
   something else starts playing while it is still that young, it does not
   disappear: it drops to queue[1] and plays next.

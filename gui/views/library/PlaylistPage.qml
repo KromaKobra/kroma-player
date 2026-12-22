@@ -65,6 +65,7 @@ Item {
         sideMargin: root.docked ? theme.metrics.spacing : theme.metrics.spacingHuge
 
         mode: "playlist"
+        playsAsCollection: true
         sourceType: "playlist"
         sourceId: root.playlistId
         listVM: root.tracks

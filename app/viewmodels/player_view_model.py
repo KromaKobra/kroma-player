@@ -446,11 +446,12 @@ class PlayerViewModel(QObject):
 
     @Slot("QVariantList")
     def playEntries(self, entries: list) -> None:
-        """Play tracks from anywhere that is not the queue, retaining the queue.
+        """Play these tracks by themselves, and then go back to the queue.
 
-        Library, search, playlist or history rows, as ``{id, …}`` with optional
-        collection provenance. They go to the front of the queue in the order
-        given and the first one plays; the existing queue survives below them.
+        A search result, a history row, or songs picked out of a list, as
+        ``{id, …}`` with optional collection provenance. They go to the front of
+        the queue in the order given and the first one plays; the existing queue
+        survives below them.
         """
         entries = self._resolve_entry_data(entries)
         if not entries:
@@ -466,7 +467,7 @@ class PlayerViewModel(QObject):
         """Play an album, a playlist or any other list, in place of the last one.
 
         ``start`` is the row to begin at. A row and not a track id, because a
-        playlist can hold the same track twice. -1 is no row in particular:
+        list may hold the same track twice. -1 is no row in particular:
         the top, or anywhere when shuffle is on. ``shuffle`` sets the switch,
         and null leaves it as it is.
 
@@ -491,26 +492,6 @@ class PlayerViewModel(QObject):
         self._apply_mutation(self.queue_manager.play_collection(
             songs, first, None if shuffle is None else bool(shuffle), self._listened))
         self._keep_shuffle()
-        self._play_current()
-
-    @Slot("QVariantList")
-    def replaceQueueAndPlayEntries(self, entries: list) -> None:
-        """Replace the entire queue with the given entries and start playing.
-
-        The one path that discards a queue, reserved for the deliberate "play
-        this whole thing now" gestures: a playlist header's play button, a
-        shuffle-all. History is left untouched. No-op if the list resolves to
-        no real tracks.
-        """
-        entries = self._resolve_entry_data(entries)
-        if not entries or not self._queue_vm:
-            return
-
-        self._pending_start, self._pending_end = "selected", "queue_replaced"
-        entries = [dict(e, via="context") for e in entries]
-        self.queue_manager.set_queue(entries)
-        self._queue_vm.notify_reset()
-        self._queue_vm.refresh_selection()
         self._play_current()
 
     def load_track(self, track_id: int) -> None:

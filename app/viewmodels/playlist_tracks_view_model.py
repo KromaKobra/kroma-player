@@ -8,8 +8,8 @@ Lifecycle:
 - QML calls ``load(playlist_id)`` when the user opens a playlist.
 - The header binds ``playlistName`` / ``trackCount`` / ``coverHash``; the
   window reads ``hasPlaylist`` to refuse a history entry whose playlist is gone.
-- The context menu calls ``removeSelectedFromPlaylist()``; the play button reads
-  ``trackIds()`` and hands them to ``playerVM.playCollection()``.
+- The context menu calls ``removeSelectedFromPlaylist()``; the play button, and a
+  double-click on a row, hand ``trackIds()`` to ``playerVM.playCollection()``.
 - It listens on the EventBus so the open playlist stays current when tracks are
   added or removed elsewhere, or leave the library entirely — and when the
   playlist itself is renamed or deleted.
@@ -307,7 +307,7 @@ class PlaylistTracksViewModel(TrackListModel):
 
     @Slot(result="QVariantList")
     def trackIds(self) -> list:  # noqa: N802
-        """This playlist's track ids, in order (for replace-queue-and-play)."""
+        """This playlist's track ids, in order."""
         return self.track_ids()
 
     # ------------------------------------------------------------------

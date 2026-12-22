@@ -41,7 +41,7 @@ Item {
     function reportSelection() { sidebarVM.setSelection([]) }
     function playEntity(uid) {
         selection.deselectTimer.stop()
-        playerVM.playEntries(model.playbackEntries([uid]))
+        playerVM.playCollection(model.playbackEntries([uid]), -1, null)
     }
     function openContext(uid) {
         selection.deselectTimer.stop()

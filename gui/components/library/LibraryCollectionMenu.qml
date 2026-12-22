@@ -21,7 +21,7 @@ S.Menu {
 
     ActionMenuItem {
         text: "Play"; iconName: "play"; enabled: root.entries.length > 0
-        onTriggered: playerVM.playEntries(root.entries)
+        onTriggered: playerVM.playCollection(root.entries, -1, null)
     }
     ActionMenuItem {
         text: "Play next"; iconName: "next"; enabled: root.entries.length > 0

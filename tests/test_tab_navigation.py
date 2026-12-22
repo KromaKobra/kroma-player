@@ -368,7 +368,7 @@ def test_browsing_does_not_restart_or_interrupt_playback(app, monkeypatch):
     for name in ("load", "play", "pause", "resume", "seek", "stop", "clear"):
         monkeypatch.setattr(audio, name, getattr(commands, name))
 
-    player.replaceQueueAndPlayEntries([{"id": i} for i in [1, 2]])
+    player.playCollection([{"id": i} for i in [1, 2]])
     commands.play.assert_called_once()
     audio.playback_state_changed.emit(True)
     audio.position_changed.emit(8.0)

@@ -343,7 +343,7 @@ def test_private_toggle_discards_automatically(rig):
 
 def test_queue_replace_previous_and_queue_selection(rig):
     p = rig.player
-    p.replaceQueueAndPlayEntries([{'id': 2}, {'id': 3}])
+    p.playCollection([{'id': 2}, {'id': 3}])
     rig.hear(4)
     p.next()
     rig.hear(1)
@@ -351,7 +351,7 @@ def test_queue_replace_previous_and_queue_selection(rig):
     rig.hear(2)
     p.play_queue_rows([1])
     rig.hear(2)
-    p.replaceQueueAndPlayEntries([{"id": i} for i in [4]])
+    p.playCollection([{"id": i} for i in [4]])
     rig.hear(2)
     result = rows(rig)
     assert [r['end_reason'] for r in result] == ['next', 'previous', 'replaced', 'queue_replaced', 'app_quit']

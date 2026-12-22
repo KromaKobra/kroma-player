@@ -127,7 +127,7 @@ def test_click_selects_modifiers_extend_and_double_click_opens(qt_app, backend, 
 
 @pytest.mark.parametrize("key", ["artist", "album", "playlist"])
 @pytest.mark.parametrize("grid", [False, True])
-def test_play_preserves_queue_and_context_snapshots_selection(qt_app, backend, key, grid):
+def test_play_keeps_added_songs_and_context_snapshots_selection(qt_app, backend, key, grid):
     seed_playlists(backend)
     model = backend.get_service(key + "s_view_model")
     if key == "playlist":
@@ -149,7 +149,7 @@ def test_play_preserves_queue_and_context_snapshots_selection(qt_app, backend, k
     point = play.mapToScene(QPointF(play.width()/2, play.height()/2)).toPoint()
     QTest.mouseDClick(window, Qt.LeftButton, Qt.NoModifier, point)
     QTest.qWait(80)
-    assert queue.trackIds()[-1] == existing
+    assert queue.trackIds()[1] == existing, "added by hand, so it is next"
     assert backend.get_service("player_view_model").currentSourceType == key
     assert backend.get_service("player_view_model").currentSourceId == uid
     assert cell.property("playing") is True

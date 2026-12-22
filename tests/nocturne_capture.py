@@ -140,7 +140,7 @@ QtObject {
     interval("idle")
     changes = []
     player.is_playing_changed.connect(lambda: changes.append(player.is_playing))
-    player.replaceQueueAndPlayEntries([{"id": i} for i in [1]])
+    player.playCollection([{"id": i} for i in [1]])
     QTest.qWait(800)
     assert player.is_playing
     changes.clear()

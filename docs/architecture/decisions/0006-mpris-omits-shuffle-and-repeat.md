@@ -12,7 +12,7 @@ properties. Media widgets, lock screens and `playerctl` all show a shuffle butto
 and a repeat button when a player advertises them.
 
 Kroma has neither mode. **Shuffle here is an action, not a state**: the header
-button builds a shuffled list and calls `replaceQueueAndPlayEntries()`. There is
+button builds a shuffled list and replaces the whole queue with it. There is
 nothing to toggle, and nothing that stays on. Repeat does not exist at all.
 
 Implementing the properties anyway would mean either lying about state Kroma does

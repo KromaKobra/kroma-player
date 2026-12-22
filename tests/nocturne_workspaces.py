@@ -50,7 +50,7 @@ def test_workspaces(qt_app, db, isolated_library_root):
     player = registry.get_service("player_view_model")
     bus = registry.get_service("event_bus")
     window.resize(1440, 900)
-    player.replaceQueueAndPlayEntries([{"id": i} for i in range(1, 61)])
+    player.playCollection([{"id": i} for i in range(1, 61)])
     wait(800)
     assert player.is_playing
 

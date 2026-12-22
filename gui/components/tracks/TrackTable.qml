@@ -98,6 +98,9 @@ Item {
     property alias selectionAnchor: selection.anchor
     readonly property var deselectTimer: selection.deselectTimer
     property string activationAction: "play"
+    // Whether playing a row plays this list from there on. For a list somebody
+    // plays through, such as an album. A search result is played by itself.
+    property bool playsAsCollection: false
     property string sourceType: ""
     property int sourceId: -1
 
@@ -861,10 +864,10 @@ Item {
 
     // --------------------------------------------------------------- actions
 
-    // Play one or more rows. In the queue, position is the identity — the same
-    // track can sit in it twice — so queue rows go by index and everything
-    // else by track id. Either way the tracks move to the front of the queue
-    // in the order given; nothing they were sitting behind is disturbed.
+    // Play these rows and nothing else. In the queue, position is the identity —
+    // the same track can sit in it twice — so queue rows go by index and
+    // everything else by track id. Either way the tracks move to the front of the
+    // queue in the order given; nothing they were sitting behind is disturbed.
     function playRows(rows, trackIds) {
         // Playing is never a deselect, whichever way it was asked for — this
         // also covers the artwork button, which takes its own click and never
@@ -884,8 +887,19 @@ Item {
         playerVM.playCollection(entriesFor(listVM.trackIds()), -1, shuffled)
     }
 
+    // This list from one of its rows on. It names no order, so it leaves the
+    // shuffle switch alone. Every row has to be a track in the library, because
+    // trackIds() leaves out one that is not and the rows would no longer match.
+    function playFrom(row) {
+        deselectTimer.stop()
+        playerVM.playCollection(entriesFor(listVM.trackIds()), row, null)
+        rowActivated(row, listVM.trackIdAt(row))
+    }
+
+    // What a double-click or a row's own play button does.
     function playRow(row, trackId) {
-        playRows([row], trackId > 0 ? [trackId] : [])
+        if (playsAsCollection) playFrom(row)
+        else playRows([row], trackId > 0 ? [trackId] : [])
     }
 
     property string _menuContentType: "track"
@@ -919,6 +933,12 @@ Item {
     function _rowsForMenu() {
         return _menuRows.length > 0 ? _menuRows
                                     : (_menuRow >= 0 ? [_menuRow] : [])
+    }
+
+    // Where the right-clicked row is by now, or -1 if it has gone. An import can
+    // put songs above it while the menu is open.
+    function _rowForMenu() {
+        return listVM && listVM.uidAt(_menuRow) === _menuUid ? _menuRow : _rowOfUid(_menuUid)
     }
 
     // Only rows that are actually in the library. Import candidates carry no id
@@ -2971,10 +2991,22 @@ Item {
         objectName: "trackContextMenu"
 
         ActionMenuItem {
+            text: "Play from here"
+            iconName: "play"
+            visible: root._offersList
+            height: visible ? implicitHeight : 0
+            onTriggered: {
+                var row = root._rowForMenu()
+                if (row >= 0) root.playFrom(row)
+            }
+        }
+
+        ActionMenuItem {
             text: root._idsForMenu().length > 1
                   ? "Play " + root._idsForMenu().length + " tracks"
-                  : (root.mode === "queue" ? "Play" : "Play now")
-            iconName: "play"
+                  : root._offersList ? "Play only this song"
+                  : root.mode === "queue" ? "Play" : "Play now"
+            iconName: root._offersList ? "note" : "play"
             enabled: root._menuTrackId > 0 || root.mode === "queue"
             onTriggered: root.playRows(root._rowsForMenu(), root._idsForMenu())
         }
@@ -3204,6 +3236,11 @@ Item {
             root.copied(String(action.value));
         }
     }
+
+    // Whether the menu has to tell the list from the song. A selection is played
+    // as it is, without the rest.
+    readonly property bool _offersList:
+        playsAsCollection && _menuTrackId > 0 && _idsForMenu().length === 1
 
     // How many selected rows the import list would actually give up — the
     // selection, less the row being written right now, which Remove leaves

@@ -1,6 +1,6 @@
 # Build shuffle and repeat
 
-> **Status: phases 1 to 4 are done (2026-12-21).** Phase 5 is next. Update the table under [The phases](#the-phases) as each one lands.
+> **Status: phases 1 to 5 are done (2026-12-22).** Phase 6 is next. Update the table under [The phases](#the-phases) as each one lands.
 
 Read this if you are implementing shuffle, repeat or Autoplay in Kroma Player.
 
@@ -14,7 +14,7 @@ Read this if you are implementing shuffle, repeat or Autoplay in Kroma Player.
 | 2. Switches and saved state | Nothing new on screen except one setting | Done |
 | 3. Player bar | Shuffle and repeat work | Done |
 | 4. Queue panel | The queue shows *Up next* and what follows it | Done |
-| 5. Playing from lists | Double-clicking a song plays the album from there | |
+| 5. Playing from lists | Double-clicking a song plays the album from there | Done |
 | 6. Desktop controls and documentation | Media widgets show both switches | |
 | 7. Better shuffle | Artists and albums are spread out | |
 | 8. Autoplay | Music can continue when the queue ends | |
@@ -187,20 +187,24 @@ From here a real collection exists, so *Add to queue* starts using its new place
 
 ## 5. Playing from lists
 
+**Done on 2026-12-22.** The property is `playsAsCollection` in `gui/components/tracks/TrackTable.qml`, and `playFrom()` beside it does the work.
+
 **Goal:** a song chosen in an album plays the album from there.
 
 1. In `gui/components/tracks/TrackTable.qml`, add a property saying that this list plays as a collection. Turn it on for the album, artist, playlist and Songs pages. Leave it off for Search, History and Import.
-2. On those pages, a double-click or a press on the artwork's play button calls `playCollection` with the row number. Use the row, not the track id, because a playlist can hold the same song twice. Double-clicking in Songs still opens the editor.
-3. Update the right-click menu there: *Play from here*, *Play only this song*, *Play next*, *Add to queue*. A selection keeps *Play 3 tracks*, which plays only those.
+2. On those pages, a double-click or a press on the artwork's play button calls `playCollection` with the row number. Use the row, not the track id, in case a list holds the same song twice. Kroma itself never adds a song to a playlist twice, so today only a changed database can. Double-clicking in Songs still opens the editor.
+3. Update the right-click menu there: *Play from here*, *Play only this song*, *Play next*, *Add to queue*. A selection keeps *Play 3 tracks*, which plays only those. *Play from here* looks up where the song is when it is chosen, because an import can add songs above it while the menu is open.
 4. Point *Play* on album, artist and playlist cards at `playCollection`. The code is in `gui/components/library/LibraryEntityView.qml` and `gui/components/library/LibraryCollectionMenu.qml`. Home's cards already do this since phase 3. Several albums played together form one collection, headed "Next from your selection".
-5. Delete `replaceQueueAndPlayEntries()` and update the tests that call it. Keep `playEntries()` for one-off songs.
+5. Delete the old play action that threw the whole queue away, and update the tests that call it. Keep `playEntries()` for one-off songs.
 6. Check that the song you chose counts as a direct play and the rest as context, so Home's recommendations keep their meaning. `playCollection` does this since phase 2.
 
 One change to know about: *Play* on a card used to put the album in front of whatever was queued. It now replaces the old album. Your *Up next* songs stay.
 
+**Tests:** `tests/test_play_from_lists.py` clicks its way through each page and card in the real window.
+
 **Done when**
-- [ ] Double-clicking the second copy of a repeated song in a playlist continues from the second copy.
-- [ ] Playing a single song from Search returns to the album afterwards.
+- [x] Double-clicking the second copy of a repeated song in a playlist continues from the second copy. Checked with a copy written straight into a test database.
+- [x] Playing a single song from Search returns to the album afterwards.
 
 ## 6. Desktop controls and documentation
 

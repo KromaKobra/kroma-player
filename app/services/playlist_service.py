@@ -65,7 +65,7 @@ class PlaylistService:
         return self.playlist_repo.get_tracks(playlist_id)
 
     def get_track_ids(self, playlist_id: int) -> List[int]:
-        """Return a playlist's ordered track ids (for replace-queue-and-play)."""
+        """Return a playlist's track ids, in order."""
         return self.playlist_repo.get_track_ids(playlist_id)
 
     def get_playlist(self, playlist_id: int) -> Optional[Playlist]:

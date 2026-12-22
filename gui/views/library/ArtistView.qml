@@ -144,6 +144,7 @@ Item {
         sideMargin: root.docked ? theme.metrics.spacing : theme.metrics.spacingHuge
 
         mode: "library"
+        playsAsCollection: true
         listVM: artistTracks
         active: root.active
         docked: root.docked

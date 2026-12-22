@@ -83,7 +83,7 @@ I ran the current `QueueManager` to confirm the first four.
 
 | Today | Why it matters |
 | --- | --- |
-| Shuffle and Play both call `replaceQueueAndPlayEntries()`, which replaces the whole queue | Songs you queued by hand are deleted. The song that was playing is not put in history, so Previous cannot return to it |
+| Shuffle and Play both replace the whole queue | Songs you queued by hand are deleted. The song that was playing is not put in history, so Previous cannot return to it |
 | *Add to queue* puts a song at the very end | During an 800-song shuffle it lands at position 801, so you will probably never hear it |
 | Double-clicking a song in an album plays only that song | With an empty queue, the music stops after one song. There is no collection to shuffle or repeat |
 | When the last song ends, the queue is empty | Nothing is left to repeat |

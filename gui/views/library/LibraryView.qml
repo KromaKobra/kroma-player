@@ -89,6 +89,7 @@ Item {
         sourceType: "library"
         mode: "library"
         activationAction: "edit"
+        playsAsCollection: true
         gridAvailable: true
         gridMode: ViewPrefs.songGrid
         tileSize: ViewPrefs.songTileSize
