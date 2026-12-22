@@ -668,16 +668,30 @@ queue. History, `shuffle` and `repeatMode` are kept either way.
 
 ### `queueVM` — the play queue
 
-List model. Property: `count`.
+List model. Row 0 is the current track. After it come the *up next* rows, and then
+what is left of the album or playlist being played.
+
+| Property | Meaning |
+|---|---|
+| `count` | How many rows there are. |
+| `upNextCount` | How many of them are up next: rows `1` to `upNextCount`. |
+| `restCount` | How many follow those. |
+| `collectionName` | What the following rows are from, such as an album's name. It changes when the album is renamed. Empty if it has no name or was deleted. |
+| `ending` | What follows the last row: `"stop"`, `"repeat"` or `"reshuffle"`. |
+
+All but `count` notify through `parts_changed`. A queue built by hand is one plain
+list, so there both counts are 0 and the name is empty.
 
 | Slot | Effect |
 |---|---|
-| `appendEntries(entries)` | Add to the end of the queue. |
+| `appendEntries(entries)` | Add after the other *up next* rows. In a queue built by hand, add to the end. |
 | `insertNextEntries(entries)` | Insert at position 1, in order — plays after the current track. |
 | `removeSelected()` | |
 | `removeAtRows(rows)` | Remove a named set of rows, whatever is selected. |
 | `clearAll()` | Empty the queue. One model reset, not a removal per row. |
+| `clearUpNext()` | Remove what was added by hand. The current track and the album or playlist stay. |
 | `moveRows(rows, to)` | Move a set of rows so they land contiguously at `to`, in their own order. |
+| `upNextAfterMove(rows, to)` | What `upNextCount` would be after `moveRows(rows, to)`. Changes nothing. |
 | `setSelectedExclusive(uid)` · `setSelectedMultiple(uids)` · `clearSelection()` · `selectedUids()` · `selectedRows()` · `selectedTrackIds()` | Selection. |
 | `uidAt(row)` · `trackIdAt(row)` | Row identity. |
 | `trackIds()` | Every library id in the list, in display order. |
@@ -699,6 +713,15 @@ out**. That is the only phrasing that stays unambiguous when the selection
 straddles the drop point: "row 4" means two different things before and after
 three rows above it have been lifted, whereas "fourth of what is left" does not
 move under you. So `moveRows([2, 5, 6], 3)` puts those three at rows 3, 4 and 5.
+
+A moved row takes on the part it lands in. Dropped exactly on the line between two
+parts, a block keeps the part its first row came from. Ask `upNextAfterMove` with
+the same arguments to show where a drag would end up, rather than working the rule
+out again in a view.
+
+`clearUpNext` can move rows as well as remove them. A song of the album can be in
+up next because it was skipped or wanted sooner. That one goes back to its place
+in the album, so the album never loses a song.
 
 Queue row 0 stays put while `playerVM.has_current_track`. It is the track that is
 playing, and taking it out or moving anything on top of it would leave the audio

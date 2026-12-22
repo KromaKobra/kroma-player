@@ -81,6 +81,7 @@ have to have kept a reference to a deleted row.
 | `TrackQuery._on_track_deleted()` | deleted | As for added: the id vector itself is stale |
 | `QueueViewModel._on_track_deleted()` | deleted | Removes every row showing that track, with proper `beginRemoveRows` bracketing |
 | `HistoryViewModel._on_track_deleted()` | deleted | The same |
+| `QueueViewModel._on_renamed()` | `album`, `artist` and `playlist` updated and deleted | Looks up again what the album or playlist being played is called |
 | `PlayerViewModel._on_track_deleted()` | deleted | If it was the playing track, loads the next queue row, or stops when there is none. It calls `QueueViewModel.drop_track()` first, which is safe to do twice, so it does not matter which of the two hears the event first |
 | `SearchViewModel._on_track_deleted()` | deleted | Removes the row from **both** result states — database and web — because switching sources back must not resurrect it |
 | `PlaylistTracksViewModel._on_track_deleted()` | deleted | Removes it from the open playlist's id vector |

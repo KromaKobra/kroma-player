@@ -52,7 +52,7 @@ from random import Random
 from typing import Iterable, Optional
 
 from app.queue import snapshot as snapshots
-from app.queue.entries import saved_entry
+from app.queue.entries import saved_entry, shared_source
 from app.queue.order import mix
 
 
@@ -135,6 +135,9 @@ class QueueManager:
         self._pass: int = 0                 # never reused, so history can tell passes apart
         self._next_position: int = 0
         self._hand_built: bool = False
+        # Where it came from. Kept, because a track dragged in from elsewhere
+        # does not change which album is playing.
+        self._source: tuple[str, int] = ("", -1)
 
         self._shuffle: bool = False
         self._repeat: str = "off"
@@ -227,9 +230,25 @@ class QueueManager:
 
     def has_next(self) -> bool:
         """Whether moving on leads to a track, rather than to the end."""
-        if self._up_next or self._rest:
-            return True
+        return bool(self._up_next or self._rest) or self.starts_again()
+
+    def starts_again(self) -> bool:
+        """Whether the end of the queue leads back to its beginning."""
         return self._current is not None and self._repeat != "off" and bool(self._order)
+
+    @property
+    def hand_built(self) -> bool:
+        """Whether this is one plain list somebody put together, not an album."""
+        return self._hand_built
+
+    @property
+    def source(self) -> tuple[str, int]:
+        """Where the collection came from, as ``shared_source()`` puts it."""
+        return self._source
+
+    def part_sizes(self) -> tuple[int, int]:
+        """How many tracks are in up next, and how many of the collection follow."""
+        return len(self._up_next), len(self._rest)
 
     def known_ids(self) -> set[int]:
         """Every track in here, whether or not anybody can see it."""
@@ -283,6 +302,7 @@ class QueueManager:
         self._heard = set()
         self._next_position = len(songs)
         self._hand_built = hand_built
+        self._source = shared_source(songs)
 
     def _clear(self) -> None:
         self._begin([], hand_built=False)
@@ -471,6 +491,33 @@ class QueueManager:
             self._clear()
         return rows
 
+    def clear_up_next(self) -> tuple[list[int], list[tuple[int, int]]]:
+        """Empty up next, so the collection goes on as if nothing had cut in.
+
+        What was added goes. A song of the collection goes back into it, where
+        its own order puts it: an album should not lose a song because somebody
+        skipped it or wanted it sooner.
+
+        Returns the rows that went, ascending, and the steps that then take the
+        others back, each indexed against the list the step before it left.
+        """
+        gone = [row for row, e in enumerate(self._up_next, 1) if not self._is_ours(e)]
+        self._discard(gone)
+
+        place = {position: i for i, position in enumerate(self._order)}
+        steps = []
+        while self._up_next:
+            row = len(self._up_next)
+            entry = self._up_next.pop()
+            entry.pop("interrupted", None)
+            after = place[entry["position"]]
+            slot = next((i for i, e in enumerate(self._rest)
+                         if place[e["position"]] > after), len(self._rest))
+            self._rest.insert(slot, entry)
+            if slot:
+                steps.append((row, row + slot))
+        return gone, steps
+
     def _discard(self, rows: list[int]) -> None:
         lifted = self._lift(rows)
         self._queue_selected -= {e["uid"] for e in lifted}
@@ -532,8 +579,7 @@ class QueueManager:
         rows = self._editable(rows)
         if not rows:
             return []
-        first = 1 if self.loaded else 0
-        to = max(first, min(int(to), len(self) - len(rows)))
+        first, to = self._landing(rows, to)
         steps = self._walk(rows, to)
         if not steps:
             return []
@@ -543,19 +589,56 @@ class QueueManager:
         if not self.loaded:
             head, self._current = self._current, None
             head.pop("interrupted", None)
-            part = self._rest if self._is_ours(head) and not self._up_next else self._up_next
+            part = self._up_next if self._heads_up_next(head) else self._rest
             part.insert(0, head)
         self._drop_block([row - first for row in rows], to - first)
         if not self.loaded:
             self._seat_next()
         return steps
 
+    def up_next_after_move(self, rows: Iterable[int], to: int) -> int:
+        """How many tracks up next would hold if :meth:`move_rows` did this.
+
+        So that a drag can show which part it would end in before it is let go.
+        """
+        size = len(self._up_next)
+        rows = self._editable(rows)
+        if not rows:
+            return size
+        first, to = self._landing(rows, to)
+        if not self._walk(rows, to):
+            return size
+
+        if not self.loaded:
+            size += self._heads_up_next(self._current)
+        line = size - sum(row - first < size for row in rows)
+        joins = self._joins_up_next(to - first, line, rows[0] - first < size)
+        size = line + len(rows) if joins else line
+        # And with nothing loaded, whatever ends up first is the current track.
+        return size if self.loaded else max(0, size - 1)
+
+    def _landing(self, rows: list[int], to: int) -> tuple[int, int]:
+        """The first row a move may use, and *to* kept within reach."""
+        first = 1 if self.loaded else 0
+        return first, max(first, min(int(to), len(self) - len(rows)))
+
+    def _heads_up_next(self, current: dict) -> bool:
+        """Which part a current track that is not loaded is the first row of."""
+        return bool(self._up_next) or not self._is_ours(current)
+
+    @staticmethod
+    def _joins_up_next(to: int, line: int, from_up_next: bool) -> bool:
+        """Which part a block dropped at *to* lands in. The rest begins at *line*.
+
+        It takes on the part around it. Exactly on the line it could be either,
+        and it keeps the one its first row came from.
+        """
+        return to < line or (to == line and from_up_next)
+
     def _drop_block(self, rows: list[int], to: int) -> None:
         """Lift rows out of what is waiting and set them down at *to*.
 
-        Row numbers here start below the current track. The block takes on the
-        part it lands in. Exactly on the line between the two it could be
-        either, and it keeps the one its first row came from.
+        Row numbers here start below the current track.
         """
         from_up_next = rows[0] < len(self._up_next)
         first = 0 if self._current is None else 1
@@ -564,7 +647,7 @@ class QueueManager:
             entry.pop("interrupted", None)
 
         line = len(self._up_next)
-        if to < line or (to == line and from_up_next):
+        if self._joins_up_next(to, line, from_up_next):
             self._up_next[to:to] = block
             return
 
@@ -928,6 +1011,7 @@ class QueueManager:
         return {
             "version": snapshots.VERSION,
             "songs": [saved_entry(self._songs[p]) for p in self._order],
+            "source": list(self._source),
             "unshuffled": [index[p] for p in self._unshuffled],
             "resume": self._resume,
             "heard": sorted(index[p] for p in self._heard),
@@ -950,6 +1034,7 @@ class QueueManager:
 
         self._clear()
         self._begin([self._tag(entry) for entry in saved["songs"]], saved["handBuilt"])
+        self._source = saved["source"]
         self._shuffle = saved["shuffle"]
         self._unshuffled = saved["unshuffled"]
         self._resume = saved["resume"]

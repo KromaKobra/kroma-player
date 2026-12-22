@@ -1,6 +1,6 @@
 # Build shuffle and repeat
 
-> **Status: phases 1 to 3 are done (2026-12-21).** Phase 4 is next. Update the table under [The phases](#the-phases) as each one lands.
+> **Status: phases 1 to 4 are done (2026-12-21).** Phase 5 is next. Update the table under [The phases](#the-phases) as each one lands.
 
 Read this if you are implementing shuffle, repeat or Autoplay in Kroma Player.
 
@@ -13,7 +13,7 @@ Read this if you are implementing shuffle, repeat or Autoplay in Kroma Player.
 | 1. Queue core | Nothing, apart from two bugs fixed | Done |
 | 2. Switches and saved state | Nothing new on screen except one setting | Done |
 | 3. Player bar | Shuffle and repeat work | Done |
-| 4. Queue panel | The queue shows *Up next* and what follows it | |
+| 4. Queue panel | The queue shows *Up next* and what follows it | Done |
 | 5. Playing from lists | Double-clicking a song plays the album from there | |
 | 6. Desktop controls and documentation | Media widgets show both switches | |
 | 7. Better shuffle | Artists and albums are spread out | |
@@ -168,16 +168,22 @@ From here a real collection exists, so *Add to queue* starts using its new place
 **Goal:** the panel explains what will play and why.
 
 1. Give `QueueViewModel` the number of songs in each part, the collection's name, and a slot to clear *Up next*. Look the name up by type and id, and refresh it when an album, artist or playlist is renamed. If it was deleted, use "Next".
-2. In `gui/views/playback/QueueView.qml`, add the *Up next* and *Next from …* dividers. **Draw them over the gap between two rows. Do not add rows or change row heights.** The drag code in `gui/components/tracks/TrackTable.qml` multiplies row numbers by one fixed height, and five other lists share it. Rows are 58 px tall around 42 px artwork, which leaves a 16 px gap for a thin line and a small label.
+2. In `gui/views/playback/QueueView.qml`, add the *Up next* and *Next from …* dividers. **Do not add rows or change row heights.** The drag code in `gui/components/tracks/TrackTable.qml` multiplies row numbers by one fixed height, and five other lists share it. The first version squeezed them into the 16 px between two rows' artwork, which was too cramped. `TrackTable` now opens a 40 px gap for each: the list still counts equal rows, and every row below a gap is drawn lower. A selection does not run across a gap.
 3. While a drag is in progress, move the divider to where it would end up if the song were dropped now.
 4. Use the table's existing `listFooter` for the line at the end: "Ends here", "Then starts again" or "Then reshuffles and starts again".
 5. Turn *Clear* into a two-item menu when *Up next* has songs. *Clear everything* keeps today's confirmation.
+6. Fix the blank rows that appear when a song is added while you are scrolled past the end of *Up next*. This is a fault in Qt's list. Phase 1 made it easy to reach, because *Add to queue* now inserts in the middle.
 
-**Tests:** dividers with each part empty and full, in the narrow docked panel, after scrolling, and during a drag in each direction across a divider.
+**Tests:** `tests/test_queue_panel.py` covers dividers with each part empty and full, in the narrow docked panel, after scrolling, during a drag in each direction across a divider, and with songs selected on both sides of one. It checks every frame, so a divider that jumps and comes back counts as a failure. The rules behind it are in `tests/test_queue_rules.py`.
 
 **Done when**
-- [ ] The dividers always sit between the right two rows.
-- [ ] Every other song list looks and drags exactly as before.
+- [x] The dividers always sit between the right two rows.
+- [x] Every other song list looks and drags exactly as before. Checked by comparing pictures of the Songs, album, artist, playlist and Search pages with the version before, including a drag in a playlist. All were identical.
+
+**Good to know for later phases**
+- `QueueManager.source` records where the collection came from when it starts, and is saved with the queue. Songs from several albums already give "Next from your selection", which phase 5 needs.
+- *Clear Up next* removes what was added. A song of the album that was skipped or moved up goes back to its place in the album, so repeat does not lose it.
+- Phase 8 needs a third divider. Add another `RowDivider` in `QueueView.qml`, its row to `headingsFor()` and `gapsFor`, and one more line to the `ending` texts.
 
 ## 5. Playing from lists
 

@@ -27,6 +27,18 @@ Item {
     readonly property bool showingHistory: toggle.currentIndex === 1
     readonly property var activeVM: showingHistory ? historyVM : queueVM
 
+    // The first row of each part that gets a heading, or 0 for one that does not.
+    // *move* is a drag that has not been let go: where they would be if it were.
+    // Both at once, so that nothing sees the first change without the second.
+    function headingsFor(move) {
+        if (showingHistory)
+            return { upNext: 0, rest: 0 }
+        var upNext = move ? queueVM.upNextAfterMove(move.rows, move.to) : queueVM.upNextCount
+        var rest = queueVM.upNextCount + queueVM.restCount - upNext
+        return { upNext: upNext > 0 ? 1 : 0, rest: rest > 0 ? 1 + upNext : 0 }
+    }
+    readonly property var headings: headingsFor(table.pendingMove)
+
     ViewHeader {
         id: header
         anchors.top: parent.top
@@ -50,6 +62,8 @@ Item {
         }
 
         C.Button {
+            id: clearButton
+            objectName: "clearQueue"
             anchors.verticalCenter: parent.verticalCenter
             text: root.compact ? "" : "Clear"
             iconName: "trash"
@@ -57,7 +71,8 @@ Item {
             Accessible.name: "Clear the queue"
             flat: true
             visible: !root.showingHistory && table.count > 0
-            onClicked: confirmClear.open()
+            // With nothing up next the two would be the same thing.
+            onClicked: queueVM.upNextCount > 0 ? clearMenu.open() : confirmClear.open()
         }
     }
 
@@ -85,9 +100,58 @@ Item {
         emptyText: root.showingHistory
                    ? "Nothing played yet"
                    : "Your queue is empty — find something in Search or Library"
+        listFooter: root.showingHistory || count === 0 ? null : ending
+        gapsFor: move => {
+            var found = root.headingsFor(move)
+            return [found.upNext, found.rest].filter(row => row > 0)
+        }
         onGenerateBackingRequested: function (ids) { root.generateBackingRequested(ids) }
         onEditTrackRequested: function (id) { root.editTrackRequested(id) }
         onCopied: toast.show("Copied to clipboard", false)
+    }
+
+    RowDivider {
+        objectName: "upNextDivider"
+        table: table
+        row: 1
+        text: "Up next"
+        shown: root.headings.upNext > 0
+    }
+
+    RowDivider {
+        objectName: "restDivider"
+        table: table
+        row: root.headings.rest
+        text: queueVM.collectionName !== "" ? "Next from " + queueVM.collectionName : "Next"
+        shown: root.headings.rest > 0
+    }
+
+    Component {
+        id: ending
+        Item {
+            width: table.width
+            height: 44
+            // The list moves this at once, and the rows take a moment to clear
+            // the space it moves into.
+            readonly property real place: table.footerY
+            onPlaceChanged: appear.restart()
+
+            NumberAnimation on opacity {
+                id: appear
+                from: 0
+                to: 1
+                duration: theme.motion.duration
+                easing.type: Easing.InCubic
+            }
+
+            C.Label {
+                objectName: "queueEnding"
+                anchors.centerIn: parent
+                text: ({ stop: "Ends here", repeat: "Then starts again",
+                         reshuffle: "Then reshuffles and starts again" })[queueVM.ending]
+                textStyle: "fine"
+            }
+        }
     }
 
     // A track finishing takes row 0 out of the queue, and that is a removal the
@@ -101,6 +165,27 @@ Item {
         target: queueVM
         function onAdvance_removed(uid) {
             table.markAdvanceRemoved(uid)
+        }
+    }
+
+    S.Menu {
+        id: clearMenu
+        objectName: "clearMenu"
+        parent: clearButton
+        x: parent.width - width
+        y: parent.height + theme.metrics.spacingTiny
+        transformOrigin: Item.TopRight
+
+        ActionMenuItem {
+            text: "Clear Up next"
+            iconName: "queue"
+            onTriggered: queueVM.clearUpNext()
+        }
+        ActionMenuItem {
+            text: "Clear everything"
+            iconName: "trash"
+            styleName: "dangerMenuItem"
+            onTriggered: confirmClear.open()
         }
     }
 

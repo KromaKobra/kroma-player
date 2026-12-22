@@ -123,6 +123,12 @@ the whole list in its own order; nothing in QML shuffles. A queue built only by
 adding songs is a hand-built collection: one plain list, where adding goes to the
 end.
 
+`QueueViewModel` tells a view where the parts are: `upNextCount`, `restCount`,
+`collectionName` and `ending`. It looks again after every change to the rows. Two
+changes move no row, so `PlayerViewModel` calls `refresh_parts()` for those: a new
+repeat mode, and playing rows that were already at the front. The queue page draws
+its headings from these with `RowDivider`, in gaps that `TrackTable.gapsFor` opens.
+
 ### History is the back-stack
 
 There is no separate previous stack to keep in sync:
@@ -353,6 +359,7 @@ reimplement the logic on the MPRIS side**; it is a mirror.
 | `tests/test_queue_session.py` | What comes back after a restart |
 | `tests/test_activity_playback.py` | Repeat, shuffle and `playCollection()` through the player, and what listening history records |
 | `tests/test_player_bar.py` | The shuffle and repeat buttons, their keys, and Play and Shuffle on every page, in the real window |
+| `tests/test_queue_panel.py` | The queue page's headings, the line at its end, and Clear, in the real window |
 | `tests/test_queue_playback.py` | Loading, advancing, previous-as-back-stack |
 | `tests/test_queue_removal.py`, `tests/test_queue_dismiss.py` | Removal, and what happens to selection |
 | `tests/test_audio_device.py` | `resolve_output_device()` when the saved device has gone |

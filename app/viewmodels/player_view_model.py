@@ -253,6 +253,8 @@ class PlayerViewModel(QObject):
         self.queue_manager.set_repeat(value)
         self._settings.repeat_mode = value
         self.repeat_mode_changed.emit()
+        if self._queue_vm:
+            self._queue_vm.refresh_parts()
         self._refresh_can_go_next()
 
     shuffle = Property(bool, _get_shuffle, _set_shuffle, notify=shuffle_changed)
@@ -628,6 +630,7 @@ class PlayerViewModel(QObject):
             if mutation.queue_reset:
                 self._queue_vm.notify_reset()
             self._queue_vm.refresh_selection()
+            self._queue_vm.refresh_parts()
 
         if self._history_vm:
             if mutation.history_removed_index is not None:

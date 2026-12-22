@@ -12,9 +12,9 @@ sitting in both is read once.
 from __future__ import annotations
 
 import logging
-from typing import Optional
+from typing import Callable, Mapping, Optional
 
-from PySide6.QtCore import QModelIndex, Signal, Slot
+from PySide6.QtCore import Property, QModelIndex, Signal, Slot
 
 from app.events.event_bus import EventBus
 from app.library.list_model import TrackListModel
@@ -23,6 +23,9 @@ from app.library.selection import QueueManagerSelection
 from app.queue.queue_manager import QueueManager
 
 logger = logging.getLogger(__name__)
+
+# What a collection is called when it is not an album, an artist or a playlist.
+_PLACES = {"library": "Songs", "search": "your search", "mixed": "your selection"}
 
 
 class QueueViewModel(TrackListModel):
@@ -42,17 +45,95 @@ class QueueViewModel(TrackListModel):
     # Emitted *before* the row goes, since `uidAt` cannot answer afterwards.
     advance_removed = Signal(int)  # uid
 
+    # One signal for the four properties below. They move together: a track that
+    # changes parts changes both counts, and a new album all of them.
+    parts_changed = Signal()
+
     def __init__(
         self,
         queue_manager: QueueManager,
         event_bus: EventBus,
         row_cache: Optional[TrackRowCache] = None,
         parent=None,
+        names: Optional[Mapping[str, Callable[[int], Optional[str]]]] = None,
     ) -> None:
+        """``names`` finds what an album, artist or playlist is called, by its id."""
         super().__init__(row_cache, QueueManagerSelection(queue_manager, history=False), parent)
         self._mgr = queue_manager
+        self._names = dict(names or {})
+        self._source: Optional[tuple[str, int]] = None
+        self._name = ""
+        self._parts = (0, 0, "", "")
         event_bus.subscribe("track.deleted", self._on_track_deleted)
+        for kind in self._names:
+            for action in ("updated", "deleted"):
+                event_bus.subscribe(f"{kind}.{action}", self._on_renamed)
         self._pull()
+        self.refresh_parts()
+        for changed in (self.rowsInserted, self.rowsRemoved, self.rowsMoved, self.modelReset):
+            changed.connect(self.refresh_parts)
+
+    # ------------------------------------------------------------------
+    # The parts of the queue
+    # ------------------------------------------------------------------
+
+    @Property(int, notify=parts_changed)
+    def upNextCount(self) -> int:  # noqa: N802
+        """How many rows after the current one are up next.
+
+        None in a queue built by hand. That is one plain list to whoever built
+        it, whatever the manager keeps apart inside it.
+        """
+        return self._parts[0]
+
+    @Property(int, notify=parts_changed)
+    def restCount(self) -> int:  # noqa: N802
+        """How many rows after those are what is left of the album or playlist."""
+        return self._parts[1]
+
+    @Property(str, notify=parts_changed)
+    def collectionName(self) -> str:  # noqa: N802
+        """What those rows are from. Empty when it has no name, or no longer exists."""
+        return self._parts[2]
+
+    @Property(str, notify=parts_changed)
+    def ending(self) -> str:
+        """What follows the last row: "stop", "repeat" or "reshuffle"."""
+        return self._parts[3]
+
+    @Slot("QVariantList", int, result=int)
+    def upNextAfterMove(self, rows: list, to: int) -> int:  # noqa: N802
+        """What ``upNextCount`` would be after ``moveRows(rows, to)``."""
+        if self._mgr.hand_built:
+            return 0
+        return self._mgr.up_next_after_move([int(row) for row in rows], int(to))
+
+    def refresh_parts(self, *_args) -> None:
+        """Look again at where the parts are, and say so if they have moved.
+
+        Follows every change to the rows by itself. It has to be called after
+        the changes no row shows: repeat, and a row that is played or picked
+        from where it already was.
+        """
+        manager = self._mgr
+        up_next, rest = (0, 0) if manager.hand_built else manager.part_sizes()
+        if self._source != manager.source:
+            self._source = manager.source
+            self._name = self._find_name(*manager.source)
+        ending = "stop" if not manager.starts_again() else (
+            "reshuffle" if manager.shuffle else "repeat")
+        parts = (up_next, rest, "" if manager.hand_built else self._name, ending)
+        if parts != self._parts:
+            self._parts = parts
+            self.parts_changed.emit()
+
+    def _find_name(self, kind: str, content_id: int) -> str:
+        find = self._names.get(kind)
+        return (find(content_id) if find else _PLACES.get(kind)) or ""
+
+    def _on_renamed(self, _what) -> None:
+        self._source = None
+        self.refresh_parts()
 
     # ------------------------------------------------------------------
     # Mirroring the manager
@@ -182,6 +263,18 @@ class QueueViewModel(TrackListModel):
         gone = self._mgr.remove_rows([int(row) for row in rows])
         if gone:
             self._replay_removals(gone)
+
+    @Slot()
+    def clearUpNext(self) -> None:  # noqa: N802
+        """Empty up next and leave the album or playlist to carry on.
+
+        Its own songs go back to their place in it rather than leaving, so this
+        can be some rows going and others moving.
+        """
+        gone, moves = self._mgr.clear_up_next()
+        self._replay_removals(gone)
+        self._replay_moves(moves)
+        self.refresh_parts()
 
     def drop_track(self, track_id: int) -> None:
         """Drop every queue row for a track that has left the library.

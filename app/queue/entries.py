@@ -31,6 +31,19 @@ def saved_entry(value):
     return result
 
 
+def shared_source(entries):
+    """The one place *entries* all came from, as ``(type, id)``.
+
+    The id is -1 for a place without one, such as the Songs page. The type is
+    ``"mixed"`` when they came from different places, and empty when none says.
+    """
+    places = {(entry.get('sourceType'), entry.get('sourceId')) for entry in entries}
+    if len(places) != 1:
+        return ('mixed' if places else '', -1)
+    entry = saved_entry(dict(zip(('sourceType', 'sourceId'), places.pop()), id=0))
+    return entry.get('sourceType', ''), entry.get('sourceId', -1)
+
+
 def saved_entries(values, limit):
     if not isinstance(values, list) or limit <= 0:
         return []

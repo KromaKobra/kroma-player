@@ -99,6 +99,13 @@ Collection tables reuse the track column header/catalog/layout with separate
 `artistCollection`, `albumCollection`, and `playlistCollection` preference keys.
 Index, artwork and name remain pinned; data columns can sort, resize, move and hide.
 
+`tracks/RowDivider` puts a heading in the gap above one row of a `TrackTable`. Give
+it the `table`, the `row`, a `text` and whether it is `shown`. It follows its row when
+the list scrolls or the rows move. The table opens the gap: its `gapsFor` is a function
+that returns the rows with a heading, in ascending order. It is given a drag that has
+not been let go (`{rows, to}`), or null for the list as it is. A click on a gap clears
+the selection, like any empty part of the list.
+
 `TrackTable.activationAction` defaults to `"play"`; Songs sets it to `"edit"`.
 Collection detail tables supply `sourceType`/`sourceId` so playback entries retain
 provenance without tying the playing highlight to a loaded detail page.

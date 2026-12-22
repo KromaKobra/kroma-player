@@ -5,3 +5,5 @@
   compositor: title bar dragging and snapping, maximize, window geometry, native
   frameless behaviour. Ask before running on-screen tests, since they open windows
   on the user's desktop.
+
+Never make git commits. I commit everything. No AI attribution.

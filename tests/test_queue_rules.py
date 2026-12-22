@@ -406,6 +406,72 @@ def test_a_song_dropped_on_the_line_keeps_its_part():
 
     assert ids(mgr) == [1, 102, 101, 103, 2, 3], "101 is still in up next"
 
+    mgr.move_rows([5], 4)                          # 1 | 102 101 103 | 3 2
+    mgr.insert_tracks(songs(104), None)
+    assert ids(mgr) == [1, 102, 101, 103, 104, 3, 2], "and 3 is still in the album"
+
+
+def test_clearing_up_next_leaves_the_album_as_it_was():
+    mgr = album(6)
+    mgr.loaded = True
+    mgr.insert_tracks(songs(101, 102), None)
+    mgr.play_at([5, 6], listened=False)      # 4 and 5 now, 1 was barely heard
+    assert ids(mgr) == [4, 5, 1, 101, 102, 2, 3, 6]
+    mgr.set_selected_multiple(set(uids(mgr)[2:4]))
+    gone, _ = mgr.clear_up_next()
+
+    assert gone == [3, 4], "only what came from outside goes"
+    assert ids(mgr) == [4, 1, 2, 3, 5, 6], "the rest goes back to its place"
+    assert mgr.selected_ids() == {uids(mgr)[1]}
+    assert mgr.clear_up_next() == ([], [])
+
+
+# ------------------------------------------------------- what the parts are
+
+
+def test_a_collection_remembers_where_it_came_from():
+    mgr = QueueManager()
+    assert mgr.source == ("", -1)
+    mgr.play_collection([{"id": i, "sourceType": "album", "sourceId": 7} for i in (1, 2, 3)])
+    assert mgr.source == ("album", 7)
+
+    mgr.loaded = True
+    mgr.insert_tracks([{"id": 9, "sourceType": "search"}], None)
+    mgr.move_rows([1], 3)
+    assert mgr.part_sizes() == (0, 3), "9 joined the album"
+    assert mgr.source == ("album", 7), "which is still the same album"
+    assert reopened(mgr).source == ("album", 7)
+
+
+@pytest.mark.parametrize("entries, source", [
+    ([{"id": 1, "sourceType": "library"}] * 2, ("library", -1)),
+    ([{"id": 1, "sourceType": "album", "sourceId": 7.0}], ("album", 7)),
+    ([{"id": 1, "sourceType": "album", "sourceId": 7},
+      {"id": 1, "sourceType": "album", "sourceId": 8}], ("mixed", -1)),
+    ([{"id": 1, "sourceType": "nonsense", "sourceId": 7}], ("", -1)),
+    ([{"id": 1, "sourceType": "album"}], ("", -1)),
+    (songs(1, 2), ("", -1)),
+])
+def test_what_a_collection_is_said_to_come_from(entries, source):
+    mgr = QueueManager()
+    mgr.play_collection(entries)
+
+    assert mgr.source == source
+
+
+@pytest.mark.parametrize("kept", ["missing", None, "x", ["album"], ["album", True], [7, 7]])
+def test_a_snapshot_without_a_usable_source_works_it_out(kept):
+    mgr = QueueManager()
+    mgr.play_collection([{"id": 1, "sourceType": "artist", "sourceId": 4}])
+    saved = mgr.snapshot()
+    saved["source"] = kept
+    if kept == "missing":
+        del saved["source"]
+    back = QueueManager()
+    back.restore(saved, [])
+
+    assert back.source == ("artist", 4)
+
 
 def test_a_removed_song_does_not_come_back_with_repeat():
     """Rule 8."""
@@ -547,7 +613,7 @@ def act(mgr: QueueManager, rng: Random) -> str:
     first = 1 if mgr.loaded and was else 0
     choices = ["add", "next", "advance", "advance", "advance", "play", "entries",
                "previous", "remove", "drag", "drag", "shuffle", "repeat", "delete",
-               "select", "load", "collection"]
+               "select", "load", "collection", "clear"]
     what = rng.choice(choices)
 
     if what in ("add", "next"):
@@ -602,10 +668,28 @@ def act(mgr: QueueManager, rng: Random) -> str:
         lifted = [u for i, u in enumerate(was) if i not in block]
         to = rng.randint(first, len(lifted)) if len(lifted) >= first else first
         mirror = list(was)
+        before = mgr.snapshot()
+        promised = mgr.up_next_after_move(rows, to)
+        assert mgr.snapshot() == before, "asking is not moving"
         for src, dst in mgr.move_rows(rows, to):
             mirror.insert(dst, mirror.pop(src))
         assert uids(mgr) == lifted[:to] + [was[r] for r in block] + lifted[to:]
         assert mirror == uids(mgr)
+        assert mgr.part_sizes()[0] == promised, "it landed in the other part"
+
+    elif what == "clear":
+        ours = [e["uid"] for e in mgr._up_next if mgr._is_ours(e)]
+        rest = [e["uid"] for e in mgr._rest]
+        album_was = list(mgr._order)
+        gone, steps = mgr.clear_up_next()
+        mirror = [u for i, u in enumerate(was) if i not in gone]
+        for src, dst in steps:
+            mirror.insert(dst, mirror.pop(src))
+        got = uids(mgr)
+        assert got == mirror and got[:1] == was[:1]
+        assert mgr.part_sizes() == (0, len(got[1:]))
+        assert [u for u in got[1:] if u not in ours] == rest, "the album was reordered"
+        assert set(ours) <= set(got) and mgr._order == album_was, "the album lost a song"
 
     elif what == "shuffle":
         picks = [e["uid"] for e in mgr._up_next if not mgr._is_waiting(e)]
@@ -854,3 +938,132 @@ def test_a_view_sees_the_collection_start_again(qt_app, cache, library):
     vm.drop_track(3)
 
     assert view.rows == uids(mgr) and ids(mgr) == [1, 2]
+
+
+# ------------------------------------------------------------ the parts, named
+
+
+@pytest.fixture
+def named(qt_app, cache, library):
+    """An album being played, and the model that says what the parts are called."""
+    class Named:
+        names = {("album", 7): "Discovery", ("playlist", 7): "Morning"}
+        looked_up = []
+        bus = EventBus()
+        mgr = QueueManager()
+
+    def find(kind):
+        def name(content_id):
+            Named.looked_up.append((kind, content_id))
+            return Named.names.get((kind, content_id))
+        return name
+
+    Named.looked_up.clear()
+    Named.mgr.play_collection(
+        [{"id": i, "sourceType": "album", "sourceId": 7} for i in range(1, 6)], start=0)
+    Named.mgr.loaded = True
+    Named.vm = QueueViewModel(Named.mgr, Named.bus, cache, names={
+        kind: find(kind) for kind in ("album", "artist", "playlist")})
+    Named.told = []
+    Named.vm.parts_changed.connect(lambda: Named.told.append(parts(Named.vm)))
+    return Named
+
+
+def parts(vm):
+    return vm.upNextCount, vm.restCount, vm.collectionName, vm.ending
+
+
+def test_the_parts_follow_every_change_to_the_rows(named):
+    vm, mgr = named.vm, named.mgr
+    assert parts(vm) == (0, 4, "Discovery", "stop")
+
+    vm.appendEntries(songs(11, 12))
+    assert parts(vm) == (2, 4, "Discovery", "stop")
+    assert vm.upNextAfterMove([1], 3) == 1
+    vm.moveRows([1], 3)
+    assert parts(vm) == (1, 5, "Discovery", "stop"), "same rows, other part"
+    vm.removeAtRows([1])
+    assert parts(vm) == (0, 5, "Discovery", "stop")
+    vm.insertNextEntries(songs(13))
+    vm.clearUpNext()
+    assert parts(vm) == (0, 5, "Discovery", "stop")
+    vm.clearAll()
+    assert parts(vm) == (0, 0, "", "stop")
+    assert named.told[-1] == (0, 0, "", "stop")
+    assert all(one != other for one, other in zip(named.told, named.told[1:]))
+    assert named.looked_up == [("album", 7)], "it is only looked up when it changes"
+
+
+def test_clearing_up_next_is_shown_as_rows_leaving_and_moving(named):
+    view = Follower(named.vm)
+    named.vm.appendEntries(songs(11, 12))
+    named.vm.notify_played(None, named.mgr.play_at([5], listened=False).queue_moved)
+    assert ids(named.mgr) == [4, 1, 11, 12, 2, 3, 5]
+    named.vm.clearUpNext()
+
+    assert ids(named.mgr) == [4, 1, 2, 3, 5]
+    assert view.rows == uids(named.mgr) and view.resets == 0
+
+
+def test_a_change_no_row_shows_is_still_noticed(named):
+    """Playing the first three rows leaves them where they are, in up next."""
+    mutation = named.mgr.play_at([0, 1, 2], listened=False)
+    assert mutation.queue_moved is None and not mutation.queue_reset
+    named.vm.refresh_parts()
+    assert parts(named.vm) == (2, 2, "Discovery", "stop")
+
+    named.mgr.set_repeat("all")
+    named.vm.refresh_parts()
+    assert named.vm.ending == "repeat"
+    named.mgr.set_shuffle(True)
+    named.vm.notify_reset()
+    assert named.vm.ending == "reshuffle"
+
+
+def test_a_renamed_album_is_called_by_its_new_name(named):
+    named.names = {("album", 7): "Discovery (Remastered)"}
+    named.bus.emit("album.updated", object())
+    assert named.vm.collectionName == "Discovery (Remastered)"
+
+    named.names = {}
+    named.bus.emit("album.deleted", 7)
+    assert named.vm.collectionName == ""
+    assert named.told[-1] == (0, 4, "", "stop")
+
+
+@pytest.mark.parametrize("entry, name", [
+    ({"sourceType": "playlist", "sourceId": 7}, "Morning"),
+    ({"sourceType": "artist", "sourceId": 7}, ""),
+    ({"sourceType": "library"}, "Songs"),
+    ({"sourceType": "search"}, "your search"),
+    ({"sourceType": "home"}, ""),
+    ({}, ""),
+])
+def test_what_a_collection_is_called(named, entry, name):
+    named.mgr.play_collection([dict(entry, id=i) for i in (1, 2)], start=0)
+    named.vm.notify_reset()
+
+    assert named.vm.collectionName == name
+
+
+def test_a_mix_of_albums_is_a_selection(named):
+    named.mgr.play_collection(
+        [{"id": i, "sourceType": "album", "sourceId": i} for i in (1, 2)], start=0)
+    named.vm.notify_reset()
+
+    assert named.vm.collectionName == "your selection"
+
+
+def test_a_hand_built_queue_has_no_parts(named):
+    vm = named.vm
+    vm.clearAll()
+    vm.appendEntries([{"id": i, "sourceType": "album", "sourceId": 7} for i in (1, 2, 3)])
+    named.mgr.play_at([2], listened=False)
+    vm.notify_reset()
+
+    assert named.mgr.part_sizes() == (1, 1), "whatever is kept apart inside it"
+    assert parts(vm) == (0, 0, "", "stop")
+    assert vm.upNextAfterMove([1], 2) == 0
+    named.mgr.set_repeat("all")
+    vm.refresh_parts()
+    assert vm.ending == "repeat"

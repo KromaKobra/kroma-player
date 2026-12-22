@@ -7,6 +7,7 @@ out where it stands:
 
     version       the shape below
     songs         [entry, …]
+    source        [type, id] of the album or playlist the songs are from
     unshuffled    the order to return to when shuffle turns off
     resume        how far into that order playback has got
     heard         the songs finished in this pass
@@ -18,11 +19,13 @@ out where it stands:
     rest          indexes
     history       for each history row, newest first: its index, or null
 
-Repeat is not here, because nothing in the queue depends on it.
+Repeat is not here, because nothing in the queue depends on it. ``source`` only
+names the collection, so one that is missing or damaged is worked out from the
+songs instead.
 """
 from __future__ import annotations
 
-from app.queue.entries import saved_entry
+from app.queue.entries import saved_entry, shared_source
 
 VERSION = 1
 
@@ -32,6 +35,13 @@ _LISTS = ("songs", "unshuffled", "heard", "upNext", "interrupted", "rest", "hist
 def _need(holds: bool, problem: str) -> None:
     if not holds:
         raise ValueError(problem)
+
+
+def _source(value, songs: list[dict]) -> tuple[str, int]:
+    if (isinstance(value, list) and len(value) == 2
+            and isinstance(value[0], str) and type(value[1]) is int):
+        return value[0], value[1]
+    return shared_source(songs)
 
 
 def checked(snapshot) -> dict:
@@ -84,7 +94,8 @@ def checked(snapshot) -> dict:
     _need(type(resume) is int and 0 <= resume <= len(songs), "resume is out of range")
 
     return {
-        "songs": songs, "unshuffled": list(snapshot["unshuffled"]), "resume": resume,
+        "songs": songs, "source": _source(snapshot.get("source"), songs),
+        "unshuffled": list(snapshot["unshuffled"]), "resume": resume,
         "heard": heard, "handBuilt": bool(snapshot.get("handBuilt")),
         "shuffle": bool(snapshot.get("shuffle")),
         "current": current, "upNext": up_next, "rest": rest,

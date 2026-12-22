@@ -243,8 +243,33 @@ else reorders — and then fixed until the button comes back up. Letting go and
 grabbing again is what changes its mind. That is not a rule laid on top of the
 gesture so much as the thing that keeps it simple: a removal displaces no rows and
 a reorder moves no card sideways, so neither half ever has to be talked out of the
-other's territory, and `_shiftFor` and `_cardShiftFor` each answer zero outright in
+other's territory, and `_slotOf` and `_cardShiftFor` each leave a row where it is in
 the mode that is not theirs.
+
+**The queue's headings are not rows.** *Up next* and *Next from Discovery* each lie
+in a gap between two rows, drawn by `RowDivider`. A heading row would break the
+drag, which multiplies row numbers by one row height, and that code is shared by
+every list. A `RowDivider` holds on to the row below it instead of working out its
+place from the row number, because a `ListView` moves its first row about without
+always saying so. During a drag, `TrackTable.pendingMove`
+says where the block would land and `queueVM.upNextAfterMove()` says which part
+that is, so the heading is already in place when the hand lets go.
+
+**The list does not know about the gaps.** To the `ListView` every row is 58 pixels
+tall and touches the next. `TrackTable` then draws each row lower by the gaps above
+it, through the same offset a drag moves it with, so a gap opens and closes as
+smoothly as rows make way for one. Four things follow from it:
+
+- Anything that has to line up with a row adds `gapsAbove(row)` to its place in the
+  list. The mouse needs nothing, because clicks follow the offset.
+- The list hides rows it believes have scrolled off the top, which the gaps may
+  still have on screen. `displayMarginBeginning` keeps those.
+- The footer is wrapped, to sit under the last row as it is drawn.
+- A gap that opens or closes above the view would push every row on screen along.
+  `_keepStill` scrolls the list by as much, and nothing in view moves.
+
+A selection stops at a gap and starts again after it, each side with its own round
+corners (`_shapeOf`).
 
 **Artist chips drag too, and share none of that code.** A track's artists are a
 credit order and the track editor lets you arrange it, but the chips sit in a

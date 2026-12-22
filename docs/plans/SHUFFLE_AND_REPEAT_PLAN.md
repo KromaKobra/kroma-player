@@ -156,7 +156,7 @@ You can still drag any waiting song anywhere. **The part of the queue a song sit
 - Two labelled dividers: *Up next*, and *Next from Discovery* using the real name of the album or playlist. A part with no songs shows no divider, and a hand-built queue shows none.
 - *Up next* also holds a song you skipped away from within three seconds, which is why it is not labelled "Added by you".
 - A line at the end of the list says what happens there: "Ends here", "Then starts again" or "Then reshuffles and starts again". With Autoplay on it says "Then more similar songs".
-- *Clear* offers *Clear Up next* and *Clear everything* when *Up next* has songs. Otherwise it works as it does now.
+- *Clear* offers *Clear Up next* and *Clear everything* when *Up next* has songs. Otherwise it works as it does now. *Clear Up next* removes what you added. A song of the album that you skipped or moved up goes back to its place in the album.
 
 **Song lists.** On album, playlist, artist and Songs pages the right-click menu starts with *Play from here* and *Play only this song*. *Play next* and *Add to queue* keep their names. Search, Home and History keep *Play now*.
 

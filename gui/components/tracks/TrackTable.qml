@@ -307,14 +307,25 @@ Item {
     readonly property int _maxDropRow:
         Math.max(_minDropRow, list.count - _dragRows.length)
 
+    // Where the anchor was drawn when it was grabbed. The anchor and not the head
+    // of the block, because it is the row under the hand: a gap inside the block
+    // closes once it is moved, and that must not pull the anchor away.
+    readonly property real _dragHome:
+        _dragAnchor * rowHeight + _gapsAbove(_gaps, _dragAnchor)
+
+    // And where it would come to rest with the head of the block let go at *to*.
+    function _landing(to) {
+        var gaps = gapsFor ? gapsFor({ rows: _dragRows, to: to }) : []
+        return (to + _anchorK) * rowHeight + _gapsAbove(gaps, to + _anchorK)
+    }
+
     // _dragY, bounded to the travel that keeps the block inside the list, so it
     // meets resistance at either end instead of sliding off one.
     readonly property real _dragYClamped: {
         if (!_dragging)
             return 0
-        var head = _dragAnchor - _anchorK
-        return Math.max((_minDropRow - head) * rowHeight,
-                        Math.min((_maxDropRow - head) * rowHeight, _dragY))
+        return Math.max(_landing(_minDropRow) - _dragHome,
+                        Math.min(_landing(_maxDropRow) - _dragHome, _dragY))
     }
 
     // Where the head of the block lands, indexed against the list with the
@@ -324,13 +335,68 @@ Item {
     //
     // Math.round is what moves the neighbours: crossing a row's midpoint bumps
     // this by one, and every row it passed flips its offset by a whole rowHeight.
+    // Gaps only ever push a landing further down, so the nearest one is that row
+    // or one shortly before it.
     readonly property int _dropDest: {
         if (!_dragging)
             return -1
-        var head = _dragAnchor - _anchorK
-                   + Math.round(_dragYClamped / rowHeight)
-        return Math.max(_minDropRow, Math.min(_maxDropRow, head))
+        var top = _dragHome + _dragYClamped
+        var to = Math.max(_minDropRow, Math.min(_maxDropRow,
+                     Math.round(top / rowHeight) - _anchorK))
+        while (to > _minDropRow && top - _landing(to - 1) < _landing(to) - top)
+            to--
+        return to
     }
+
+    // ------------------------------------------------------ between the rows
+    //
+    // Gaps, for headings to lie in. This table draws no heading itself: see
+    // RowDivider.qml.
+    //
+    // The list underneath knows nothing about them. To the ListView, and to all
+    // the arithmetic in this file, row n is n row heights down. Each row is then
+    // drawn lower by the gaps above it, through the same offset that a drag moves
+    // it with. Rows of different heights would be the obvious alternative, but a
+    // ListView only guesses where those are while they are off screen, and it has
+    // no transition for a gap that opens or closes.
+
+    // Which rows have a gap above them, in ascending order. A function, because a
+    // drag has to know it for places the block has not been put down in: it is
+    // given what moveRows() would be, or null for the list as it stands. Unset in
+    // a list without gaps, which is every list but the queue.
+    property var gapsFor: null
+    property int gapHeight: 40
+
+    readonly property var _gaps: gapsFor ? gapsFor(null) : []
+    readonly property var _shownGaps: gapsFor && pendingMove ? gapsFor(pendingMove) : _gaps
+
+    function _gapsAbove(gaps, row) {
+        var above = 0
+        while (above < gaps.length && gaps[above] <= row)
+            above++
+        return above * gapHeight
+    }
+    // How much lower than its place in the list a row is drawn, for whatever has
+    // to line up with it.
+    function gapsAbove(row) { return _gapsAbove(_shownGaps, row) }
+    // All of them together. Never less than before a drag while it lasts: the end
+    // of the list must not move while a hand is reaching for it.
+    readonly property real gapSpace: Math.max(_gaps.length, _shownGaps.length) * gapHeight
+    // Where the footer is, for one that wants to know when it moves.
+    readonly property real footerY: list.footerItem ? list.footerItem.y + gapSpace : 0
+
+    // The rows' own coordinates. Anything in here scrolls with them.
+    readonly property Item rowLayer: list.contentItem
+    // The object drawing a row, or null when it is too far off screen for one.
+    function rowItem(row) { return list.itemAtIndex(row) }
+    // Those objects may now be drawing other rows.
+    signal scrolled()
+    // Rows came, went or moved, and the rest are on their way to where they go.
+    signal arranged()
+    // The reorder in progress, as moveRows() would be given it if the hand let
+    // go now, and null while there is none.
+    readonly property var pendingMove:
+        _reordering ? ({ rows: _dragRows, to: _dropDest }) : null
 
     // --------------------------------------------------------------- dismiss
     //
@@ -426,27 +492,18 @@ Item {
         return _springing ? _springX : _dragXOffset
     }
 
-    // Where a row sits relative to the slot the view gave it, mid-drag. A plain
-    // function rather than a property because it is per-row; called from a
-    // binding it still captures what it reads, the same way cellText() does.
-    function _shiftFor(index) {
+    // The row number a row would have if the hand let go now, and its own when
+    // there is no reorder.
+    function _slotOf(index) {
         // A removal is not a reorder, so it moves nothing vertically: the block
         // stays on its own rows and the rest of the list sits still.
         if (!_reordering)
-            return 0
+            return index
 
         var m = _dragRows.length
         var k = _dragRows.indexOf(index)
-
-        if (k >= 0) {
-            // A member of the block. On the way down it heads for its final
-            // slot; under the pointer it stacks around the anchor and travels
-            // with it, and that gathering is what makes three scattered rows
-            // read as one object rather than three.
-            if (_dropping)
-                return (_dropDest + k - index) * rowHeight
-            return _dragYClamped + ((_dragAnchor + k - _anchorK) - index) * rowHeight
-        }
+        if (k >= 0)
+            return _dropDest + k
 
         // Everything else is displaced by wherever it ends up once the block is
         // lifted out and put back. Counting the block rows above it first is
@@ -457,7 +514,39 @@ Item {
             if (_dragRows[i] < index)
                 above++
         var rest = index - above
-        return ((rest < _dropDest ? rest : rest + m) - index) * rowHeight
+        return rest < _dropDest ? rest : rest + m
+    }
+
+    // How far a row is drawn from the place the view gave it: the gaps above it,
+    // and mid-drag the rows it has made way for. A plain function rather than a
+    // property because it is per-row; called from a binding it still captures
+    // what it reads, the same way cellText() does.
+    function _shiftFor(index) {
+        // A member of the block. On the way down it heads for its final slot;
+        // under the pointer it stacks around the anchor and travels with it, and
+        // that gathering is what makes three scattered rows read as one object
+        // rather than three.
+        var slot = _slotOf(index)
+        if (_reordering && !_dropping && _dragRows.indexOf(index) >= 0) {
+            var anchor = _slotOf(_dragAnchor)
+            return _dragHome + _dragYClamped - index * rowHeight
+                 + (slot - anchor) * rowHeight + gapsAbove(slot) - gapsAbove(anchor)
+        }
+        return (slot - index) * rowHeight + gapsAbove(slot)
+    }
+
+    // A row's selection shape as it is drawn. The two sides of a gap are not
+    // joined, whatever is selected: each has round corners of its own.
+    function _shapeOf(uid, index) {
+        var shape = _selectionShapes[uid] || 0
+        if (shape > 1 && _shownGaps.length > 0) {
+            var slot = _slotOf(index)
+            if (_shownGaps.indexOf(slot) >= 0)
+                shape &= ~2
+            if (_shownGaps.indexOf(slot + 1) >= 0)
+                shape &= ~4
+        }
+        return shape
     }
 
     // The rows a drag starting on `row` carries: the whole selection when `row`
@@ -928,7 +1017,8 @@ Item {
             return
         // Row 0 sits at content y 0 whether or not there is a header: a header
         // occupies negative content coordinates, which is what originY records.
-        // So this arithmetic needs no adjusting for one.
+        // So this arithmetic needs no adjusting for one. Nor for gaps, which come
+        // to less than the four spare rows it reports at either end.
         var view = gridMode ? songGrid : list
         if (!view)
             return
@@ -1066,6 +1156,109 @@ Item {
         onFinished: root._flashUids = new Set()
     }
 
+    // --------------------------------------------------- changes out of sight
+    //
+    // What happens above the rows on screen leaves those where they are. The
+    // ListView sees to that itself, but for the two things below.
+
+    /* Rows put down among the ones it keeps ready above the view leave a blank
+     * space of their own height behind: it moves the rows before them twice.
+     * Adding to the queue does that to anyone who has scrolled past Up next.
+     * Without those spare rows it has only to count the new ones, so they are let
+     * go until it has.
+     */
+    property bool _unbuffered: false
+
+    // Whether *row* is on screen, or below. If it is above, the way is clear now.
+    function _clearWayTo(row) {
+        var there = list.itemAtIndex(row)
+        if (!there)
+            return false
+        if (there.y + rowHeight > list.contentY)
+            return true
+        _unbuffered = true
+        list.forceLayout()
+        Qt.callLater(_afterChange)
+        return false
+    }
+
+    /* And it knows nothing of the gaps. One that opens or closes up there would
+     * push every row on screen along by its height. If they would all go the same
+     * way, the list is scrolled by that much instead.
+     *
+     * These are the rows on screen before the change, and where. Null between
+     * changes, and empty for one that is not to be hidden.
+     */
+    property var _onScreen: null
+
+    // Where on screen a row is, or will be once the gaps have opened and closed.
+    function _topOf(row) { return row.y + gapsAbove(row.index) - list.contentY }
+
+    function _beforeChange() {
+        if (!gapsFor)
+            return
+        Qt.callLater(_afterChange)
+        if (_onScreen)
+            return
+        _onScreen = []
+        // A row that is let go of has been put where it belongs by hand.
+        if (_dragging || _committing)
+            return
+        var rows = list.contentItem.children
+        for (var i = 0; i < rows.length; i++) {
+            var row = rows[i]
+            if (row.rowUid === undefined || row.index < 0 || row._pooled)
+                continue
+            var top = _topOf(row)
+            if (top > -rowHeight && top < list.height)
+                _onScreen.push({ row: row, uid: row.rowUid, top: top, gaps: gapsAbove(row.index) })
+        }
+    }
+
+    function _afterChange() {
+        list.forceLayout()
+        _unbuffered = false
+        _keepStill()
+        _onScreen = null
+        arranged()
+    }
+
+    function _keepStill() {
+        var rows = (_onScreen || []).filter(function (was) {
+            return was.row.index >= 0 && !was.row._pooled && was.row.rowUid === was.uid
+        })
+        if (list.moving || rows.every(function (was) {
+                return gapsAbove(was.row.index) === was.gaps }))
+            return
+        var by = _topOf(rows[0].row) - rows[0].top
+        var to = list.contentY + by
+        if (to < list.originY || to > list.originY + list.contentHeight - list.height
+                || rows.some(function (was) {
+                    return Math.abs(_topOf(was.row) - was.top - by) > 0.5 }))
+            return
+        list.contentY = to
+        var all = list.contentItem.children
+        for (var i = 0; i < all.length; i++)
+            if (all[i].rowUid !== undefined)
+                all[i].snap()
+    }
+
+    Connections {
+        target: root.listVM
+        ignoreUnknownSignals: true
+        function onRowsAboutToBeInserted(parent, first) {
+            root._beforeChange()
+            // On screen, everything after it is pushed down for all to see.
+            if (root._clearWayTo(first))
+                root._onScreen = []
+        }
+        function onRowsAboutToBeRemoved() { root._beforeChange() }
+        function onRowsAboutToBeMoved(parent, first, last, to, row) {
+            root._beforeChange()
+            root._clearWayTo(row)
+        }
+    }
+
     // ------------------------------------------------------------- departure
 
     /* Name a row that is about to leave under its own steam.
@@ -1133,6 +1326,22 @@ Item {
         }
     }
 
+    // The footer belongs under the last row as it is drawn, which the gaps have
+    // pushed down past where the list believes it ends.
+    Component {
+        id: _footerShell
+        Item {
+            width: list.width
+            height: root.gapSpace + ending.height
+            Loader {
+                id: ending
+                y: root.gapSpace
+                width: parent.width
+                sourceComponent: root.listFooter
+            }
+        }
+    }
+
     LibraryList {
         id: list
         // Named so a test can find the row list itself rather than one of the
@@ -1156,7 +1365,7 @@ Item {
         }
         model: root.listVM
         header: root._sticky ? _headerShell : null
-        footer: root.listFooter
+        footer: root.gapsFor ? _footerShell : root.listFooter
         /* Rows are pooled by LibraryList rather than rebuilt.
          *
          * This delegate is expensive — on the order of fifty QObjects, among
@@ -1182,8 +1391,12 @@ Item {
         // Twelve rows rather than six now that rows are pooled: the buffer's
         // cost used to be paid in construction, so it was kept tight, and with
         // pooling it is a handful of already-built objects held in reserve.
-        cacheBuffer: root._dragging ? Math.round(root.rowHeight * 12 + height * 2)
+        cacheBuffer: root._unbuffered ? 0
+                   : root._dragging ? Math.round(root.rowHeight * 12 + height * 2)
                                     : root.rowHeight * 12
+        // Rows the view believes have scrolled off the top, and hides, can still
+        // be on screen: the gaps draw them lower than it thinks.
+        displayMarginBeginning: root._unbuffered ? 0 : root.gapSpace
 
         // A Flickable must not spend the gesture on scrolling while a row is
         // being dragged out of it.
@@ -1365,10 +1578,12 @@ Item {
         highlightFollowsCurrentItem: false
 
         onContentYChanged: {
+            root.scrolled()
             root._pushVisibleRange()
             if (root.keepPlace && !root._wanted) root.placeMoved()
         }
         onHeightChanged: {
+            root.scrolled()
             root._pushVisibleRange()
             root._settle()
         }
@@ -1511,7 +1726,14 @@ Item {
              */
             property int _lastIndex: -1
             property int rowUid: -1
-            onIndexChanged: if (index >= 0) _lastIndex = index
+            // And where it was drawn, which its index no longer says either.
+            property real _lastShift: 0
+            onIndexChanged: {
+                if (index >= 0)
+                    _lastIndex = index
+                else
+                    _lastShift = rowShift.y
+            }
             onUidChanged: if (uid !== undefined && uid !== null) rowUid = Number(uid)
 
             // Take on the identity of whatever row this object is now serving.
@@ -1536,14 +1758,16 @@ Item {
              * playing. Once per recycled row, which during the fast scroll this
              * pooling exists to make possible is every row on screen.
              *
-             * Held for one turn of the event loop, which is long enough for the
-             * new values to land as facts rather than as transitions.
-             * `Qt.callLater` coalesces on the function it is given, and this one
+             * Raised as the row goes into the pool, because it has its new index
+             * before it is told that it came out. Held for one turn of the event
+             * loop after that, which is long enough for the new values to land as
+             * facts rather than as transitions. `Qt.callLater` coalesces on the function it is given, and this one
              * is the same object every time for a given row, so a reuse storm
              * still queues at most one call per delegate.
              */
             property bool _settling: false
-            function _endSettle() { _settling = false }
+            property bool _pooled: false
+            function _endSettle() { _settling = _pooled }
             readonly property bool leaving: index < 0
             readonly property int rowIndex: index >= 0 ? index : _lastIndex
 
@@ -1572,12 +1796,22 @@ Item {
                 dismissed ? root._dismissedShift[rowUid]
                           : root._cardShiftFor(index)
 
-            // The reorder offset. A Translate rather than a y: a vertical
-            // ListView positions its delegates itself and would overwrite one —
-            // and this has to carry the playing row's accent bar along with the
-            // card, which a shift applied to either alone would not.
+            function _shift() { return index < 0 ? _lastShift : root._shiftFor(index) }
+            // There at once, for a row that was on its way.
+            function snap() {
+                _settling = true
+                rowShift.y = Qt.binding(_shift)
+                _settling = _pooled
+            }
+
+            // The offset for gaps and for a reorder. A Translate rather than a y:
+            // a vertical ListView positions its delegates itself and would
+            // overwrite one — and this has to carry the playing row's accent bar
+            // along with the card, which a shift applied to either alone would
+            // not.
             transform: Translate {
-                y: root._shiftFor(rowItem.index)
+                id: rowShift
+                y: rowItem._shift()
                 Behavior on y {
                     // The anchor row is the one under the cursor and must not
                     // lag it, so it is exempt until the pointer lets go.
@@ -1607,13 +1841,14 @@ Item {
             // interchangeable: a recycled row is never destroyed, so with
             // `reuseItems` on, Component.onDestruction alone would mean this
             // check quietly stopped running in the exact case it names.
-            function _releaseGrip() {
+            function _retire() {
+                _pooled = _settling = true
                 if (root._dragging && root._dragAnchor === rowItem.index)
                     root._endDrag(false)
             }
 
-            Component.onDestruction: _releaseGrip()
-            ListView.onPooled: _releaseGrip()
+            Component.onDestruction: _retire()
+            ListView.onPooled: _retire()
 
             /* Undo what the exit transition wrote, before this object is some
              * other row.
@@ -1633,6 +1868,7 @@ Item {
              * back, not a number.
              */
             ListView.onReused: {
+                _pooled = false
                 _settling = true
                 opacity = 1
                 x = 0
@@ -1644,7 +1880,7 @@ Item {
                 Qt.callLater(_endSettle)
             }
 
-            readonly property int selectionShape: root._selectionShapes[uid] || 0
+            readonly property int selectionShape: root._shapeOf(uid, index)
             readonly property bool selected: selectionShape !== 0
             // This row is one of the ones that just arrived — see `revealAdded`.
             readonly property bool justAdded: root._flashUids.has(uid)

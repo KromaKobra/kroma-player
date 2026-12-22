@@ -268,7 +268,14 @@ def create_service_registry() -> ServiceRegistry:
     restore_queue(settings_store, queue_manager, playback_settings, track_service.existing_ids)
 
     # Setup ViewModels
-    queue_vm = QueueViewModel(queue_manager, event_bus, row_cache)
+    def name_from(find):
+        return lambda content_id: getattr(find(content_id), 'name', None)
+
+    queue_vm = QueueViewModel(queue_manager, event_bus, row_cache, names={
+        'album': name_from(album_service.get),
+        'artist': name_from(artist_service.get),
+        'playlist': name_from(playlist_service.get_playlist),
+    })
     registry.register('queue_view_model', queue_vm)
 
     history_vm = HistoryViewModel(queue_manager, event_bus, row_cache)
