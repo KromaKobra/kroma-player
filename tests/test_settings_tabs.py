@@ -300,6 +300,15 @@ def test_a_search_shows_the_settings_themselves_from_any_tab(settings):
         activity.enabled = before
 
 
+def test_listening_history_says_what_it_records_and_what_clearing_leaves(settings):
+    window, app = settings
+    found = _search(window, app, "history")
+    recorded = found["Keep listening history"].property("info")
+    for part in ("What you play", "What Home suggests", "open and in use", "playlists", "search for is not saved"):
+        assert part in recorded, part
+    assert "Favorites and Suggest less stay" in found["Clear history"].property("info")
+
+
 def test_the_queue_is_remembered_or_not_with_one_switch(settings):
     from PySide6.QtCore import QObject
     from PySide6.QtQml import QQmlEngine

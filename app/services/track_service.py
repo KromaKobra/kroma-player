@@ -24,6 +24,7 @@ from app.library.recording_match import (
     recording_of,
 )
 from app.models.track import Album, Artist, Genre, Track
+from app.models.track_feedback import OPINIONS
 # The other half of "is this the same recording" — the id half, which is asked
 # first. Kept with the id store because it reads ids by kind; imported here
 # so both halves are applied in one place.
@@ -163,6 +164,21 @@ class TrackService:
                 recording_of(row.title, row.artists, row.duration_seconds))
             for track_id, row in self.track_repo.fetch_likeness(ids).items()
         }
+
+    def opinions(self) -> Dict[int, str]:
+        """The favorites, and the songs to suggest less, as ``{id: opinion}``."""
+        return self.track_repo.opinions()
+
+    def set_opinion(self, ids: Iterable[int], opinion: str) -> None:
+        """Make songs a ``"favorite"``, or ones to suggest ``"less"``. ``""`` takes it back.
+
+        It changes nothing about the songs, so it is not a `track.updated`.
+        """
+        if opinion and opinion not in OPINIONS:
+            raise ValueError(f"Unknown opinion: {opinion}")
+        changed = self.track_repo.set_opinion([int(i) for i in ids], opinion)
+        if changed:
+            self.event_bus.emit('track.opinion_changed', changed, opinion)
 
     def get_track_by_id(self, track_id: int) -> Optional[Track]:
         """Fetch a track by ID."""

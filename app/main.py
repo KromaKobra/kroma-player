@@ -54,6 +54,7 @@ CONTEXT_PROPERTIES = {
     "homeVM":           "home_view_model",
     "statsVM":          "stats_view_model",
     "activityVM":       "activity_view_model",
+    "feedbackVM":       "feedback_view_model",
     "playerVM":         "player_view_model",
     "artworkPaletteVM": "artwork_palette_view_model",
     "searchVM":         "search_view_model",

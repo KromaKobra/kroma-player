@@ -154,9 +154,9 @@ def test_the_recap_on_home_opens_last_week(page):
     monday = today.weekday() + 7
     record(*((page.ids[n % 8], monday - n % 5, 12, 180, PICKED) for n in range(12)), since=monday+14)
     home = page.registry.get_service('home_view_model')
-    home.invalidate()
-    home.refresh()
+    home.widgets.restore([dict(name='weekly_recap')])
     wait_for(lambda: bool(home.recap))
+    wait(40)
     page.item('weeklyRecapButton').clicked.emit()
     page.settle()
     assert page.view == STATISTICS and page.stats.range == 'week'
@@ -368,7 +368,7 @@ def inside(item, left, right, found, path=''):
 
 
 CARDS = ['statsTimelineCard', 'statsRankingCard', 'statsStartsCard', 'statsExploredCard', 'statsHoursCard',
-         'statsYearsCard', 'statsGenresCard']
+         'statsYearsCard', 'statsGenresCard', 'statsSuggestionsCard']
 
 
 @pytest.mark.parametrize('mode', ['dark', 'light'])
@@ -396,6 +396,8 @@ def test_it_fits_at_every_width(page, width, mode, tmp_path):
             dict(intent='context', context_kind='album', shuffled=1), dict(intent='context', context_kind='album', shuffled=0)]
     record(*((songs[int(abs(chance.gauss(0, 22))) % 80], chance.randrange(45), int(chance.gauss(17, 4)) % 24,
               chance.choice([12, 90, 200, 240]), chance.choices(hows, [3, 2, 1, 4, 5, 2])[0]) for _ in range(700)), since=60)
+    show_suggestions(songs[60:], 'more_from_artists')
+    show_suggestions(songs[:40])
     settings = page.registry.get_service('settings_view_model')
     engine = qmlEngine(page.window)
     view = QQuickView(engine, None)
@@ -433,6 +435,30 @@ def test_it_fits_at_every_width(page, width, mode, tmp_path):
         view.close()
         shiboken6.delete(view)
         settings.setValue('themeMode', 'system')
+
+
+def show_suggestions(songs, surface='picks'):
+    """Have them seen today as suggestions, and every play be from there."""
+    store, today = ActivityStore(activity_db_path()), int(date.today().strftime('%Y%m%d'))
+    with store.conn:
+        store.add_suggestions([dict(local_day=today, surface=surface, reason='', item=dict(kind='track', library_id=i)) for i in songs], at=1)
+        for song in songs:
+            store.mark_seen(today, surface, 'track', song, 2)
+        store.conn.execute('UPDATE plays SET surface=?', (surface,))
+    store.conn.close()
+
+
+def test_suggestions_are_there_once_any_were_seen(page):
+    record((page.ids[0], 0, 12, 60, PICKED))
+    page.open()
+    card = page.item('statsSuggestionsCard')
+    assert not card.isVisible()
+    show_suggestions(page.ids[:4])
+    page.stats.refresh()
+    page.settle()
+    assert card.isVisible()
+    said = written(card)
+    assert {'Suggestions', 'Picks for today', '25%', '4 seen, 1 played, 0 finished'} <= set(said), said
 
 
 # ----------------------------------------------------------------- saved layouts

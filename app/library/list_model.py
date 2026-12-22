@@ -457,6 +457,32 @@ class TrackListModel(QAbstractListModel):
         # `retain` above may have dropped rows that are no longer in the list.
         self.refresh_selection()
 
+    def change_ids(self, ids: list[int]) -> None:
+        """`set_ids` for a short list of different songs that somebody may be looking at.
+
+        Where songs only come and go, the rest keep their rows, and so a view stays
+        where it is scrolled to. A new first song shows the list from its start.
+        """
+        ids = [int(i) for i in ids]
+        staying, there = set(ids) & set(self._ids), set(self._ids)
+        in_order = [i for i in self._ids if i in staying] == [i for i in ids if i in staying]
+        if not staying or not in_order or ids[0] not in staying:
+            self.set_ids(ids)
+            return
+        for row in reversed(range(len(self._ids))):
+            if self._ids[row] not in staying:
+                self.beginRemoveRows(QModelIndex(), row, row)
+                kept = self._ids[:row] + self._ids[row + 1:]
+                self._set_vectors(kept, kept)
+                self.endRemoveRows()
+        for row, track_id in enumerate(ids):
+            if track_id not in there:
+                self.beginInsertRows(QModelIndex(), row, row)
+                with_it = self._ids[:row] + [track_id] + self._ids[row:]
+                self._set_vectors(with_it, with_it)
+                self.endInsertRows()
+        self.refresh_selection()
+
     def _set_vectors(self, ids: Iterable[int], uids: Iterable[int]) -> None:
         """Replace the vectors without emitting anything.
 

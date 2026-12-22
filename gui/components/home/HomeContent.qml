@@ -8,4 +8,10 @@ Column {
     property string widget: ""              // the name of the widget it is in
     property Component actions: null
     spacing: theme.metrics.spacingSmall
+
+    // What of it can be seen, from its own top. `watched` is whether somebody could.
+    property bool watched: false
+    property real sightTop: 0
+    property real sightBottom: 0
+    function inSight(y) { return watched && y >= sightTop && y <= sightBottom }
 }

@@ -3,7 +3,8 @@ import Quilt.Style as S
 import Quilt.Controls as C
 
 // Transient status message. Slides up from the bottom of its parent and
-// dismisses itself; clicking closes it early.
+// dismisses itself; clicking closes it early. It can offer to do one thing, such as
+// taking back what it tells of, and then stays for longer.
 Item {
     id: root
     readonly property S.ThemeInstance theme: S.ThemeScope.instance
@@ -13,9 +14,14 @@ Item {
     property bool isError: false
     property bool shown: false
 
-    function show(text, error) {
+    property string action: ""
+    property var _run: null
+
+    function show(text, error, offer, run) {
         message = text
         isError = error === true
+        action = offer ?? ""
+        _run = run ?? null
         shown = true
         timer.restart()
     }
@@ -41,7 +47,7 @@ Item {
 
     Timer {
         id: timer
-        interval: root.duration
+        interval: root.action !== "" ? 2 * root.duration : root.duration
         onTriggered: root.shown = false
     }
 
@@ -51,7 +57,7 @@ Item {
         theme: root.theme
         invalid: root.isError
         id: card
-        width: label.implicitWidth + glyph.width + 42
+        width: label.width + glyph.width + 42 + (offer.visible ? offer.width : 0)
         height: 44
         S.Icon {
             theme: S.ThemeScope.instance
@@ -69,6 +75,8 @@ Item {
             anchors.left: glyph.right
             anchors.leftMargin: 11
             anchors.verticalCenter: parent.verticalCenter
+            width: Math.min(implicitWidth, (root.parent?.width ?? Infinity) - glyph.width - 66 - (offer.visible ? offer.width : 0))
+            elide: Text.ElideRight
             text: root.message
             textStyle: "body"
         }
@@ -77,6 +85,21 @@ Item {
             anchors.fill: parent
             cursorShape: Qt.PointingHandCursor
             onClicked: root.dismiss()
+        }
+        C.Button {
+            id: offer
+            objectName: "toastAction"
+            anchors.right: parent.right
+            anchors.rightMargin: 6
+            anchors.verticalCenter: parent.verticalCenter
+            visible: root.action !== ""
+            flat: true
+            text: root.action
+            onClicked: {
+                const run = root._run
+                root.dismiss()
+                if (run) run()
+            }
         }
     }
 }

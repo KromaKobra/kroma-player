@@ -20,11 +20,14 @@ Relationship to other modules:
 - Used by the library core (app/library) for windowed reads
 - Called by downloader.py when saving new tracks
 """
+import time
 from typing import Any, Dict, Iterable, List, NamedTuple, Optional, Set
-from sqlalchemy import bindparam, func, select
+from sqlalchemy import bindparam, delete, func, literal, select
+from sqlalchemy.dialects.sqlite import insert as sqlite_insert
 from sqlalchemy.orm import Session, joinedload
 from app.library.fields import FIELDS_BY_KEY, SCALAR_FIELDS
 from app.plugins import external_ids
+from app.models.track_feedback import TrackFeedback
 from app.models.track import (
     Track,
     Album,
@@ -532,6 +535,38 @@ class TrackRepository(BaseRepository[Track]):
         for chunk in _chunked(list(dict.fromkeys(ids))):
             out.update(self.session.scalars(select(Track.id).where(Track.id.in_(chunk))))
         return out
+
+    def opinions(self) -> Dict[int, str]:
+        """What was said about songs, by their id. Most of them are not in it."""
+        return {row[0]: row[1] for row in self.session.execute(
+            select(TrackFeedback.track_id, TrackFeedback.opinion))}
+
+    def set_opinion(self, ids: Iterable[int], opinion: str) -> List[int]:
+        """Say the same about each of *ids*, or nothing if *opinion* is empty.
+
+        Returns the ones that changed. Saying it again keeps when it was said first.
+        """
+        said = self.opinions()
+        wanted = [i for i in dict.fromkeys(ids) if said.get(i, "") != opinion]
+        here = self.existing_ids(wanted)
+        changed = [i for i in wanted if i in here]
+        now = int(time.time() * 1000)
+        try:
+            for chunk in _chunked(changed):
+                if opinion:
+                    row = sqlite_insert(TrackFeedback).from_select(
+                        ["track_id", "opinion", "changed_at"],
+                        select(Track.id, literal(opinion), literal(now)).where(Track.id.in_(chunk)))
+                    self.session.execute(row.on_conflict_do_update(
+                        index_elements=[TrackFeedback.track_id],
+                        set_={"opinion": row.excluded.opinion, "changed_at": row.excluded.changed_at}))
+                else:
+                    self.session.execute(delete(TrackFeedback).where(TrackFeedback.track_id.in_(chunk)))
+            self.session.commit()
+        except Exception:
+            self.session.rollback()
+            raise
+        return changed
 
     def fetch_likeness(self, ids: Iterable[int]) -> Dict[int, LikenessRow]:
         """Return what says that two of *ids* are alike, as a :class:`LikenessRow`.

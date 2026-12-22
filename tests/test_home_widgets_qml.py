@@ -570,6 +570,7 @@ def test_it_fits_at_every_width(page, width, mode):
              for _ in range(500)]
     plays += [(songs[90+7*(n % 8)], 60+n, 12, 240, PICKED) for n in range(40)]
     record(*plays, since=120)
+    page.registry.get_service('track_service').set_opinion(songs[:50:7], 'favorite')
     settings = page.registry.get_service('settings_view_model')
     engine = qmlEngine(page.window)
     page.window.setProperty('viewIndex', STATISTICS)        # so that only one Home is showing

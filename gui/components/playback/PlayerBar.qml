@@ -93,7 +93,8 @@ S.Part {
         Column {
             anchors.left: barArt.right
             anchors.leftMargin: theme.metrics.spacing
-            anchors.right: parent.right
+            anchors.right: heart.visible ? heart.left : parent.right
+            anchors.rightMargin: heart.visible ? theme.metrics.spacingTiny : 0
             anchors.verticalCenter: parent.verticalCenter
             spacing: 3
 
@@ -120,6 +121,19 @@ S.Part {
                 textStyle: "fine"
                 Accessible.name: "Private listening session. History is not being recorded."
             }
+        }
+
+        // Filled or not says it, because the accent can be too faint to.
+        TransportButton {
+            id: heart
+            objectName: "favoriteButton"
+            anchors.right: parent.right
+            implicitWidth: 32
+            visible: playerVM.has_current_track
+            checked: feedbackVM.currentFavorite
+            iconName: checked ? "heart-filled" : "heart"
+            tip: checked ? "Remove from favorites" : "Add to favorites"
+            onClicked: feedbackVM.toggleCurrentFavorite()
         }
     }
 

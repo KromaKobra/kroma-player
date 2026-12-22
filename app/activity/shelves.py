@@ -3,6 +3,8 @@
 The widgets are built from the top down, because a song or an album that is in
 one of them is left out of those below it. One that is not on Home is not built,
 and what it would have had is free for the others.
+
+Two of them are chosen for the whole day. Once they are, they come before all others.
 """
 from datetime import timedelta
 from functools import cached_property
@@ -27,11 +29,15 @@ class Shelves:
         self.used, self.used_cards = set(), set()
 
     def build(self):
-        for name in self.names:
-            # Without its history Home still has what the library knows.
-            if _has_history(self.conn) or name in ('continue_listening', 'recently_added'):
-                if getattr(self, name)():
-                    self.snapshot.filled.append(name)
+        names, filled = self.names, set()
+        if not _has_history(self.conn):     # Home still has what the library knows
+            names = [name for name in names if name in ('continue_listening', 'recently_added', 'favorites')]
+        elif 'picks' in names or 'album_today' in names:
+            names = sorted(names, key=lambda name: not self.suggestions.chosen(name))
+        for name in names:
+            if getattr(self, name)():
+                filled.add(name)
+        self.snapshot.filled += [name for name in self.names if name in filled]
 
     def songs(self, name, ids, minimum=1):
         ids = [i for i in ids if i not in self.used][:SHELF_LIMIT]
@@ -65,6 +71,20 @@ class Shelves:
         added = self.conn.execute(f'''SELECT t.id FROM library.tracks t WHERE t.created_at>=? AND {self.eligible}
             ORDER BY t.created_at DESC,t.id DESC LIMIT 60''', (_day(self.added_today-timedelta(days=30)),))
         return self.songs('recently_added', [r[0] for r in added])
+
+    def favorites(self):
+        """All of them, also those that are elsewhere on Home."""
+        favorites = [r[0] for r in self.conn.execute(f'''SELECT t.id
+            FROM library.track_feedback f JOIN library.tracks t ON t.id=f.track_id
+            WHERE f.opinion='favorite' AND {self.eligible} ORDER BY f.changed_at DESC,t.id DESC''')]
+        if favorites:
+            self.snapshot.tracks['favorites'] = favorites
+        return bool(favorites)
+
+    @cached_property
+    def less(self):
+        """The songs that the listener wants less of."""
+        return {r[0] for r in self.conn.execute("SELECT track_id FROM library.track_feedback WHERE opinion='less'")}
 
     # -------------------------------------------------------- what was played lately
 
@@ -120,13 +140,20 @@ class Shelves:
             WHERE p.started_at>=? AND p.finalized=1 AND p.counted=1 AND i.kind='track' AND {self.eligible}
             GROUP BY i.item_id HAVING COUNT(*)>=3 AND COUNT(DISTINCT p.local_day)>=2
             ORDER BY score DESC,MAX(p.started_at) DESC,t.id''', (_midnight(self.today-timedelta(days=28)),))
-        return self.songs('on_rotation', [r[0] for r in rotation if r[1] not in self.suppressed], ROTATION_MIN)
+        return self.songs('on_rotation', [r[0] for r in rotation if r[1] not in self.suppressed and r[0] not in self.less],
+                          ROTATION_MIN)
 
     # ------------------------------------------------------------- what is suggested
 
     @cached_property
     def suggestions(self):
         return Suggestions(self)
+
+    def picks(self):
+        return self.suggestions.daily.picks()
+
+    def album_today(self):
+        return self.suggestions.daily.album()
 
     def rediscover(self):
         return self.suggestions.rediscover()

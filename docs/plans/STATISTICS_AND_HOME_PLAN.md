@@ -1,6 +1,6 @@
 # Statistics, Home and what Kroma learns
 
-> **Status: phases 1 to 3 are done (2026-12-22).** Phases 4 and 5 are approved and not built.
+> **Status: phases 1 to 4 are done (2026-12-22).** Phase 5 is approved and not built.
 
 Read this if you are deciding what Kroma records about listening, how it shows it, or how it should adapt, or if you are building any of that.
 
@@ -299,11 +299,21 @@ Some things turned out differently from the first version of this plan:
 4. Write `seen_at`, which phase 1 leaves empty. Mark a suggestion as seen when its card has been visible for five seconds in a focused window.
 5. Add the heart, *Suggest less*, and the Suggestions section in Statistics.
 
+Some things were decided while building it:
+
+- **Today's list only gets shorter.** A song that is deleted or marked *Suggest less* leaves a gap that is not filled until tomorrow. Undoing *Suggest less* puts the song back where it was.
+- **A favorite also counts for its artist.** One is enough to make somebody an artist you play. *Suggest less* is about that song alone.
+- **No picks at all are shown below four songs.** Songs by artists you have not played wait for 21 days of history, like *Overlooked*.
+- **Reasons are worked out each time Home is read,** in the four older shelves too, so a number in one never goes stale during the day.
+- **The menu is on every song card on Home,** not only on the picks, and *Suggest less* can be undone from the message that follows it.
+- **Albums get no rest for skips.** The 14 days and the rule about being seen on three days cover them.
+- **The Suggestions section leaves out *finished* for the album,** and starts on the first day that anything was marked as seen.
+
 **Done when**
-- [ ] The picks stay the same all day through plays, restarts and imports. Deleted songs drop out.
-- [ ] Every reason shown is true of the data behind it.
-- [ ] Favorites survive clearing all history, a backup and a restore.
-- [ ] With no history, scores are neutral and nothing fails.
+- [x] The picks stay the same all day through plays, restarts and imports. Deleted songs drop out.
+- [x] Every reason shown is true of the data behind it.
+- [x] Favorites survive clearing all history, a backup and a restore.
+- [x] With no history, scores are neutral and nothing fails.
 
 ### 5. Autoplay and shuffle
 

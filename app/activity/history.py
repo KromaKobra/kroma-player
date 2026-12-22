@@ -80,6 +80,11 @@ def export_history(paths, destination, cancel=None):
                     'usage_intervals': 'SELECT * FROM history.usage_intervals ORDER BY started_at,usage_key',
                     'item_stats': 'SELECT * FROM history.item_stats ORDER BY item_id',
                     'suggestions': 'SELECT * FROM history.suggestions ORDER BY local_day,surface,position',
+                    # Said and not observed, so it is kept with the library.
+                    'track_feedback': '''SELECT f.track_id,t.title,(SELECT GROUP_CONCAT(name, ', ') FROM (
+                        SELECT a.name FROM library.track_artists ta JOIN library.artists a ON a.id=ta.artist_id
+                        WHERE ta.track_id=t.id ORDER BY ta.position,a.id)) artist,f.opinion,f.changed_at
+                        FROM library.track_feedback f JOIN library.tracks t ON t.id=f.track_id ORDER BY f.changed_at,f.track_id''',
                     'events': "SELECT * FROM history.events WHERE category='history' AND finalized=1 ORDER BY at,event_id",
                 }
                 for name, sql in queries.items():

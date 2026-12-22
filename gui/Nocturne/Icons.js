@@ -79,6 +79,10 @@ var glyphs = {
     // What is drawn beside an identified artist or album when the plugin
     // that identified it ships no picture of its own.
     "link":     '<path d="M10 13.5a4.6 4.6 0 006.9.5l2.8-2.8a4.6 4.6 0 00-6.5-6.5l-1.6 1.6"/><path d="M14 10.5a4.6 4.6 0 00-6.9-.5l-2.8 2.8a4.6 4.6 0 006.5 6.5l1.6-1.6"/>',
+    // A favorite is filled and anything else is not, so color is not what says it.
+    "heart":        '<path d="M12 20.4 4.3 12.7a4.9 4.9 0 0 1 0-7 4.9 4.9 0 0 1 6.9 0l.8.8.8-.8a4.9 4.9 0 0 1 6.9 0 4.9 4.9 0 0 1 0 7Z"/>',
+    "heart-filled": '<path d="M12 20.4 4.3 12.7a4.9 4.9 0 0 1 0-7 4.9 4.9 0 0 1 6.9 0l.8.8.8-.8a4.9 4.9 0 0 1 6.9 0 4.9 4.9 0 0 1 0 7Z" fill="currentColor"/>',
+    "suggest-less": '<circle cx="12" cy="12" r="8.8"/><path d="M8 12h8"/>',
     "plus":     '<path d="M12 4.8v14.4"/><path d="M4.8 12h14.4"/>',
     "minus":    '<path d="M4.8 12h14.4"/>',
     // Crosshair rings: "put the thing back in the middle and keep it

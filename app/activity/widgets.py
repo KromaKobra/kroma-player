@@ -35,13 +35,15 @@ WIDGETS = (
     Widget('library_explored', 'Library explored', 'How much of your library you have played', 'explored', 'half'),
     Widget('when_you_listen', 'When you listen', 'Your hours of the week, over the last 4 weeks', 'hours', 'half'),
     Widget('weekly_recap', 'Weekly recap', 'The last whole week in numbers', 'recap', 'half'),
+    Widget('album_today', 'Album for today', 'One album, and why', 'album', 'half', recorded=True),
+    Widget('picks', 'Picks for today', 'A dozen songs that stay the same all day', 'tracks', recorded=True),
+    Widget('favorites', 'Favorites', 'The songs you gave a heart', 'tracks'),
 )
 BY_NAME = {widget.name: widget for widget in WIDGETS}
 #: Home until it is arranged, from the top.
 DEFAULT = (
-    ('continue_listening', 'full'), ('last_7_days', 'half'), ('weekly_recap', 'half'), ('rediscover', 'full'),
-    ('overlooked', 'full'), ('more_from_artists', 'full'), ('from_playlists', 'full'), ('jump_back_in', 'full'),
-    ('recently_added', 'full'))
+    ('continue_listening', 'full'), ('last_7_days', 'half'), ('album_today', 'half'), ('picks', 'full'),
+    ('jump_back_in', 'full'), ('recently_added', 'full'))
 
 
 class Layout:

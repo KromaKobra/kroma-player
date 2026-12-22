@@ -8,6 +8,7 @@ import "../artwork"
 HomeContent {
     id: root
     readonly property bool queued: queueVM.count > 0
+    readonly property bool picks: homeVM.widgets.arrangement.some(one => one.name === "picks" && one.filled)
     readonly property string rest: {
         if (!queued) return Fmt.count(homeVM.libraryCount, "song") + " in your library"
         const left = []
@@ -51,7 +52,7 @@ HomeContent {
         Column {
             visible: !root.queued
             anchors.verticalCenter: parent.verticalCenter
-            width: shuffle.x - theme.metrics.spacing
+            width: starts.x - theme.metrics.spacing
             spacing: 2
             C.Label { width: parent.width; text: "Nothing in the queue"; elide: Text.ElideRight; textStyle: "bodyStrong" }
             C.Label { width: parent.width; text: root.rest; elide: Text.ElideRight; textStyle: "meta" }
@@ -68,15 +69,32 @@ HomeContent {
             text: playerVM.is_playing ? "Pause" : "Play"
             onClicked: if (playerVM.is_playing) playerVM.pause(); else homeVM.continueListening()
         }
-        C.Button {
-            id: shuffle
-            objectName: "homeShuffleAll"
+        // One over the other where there is no room beside each other.
+        Grid {
+            id: starts
             visible: !root.queued
             anchors.right: parent.right
             anchors.verticalCenter: parent.verticalCenter
-            iconName: "shuffle"
-            text: "Shuffle all songs"
-            onClicked: homeVM.shuffleAll()
+            columns: root.width >= 520 ? 2 : 1
+            columnSpacing: theme.metrics.spacingSmall
+            rowSpacing: 4
+            horizontalItemAlignment: Grid.AlignRight
+            C.Button {
+                objectName: "homePlayPicks"
+                visible: root.picks
+                height: Math.min(implicitHeight, 30)
+                primary: true
+                iconName: "play"
+                text: "Play today's picks"
+                onClicked: homeVM.playShelf("picks")
+            }
+            C.Button {
+                objectName: "homeShuffleAll"
+                height: root.picks ? Math.min(implicitHeight, 30) : implicitHeight
+                iconName: "shuffle"
+                text: "Shuffle all songs"
+                onClicked: homeVM.shuffleAll()
+            }
         }
     }
 }

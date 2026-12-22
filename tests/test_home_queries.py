@@ -296,12 +296,17 @@ def test_buckets_exclude_tombstones_and_missing_library_rows(home_library):
 
 @pytest.fixture
 def large_history(tmp_path):
-    """The paths of a library of 60,000 tracks with 300,000 plays."""
+    """The paths of a library of 60,000 tracks by 3,600 artists with 300,000 plays."""
     library = tmp_path / 'large-tracks.db'
     manager = DatabaseManager.from_path(library)
     with sqlite3.connect(library) as conn:
         conn.executemany('INSERT INTO tracks(id,title,duration_seconds,created_at) VALUES(?,?,180,20261117)',
                          ((i, f'Track {i}') for i in range(1, 60001)))
+        conn.executemany('INSERT INTO artists(id,name) VALUES(?,?)', ((i, f'Artist {i}') for i in range(3600)))
+        # Going by the days below, 60 of each 1,000 tracks were played in the last 60 days. Each
+        # artist has one of them, so all of them are among the ones played lately.
+        conn.executemany('INSERT INTO track_artists(track_id,artist_id,position) VALUES(?,?,0)',
+                         ((i+1, i//1000*60 + i % 1000 % 60) for i in range(60000)))
     paths = ActivityPaths(tmp_path / 'large-activity.db', library)
     store = ActivityStore(paths.activity)
     with store.conn:

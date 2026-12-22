@@ -22,6 +22,7 @@ model is.
 |---|---|
 | `app/models/track.py` | `Track`, `Artist`, `Genre`, `VersionType`, `TrackLyrics`, and the three association tables. **The source of truth for the schema** |
 | `app/models/playlist.py` | `Playlist`, `PlaylistTrack` — attached to the same declarative `Base` |
+| `app/models/track_feedback.py` | `TrackFeedback` — a favorite, or a song to suggest less. Same `Base` |
 | `app/database/connection.py` | `DatabaseManager` — the engine, the pragmas, the session factory |
 | `app/database/schema.py` | `create_schema()`, `migrate()`, and the `MIGRATIONS` tuple |
 | `app/repositories/base_repository.py` | Generic CRUD, `BaseRepository[T]` |
@@ -45,6 +46,7 @@ erDiagram
     version_types ||--o{ track_versions : ""
     playlists ||--o{ playlist_tracks : "contains"
     tracks ||--o{ playlist_tracks : "appears in"
+    tracks ||--o| track_feedback : "opinion of"
 
     tracks {
         int id PK "names the file: mix/shard/ID.opus"

@@ -3056,6 +3056,8 @@ Item {
             enabled: root._idsForMenu().length > 0
             onTriggered: addToPlaylist.openFor(root._idsForMenu())
         }
+        OpinionMenuRow { objectName: "favoriteRow"; songs: root._libraryIdsForMenu() }
+        OpinionMenuRow { objectName: "suggestLessRow"; opinion: "less"; songs: root._libraryIdsForMenu() }
 
         ActionMenuItem {
             objectName: "generateBackingRow"

@@ -321,13 +321,14 @@ and a test compares the two.
 empty for others, where shuffle had no part in it, and both columns are empty for
 plays from before schema 2.
 
-**`suggestions`** is what the four suggestion shelves have offered, once per day,
-shelf and song, in the order it was offered, with the reason that was shown.
+**`suggestions`** is what the widgets that suggest have offered, once per day,
+widget and song or album, in the order it was offered, with the reason that was true then.
 `build_home()` puts the new ones in `HomeSnapshot.suggestions` and
 `ActivityViewModel.record_suggestions()` sends them to the writer. The next build
 reads that day's back and leaves them where they are, for as long as they still fit
 the shelf and have not been played. Only free places are drawn for. So playing one
-moves none of the others, today or after a restart. `seen_at` is not written yet.
+moves none of the others, today or after a restart. *Picks for today* and *Album for
+today* are kept there too, see [Suggestions that learn](#suggestions-that-learn).
 
 Like plays, nothing is written in a private session or with history off. Shelves
 then hold still because plays are not recorded either. While history is being
@@ -395,6 +396,7 @@ widgets that the listener arranges.
 **They are built from the top down, and only the ones on Home.** A song in one shelf is
 left out of those below it, and so are the albums, artists and playlists in cards. Hiding
 a shelf therefore frees its songs for the others, and moving one up gives it first choice.
+*Favorites* is the exception: it always has all of them, and takes none from the others.
 
 **The arrangement is a list of `{name, size}`** in the settings, as
 `ViewPrefs.homeWidgets`. Nothing is stored until something is changed, so an untouched
@@ -407,8 +409,8 @@ answer that came because music played waits until they leave. Only `week`, `hour
 `explored` go on, since they stay as large as they are. What the listener does is shown
 at once: arranging, clearing history, a private session, and coming to the page.
 
-**Suggestions need recording.** With history off or in a private session the four
-suggestion shelves are left out, because what they offered cannot be saved and they would
+**Suggestions need recording.** With history off or in a private session the widgets
+that suggest are left out, because what they offered cannot be saved and they would
 change with every play. The chart says that nothing is recorded, or a notice does if the
 chart is not there.
 
@@ -416,8 +418,55 @@ chart is not there.
 `Shelves`, and a component in `HomeView.contents` if its `kind` is new. Never change a
 name or use it again: names are in the settings and in the history.
 
-On a library of 5,700 songs, the default takes about 50 ms to build and all 15 widgets
-about 70 ms, off the UI thread.
+On a made-up library of 5,700 songs with 2,000 plays, the default takes about 45 ms to
+build and all 18 widgets about 55 ms, off the UI thread. With 60,000 songs and 300,000
+plays it is about 1 s and 1.4 s.
+
+
+## Suggestions that learn
+
+Phase 4 of the [plan](../../plans/STATISTICS_AND_HOME_PLAN.md), which has the rules.
+
+| Part | File | Does |
+| --- | --- | --- |
+| Scores | `app/activity/taste.py`, no Qt | `read_taste()` gives every song and artist a score from -1 to 1, with the facts behind it |
+| Picks and album | `app/activity/picks.py`, no Qt | Chooses both once a day, and says why |
+| The four older shelves | `app/activity/personalization.py`, no Qt | `Suggestions`, and what it shares with `Picks`: the rows, the daily draw and what was offered |
+| Favorites and *Suggest less* | `app/models/track_feedback.py`, `TrackService.set_opinion()` | One row for each song with an opinion, in the library |
+| View model | `app/viewmodels/feedback_view_model.py` | `feedbackVM`: the heart, and the answers for a menu |
+
+**A score is evidence for and against, divided by all of it plus a constant.** So one play
+moves it a little, and a song nobody played has the score of who it is by. Plays fade by
+half every 45 days and count for 180. A score goes by whole days, so it is the same all
+day for the same plays. With no history everything scores 0, unless there are favorites.
+
+**Opinions are in the library and not in the history,** because clearing history must not
+erase what somebody said. They are backed up and restored with the library. `create_all` makes the
+table, so the library's schema number is the same and an older version still opens it.
+
+**The picks and the album are chosen before any other widget,** wherever they are on Home,
+and only on the first build of a day. A shelf above them could take one of their songs
+otherwise. Later builds read the list back. It can lose songs and never gains any.
+
+**What was offered and what it says are separate.** The list is saved. The reasons are
+worked out on every build, for all the widgets that suggest, so that they stay true while
+you listen. The saved reason is a record of that morning and is only exported.
+
+**Seen** is five seconds with the center of the card on screen, the window in focus and
+Home not being edited. `HomeSeen.qml` counts them, and `homeVM.markSeen()` sends it to the
+writer, which sets `seen_at` once. What was seen on three days and not played since
+rests for 30, songs and albums alike. An early skip with no counted play after it rests a
+song for 90.
+
+***Suggest less*** takes a song out of the widgets that suggest, and out of *On rotation*.
+It can still be found, played and queued like any other.
+
+**The Suggestions section in Statistics** counts a play when it was started from that
+widget on the day it was suggested. A suggestion that was played was seen, however briefly.
+Days from before anything was marked as seen are left out.
+
+**To change how it chooses,** change the constants at the top of `picks.py` and `taste.py`.
+`tests/test_picks.py` and `tests/test_taste.py` say what has to stay true.
 
 
 ## Phase 4 review gate — 2026-11-18

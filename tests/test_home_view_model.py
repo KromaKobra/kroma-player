@@ -4,12 +4,14 @@ from types import SimpleNamespace
 import pytest
 from PySide6.QtCore import QObject, QPersistentModelIndex, Signal
 from PySide6.QtTest import QSignalSpy
+from sqlalchemy import text
 
 from app.activity import workers
 from app.activity.home import HomeSnapshot, build_home
 from app.activity.widgets import DEFAULT
 from app.events.event_bus import EventBus
 from app.library.row_cache import TrackRowCache
+from app.models.track import Album, Artist
 from app.queue.entries import saved_entry
 from app.repositories.track_repository import TrackRepository
 from app.viewmodels.home_view_model import HomeViewModel
@@ -27,13 +29,17 @@ class Activity(QObject):
 
     def __init__(self):
         super().__init__()
-        self.kept = []
+        self.kept, self.seen = [], []
 
     def update_status(self, status):
         self.status = status
 
     def record_suggestions(self, rows):
         self.kept.append(rows)
+
+    def record_seen(self, *what):
+        self.seen.append(what)
+        return not self.privateSession
 
 
 class Player:
@@ -54,16 +60,17 @@ def make(qt_app, home_library, monkeypatch):  # noqa: F811
     monkeypatch.setattr(workers, 'build_home', lambda paths, **kwargs: build_home(paths, TODAY, **kwargs))
 
     def build(widgets=None, active=True):
-        activity, player = Activity(), Player()
-        home = HomeViewModel(f['paths'], TrackRowCache(TrackRepository(f['session'])), EventBus(), activity,
-                             SimpleNamespace(set_play_buckets=lambda mapping: None), player, None, None, None)
+        activity, player, bus = Activity(), Player(), EventBus()
+        albums = SimpleNamespace(get_track_ids=lambda identifier: f['ids'][:5])
+        home = HomeViewModel(f['paths'], TrackRowCache(TrackRepository(f['session'])), bus, activity,
+                             SimpleNamespace(set_play_buckets=lambda mapping: None), player, albums, None, None)
         made.append(home)
         if widgets is not None:
             home.widgets.restore([dict(name=name) for name in widgets])
         if active:
             home.setActive(True)
             settle(home)
-        return SimpleNamespace(home=home, widgets=home.widgets, activity=activity, player=player, **f)
+        return SimpleNamespace(home=home, widgets=home.widgets, activity=activity, player=player, bus=bus, **f)
     yield build
     for home in made:
         home.shutdown()
@@ -92,7 +99,7 @@ def test_the_rows_are_the_widgets_and_say_what_they_are(make):
     assert [(row['name'], row['size']) for row in rows] == list(DEFAULT)
     assert rows[0]['resizable'] is False and rows[1]['resizable'] is True
     assert all(row['title'] and row['about'] and row['kind'] for row in rows)
-    assert [row['name'] for row in rows if row['filled']] == ['continue_listening', 'from_playlists', 'recently_added']
+    assert [row['name'] for row in rows if row['filled']] == ['continue_listening', 'recently_added']
 
 
 def test_moving_moves_a_row_and_builds_nothing_anew(make):
@@ -262,6 +269,129 @@ def test_suggestions_are_left_out_while_nothing_is_recorded(make, switch):
     page.activity.changed.emit()
     settle(page.home)
     assert filled(page.widgets) == ['recently_added', 'from_playlists']
+
+
+# --------------------------------------------------------- what is chosen for the day
+
+
+@pytest.fixture
+def liked(home_library):  # noqa: F811
+    """Three artists who are played, with 8 songs each, and an album of 5 by the first."""
+    f = home_library
+    session, by = f['session'], [Artist(name=f'Liked {n}') for n in range(3)]
+    session.add_all(by)
+    session.flush()
+    session.execute(text('DELETE FROM track_artists'))
+    session.execute(text('UPDATE tracks SET created_at=20200101'))
+    for n, song in enumerate(f['ids'][:24]):
+        session.execute(text('INSERT INTO track_artists(track_id,artist_id,position) VALUES(:t,:a,0)'), dict(t=song, a=by[n % 3].id))
+    album = Album(name='Today')
+    session.add(album)
+    session.flush()
+    for n, song in enumerate(f['ids'][6:21:3]):
+        session.execute(text('INSERT INTO track_albums(track_id,album_id,position) VALUES(:t,:a,:n)'), dict(t=song, a=album.id, n=n))
+    session.commit()
+    for song in f['ids'][:3]:
+        for serial in range(4):
+            record(f, song, days_ago=1, serial=serial)
+    f['album'] = int(album.id)
+    tracking(f, 30)
+    return f
+
+
+def say(f, song, opinion):
+    f['session'].execute(text('DELETE FROM track_feedback WHERE track_id=:t'), dict(t=song))
+    if opinion:
+        f['session'].execute(text('INSERT INTO track_feedback VALUES(:t,:o,1)'), dict(t=song, o=opinion))
+    f['session'].commit()
+
+
+def test_the_album_for_today_opens_and_plays_as_an_album(make, liked):
+    page = make(['album_today', 'last_7_days'])
+    card, = page.home.cards('album_today').rows
+    assert (card['kind'], card['id'], card['title'], card['subtitle']) == ('album', liked['album'], 'Today', 'Liked 0')
+    assert page.home.reasons['album_today'][str(liked['album'])].startswith('None of its 5 songs played since')
+    opened = QSignalSpy(page.home.open_requested)
+    page.home.openCard('album_today', 0)
+    assert opened.at(0) == ['album', liked['album']]
+    page.home.playCard('album_today', 0)
+    (_, entries, _), = page.player.played
+    assert len(entries) == 5 and saved_entry(entries[0]) == dict(
+        id=liked['ids'][0], sourceType='album', sourceId=liked['album'], surface='album_today', via='context')
+
+
+def test_a_pick_that_is_played_is_marked_also_while_somebody_is_on_the_page(make, liked):
+    page = make(['picks'])
+    with liked['store'].conn:
+        liked['store'].add_suggestions(page.activity.kept[0], at=1)
+    picks = page.home.tracks('picks').track_ids()
+    assert len(picks) == 6 and page.home.played == {'picks': {}}
+    page.home.setHeld(True)
+    record(liked, picks[2])
+    page.activity.history_changed.emit()
+    page.home._update()
+    settle(page.home)
+    assert page.home.played == {'picks': {str(picks[2]): True}}
+    assert page.home.tracks('picks').track_ids() == picks
+
+
+def test_less_of_a_song_takes_it_away_at_once_and_leaves_the_rest_in_place(make, liked):
+    page = make(['picks', 'recently_added'])
+    with liked['store'].conn:
+        liked['store'].add_suggestions(page.activity.kept[0], at=1)
+    model = page.home.tracks('picks')
+    picks, resets, removed, inserted = model.track_ids(), QSignalSpy(model.modelReset), QSignalSpy(model.rowsRemoved), QSignalSpy(model.rowsInserted)
+    page.home.setHeld(True)
+    say(liked, picks[3], 'less')
+    page.bus.emit('track.opinion_changed', [picks[3]], 'less')
+    settle(page.home)
+    assert model.track_ids() == picks[:3] + picks[4:]
+    assert (resets.count(), removed.count(), inserted.count()) == (0, 1, 0), 'so that it stays where it is scrolled to'
+    # And back, where it was.
+    say(liked, picks[3], '')
+    page.bus.emit('track.opinion_changed', [picks[3]], '')
+    settle(page.home)
+    assert model.track_ids() == picks
+
+
+def test_an_opinion_from_elsewhere_is_there_when_somebody_comes_back(make, liked):
+    page = make(['favorites', 'recently_added'])
+    assert filled(page.widgets) == []
+    page.home.setActive(False)
+    say(liked, liked['ids'][5], 'favorite')
+    page.bus.emit('track.opinion_changed', [liked['ids'][5]], 'favorite')
+    settle(page.home)
+    page.home.setActive(True)
+    settle(page.home)
+    assert page.home.tracks('favorites').track_ids() == [liked['ids'][5]]
+
+
+def test_a_suggestion_is_seen_once_a_day_and_only_if_it_is_one(make, liked):
+    page = make(['picks', 'album_today', 'jump_back_in', 'recently_played'])
+    pick = page.home.tracks('picks').track_ids()[0]
+    for _ in range(2):
+        page.home.markSeen('picks', pick)
+        page.home.markSeen('album_today', liked['album'])
+        page.home.markSeen('recently_played', liked['ids'][0])
+        page.home.markSeen('picks', 999)
+        page.home.markSeen('nothing', pick)
+    assert page.activity.seen == [(20261117, 'picks', 'track', pick), (20261117, 'album_today', 'album', liked['album'])]
+    # What was cleared can be seen again.
+    page.activity.clear_finished.emit('')
+    settle(page.home)
+    page.home.markSeen('picks', pick)
+    assert len(page.activity.seen) == 3
+
+
+def test_what_was_not_recorded_was_not_seen(make, liked):
+    page = make(['picks'])
+    pick = page.home.tracks('picks').track_ids()[0]
+    page.activity.privateSession = True
+    page.home.markSeen('picks', pick)
+    page.activity.privateSession = False
+    page.home.markSeen('picks', pick)
+    page.home.markSeen('picks', pick)
+    assert len(page.activity.seen) == 2, 'once in vain and once for good'
 
 
 # ---------------------------------------------------------------- playing from it

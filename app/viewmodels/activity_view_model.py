@@ -12,6 +12,7 @@ from app.viewmodels.worker_threads import own_worker
 class ActivityViewModel(QObject):
     changed = Signal()
     history_changed = Signal()
+    suggestions_seen = Signal()
     cleared_all = Signal()
     clear_finished = Signal(str)
     diagnostic_report_copied = Signal()
@@ -330,6 +331,9 @@ class ActivityViewModel(QObject):
         if not self.busy:
             self.recorder.suggest(rows)
 
+    def record_seen(self, day, surface, kind, identifier):
+        return self.recorder.seen(day, surface, kind, identifier)
+
     def update_status(self, status):
         self._status = dict(status)
         self.changed.emit()
@@ -384,6 +388,9 @@ class ActivityViewModel(QObject):
             return
         if kind == 'changed':
             self.history_changed.emit()
+            return
+        if kind == 'seen':
+            self.suggestions_seen.emit()
             return
         if kind in ('cleared', 'pruned'):
             self._history_model.reset()

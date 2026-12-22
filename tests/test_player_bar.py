@@ -413,3 +413,32 @@ def test_play_on_a_home_card_follows_the_switch(bar):
         assert bar.player.shuffle is True
         orders.add(tuple(e["id"] for e in manager.queue_entries() if e.get("via") != "queued"))
     assert len(orders) > 1 and all(sorted(order) == sorted(in_order) for order in orders)
+
+
+# ------------------------------------------------------------------ the heart
+
+
+def test_the_heart_is_filled_for_a_favorite_and_leaves_the_keyboard_alone(bar):
+    heart, service = _shown(bar.window, "favoriteButton"), bar.registry.get_service("track_service")
+
+    def says():
+        assert _run(heart, "Accessible.name") == heart.property("tip")
+        return heart.property("tip"), heart.property("iconName"), heart.property("checked")
+
+    held = bar.window.activeFocusItem()
+    song = bar.player.current_track_id
+    assert says() == ("Add to favorites", "heart", False)
+    _click(bar.window, heart)
+    _settle(bar.qt_app, 0.1)
+    assert says() == ("Remove from favorites", "heart-filled", True)
+    assert service.opinions() == {song: "favorite"} and bar.window.activeFocusItem() is held
+    _click(bar.window, bar.next)
+    _settle(bar.qt_app, 0.1)
+    assert says() == ("Add to favorites", "heart", False)
+    bar.player.previous()
+    _settle(bar.qt_app, 0.1)
+    if bar.player.current_track_id == song:
+        assert says()[2]
+    bar.player.stop_player()
+    _settle(bar.qt_app, 0.1)
+    assert not heart.isVisible()

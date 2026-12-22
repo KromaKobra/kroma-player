@@ -228,7 +228,7 @@ def test_suggestions_are_offered_once_and_only_for_that_day(lived_in):
     f = lived_in
     first = offer(f)
     assert {(s['surface'], s['item']['library_id']) for s in first.suggestions} == {
-        (key, i) for key in SUGGESTED for i in first.tracks[key]}
+        (key, i) for key in (*SUGGESTED, 'picks') for i in first.tracks[key]}
     one = first.suggestions[0]
     assert one['local_day'] == 20261117
     assert one['reason'] == first.explanations[one['surface']][one['item']['library_id']]

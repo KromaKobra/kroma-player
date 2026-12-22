@@ -4,6 +4,7 @@ import sqlite3
 from types import SimpleNamespace
 
 import pytest
+from sqlalchemy import text
 from app.activity.home import ActivityPaths
 from app.activity.history import history_page, export_history
 from app.activity.recorder import create_recorder
@@ -55,6 +56,9 @@ def test_json_export_is_complete_and_cancel_preserves_existing_destination(home_
     with f['store'].conn:
         f['store'].finalize_play(dict(play(f['store']), surface='overlooked', shuffled=0))
         f['store'].add_suggestions([suggestion(2)], at=100)
+        f['store'].mark_seen(20261117, 'overlooked', 'track', 2, at=200)
+    f['session'].execute(text("INSERT INTO track_feedback VALUES(:t,'favorite',300)"), dict(t=f['ids'][5]))
+    f['session'].commit()
     output = tmp_path/'history.json'
     export_history(f['paths'], output)
     data = json.loads(output.read_text())
@@ -62,7 +66,8 @@ def test_json_export_is_complete_and_cancel_preserves_existing_destination(home_
     assert len(data['plays']) == 1
     assert (data['plays'][0]['surface'], data['plays'][0]['shuffled']) == ('overlooked', 0)
     offered, = data['suggestions']
-    assert (offered['surface'], offered['reason']) == ('overlooked', 'First reason')
+    assert (offered['surface'], offered['reason'], offered['seen_at']) == ('overlooked', 'First reason', 200)
+    assert data['track_feedback'] == [dict(track_id=f['ids'][5], title='Track 5', artist='Artist', opinion='favorite', changed_at=300)]
     assert {i['item_id']: i['title'] for i in data['items']}[offered['item_id']] == 'Song 2', 'never played, but named'
     assert data['item_stats'][0]['play_count'] == 1
     assert data['tracking_since']

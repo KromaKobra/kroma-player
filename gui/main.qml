@@ -96,6 +96,10 @@ C.ApplicationWindow {
         target: pinsVM
         function onError(message) { navigationToast.show(message, true) }
     }
+    Connections {
+        target: feedbackVM
+        function onError(message) { navigationToast.show(message, true) }
+    }
 
     // -------------------------------------------------------------- backdrop
 

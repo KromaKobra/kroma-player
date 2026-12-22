@@ -1,16 +1,19 @@
 """Explainable, daily-stable recommendations over live library identities."""
 from datetime import datetime, timedelta
+from functools import cached_property
 import hashlib
 import math
 
 from .home import _day, _midnight, first_artist
+from .picks import Picks, last_in
 from .semantics import PLAY_WEIGHT
+from .taste import read_credits, read_taste
 
 RECOMMEND_MIN = 4
 
 
-def _sample(pool, today, seed, key, weights=None, limit=12, per_artist=2, held=()):
-    """Weighted sampling without replacement, after the songs *held* already.
+def _order(today, seed, key, weights=None):
+    """Sorting by this is weighted sampling without replacement.
 
     Each song has a number of its own for the day, so one that leaves the pool
     does not change where the others come.
@@ -19,10 +22,14 @@ def _sample(pool, today, seed, key, weights=None, limit=12, per_artist=2, held=(
         digest = hashlib.sha256(f"{today.isoformat()}:{seed}:{key}:{row['id']}".encode()).digest()
         number = (int.from_bytes(digest[:8], 'big')+1) / 2**64
         return -math.log(number) / max(.01, weights(row) if weights else 1), row['id']
+    return rank
 
+
+def _sample(pool, order, limit=12, per_artist=2, held=()):
+    """The first songs of *pool* in this *order*, after the ones *held* already."""
     counts, chosen = {}, []
     taken = {row['id'] for row in held}
-    for row in (*held, *sorted((r for r in pool if r['id'] not in taken), key=rank)):
+    for row in (*held, *sorted((r for r in pool if r['id'] not in taken), key=order)):
         artists = row.get('quota_artists') or [row['artist_id'] if row['artist_id'] is not None else ('unknown', row['id'])]
         if row['id'] in taken or all(counts.get(artist, 0) < per_artist for artist in artists):
             chosen.append(row)
@@ -36,12 +43,15 @@ def _sample(pool, today, seed, key, weights=None, limit=12, per_artist=2, held=(
 class Suggestions:
     """The suggesting widgets of one build of Home, see shelves.py."""
 
+    OFTEN = 4       # plays, from which a song is worth going back to
+
     def __init__(self, shelves):
         self.shelves, self.conn, self.snapshot = shelves, shelves.conn, shelves.snapshot
         self.today = today = shelves.today
         conn, tracking = self.conn, self.snapshot.status['tracking_since']
         self.tracking_date = datetime.fromtimestamp(tracking/1000).date() if tracking else today
         self.tracked, self.age = bool(tracking), (today-self.tracking_date).days
+        self.since = f'{self.tracking_date:%b %d, %Y}'
         self.cutoff, self.midnight = _midnight(today-timedelta(days=60)), _midnight(today)
         # Lifetime counters are bounded by library size, including when detail was pruned.
         self.rows = [dict(r) for r in conn.execute(f'''SELECT t.id,t.title,t.duration_seconds,t.created_at,
@@ -49,11 +59,9 @@ class Suggestions:
             s.last_played_at last_at,{first_artist('t.id')} artist_id
             FROM library.tracks t LEFT JOIN history.items i ON i.kind='track' AND i.library_id=t.id
             LEFT JOIN history.item_stats s USING(item_id) WHERE {shelves.eligible} ORDER BY t.id''')]
-        credits = {}
-        for track_id, artist_id in conn.execute('SELECT track_id,artist_id FROM library.track_artists ORDER BY track_id,position,artist_id'):
-            credits.setdefault(track_id, []).append(artist_id)
+        self.credits = read_credits(conn)
         for row in self.rows:
-            row['quota_artists'] = credits.get(row['id'], [])
+            row['quota_artists'] = self.credits.get(row['id'], [])
         self.artists = {r[0]: r[1] for r in conn.execute('SELECT id,name FROM library.artists')}
         self.artist_plays = {r['id']: dict(r) for r in conn.execute(f'''SELECT a.id,
             COUNT(*) plays,SUM({PLAY_WEIGHT}) weight
@@ -62,56 +70,84 @@ class Suggestions:
             JOIN library.artists a ON a.id=ta.artist_id
             WHERE p.started_at>=? AND p.finalized=1 AND p.counted=1 AND i.kind='track'
             GROUP BY a.id ORDER BY weight DESC,a.id''', (self.cutoff,))}
-        # What the widgets on Home have suggested today already, and why.
-        self.offered = {}
-        for surface, track_id, reason in conn.execute('''SELECT s.surface,i.library_id,s.reason
+        # The songs that the widgets on Home have suggested today already, and the album.
+        # A widget whose songs are all gone since is there too, with nothing.
+        self.offered, self.albums_today = {}, []
+        for surface, kind, identifier in conn.execute('''SELECT s.surface,i.kind,i.library_id
                 FROM history.suggestions s JOIN history.items i USING(item_id)
-                WHERE s.local_day=? AND i.library_id IS NOT NULL ORDER BY s.position''', (_day(today),)):
+                WHERE s.local_day=? ORDER BY s.position''', (_day(today),)):
             if surface in shelves.names:
-                self.offered.setdefault(surface, {})[track_id] = reason
+                known = self.albums_today if kind == 'album' else self.offered.setdefault(surface, [])
+                known += [identifier] if identifier is not None else []
+
+    @cached_property
+    def taste(self):
+        return read_taste(self.conn, self.today, self.credits)
+
+    @cached_property
+    def daily(self):
+        return Picks(self)
+
+    def chosen(self, name):
+        """Whether this is one of the two that are chosen for the day, and has been."""
+        return name == 'picks' and name in self.offered or name == 'album_today' and bool(self.albums_today)
+
+    def order(self, name, weights=None):
+        return _order(self.today, self.shelves.seed, name, weights)
 
     def available(self):
         """The songs free to suggest. One that was played today has had its turn."""
-        return [r for r in self.rows if r['id'] not in self.shelves.used and r['item_id'] not in self.shelves.suppressed
-                and (r['last_at'] or 0) < self.midnight]
+        shelves = self.shelves
+        return [r for r in self.rows if r['id'] not in shelves.used and r['id'] not in shelves.less
+                and r['item_id'] not in shelves.suppressed and (r['last_at'] or 0) < self.midnight]
+
+    def credit(self, row):
+        return ', '.join(self.artists[a] for a in row['quota_artists'] if a in self.artists)
+
+    def keep(self, name, rows):
+        """Have the recorder save what is new on a shelf today. The reason is the one it was chosen for."""
+        reasons, earlier = self.snapshot.explanations[name], self.offered.get(name, ())
+        self.snapshot.suggestions += [
+            dict(local_day=_day(self.today), surface=name, reason=reasons[r['id']],
+                 item=dict(kind='track', library_id=r['id'], title=r['title'] or '', subtitle=self.credit(r),
+                           duration_s=r['duration_seconds'] or 0))
+            for r in rows if r['id'] not in earlier]
 
     def recommend(self, name, pool, explain, weights=None, still=None, **kwargs):
         """Fill a shelf, keeping what is on it since earlier today where it was.
 
         *still* is what may stay, where that is more than *pool*. A ranking that
-        shifts with every play decides which songs come in, not which have to go.
+        shifts with every play decides which songs come in, not which have to go. What
+        *explain* says of a song has to be true now, whatever it was chosen for.
         """
-        earlier = self.offered.get(name, {})
+        earlier = self.offered.get(name, ())
         fits = {r['id']: r for r in (pool if still is None else still)}
         elsewhere = {i for other, songs in self.offered.items() if other != name for i in songs}
-        chosen = _sample([r for r in pool if r['id'] not in elsewhere], self.today, self.shelves.seed, name, weights,
+        chosen = _sample([r for r in pool if r['id'] not in elsewhere], self.order(name, weights),
                          held=[fits[i] for i in earlier if i in fits], **kwargs)
         if not self.shelves.songs(name, [r['id'] for r in chosen], RECOMMEND_MIN):
             return False
-        reasons = {r['id']: earlier.get(r['id']) or explain(r) for r in chosen}
-        self.snapshot.explanations[name] = reasons
-        self.snapshot.suggestions += [
-            dict(local_day=_day(self.today), surface=name, reason=reasons[r['id']],
-                 item=dict(kind='track', library_id=r['id'], title=r['title'] or '',
-                           subtitle=', '.join(self.artists[a] for a in r['quota_artists'] if a in self.artists),
-                           duration_s=r['duration_seconds'] or 0))
-            for r in chosen if r['id'] not in earlier]
+        self.snapshot.explanations[name] = {r['id']: explain(r) for r in chosen}
+        self.keep(name, chosen)
         return True
 
-    def rediscover(self):
+    def often(self, rows, most=60):
+        """Those of *rows* that were played often and not for a while, the best ones first."""
         if self.age < 60:
-            return False
+            return []
         pool = []
-        for r in self.available():
-            if r['plays'] >= 4 and r['completes'] >= 2 and r['last_at'] is not None:
+        for r in rows:
+            if r['plays'] >= self.OFTEN and r['completes'] >= 2 and r['last_at'] is not None:
                 days = (self.today-datetime.fromtimestamp(r['last_at']/1000).date()).days
                 if days >= 45:
                     pool.append((r['plays']*min(days/45, 4), r))
         pool.sort(key=lambda pair: (-pair[0], pair[1]['id']))
-        return self.recommend(
-            'rediscover', [r for _, r in pool[:60]],
-            lambda r: f"Played {r['plays']} times, last in {datetime.fromtimestamp(r['last_at']/1000):%B}",
-            still=[r for _, r in pool])
+        return [r for _, r in pool[:most]]
+
+    def rediscover(self):
+        available = self.available()
+        return self.recommend('rediscover', self.often(available), lambda r: last_in(r, self.today),
+                              still=self.often(available, None))
 
     def overlooked(self):
         if self.age < 21:
@@ -119,22 +155,22 @@ class Suggestions:
         return self.recommend(
             'overlooked', [r for r in self.available() if not r['plays'] and r['created_at']
                            and r['created_at'] <= _day(self.today-timedelta(days=21))],
-            lambda r: f'Not played since {self.tracking_date:%b %d, %Y}',
+            lambda r: f'Not played since {self.since}',
             weights=lambda r: 1+sum(self.artist_plays.get(a, {}).get('weight', 0) for a in r['quota_artists']))
 
     def more_from_artists(self):
         if not self.tracked:
             return False
         top = [identifier for identifier, data in self.artist_plays.items() if data['plays'] >= 5][:5]
-        available, more = self.available(), []
-        for row in available:
-            chosen_artist = next((a for a in top if a in row['quota_artists']), None)
-            if chosen_artist is not None and row['plays'] <= 1:
-                more.append(dict(row, artist_id=chosen_artist))
+        # By the one of a song's artists that was played most, who is why it is here.
+        rank = {identifier: n for n, identifier in enumerate(self.artist_plays)}
+        by_them = [dict(row, artist_id=min(known, key=rank.get)) for row in self.available()
+                   if (known := [a for a in row['quota_artists'] if a in rank])]
+        more = [row for row in by_them if row['artist_id'] in top and row['plays'] <= 1]
         return self.recommend(
             'more_from_artists', more,
             lambda r: f"Because you played {self.artists[r['artist_id']]} {self.artist_plays[r['artist_id']]['plays']} times in the last 60 days",
-            still=available, per_artist=3)
+            still=by_them, per_artist=3)
 
     def from_playlists(self):
         if not self.tracked:

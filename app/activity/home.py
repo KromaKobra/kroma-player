@@ -26,6 +26,7 @@ class ActivityPaths:
 
 @dataclass
 class HomeSnapshot:
+    day: int = 0                                    # that it is of, as in 20261213
     #: The widgets that have something to show, from the top.
     filled: list = field(default_factory=list)
     tracks: dict = field(default_factory=dict)
@@ -38,8 +39,10 @@ class HomeSnapshot:
     status: dict = field(default_factory=dict)
     buckets: dict = field(default_factory=dict)
     explanations: dict = field(default_factory=dict)
-    #: Songs suggested here for the first time today, for the recorder to keep.
+    #: What is suggested here for the first time today, for the recorder to keep.
     suggestions: list = field(default_factory=list)
+    #: The songs of a shelf that were played today, for a shelf that keeps them.
+    played: dict = field(default_factory=dict)
     recap: dict = field(default_factory=dict)
 
 
@@ -123,6 +126,10 @@ def _day(value):
     return int(value.strftime('%Y%m%d'))
 
 
+def _date(day):
+    return date(day // 10000, day // 100 % 100, day % 100)
+
+
 def _midnight(value):
     return int(datetime.combine(value, time.min).astimezone().timestamp() * 1000)
 
@@ -151,7 +158,7 @@ def build_home(paths, today=None, seed=None, include_home=True, cancel=None, wid
     # Listening days retain their local-calendar meaning.
     added_today = today if explicit_day else datetime.now(timezone.utc).date()
     with open_reader(paths, cancel) as (conn, reason):
-        snapshot = HomeSnapshot(status=_status(conn, paths, reason), buckets=play_buckets(conn))
+        snapshot = HomeSnapshot(day=_day(today), status=_status(conn, paths, reason), buckets=play_buckets(conn))
         if include_home:
             names = [widget.name for widget in WIDGETS] if widgets is None else widgets
             Shelves(conn, snapshot, names, today, added_today, seed, _eligible(conn)).build()

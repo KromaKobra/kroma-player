@@ -23,6 +23,7 @@ class HomeViewModel(QObject):
     changed = Signal()
     open_requested = Signal(str, int)
     _library_event = Signal(str, int)
+    _opinion_event = Signal()
 
     def __init__(self, paths, row_cache, event_bus, activity, search, player,
                  album_service, artist_service, playlist_service, parent=None):
@@ -30,13 +31,14 @@ class HomeViewModel(QObject):
         self.paths, self.activity, self.search, self.player = paths, activity, search, player
         self._albums, self._artists, self._playlists = album_service, artist_service, playlist_service
         self._models = {w.name: TrackListModel(row_cache, parent=self) for w in WIDGETS if w.kind == 'tracks'}
-        self._cards = {w.name: RowsModel(CARD, self) for w in WIDGETS if w.kind == 'cards'}
+        self._cards = {w.name: RowsModel(CARD, self) for w in WIDGETS if w.kind in ('cards', 'album')}
         self._widgets = HomeWidgetsModel(self)
         self._widgets.refill.connect(self._rebuild)
         # The charts that go on whatever happens, and all the rest.
         self._figures, self._page = HomeSnapshot(), HomeSnapshot()
         self._held, self._shown, self._waiting = False, False, None
         self._urgent = False    # what is being built is an answer to the listener
+        self._seen = set()      # what was reported already, by day, widget and id
         self._recording = self._is_recording()
         self._state = 'loading'
         self._today = (date.today(), datetime.now(timezone.utc).date())
@@ -57,12 +59,14 @@ class HomeViewModel(QObject):
         activity.changed.connect(self._on_activity)
         activity.history_changed.connect(self.invalidate)
         activity.cleared_all.connect(self._cleared)
-        activity.clear_finished.connect(self.refresh)
+        activity.clear_finished.connect(self._on_clear_finished)
         self._library_event.connect(self._on_library_event)
         for name in ('track.added', 'track.updated', 'track.deleted', 'album.created', 'album.updated', 'album.deleted',
                      'artist.updated', 'artist.deleted', 'playlist.updated', 'playlist.deleted',
                      'playlist.created', 'playlist.reordered', 'playlist.track_added', 'playlist.track_removed'):
             event_bus.subscribe(name, self._bounce(name))
+        self._opinion_event.connect(self._on_opinion)
+        event_bus.subscribe('track.opinion_changed', lambda ids, opinion: self._opinion_event.emit())
         QTimer.singleShot(0, self._initial_refresh)
 
     @Slot()
@@ -86,6 +90,11 @@ class HomeViewModel(QObject):
     def reasons(self):
         """Why each song of a shelf is there, by the name of the shelf and the song's id."""
         return {name: {str(i): text for i, text in reasons.items()} for name, reasons in self._page.explanations.items()}
+
+    @Property('QVariantMap', notify=changed)
+    def played(self):
+        """The songs that were played today, for a shelf that keeps them, like ``reasons``."""
+        return {name: {str(i): True for i in ids} for name, ids in self._figures.played.items()}
 
     @Property('QVariantMap', notify=changed)
     def week(self):
@@ -176,6 +185,25 @@ class HomeViewModel(QObject):
         if not self._held and self._waiting is not None:
             self._show(self._waiting)
 
+    @Slot(str, int)
+    def markSeen(self, key, identifier):  # noqa: N802
+        """Say that a suggestion has been on screen for long enough to be read."""
+        what = (self._page.day, key, 'album' if key in self._cards else 'track', identifier)
+        if identifier in self._page.explanations.get(key, ()) and what not in self._seen and self.activity.record_seen(*what):
+            self._seen.add(what)
+
+    @Slot()
+    def _on_opinion(self):
+        if self._active:
+            self._rebuild()
+        else:
+            self.invalidate()
+
+    @Slot()
+    def _on_clear_finished(self):
+        self._seen.clear()
+        self.refresh()
+
     @Slot()
     def _on_activity(self):
         if self._is_recording() != self._recording:
@@ -220,7 +248,7 @@ class HomeViewModel(QObject):
         if name == 'track.deleted':
             self._waiting = None        # it may have the song, and there will be another
             for model in self._models.values():
-                model.set_ids([i for i in model.track_ids() if i != identifier])
+                model.change_ids([i for i in model.track_ids() if i != identifier])
         elif name == 'track.updated':
             for model in self._models.values():
                 model.invalidate_track(identifier)
@@ -276,7 +304,7 @@ class HomeViewModel(QObject):
         for name, model in self._models.items():
             ids = page.tracks.get(name, [])
             if model.track_ids() != ids:
-                model.set_ids(ids)
+                model.change_ids(ids)
         for name, model in self._cards.items():
             model.set_rows(page.cards.get(name, []))
         if page.suggestions:

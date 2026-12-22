@@ -28,6 +28,8 @@ class NullRecorder:
         return False
     def suggest(self, *args):
         return False
+    def seen(self, *args):
+        return False
     def event(self, *args, **kwargs):
         return False
     def job(self, *args, **kwargs):
@@ -152,6 +154,12 @@ class ActivityRecorder:
         """Keep what Home offers, as `ActivityStore.add_suggestions()` takes it."""
         if self.settings.enabled and not self.private:
             return self._send('suggest', rows, int(time.time()*1000))
+        return False
+
+    def seen(self, day, surface, kind, library_id):
+        """Say that a suggestion from *day* has been on screen for a while."""
+        if self.settings.enabled and not self.private:
+            return self._send('seen', day, surface, kind, library_id, int(time.time()*1000))
         return False
 
     def _before_mode_changed(self):

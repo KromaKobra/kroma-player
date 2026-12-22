@@ -57,7 +57,7 @@ being destroyed.
 
 ## The catalogue
 
-Eighteen event names, in six families. Payloads are positional arguments to
+Nineteen event names, in six families. Payloads are positional arguments to
 `emit()`.
 
 ### `track.*`
@@ -67,6 +67,7 @@ Eighteen event names, in six families. Payloads are positional arguments to
 | `track.added` | `Track` (the ORM object) | `TrackService.add_track()`, `TrackService.create_track_with_relationships()` |
 | `track.updated` | `Track` (the ORM object, already updated) | `TrackService.update_track()`, `TrackService.update_track_metadata()` |
 | `track.deleted` | `int` — the track id | `TrackService.delete_track()` |
+| `track.opinion_changed` | `list[int]`, `str` — the songs whose opinion changed, and what it is now: `favorite`, `less` or empty | `TrackService.set_opinion()` |
 
 Note the asymmetry: added and updated carry the **object**, deleted carries the
 **id**. There is no object left to carry, and a handler that needed one would
@@ -90,6 +91,8 @@ have to have kept a reference to a deleted row.
 | `SidebarViewModel._on_track_updated()` | updated | Recomputes the detail panel if the changed track is the one it is showing |
 | `PlayerViewModel._on_track_updated()` | updated | Emits `current_track_changed` if it is the playing track. The ORM object it holds *is* the updated one — only the notify was missing, and renaming the track you are listening to has to reach the title bar |
 | `TrackEditViewModel._on_track_deleted()` | deleted | Clears the editor if it was holding that track |
+| `FeedbackViewModel._on_changed()` | opinion changed, deleted | Updates the opinions it holds, for the heart and the menus |
+| `HomeViewModel._on_opinion()` | opinion changed | Builds Home again at once if it is showing. The listener asked for it, so it does not wait for the pointer to leave |
 
 ### `artist.*`
 

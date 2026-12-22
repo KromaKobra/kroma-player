@@ -524,3 +524,65 @@ def test_a_build_can_be_stopped(listener):
         for n in range(200):
             listener.song(f'Song {n}', 'A')
         build_stats(listener.paths, 'month', today=TODAY, cancel=lambda: True)
+
+
+# ------------------------------------------------------------ what came of suggestions
+
+
+def suggest(listener, day, surface, songs, seen=(), kind='track'):
+    with listener.store.conn:
+        listener.store.add_suggestions([dict(local_day=int(day.strftime('%Y%m%d')), surface=surface, reason='',
+                                             item=dict(kind=kind, library_id=song)) for song in songs], at=1)
+        for song in seen:
+            assert listener.store.mark_seen(int(day.strftime('%Y%m%d')), surface, kind, song, 2)
+
+
+def from_home(listener, track, when, surface, album=None, **kwargs):
+    listener.listen(track, when, context='album' if album else None, **kwargs)
+    with listener.store.conn:
+        listener.store.conn.execute('UPDATE plays SET surface=?,context_id=? WHERE play_key=?', (
+            surface, listener.store.resolve_item('album', album, 'Album') if album else None, str(listener.serial)))
+
+
+def suggestions(listener, **kwargs):
+    page = build_stats(listener.paths, kwargs.pop('kind', 'week'), today=TODAY, **kwargs)
+    return {one['key']: (one['seen'], one['played'], one['finished']) for one in page.suggestions}
+
+
+def test_a_suggestion_counts_as_played_if_it_was_played_from_there_that_day(listener):
+    songs = [listener.song(f'Song {n}', 'Artist') for n in range(8)]
+    monday, yesterday = TODAY - timedelta(days=1), TODAY - timedelta(days=1)
+    suggest(listener, TODAY, 'picks', songs[:6], seen=songs[:4])
+    from_home(listener, songs[0], at(TODAY.day, 9), 'picks', seconds=180)               # finished
+    from_home(listener, songs[1], at(TODAY.day, 10), 'picks', seconds=60, end='next')   # played
+    from_home(listener, songs[1], at(TODAY.day, 10, 30), 'picks', seconds=60, end='next')
+    from_home(listener, songs[2], at(TODAY.day, 11), 'picks', seconds=3, end='next')    # not for long enough
+    listener.listen(songs[3], at(TODAY.day, 12), seconds=180)                           # not from there
+    from_home(listener, songs[3], at(TODAY.day, 13), 'overlooked', seconds=180)
+    from_home(listener, songs[4], at(TODAY.day, 14), 'picks', seconds=180)              # seen, if only for a moment
+    assert suggestions(listener) == {'picks': (5, 3, 2)}
+    # On another day it is another suggestion.
+    suggest(listener, yesterday, 'picks', songs[:2], seen=songs[:2])
+    suggest(listener, yesterday, 'overlooked', songs[6:], seen=songs[6:])
+    assert suggestions(listener) == {'picks': (7, 3, 2), 'overlooked': (2, 0, 0)}
+    assert suggestions(listener, focus=monday) == {'picks': (2, 0, 0), 'overlooked': (2, 0, 0)}
+    assert suggestions(listener, day=TODAY - timedelta(days=7)) == {}
+
+
+def test_an_album_is_played_when_one_of_its_songs_is_as_part_of_it(listener):
+    songs = [listener.song(f'Song {n}', 'Artist', album='Album') for n in range(4)]
+    suggest(listener, TODAY, 'album_today', [1], seen=[1], kind='album')
+    from_home(listener, songs[0], at(TODAY.day, 9), 'album_today', seconds=180, album=2)
+    assert suggestions(listener) == {'album_today': (1, 0, None)}
+    for song in songs:
+        from_home(listener, song, at(TODAY.day, 10, song), 'album_today', seconds=180, album=1)
+    assert suggestions(listener) == {'album_today': (1, 1, None)}
+
+
+def test_days_from_before_it_was_known_what_was_seen_are_left_out(listener):
+    songs = [listener.song(f'Song {n}', 'Artist') for n in range(4)]
+    suggest(listener, TODAY - timedelta(days=3), 'overlooked', songs)
+    from_home(listener, songs[0], at(TODAY.day - 3, 9), 'overlooked', seconds=180)
+    assert suggestions(listener, kind='all') == {}
+    suggest(listener, TODAY, 'overlooked', songs, seen=songs[1:2])
+    assert suggestions(listener, kind='all') == {'overlooked': (1, 0, 0)}, 'or all that is known of would be a success'

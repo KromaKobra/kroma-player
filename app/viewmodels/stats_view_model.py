@@ -5,6 +5,7 @@ from datetime import date, timedelta
 from PySide6.QtCore import QLocale, QObject, Property, QTime, QTimer, Signal, Slot
 
 from app.activity.stats import KINDS, Song, StatsSnapshot, build_stats, period, ranked, songs_at
+from app.activity.widgets import BY_NAME
 from app.viewmodels.days import day_span, full_day
 from app.viewmodels.reader import Reader
 from app.viewmodels.rows_model import RowsModel
@@ -73,6 +74,7 @@ class StatsViewModel(QObject):
         self._calendar.timeout.connect(self._check_day)
         self._calendar.start()
         activity.history_changed.connect(self.invalidate)
+        activity.suggestions_seen.connect(self.invalidate)
         activity.cleared_all.connect(self._cleared)
         activity.clear_finished.connect(self.refresh)
         self._library_changed.connect(self.invalidate)
@@ -334,6 +336,13 @@ class StatsViewModel(QObject):
     def explored(self):
         explored = self._page.explored
         return dict(explored, since=full_day(explored['since']), unplayed=len(explored['unplayed'])) if explored else {}
+
+    @Property('QVariantList', notify=changed)
+    def suggestions(self):
+        """What came of the suggestions of each widget. ``finished`` is -1 where that says nothing."""
+        return [dict(title=BY_NAME[one['key']].title, seen=one['seen'], played=one['played'],
+                     finished=-1 if one['finished'] is None else one['finished'], percent=round(100*one['played']/one['seen']))
+                for one in self._page.suggestions if one['key'] in BY_NAME]
 
     @Property(str, notify=changed)
     def clearedBefore(self):

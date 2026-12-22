@@ -128,9 +128,10 @@ Item {
                 visible: shown > 0
                 wide: root.width >= 720
                 editing: root.editing
+                watched: root.active && root.Window.active
                 scroller: scroll
                 contents: ({ "continue": continuing, week: week, tracks: tracks, cards: collections,
-                             artists: artists, explored: explored, hours: hours, recap: recap })
+                             artists: artists, explored: explored, hours: hours, recap: recap, album: album })
                 onRearranged: keyboard.reveal()
                 onEmptied: edit.forceActiveFocus(Qt.TabFocusReason)
             }
@@ -161,7 +162,7 @@ Item {
                 width: parent.width
                 visible: !activityVM.explainerDismissed
                 title: "A Home that grows with your listening"
-                note: "Listening history stays on this computer, in your vault. It helps you find your favourites again. You can pause recording, listen privately, or clear history in Playback settings."
+                note: "Listening history stays on this computer, in your vault. It helps you find your favorites again. You can pause recording, listen privately, or clear history in Playback settings."
                 Row {
                     spacing: theme.metrics.spacingSmall
                     C.Button { text: "History settings"; onClicked: root.settingsRequested() }
@@ -180,9 +181,24 @@ Item {
         }
     }
     Component { id: recap; HomeRecap { onWeekRequested: root.weekRequested() } }
-    Component { id: tracks; HomeShelf { onSeeAllRequested: root.recentlyAddedRequested() } }
+    Component {
+        id: tracks
+        HomeShelf {
+            id: shelf
+            onSeeAllRequested: root.recentlyAddedRequested()
+            onMenuRequested: (card, x, y) => songMenu.openFor(shelf, card, x, y)
+        }
+    }
+    Component { id: album; HomeAlbum {} }
     Component { id: collections; HomeShelf { collections: true } }
     Component { id: artists; HomeArtists {} }
     Component { id: explored; HomeExplored {} }
     Component { id: hours; HomeHours {} }
+
+    HomeSongMenu {
+        id: songMenu
+        onLessened: (song, title, before) => toast.show("Kroma will suggest “" + title + "” less", false,
+            "Undo", () => feedbackVM.setOpinion([song], before))
+    }
+    Toast { id: toast }
 }

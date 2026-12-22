@@ -77,6 +77,34 @@ def test_clearing_and_pruning_take_suggestions_along(store):
     assert store.conn.execute('SELECT COUNT(*) FROM items').fetchone()[0] == 0
 
 
+def seen(store):
+    return [r[0] for r in store.conn.execute('SELECT seen_at FROM suggestions ORDER BY local_day,surface,position')]
+
+
+def test_a_suggestion_is_seen_once_and_only_where_it_was(store):
+    album = dict(suggestion(1, surface='album_today'), item=dict(kind='album', library_id=1, title='Album'))
+    with store.conn:
+        store.add_suggestions([suggestion(1), suggestion(1, surface='rediscover'), suggestion(1, day=20261118), album], at=100)
+        assert store.mark_seen(20261117, 'overlooked', 'track', 1, at=500)
+        assert not store.mark_seen(20261117, 'overlooked', 'track', 1, at=600)
+        assert not store.mark_seen(20261117, 'overlooked', 'track', 2, at=600)      # never suggested
+        assert store.mark_seen(20261117, 'album_today', 'album', 1, at=700)
+    assert seen(store) == [700, 500, None, None]
+    # Suggesting it again leaves that as it was.
+    with store.conn:
+        store.add_suggestions([suggestion(1)], at=900)
+    assert seen(store) == [700, 500, None, None]
+
+
+def test_clearing_a_period_forgets_what_was_seen_in_it(store):
+    with store.conn:
+        store.add_suggestions([suggestion(1), suggestion(2)], at=100)
+        store.mark_seen(20261117, 'overlooked', 'track', 1, at=200)
+        store.mark_seen(20261117, 'overlooked', 'track', 2, at=800)
+    store.clear(700)
+    assert seen(store) == [200, None]
+
+
 def test_random_finalizations_clears_and_rebuilds(store):
     rng = random.Random(26)
     for n in range(200):

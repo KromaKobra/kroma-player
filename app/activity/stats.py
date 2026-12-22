@@ -12,7 +12,7 @@ from collections import defaultdict
 from dataclasses import dataclass, field
 from datetime import date, datetime, timedelta
 
-from .home import _day, _eligible, _has_history, _midnight, first_artist, open_reader
+from .home import _date, _day, _eligible, _has_history, _midnight, first_artist, open_reader
 from .semantics import CAME_WITH, LEFT_PARTWAY, PICKED, SKIPPED_EARLY
 
 KINDS = ('week', 'month', 'year', 'all')
@@ -77,15 +77,12 @@ class StatsSnapshot:
     years: list = field(default_factory=list)
     undated_ms: int = 0
     explored: dict = field(default_factory=dict)
+    suggestions: list = field(default_factory=list)
     cleared_before: date | None = None
     reason: str = ''
 
 
 # ------------------------------------------------------------------ the ranges
-
-
-def _date(day):
-    return date(day // 10000, day // 100 % 100, day % 100)
 
 
 def _next_month(day):
@@ -299,6 +296,24 @@ def most_played(conn, first, last):
     return _artists(conn, _songs(conn, _DAYS, (_day(first), _day(last))))
 
 
+def _suggested(conn, days):
+    """How many of the suggestions of each widget were seen, and what came of them there
+    on the same day. An album is played when any song is as a part of it.
+
+    One that was played was seen, however short that was. Days from before anything was
+    known to be seen are left out, or all that is known of them would be the played ones.
+    """
+    came_of = '''(SELECT MAX(1+p.completed) FROM history.plays p WHERE p.{0}=s.item_id AND p.local_day=s.local_day
+        AND p.surface=s.surface AND p.finalized=1 AND p.counted=1)'''
+    return [dict(key=r['surface'], seen=r['seen'], played=r['played'], finished=None if r['album'] else r['finished'])
+            for r in conn.execute(f'''SELECT surface,MAX(album) album,COUNT(*) seen,SUM(heard>0) played,SUM(heard=2) finished FROM (
+                SELECT s.surface,s.seen_at,i.kind='album' album,
+                COALESCE(CASE i.kind WHEN 'album' THEN {came_of.format('context_id')} ELSE {came_of.format('item_id')} END,0) heard
+                FROM history.suggestions s JOIN history.items i USING(item_id) WHERE s.local_day BETWEEN ? AND ?
+                AND s.local_day>=(SELECT MIN(local_day) FROM history.suggestions WHERE seen_at IS NOT NULL))
+            WHERE seen_at IS NOT NULL OR heard>0 GROUP BY surface ORDER BY seen DESC,surface''', days)]
+
+
 # -------------------------------------------------------------------- the page
 
 
@@ -368,6 +383,7 @@ def build_stats(paths, kind='month', day=None, focus=None, today=None, cancel=No
             if since and since <= _midnight(start):
                 page.change = dict(first=start, last=end, ms=page.totals['listened_ms'] - _listened(conn, start, end))
         page.explored = explored(conn, today)
+        page.suggestions = _suggested(conn, days)
         return page
 
 

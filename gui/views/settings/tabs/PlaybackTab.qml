@@ -73,7 +73,13 @@ SettingsPane {
             objectName: "historyEnabled"
             width: parent.width
             label: "Keep listening history"
-            info: "Stored in this vault, on this computer. Turning this off keeps the history you have.\n\n" + activityVM.status
+            info: "Stored in this vault, on this computer. Turning this off keeps the history you have.\n\n"
+                  + "Kroma records:\n"
+                  + "• What you play, for how long, where you started it and how it ended\n"
+                  + "• What Home suggests, and which suggestions were on screen\n"
+                  + "• How long Kroma is open and in use\n"
+                  + "• Changes to playlists, downloads, exports and backups\n\n"
+                  + "What you search for is not saved.\n\n" + activityVM.status
             keywords: "privacy record track statistics"
             checked: activityVM.enabled
             onToggled: v => activityVM.enabled = v
@@ -103,7 +109,7 @@ SettingsPane {
             id: clearHistory
             width: parent.width
             label: "Clear history"
-            info: "Removes these plays from your history and statistics. Everything also clears Previous and your recent searches."
+            info: "Removes these plays from your history and statistics. Everything also clears Previous and your recent searches.\n\nFavorites and Suggest less stay until you change them."
             keywords: "delete erase remove privacy"
             controlWidth: 340
             readonly property var options: ["Last hour", "Today", "Last 7 days", "Everything"]

@@ -667,7 +667,10 @@ Home is a list of widgets that the listener arranges, in two columns from 720 px
 Home* swaps each widget's own buttons for Move, Resize and Hide and makes the card
 draggable. Alt with the arrow keys moves the one that has the keyboard. The arrangement
 is `ViewPrefs.homeWidgets`. `App/FocusReveal` scrolls this page and Statistics to what the
-keyboard is at. Statistics (`statsVM`) shows a week,
+keyboard is at. `HomeSongMenu` is the menu of a song on Home, from its button, a right-click
+or the Menu key. Its *Favorite* and *Suggest less* rows are `controls/OpinionMenuRow`, which
+`TrackTable` uses too, and the heart in `PlayerBar` is the same opinion (`feedbackVM`).
+Statistics (`statsVM`) shows a week,
 month, year or all time in charts, and leads to the Listening history page, with
 paginated plays and JSON export. Session queue entries retain their origin and
 intent across restarts; the weekly recap on Home also reports open and focus time.

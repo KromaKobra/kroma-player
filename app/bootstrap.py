@@ -341,6 +341,7 @@ def create_service_registry() -> ServiceRegistry:
     from app.activity.home import ActivityPaths
     from app.viewmodels.activity_view_model import ActivityViewModel
     from app.viewmodels.autoplay import Autoplay
+    from app.viewmodels.feedback_view_model import FeedbackViewModel
     from app.viewmodels.home_view_model import HomeViewModel
     from app.viewmodels.stats_view_model import StatsViewModel
     activity_vm = ActivityViewModel(activity_settings, recorder, tracker, settings_store,
@@ -357,6 +358,7 @@ def create_service_registry() -> ServiceRegistry:
     registry.register('activity_view_model', activity_vm)
     registry.register('home_view_model', home_vm)
     registry.register('stats_view_model', stats_vm)
+    registry.register('feedback_view_model', FeedbackViewModel(track_service, player_vm, event_bus))
     weakref.finalize(registry, _release_activity, autoplay, home_vm, stats_vm, activity_vm, tracker)
 
     def clear_navigation_history():

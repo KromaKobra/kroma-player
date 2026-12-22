@@ -15,6 +15,7 @@ Item {
     readonly property S.ThemeInstance theme: S.ThemeScope.instance
     property bool wide: false               // whether there is room for two columns
     property bool editing: false
+    property bool watched: false            // whether somebody could be looking at it
     property var contents: ({})             // a component for each kind of widget
     required property Flickable scroller    // what it is in, to scroll while dragging
     readonly property bool lifting: _lifted !== ""
@@ -104,6 +105,9 @@ Item {
             editing: root.editing
             columns: root.wide
             lifted: root._lifted === name
+            watched: root.watched && !root.editing
+            sightTop: root.scroller.contentY - root.y - y
+            sightBottom: sightTop + root.scroller.height
             onShiftRequested: by => root._moveTo(name, root._place(name) + by, true)
             onMenuRequested: from => moveMenu.openFor(name, from)
             onResizeRequested: keyed => root._change(keyed, () => homeVM.widgets.resize(name))

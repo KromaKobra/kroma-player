@@ -102,6 +102,12 @@ class ActivityStore:
                 SELECT ?,?,?,COALESCE(MAX(position)+1,0),?,? FROM suggestions WHERE local_day=? AND surface=?''',
                 (day, surface, self.resolve_item(**row['item']), row['reason'], at, day, surface))
 
+    def mark_seen(self, day, surface, kind, library_id, at):
+        """Say that a suggestion was on screen. Whether that is news."""
+        return self.conn.execute('''UPDATE suggestions SET seen_at=? WHERE local_day=? AND surface=? AND seen_at IS NULL
+            AND item_id=(SELECT item_id FROM items WHERE kind=? AND library_id=?)''',
+            (at, day, surface, kind, library_id)).rowcount > 0
+
     def recover_open_plays(self):
         for row in self.conn.execute('SELECT * FROM plays WHERE finalized=0 ORDER BY started_at').fetchall():
             self.finalize_play(dict(row, end_reason='interrupted'))
@@ -229,6 +235,7 @@ class ActivityStore:
             raise ValueError('Range includes pruned detail; clear everything instead')
         self._clear_usage(since)
         self.conn.execute('DELETE FROM suggestions WHERE made_at>=?', (since,))
+        self.conn.execute('UPDATE suggestions SET seen_at=NULL WHERE seen_at>=?', (since,))
         self.conn.execute("DELETE FROM events WHERE category='history' AND at>=?", (since,))
         affected = set()
         for row in self.conn.execute('SELECT * FROM plays WHERE started_at>=?', (since,)).fetchall():

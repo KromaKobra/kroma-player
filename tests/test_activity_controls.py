@@ -4,7 +4,7 @@ from types import SimpleNamespace
 import sqlite3
 import time
 import pytest
-from PySide6.QtTest import QTest
+from PySide6.QtTest import QSignalSpy, QTest
 from app.activity.store import ActivityStore
 from app.activity.recorder import create_recorder, NullRecorder
 from app.activity.semantics import local_day
@@ -62,6 +62,25 @@ def test_clear_ack_is_after_commit_and_counters_match(qt_app, tmp_path, monkeypa
         assert_totals(check)
         check.conn.close()
     finally:
+        recorder.shutdown()
+
+
+def test_it_says_when_a_suggestion_was_seen(qt_app, tmp_path):
+    settings_store = SettingsStore({}, {})
+    settings = ActivitySettings(settings_store)
+    recorder = create_recorder(tmp_path / 'activity.db', settings)
+    vm = ActivityViewModel(settings, recorder, SimpleNamespace(discard=lambda: None), settings_store)
+    told, others = QSignalSpy(vm.suggestions_seen), QSignalSpy(vm.history_changed)
+    try:
+        vm.record_suggestions([suggestion(1)])
+        vm.record_seen(20261117, 'overlooked', 'track', 1)
+        vm.record_seen(20261117, 'overlooked', 'track', 1)
+        vm.record_seen(20261117, 'overlooked', 'track', 2)
+        wait_for(lambda: recorder.writer.queue.unfinished_tasks == 0)
+        QTest.qWait(50)
+        assert told.count() == 1 and others.count() == 0
+    finally:
+        vm.shutdown()
         recorder.shutdown()
 
 

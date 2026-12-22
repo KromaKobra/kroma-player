@@ -335,6 +335,20 @@ Item {
                             onClicked: statsVM.playUnplayed()
                         }
                     }
+                    StatsCard {
+                        objectName: "statsSuggestionsCard"
+                        width: parent.width
+                        visible: root.ready && statsVM.suggestions.length > 0
+                        title: "Suggestions"
+                        note: "How many of the ones you saw on Home you played from there that day."
+                        RankedBars {
+                            width: parent.width
+                            interactive: false
+                            rows: statsVM.suggestions.map(one => ({ title: one.title, value: one.percent + "%", share: one.percent / 100,
+                                subtitle: root.number(one.seen) + " seen, " + root.number(one.played) + " played"
+                                    + (one.finished >= 0 ? ", " + root.number(one.finished) + " finished" : "") }))
+                        }
+                    }
                 }
             }
 

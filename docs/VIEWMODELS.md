@@ -33,6 +33,7 @@ import is needed. `CONTEXT_PROPERTIES` in `app/main.py` is the list.
 |---|---|
 | `homeVM` | The Home page: its widgets, how they are arranged and what is in them |
 | `statsVM` | The Statistics page: totals, charts and rankings for a week, a month, a year or all time |
+| `feedbackVM` | Favorites and *Suggest less*: the current song's heart, and the songs of a menu |
 | `activityVM` | Listening history, private sessions and diagnostics |
 | `playerVM` | Playback: transport, position, volume, current track |
 | `artworkPaletteVM` | Asynchronous cover colours for artwork-following themes |
@@ -432,7 +433,8 @@ What each shelf holds and why is in [Activity](architecture/03-components/activi
 | Property | Type |
 |---|---|
 | `widgets` | list model of the widgets on Home, from the top. See below |
-| `reasons` | map from a shelf's name to `{track id: sentence}`. The ids are strings |
+| `reasons` | map from a shelf's name to `{id: sentence}`, for songs and for the album. The ids are strings |
+| `played` | map like `reasons`, with `true` for each song played today. Only for `picks`, which keeps them |
 | `week` | map — `days`, a list of seven `{label, name, ms, state, day}` ending with today, `ms` for all of them, and `change` against the seven before if `compared` |
 | `hours` | list of 168 numbers of milliseconds over the last 4 weeks, from midnight on Monday |
 | `explored` | map — `played`, `total` and `unplayed` songs, and `since` |
@@ -445,9 +447,10 @@ What each shelf holds and why is in [Activity](architecture/03-components/activi
 | Slot | Effect |
 |---|---|
 | `tracks(name)` | The list model of a widget with songs |
-| `cards(name)` | The list model of a widget with albums, artists and playlists: `id`, `kind`, `title`, `subtitle`, `coverHash` |
+| `cards(name)` | The list model of a widget with albums, artists and playlists: `id`, `kind`, `title`, `subtitle`, `coverHash`. `album_today` has one row |
 | `setActive(bool)` | Whether Home is showing. Widgets are only built while it is |
 | `setHeld(bool)` | Whether the pointer or the keyboard is on the page. Until it leaves, new plays change nothing that could move |
+| `markSeen(name, id)` | A suggestion has been on screen for long enough to be read. Saying it again does nothing |
 | `refresh()` | Rebuild now, and show it at once |
 | `playTrack(name, row)` · `playCard(name, index)` · `playRecapTrack(row)` | Play one thing |
 | `playShelf(name)` · `playUnplayed()` · `shuffleAll()` | Play all of a shelf, 50 unplayed songs drawn at random, or the whole library shuffled |
@@ -513,6 +516,7 @@ Times are in milliseconds.
 | `years` · `undatedMs` | list of `{name, label, ms}` by release year, and the time with no year |
 | `genres` | rows as in `ranking`. Empty while most listening has no genre |
 | `explored` | map — `{played, total, since, unplayed}` |
+| `suggestions` | list of `{title, seen, played, finished, percent}`, one for each widget that suggests. `finished` is `-1` for the album |
 
 **Most played, and the lists:** `rankedKind` **(writable)** is `"artists"`, `"songs"` or
 `"albums"`, and `rankedBy` **(writable)** is `"time"` or `"plays"`. `ranking` holds the
@@ -529,6 +533,24 @@ showed has been cleared.
 for an artist or album. `playRanking()`, `playList()` and `playUnplayed()` play many.
 
 Signals: `changed`, `list_ready`, `list_closed`, `open_requested(kind, id)`.
+
+### `feedbackVM` — favorites and *Suggest less*
+
+A song has one opinion at most: `"favorite"`, `"less"` or `""`. They are part of the
+library, so clearing history leaves them alone.
+
+| Property | Type |
+|---|---|
+| `currentFavorite` | bool — whether the current song is a favorite |
+| `revision` | int — changes with every opinion. Read it in a binding that calls `opinionOf()`, so that it runs again |
+
+| Slot | Effect |
+|---|---|
+| `toggleCurrentFavorite()` | The heart in the player bar |
+| `opinionOf(ids)` | The opinion all of these songs share, or `""` |
+| `setOpinion(ids, opinion)` | Give them one. `""` takes it back |
+
+Signals: `current_changed`, `opinions_changed`, `error(message)`.
 
 ### `activityVM` — listening history and diagnostics
 
@@ -2864,6 +2886,6 @@ scrollbar drag reading every page it crosses.
 
 - [`gui/README.md`](../gui/README.md) — how the QML is organised
 - [`app/viewmodels/`](../app/viewmodels) — the Python side of every object here
-- [Activity](architecture/03-components/activity.md) — `homeVM`, `statsVM` and `activityVM`
+- [Activity](architecture/03-components/activity.md) — `homeVM`, `statsVM`, `feedbackVM` and `activityVM`
 - [`app/library/fields.py`](../app/library/fields.py) — the field catalog every role derives from
 - [`app/library/roles.py`](../app/library/roles.py) — the field-to-Qt-role adapter

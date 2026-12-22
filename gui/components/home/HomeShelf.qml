@@ -7,8 +7,16 @@ HomeContent {
     id: root
     property bool collections: false        // rather than songs
     signal seeAllRequested()
+    signal menuRequested(Item card, real x, real y)
+
+    // After its menu the keyboard goes back to the card, or to the one in its place: the
+    // menu can take a card away, before it has closed or after.
+    function regain(index) {
+        if (list.keyed) Qt.callLater(() => list.itemAtIndex(Math.min(index, list.count - 1))?.forceActiveFocus(Qt.TabFocusReason))
+    }
 
     readonly property var reasons: homeVM.reasons[widget] ?? ({})
+    readonly property var played: homeVM.played[widget] ?? ({})
     readonly property bool explained: Object.keys(reasons).length > 0
 
     actions: Row {
@@ -56,6 +64,7 @@ HomeContent {
             // The list has handed the focus on, but not as something the keyboard did.
             currentItem.focusReason = Qt.TabFocusReason
         }
+        property bool keyed: false      // whether the last menu was asked for with the keyboard
     }
     HomeCard {
         id: ruler
@@ -67,19 +76,35 @@ HomeContent {
     Component {
         id: trackCard
         HomeCard {
+            id: card
             required property int index
             required property string title
             required property string artist
             required property int trackId
             required coverHash
+            readonly property int song: trackId
+            readonly property string widget: root.widget
             cardTitle: title
             subtitle: artist
             reason: root.reasons[String(trackId)] ?? ""
+            played: root.played[String(trackId)] ?? false
+            moreName: "homeCardMore_" + root.widget + "_" + index
+            onMenuRequested: (x, y) => {
+                list.keyed = visualFocus
+                root.menuRequested(card, x, y)
+            }
+            ListView.onRemove: if (activeFocus) root.regain(index)
             explained: root.explained
             objectName: "homeTrack_" + root.widget + "_" + index
             onKeyed: list.currentIndex = index
             onActivated: homeVM.playTrack(root.widget, index)
             onPlayRequested: homeVM.playTrack(root.widget, index)
+            HomeSeen {
+                readonly property real middle: card.x + card.width / 2 - list.contentX
+                widget: root.widget
+                suggested: card.trackId
+                running: card.reason !== "" && middle >= 0 && middle <= list.width && root.inSight(list.y + list.height / 2)
+            }
         }
     }
     Component {

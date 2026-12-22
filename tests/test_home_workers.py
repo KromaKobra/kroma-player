@@ -23,6 +23,7 @@ class Activity(QObject):
     cleared_all = Signal()
     clear_finished = Signal(str)
     changed = Signal()
+    suggestions_seen = Signal()
     trackingSince = ''
     enabled, privateSession = True, False
     def update_status(self, status):
@@ -78,7 +79,7 @@ def test_playing_from_home_names_the_widget(qt_app, home_library, monkeypatch):
     albums = SimpleNamespace(get_track_ids=lambda identifier: f['ids'][:3])
     home = HomeViewModel(f['paths'], TrackRowCache(TrackRepository(f['session'])), EventBus(), Activity(),
                          SimpleNamespace(set_play_buckets=lambda mapping: None), player, albums, albums, albums)
-    shelves, collections = list(home._models), ['jump_back_in', 'albums_on_rotation']
+    shelves, collections = list(home._models), ['jump_back_in', 'albums_on_rotation', 'album_today']
     snapshot = HomeSnapshot(tracks={key: [f['ids'][0]] for key in shelves},
                             cards={key: [dict(id=1, kind='album')] for key in collections},
                             recap=dict(start='2026-11-09', end='2026-11-15', busiest_day='20261112', listened_ms=1, plays=1,
@@ -110,14 +111,17 @@ def test_what_home_suggests_is_kept_unless_the_session_is_private(qt_app, home_l
     activity = ActivityViewModel(settings, recorder, SimpleNamespace(discard=lambda: None), store)
     home = HomeViewModel(f['paths'], TrackRowCache(TrackRepository(f['session'])), EventBus(), activity,
                          SimpleNamespace(set_play_buckets=lambda mapping: None), None, None, None, None)
+    home.widgets.restore([dict(name='from_playlists')])
     try:
         home.setActive(True)
         wait_for(lambda: home.state == 'ready' and home._thread is None)
+        for song in home.tracks('from_playlists').track_ids():
+            home.markSeen('from_playlists', song)
         recorder.writer.queue.join()
         with sqlite3.connect(f['paths'].activity) as conn:
-            kept = conn.execute("""SELECT surface,library_id FROM suggestions JOIN items USING(item_id)
+            kept = conn.execute("""SELECT surface,library_id,seen_at IS NOT NULL FROM suggestions JOIN items USING(item_id)
                 ORDER BY position""").fetchall()
-        shown = [('from_playlists', i) for i in home.tracks('from_playlists').track_ids()]
+        shown = [('from_playlists', i, 1) for i in home.tracks('from_playlists').track_ids()]
         assert len(shown) == (0 if private else 4)
         assert kept == shown
     finally:

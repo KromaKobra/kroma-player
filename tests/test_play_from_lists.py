@@ -129,6 +129,14 @@ class Lists:
         QTest.mouseClick(item.window(), Qt.LeftButton, Qt.NoModifier, self.point(item))
         wait(200)
 
+    def row_named(self, name, text):
+        """Choose a row that is below the first line across the menu."""
+        menu = self.table.findChild(QObject, "trackContextMenu")
+        item, = [i for i in menu.findChildren(QQuickItem, name) if i.isVisible()]
+        assert item.property("text") == text and item.isEnabled()
+        QTest.mouseClick(item.window(), Qt.LeftButton, Qt.NoModifier, self.point(item))
+        wait(200)
+
     # ---- what came of it
 
     def entries(self):
@@ -421,3 +429,32 @@ def test_several_cards_are_one_selection(lists, kind):
     expected = [e["id"] for e in cards.model.playbackEntries(rows)]
     assert lists.queue.trackIds() == expected
     assert lists.queue.collectionName == "your selection"
+
+
+# ------------------------------------------------- what the listener thinks of it
+
+
+@pytest.mark.parametrize("kind", COLLECTIONS)
+def test_the_menu_says_and_takes_back_what_is_thought_of_a_song(lists, kind):
+    songs, opinions = lists.open(kind), lists.registry.get_service("track_service").opinions
+    lists.menu(1)
+    lists.row_named("favoriteRow", "Add to favorites")
+    assert opinions() == {songs[1]: "favorite"}
+    lists.menu(1)
+    lists.row_named("suggestLessRow", "Suggest less")
+    assert opinions() == {songs[1]: "less"}, "one or the other"
+    lists.menu(1)
+    lists.row_named("suggestLessRow", "Suggest as usual")
+    assert opinions() == {}
+
+
+def test_the_menu_of_a_selection_is_about_all_of_it(lists):
+    songs, service = lists.open("album"), lists.registry.get_service("track_service")
+    service.set_opinion([songs[0]], "favorite")
+    lists.select(0, 2)
+    lists.menu(2)
+    lists.row_named("favoriteRow", "Add to favorites")
+    assert service.opinions() == {songs[0]: "favorite", songs[2]: "favorite"}
+    lists.menu(2)
+    lists.row_named("favoriteRow", "Remove from favorites")
+    assert service.opinions() == {}

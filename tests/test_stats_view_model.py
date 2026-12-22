@@ -12,7 +12,7 @@ from app.queue.entries import saved_entry
 from app.viewmodels import stats_view_model as module
 from app.viewmodels.stats_view_model import StatsViewModel
 from test_home_workers import Activity, wait_for
-from test_stats_queries import Listener, TODAY, at
+from test_stats_queries import Listener, TODAY, at, from_home, suggest
 
 
 class Player:
@@ -504,3 +504,22 @@ def test_the_reader_is_one_thread_at_a_time(qt_app):
     finally:
         reader.shutdown()
     assert ran in (['first', 'third'], ['third']) and answers == ['third']
+
+
+# --------------------------------------------------------------------- suggestions
+
+
+def test_what_came_of_suggestions_is_told_by_widget(make, listener):
+    songs = [listener.song(f'Song {n}', 'Artist') for n in range(4)]
+    stats = make()
+    assert stats.suggestions == []
+    suggest(listener, TODAY, 'picks', songs, seen=songs)
+    suggest(listener, TODAY, 'from_a_later_version', songs, seen=songs)
+    suggest(listener, TODAY, 'album_today', [1], seen=[1], kind='album')
+    from_home(listener, songs[0], at(TODAY.day, 9), 'picks', seconds=180)
+    stats.activity.suggestions_seen.emit()
+    stats._update()
+    settle(stats)
+    assert stats.suggestions == [
+        dict(title='Picks for today', seen=4, played=1, finished=1, percent=25),
+        dict(title='Album for today', seen=1, played=0, finished=-1, percent=0)]

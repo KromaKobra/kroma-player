@@ -36,6 +36,19 @@ def test_suggestions_follow_the_history_switches(tmp_path, enabled, private, kep
     assert NullRecorder().suggest([suggestion()]) is False
 
 
+@pytest.mark.parametrize('enabled,private,kept', [(True, False, 1), (False, False, 0), (True, True, 0)])
+def test_what_was_seen_follows_them_too(tmp_path, enabled, private, kept):
+    settings, path = ActivitySettings(SettingsStore({}, {})), tmp_path / 'activity.db'
+    recorder = create_recorder(path, settings)
+    recorder.suggest([suggestion()])
+    settings.enabled, recorder.private = enabled, private
+    assert recorder.seen(20261117, 'overlooked', 'track', 1) is bool(kept)
+    recorder.shutdown()
+    with sqlite3.connect(path) as conn:
+        assert conn.execute('SELECT COUNT(seen_at) FROM suggestions').fetchone()[0] == kept
+    assert NullRecorder().seen(20261117, 'overlooked', 'track', 1) is False
+
+
 def test_activity_has_no_network_imports_and_search_is_independent():
     for folder in ('activity', 'search'):
         for path in (Path(__file__).parents[1] / 'app' / folder).glob('*.py'):

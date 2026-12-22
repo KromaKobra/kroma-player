@@ -72,6 +72,13 @@ QtObject {
 """
 QUEUE = b"import QtQuick\nQtObject { function rowCount() { return 14 } }"
 ACTIVITY = b"import QtQuick\nQtObject { property bool privateSession: false }"
+FEEDBACK = b"""
+import QtQuick
+QtObject {
+    property bool currentFavorite: false
+    function toggleCurrentFavorite() { currentFavorite = !currentFavorite }
+}
+"""
 BACKING = b"import QtQuick\nQtObject { property bool available: false }"
 
 
@@ -81,7 +88,8 @@ def stand_ins(engine):
     from PySide6.QtQml import QQmlComponent
 
     for name, source in (("playerVM", PLAYER), ("queueVM", QUEUE),
-                         ("activityVM", ACTIVITY), ("backingVM", BACKING)):
+                         ("activityVM", ACTIVITY), ("backingVM", BACKING),
+                         ("feedbackVM", FEEDBACK)):
         component = QQmlComponent(engine)
         component.setData(source, QUrl())
         made = component.create()

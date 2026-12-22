@@ -19,6 +19,10 @@ Item {
     property bool editing: false
     property bool columns: false            // whether there is more than one width
     property bool lifted: false             // it is what is being dragged
+    // What of it is in sight, from its own top, and whether somebody could be looking.
+    property bool watched: false
+    property real sightTop: 0
+    property real sightBottom: 0
     readonly property S.ThemeInstance theme: S.ThemeScope.instance
 
     // `keyed` is whether it was asked for with the keyboard.
@@ -132,7 +136,12 @@ Item {
             active: root.filled
             enabled: !root.editing
             sourceComponent: root.content
-            onLoaded: item.widget = root.name
+            onLoaded: {
+                item.widget = root.name
+                item.watched = Qt.binding(() => root.watched)
+                item.sightTop = Qt.binding(() => root.sightTop - inside.y)
+                item.sightBottom = Qt.binding(() => root.sightBottom - inside.y)
+            }
         }
         C.Label {
             id: about
