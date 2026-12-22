@@ -6,130 +6,128 @@ import "../../../components/dialogs"
 SettingsPane {
     id: pane
     title: "Playback"
-    description: "Choose where you listen and how your queue remembers."
     SettingsGroup {
         width: parent.width
-        title: "Audio output"
+        label: "Audio output"
         ChoiceSetting {
             width: parent.width
             label: "Output device"
-            description: "System default follows your desktop’s audio output, including connected headphones."
-            keywords: "speaker headphones sound audio"
+            info: "System default follows your desktop, including when you connect headphones.\n\nPlaying through "
+                  + playerVM.activeAudioOutputName + "."
+            keywords: "speaker headphones sound"
+            // Said out loud, because the music is not coming out where it was told to.
+            description: playerVM.audioOutputDeviceMissing
+                         ? "Disconnected. Using " + playerVM.activeAudioOutputName + " until it returns." : ""
             options: ["System default"].concat(playerVM.audioOutputDevices.map(function(d) { return d.name }))
             currentIndex: playerVM.audioOutputDevices.findIndex(function(d) { return d.id === playerVM.audioOutputDeviceId }) + 1
-            onSelected: function(index) { playerVM.audioOutputDeviceId = index === 0 ? "" : playerVM.audioOutputDevices[index - 1].id }
-        }
-        C.Label {
-            width: parent.width
-            wrapMode: Text.WordWrap
-            text: (playerVM.audioOutputDeviceMissing ? "Selected device disconnected. Using " : "Currently playing through ") + playerVM.activeAudioOutputName + (playerVM.audioOutputDeviceMissing ? " until it returns." : ".")
-            color: playerVM.audioOutputDeviceMissing ? theme.palette.warning : theme.palette.textSecondary
-            textStyle: "small"
+            onSelected: index => playerVM.audioOutputDeviceId = index === 0 ? "" : playerVM.audioOutputDevices[index - 1].id
         }
     }
     SettingsGroup {
         width: parent.width
-        title: "Queue & history"
+        label: "Queue"
         NumberSetting {
             width: parent.width
             label: "Counts as listened after"
-            description: "Tracks played for less than this stay in the queue when you start something else."
+            info: "A track played for less than this stays in the queue when you start something else."
+            keywords: "seconds threshold skip history"
             minimum: 0; maximum: 60; step: 1; suffix: "s"
             value: playerVM.listenedThresholdSeconds
-            onCommitted: function(v) { playerVM.listenedThresholdSeconds = v }
+            onCommitted: v => playerVM.listenedThresholdSeconds = v
         }
         NumberSetting {
             width: parent.width
             label: "History length"
-            description: "Number of played tracks to remember. The Previous button steps through this history."
+            info: "How many played tracks the Previous button can go back through."
+            keywords: "recent previous played"
             minimum: 10; maximum: 1000; step: 10; suffix: " tracks"
             value: playerVM.maxHistorySize
-            onCommitted: function(v) { playerVM.maxHistorySize = v }
+            onCommitted: v => playerVM.maxHistorySize = v
         }
         NumberSetting {
             width: parent.width
             label: "Queue saved on exit"
-            description: "Maximum tracks restored on your next launch. Set to 0 to start with an empty queue."
+            info: "The most tracks brought back the next time you open Kroma. At 0 you start with an empty queue."
+            keywords: "restore launch startup remember"
             minimum: 0; maximum: 5000; step: 50; suffix: " tracks"
             value: playerVM.persistedQueueLimit
-            onCommitted: function(v) { playerVM.persistedQueueLimit = v }
+            onCommitted: v => playerVM.persistedQueueLimit = v
         }
     }
-
     SettingsGroup {
         width: parent.width
-        title: "Listening history"
+        label: "Listening history"
+        // Only when something is wrong: what it says the rest of the time is in the
+        // explanation below.
+        description: activityVM.error !== "" ? activityVM.error : activityVM.available ? "" : activityVM.status
         ToggleSwitch {
             objectName: "historyEnabled"
             width: parent.width
             label: "Keep listening history"
-            description: "Store what you hear in this vault, on this computer. Existing history stays until you clear it."
+            info: "Stored in this vault, on this computer. Turning this off keeps the history you have.\n\n" + activityVM.status
+            keywords: "privacy record track statistics"
             checked: activityVM.enabled
-            onToggled: function(v) { activityVM.enabled = v }
+            onToggled: v => activityVM.enabled = v
         }
         ToggleSwitch {
             objectName: "historyPrivate"
             width: parent.width
             label: "Private session"
-            description: "Discard the current listen and pause history and recent searches. Resets when Kroma closes."
+            info: "Leaves what you play and search for out of your history, starting with the current track. Ends when Kroma closes."
+            keywords: "privacy incognito pause"
             checked: activityVM.privateSession
-            onToggled: function(v) { activityVM.privateSession = v }
+            onToggled: v => activityVM.privateSession = v
         }
         ChoiceSetting {
             objectName: "historyRetention"
             width: parent.width
             label: "Keep detailed history for"
-            description: "Older detail is removed. Lifetime listening totals are retained."
+            info: "Older plays are removed one by one. Your lifetime totals stay."
+            keywords: "retention delete old privacy"
             options: ["Forever", "5 years", "2 years", "1 year", "90 days"]
             readonly property var days: [0, 1825, 730, 365, 90]
             currentIndex: days.indexOf(activityVM.retentionDays)
             enabled: activityVM.available && !activityVM.busy
-            onSelected: function(index) { activityVM.retentionDays = days[index] }
-        }
-        ChoiceSetting {
-            id: clearRange
-            objectName: "historyClearRange"
-            width: parent.width
-            label: "Clear history from"
-            description: "Removes these listens from history and statistics. Everything also clears Previous and recent searches."
-            options: ["Last hour", "Today", "Last 7 days", "Everything"]
-            property int selectedRange: 0
-            readonly property var ranges: ["hour", "today", "week", "everything"]
-            currentIndex: selectedRange
-            onSelected: function(index) { selectedRange = index }
+            onSelected: index => activityVM.retentionDays = days[index]
         }
         SettingRow {
+            id: clearHistory
             width: parent.width
-            label: "Clear listening history"
-            description: "Clearing cannot be undone."
-            C.Button {
-                objectName: "historyClearButton"
-                text: activityVM.busy ? "Working…" : "Clear history…"
-                enabled: activityVM.available && !activityVM.busy
-                onClicked: clearHistoryDialog.open()
+            label: "Clear history"
+            info: "Removes these plays from your history and statistics. Everything also clears Previous and your recent searches."
+            keywords: "delete erase remove privacy"
+            controlWidth: 340
+            readonly property var options: ["Last hour", "Today", "Last 7 days", "Everything"]
+            readonly property var ranges: ["hour", "today", "week", "everything"]
+            property int range: 0
+            Flow {
+                width: parent.width
+                spacing: theme.metrics.spacingSmall
+                C.ComboBox {
+                    objectName: "historyClearRange"
+                    width: 150
+                    model: clearHistory.options
+                    value: clearHistory.options[clearHistory.range]
+                    Accessible.name: "How much history to clear"
+                    onEdited: value => clearHistory.range = clearHistory.options.indexOf(value)
+                }
+                C.Button {
+                    objectName: "historyClearButton"
+                    text: activityVM.busy ? "Working…" : "Clear history…"
+                    enabled: activityVM.available && !activityVM.busy
+                    onClicked: clearHistoryDialog.open()
+                }
             }
-        }
-        C.Label {
-            objectName: "historyStatus"
-            width: parent.width; wrapMode: Text.WordWrap
-            text: activityVM.status
-            color: theme.palette.textSecondary; textStyle: "small"
-        }
-        C.Label {
-            width: parent.width; wrapMode: Text.WordWrap
-            text: activityVM.error
-            visible: text !== ""
-            color: theme.palette.error; textStyle: "small"
         }
     }
     ConfirmDialog {
         id: clearHistoryDialog
         objectName: "clearHistoryDialog"
         title: "Clear listening history?"
-        body: "Remove " + clearRange.options[clearRange.selectedRange].toLowerCase()
+        body: "Remove " + clearHistory.options[clearHistory.range].toLowerCase()
               + " from your listening history and statistics? This cannot be undone."
         confirmText: "Clear history"
         danger: true
-        onConfirmed: activityVM.clearHistory(clearRange.ranges[clearRange.selectedRange])
+        onConfirmed: activityVM.clearHistory(clearHistory.ranges[clearHistory.range])
     }
 }

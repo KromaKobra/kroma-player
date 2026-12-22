@@ -6,84 +6,86 @@ import "../../../components/settings"
 SettingsPane {
     id: pane
     title: "About"
-    description: "App details and shortcuts to get around faster."
 
-    // ==================================================== shortcuts
     SettingsGroup {
-        title: "Keyboard shortcuts"
-        keywords: "keys keyboard seek volume search"
-        id: keyboard
         width: parent.width
-        spacing: theme.metrics.spacingSmall
+        label: "Keyboard shortcuts"
+        keywords: "keys hotkeys"
 
-        Grid {
-            width: parent.width
-            id: shortcutGrid
-            columns: width < 660 ? 1 : 2
-            rowSpacing: 2
-            columnSpacing: theme.metrics.spacingLarge
-
-            Repeater {
-                model: [
-                    { keys: "Space",      what: "Play / pause" },
-                    { keys: "Ctrl + →",   what: "Next track" },
-                    { keys: "Ctrl + ←",   what: "Previous track" },
-                    { keys: "→ / ←",      what: "Seek ±5 seconds" },
-                    { keys: "↑ / ↓",      what: "Volume" },
-                    { keys: "Ctrl + F",   what: "Search" },
-                    { keys: "Ctrl + 1…6", what: "Jump to a section" },
-                    { keys: "Esc",        what: "Close dialog / clear search" }
-                ]
-
-                delegate: Item {
-                    required property var modelData
-                    width: (shortcutGrid.width - (shortcutGrid.columns - 1) * theme.metrics.spacingLarge) / shortcutGrid.columns
-                    height: 30
-
-                    C.Label {
-                        anchors.left: parent.left
-                        anchors.verticalCenter: parent.verticalCenter
-                        width: 96
-                        text: modelData.keys
-                        textStyle: "small"
-                    }
-                    C.Label {
-                        anchors.left: parent.left
-                        anchors.leftMargin: 104
-                        anchors.right: parent.right
-                        anchors.verticalCenter: parent.verticalCenter
-                        text: modelData.what
-                        elide: Text.ElideRight
-                        textStyle: "meta"
+        Repeater {
+            model: [
+                { keys: ["Space"],       what: "Play / pause" },
+                { keys: ["Ctrl", "→"],   what: "Next track" },
+                { keys: ["Ctrl", "←"],   what: "Previous track" },
+                { keys: ["→", "←"],      what: "Seek ±5 seconds", either: true },
+                { keys: ["↑", "↓"],      what: "Volume", either: true },
+                { keys: ["Ctrl", "F"],   what: "Search" },
+                { keys: ["Ctrl", "1…6"], what: "Jump to a section" },
+                { keys: ["Esc"],         what: "Close dialog / clear search" }
+            ]
+            delegate: SettingRow {
+                id: shortcut
+                required property var modelData
+                width: parent.width
+                rowPadding: 4
+                label: modelData.what
+                keywords: modelData.keys.join(" ")
+                Row {
+                    spacing: theme.metrics.spacingTiny
+                    Repeater {
+                        model: shortcut.modelData.keys
+                        delegate: Row {
+                            id: key
+                            required property string modelData
+                            required property int index
+                            spacing: theme.metrics.spacingTiny
+                            C.Label {
+                                visible: key.index > 0
+                                anchors.verticalCenter: parent.verticalCenter
+                                text: shortcut.modelData.either ? "/" : "+"
+                                textStyle: "meta"
+                            }
+                            Rectangle {
+                                width: Math.max(height, cap.implicitWidth + 16)
+                                height: 24
+                                radius: theme.metrics.controlRadius
+                                color: theme.palette.well
+                                border.color: theme.palette.border
+                                C.Label {
+                                    id: cap
+                                    anchors.centerIn: parent
+                                    text: key.modelData
+                                    textStyle: "caption"
+                                }
+                            }
+                        }
                     }
                 }
             }
         }
     }
 
-    // ======================================================== about
     SettingsGroup {
-        title: "Kroma Player"
-        keywords: "version build credits Nocturne Quilt Barlow"
         width: parent.width
-        spacing: 4
-
+        label: "Kroma Player"
         // The first thing any bug report needs.
-        C.Label {
+        SettingRow {
             width: parent.width
-            text: "Kroma Player " + updatesVM.currentVersion
-            textStyle: "body"
-            font.weight: Font.Medium
+            label: "Version"
+            keywords: "build release"
+            C.Label { text: updatesVM.currentVersion; textStyle: "secondary" }
         }
-
-        C.Label {
+        SettingRow {
             width: parent.width
-            wrapMode: Text.WordWrap
-            lineHeight: 1.45
-            textStyle: "meta"
-            text: "The interface is Nocturne, built with Quilt and set in Barlow."
+            label: "Interface"
+            keywords: "credits font"
+            controlWidth: 460
+            C.Label {
+                width: parent.width
+                wrapMode: Text.WordWrap
+                text: "Nocturne, built with Quilt and set in Barlow"
+                textStyle: "secondary"
+            }
         }
     }
-
-    Item { width: 1; height: theme.metrics.spacingLarge }
 }

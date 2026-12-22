@@ -1,10 +1,9 @@
 import QtQuick
-import Quilt.Style as S
-import Quilt.Controls as C
 import QtQuick.Controls
+import Quilt.Style as S
 
 import App
-// One tab of the Settings page: the scroll surface its controls sit on, and the
+// One tab of the Settings page: the scroll surface its sections sit on, and the
 // glide that carries it on and off screen.
 //
 // Every tab is the same shape — a column of sections capped at a readable
@@ -33,12 +32,15 @@ Item {
     property bool viewActive: false
     readonly property bool active: viewActive && current
 
+    // The space either side of the sections.
+    property real margin: theme.metrics.spacingHuge
+
     // The parent owns the Toast, for the reason ExportDialog gives: a page that
     // slides off screen has nowhere sensible to put one, and a message raised
     // on the tab you just left should not leave with it.
     signal notify(string message, bool isError)
 
-    default property alias content: column.data
+    default property alias content: sections.data
 
     // Short, not a screen's width. A full-width slide at theme.motion.duration across a
     // thousand-pixel page is around five thousand pixels a second, which reads
@@ -46,45 +48,76 @@ Item {
     // thing the gesture has to say, is lost in the blur. A hint of offset under
     // a cross-fade is what the eye actually reads it from. One page margin.
     property real slide: S.Theme.reduceMotion ? 0 : 12
+
+    // ------------------------------------------------------------------ search
+
+    // The name of the tab. A search puts it above what it found here; the rest of
+    // the time the navigation is already saying it.
     property string title: ""
-    property string description: ""
 
-    function searchEntries() {
-        var entries = []
-        function walk(item, trail) {
-            if (item.searchAvailable === false) return
-            if (item.settingsSearchText !== undefined && item.label) {
-                var key = trail.concat([item.label]).join(" › ")
-                entries.push({ label: item.label, description: item.description || "",
-                               key: key, context: trail.join(" › "),
-                               search: key + " " + item.settingsSearchText,
-                               target: item, pane: root, tab: root.index })
-                trail = trail.concat([item.label])
+    // While there is a search, the place among the results this tab's sections are
+    // in. They are moved there and not copied, so a result is the setting: it can
+    // be changed where it was found, and everything bound to it goes on working.
+    //
+    // To leave a tab out of the results, hide that place and not the sections. A
+    // column that was hidden itself can come back and never be drawn again.
+    property Item results: null
+    property var searchResult: null
+
+    // Sections or settings came or went, as when a plugin is installed. A search
+    // that is up has to be asked again.
+    signal contentsChanged()
+
+    // This tab as SettingsSearch.js reads it. `item` is who gets the answer.
+    function searchTree() {
+        function under(item) {
+            var found = []
+            for (var i = 0; i < item.children.length; ++i) {
+                var child = item.children[i]
+                if (child.searchable !== true)
+                    found = found.concat(under(child))
+                else if (child.available)
+                    found.push({ item: child, label: child.label, keywords: child.keywords,
+                                 info: child.info, children: under(child) })
+                else
+                    root.forget(child)
             }
-            var children = item.children || []
-            for (var i = 0; i < children.length; ++i) walk(children[i], trail)
+            return found
         }
-        walk(column, [])
-        return entries
+        return { item: root, label: title, keywords: "", info: "", children: under(sections) }
     }
 
-    property var highlightedItem: null
-    function reveal(item) {
-        if (highlightedItem) highlightedItem.highlighted = false
-        highlightedItem = item
-        item.highlighted = true
-        flick.contentY = Math.max(0, Math.min(item.mapToItem(column, 0, 0).y - 16,
-                                             flick.contentHeight - flick.height))
-        if (item.focusEditor) item.focusEditor()
-        highlightTimer.restart()
+    // Take back the last search's answer from `item` and everything in it,
+    // whether or not it still applies.
+    function forget(item) {
+        if (item.searchable === true) item.searchResult = null
+        for (var i = 0; i < item.children.length; ++i) forget(item.children[i])
     }
-    Timer {
-        id: highlightTimer
-        interval: 2400
-        onTriggered: {
-            if (root.highlightedItem) root.highlightedItem.highlighted = false
-            root.highlightedItem = null
+    // Everything is shown and laid out again before the tab gets it back. Settings
+    // the search hid would otherwise be missing from its height for a moment, and
+    // it would scroll to fit.
+    function endSearch() {
+        searchResult = null
+        forget(sections)
+        layOut(column)
+        results = null
+    }
+    // Innermost first, so that each column adds up finished heights.
+    function layOut(item) {
+        for (var i = 0; i < item.children.length; ++i) layOut(item.children[i])
+        if (item.forceLayout) item.forceLayout()
+    }
+
+    // Focus the first editor a search left here.
+    function focusFirst() {
+        function within(item) {
+            if (!item.visible) return false
+            if (item.focusEditor && item.focusEditor()) return true
+            for (var i = 0; i < item.children.length; ++i)
+                if (within(item.children[i])) return true
+            return false
         }
+        return within(sections)
     }
 
     x: current ? 0 : (index < currentIndex ? -slide : slide)
@@ -116,34 +149,38 @@ Item {
         flickDeceleration: 3000
         ScrollGesture { target: flick }
         anchors.fill: parent
-        contentHeight: column.implicitHeight + theme.metrics.spacingHuge
         clip: true
         boundsBehavior: Flickable.StopAtBounds
+
+        // Held while the sections are away in the results, so the tab is where it
+        // was scrolled to when they come back.
+        Binding on contentHeight {
+            when: root.results === null
+            value: column.implicitHeight + theme.metrics.spacingHuge
+            restoreMode: Binding.RestoreNone
+        }
 
         ScrollBar.vertical: PaneScrollBar {}
 
         Column {
             id: column
-            x: 24
-            width: Math.min(flick.width - 48, 860)
-            spacing: 26
+            parent: root.results ?? flick.contentItem
+            x: root.results ? 0 : root.margin
+            width: Math.min((parent?.width ?? 0) - x * 2, 720)
+            spacing: theme.metrics.spacingTiny
 
-            Column {
+            MarkedLabel {
                 width: parent.width
-                spacing: 6
-                C.Label {
-                    text: root.title
-                    color: theme.palette.text
-                    textStyle: "pageTitle"
-                    font.weight: Font.Bold
-                    font.letterSpacing: -0.6
-                }
-                C.Label {
-                    width: parent.width
-                    text: root.description
-                    wrapMode: Text.WordWrap
-                    textStyle: "caption"
-                }
+                visible: root.results !== null
+                plain: root.title
+                ranges: root.searchResult ? root.searchResult.label : []
+                color: theme.palette.accent
+                textStyle: "bodyStrong"
+            }
+            Column {
+                id: sections
+                width: parent.width
+                spacing: theme.metrics.spacingLarge
             }
         }
     }

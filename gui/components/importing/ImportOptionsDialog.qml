@@ -194,6 +194,7 @@ Popup {
         }
 
         ToggleSwitch {
+            trailing: true
             objectName: "importFallbackToggle"
             visible: root.canIdentify
             width: card.innerWidth

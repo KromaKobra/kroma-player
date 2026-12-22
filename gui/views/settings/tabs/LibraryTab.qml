@@ -5,7 +5,6 @@ import "../../../components/settings"
 SettingsPane {
     id: pane
     title: "Library"
-    description: "Keep your music together, backed up and organised."
     signal backupRequested()
     function vaultUrl() {
         var p = String(libraryVM.vaultPath).replace(/\\/g, "/")
@@ -13,12 +12,12 @@ SettingsPane {
     }
     SettingsGroup {
         width: parent.width
-        title: "Storage"
+        label: "Storage"
         PathSetting {
             width: parent.width
             label: "Library vault"
-            description: "Your audio, database and artwork live together in this folder."
-            keywords: "location directory move files storage"
+            info: "The folder that holds your audio, database and artwork."
+            keywords: "location directory folder move files storage"
             path: libraryVM.vaultPath
             actionText: "Open folder"
             secondaryText: "Move vault…"
@@ -28,8 +27,8 @@ SettingsPane {
         SettingRow {
             width: parent.width
             label: "Library backup"
-            description: "Back up your vault to another folder. Only changes since the last backup are copied."
-            keywords: "backup back up copy protect restore music database artwork"
+            info: "Copies your vault to another folder. After the first time, only what changed is copied."
+            keywords: "back up copy protect restore music database artwork"
             C.Button {
                 objectName: "libraryBackupButton"
                 text: "Back up library…"
@@ -39,15 +38,15 @@ SettingsPane {
     }
     SettingsGroup {
         width: parent.width
-        title: "Importing"
+        label: "Importing"
         ToggleSwitch {
             objectName: "clearImportedToggle"
             width: parent.width
             label: "Hide imported tracks in the list"
-            description: "Hide tracks once they are in your library. Turn this off to show them again; the “in library” count always includes them."
+            info: "Takes tracks off the import list once they are in your library. Turn this off to see them again. The “in library” count always includes them."
             keywords: "clear completed duplicates"
             checked: importVM.clearImported
-            onToggled: function(value) { importVM.clearImported = value }
+            onToggled: value => importVM.clearImported = value
         }
     }
     VaultMoveGuide {

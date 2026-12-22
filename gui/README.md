@@ -60,11 +60,11 @@ can call is in [VIEWMODELS.md](../docs/VIEWMODELS.md).
   below.
 - **Library** — what is stored and how much space it takes. The import buttons
   live in its header, but the run itself happens on a page of its own.
-- **Settings** — searchable categories for Appearance, Playback, Backing,
-  Library, Plugins, System and About. Search names, explanations or synonyms
-  to jump to a highlighted setting. Categories sit beside the content on wide
-  windows and above it on compact windows. Grouped cards use reusable switches,
-  choices, numeric editors, sliders, text fields and path controls. See the
+- **Settings** — categories for Appearance, Playback, Backing, Library, Plugins,
+  System and About, beside the content on wide windows and above it on compact
+  ones. A search shows the matching settings from every category on one page,
+  ready to change, with what was typed highlighted. Explanations are behind an
+  info button. See the
   [settings component guide](components/settings/README.md) to add more.
 
 Multi-select works throughout with click, Ctrl-click, and Shift-click; the
@@ -347,7 +347,7 @@ collection when there is nothing to return to.
 For a fresh layout, launch with `--reset-layout`. Quilt opens the default
 workspace and preserves the previous layout until you change the arrangement.
 
-**Settings glides sideways, but not far.** Its six tabs are laid out left to
+**Settings glides sideways, but not far.** Its seven tabs are laid out left to
 right and the pages move as if they were: the one you are leaving slides off
 toward its own side while the one you picked comes in from its own, under a
 cross-fade. Which side is never tracked. A tab left of the current one waits off
@@ -365,7 +365,7 @@ views cross-fade on: two pages whose opacities do not sum to one are both
 half-there at once, and that overlap is a smear rather than one page replacing
 another.
 
-All six tabs stay alive, as the views do, so each keeps its scroll position and
+All seven tabs stay alive, as the views do, so each keeps its scroll position and
 the `Connections` declared inside one go on being heard while another is up.
 What a tab loses while it is not the one showing is input — `enabled: current`,
 which prevents the outgoing tab from handling gestures — and its refresh: each
@@ -412,7 +412,8 @@ components/           Reusable pieces, grouped by responsibility
   playback/             transport, seek/volume, lyrics and artwork panes, meters,
                         focus handle
   search/               chips, filter popup, top-matches strip, messages, Filters.js
-  settings/             searchable controls, pane, tab bar, vault move guide
+  settings/             searchable controls, pane, tab bar, SettingsSearch.js, vault
+                        move guide
   shell/                commands and routing, pages, title bar tools, navigation
   tracks/               TrackTable, rows, columns, skeletons, TrackColumns.js
 previews/             development windows; scripts/preview-quilt opens QuiltPreview
@@ -463,7 +464,7 @@ grabbing interrupts at the displayed width and tracks the pointer directly.
 Release hands velocity back to the spring, with a short momentum projection
 for collapsing flicks. The frame callback stops when settled.
 
-Settings → Appearance → Reduce sidebar motion makes size changes immediate.
+Settings → Appearance → Reduce motion makes size changes immediate.
 Navigation buttons support keyboard focus, accessible names and
 collapsed tooltips.
 

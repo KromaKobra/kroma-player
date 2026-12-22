@@ -63,7 +63,6 @@ S.Look {
     Parts.RemoveBedStyle { name: "removeBed"; look: themeLook }
     Parts.WarningBadgeStyle { name: "warningBadge"; look: themeLook }
     Parts.ImageScrimStyle { name: "imageScrim"; look: themeLook }
-    Parts.SettingsGroupStyle { name: "settingsGroup"; look: themeLook }
     Parts.CardStyle { name: "card"; look: themeLook }
     Parts.TileStyle { name: "tile"; look: themeLook }
     Parts.ChipStyle { name: "chip"; look: themeLook }

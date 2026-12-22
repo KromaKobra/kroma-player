@@ -154,7 +154,9 @@ what stops QML granting itself the download permission.
 ### 6. The GUI
 
 A control in the relevant tab under `gui/views/settings/`.
-`ToggleSwitch.qml` and `NumberSetting.qml` are the components.
+`ToggleSwitch.qml` and `NumberSetting.qml` are the components. The
+[settings component guide](../../gui/components/settings/README.md) lists the
+others, and says which words go on the page and which go behind the info button.
 
 ---
 

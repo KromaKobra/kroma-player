@@ -183,6 +183,7 @@ Popup {
             // whether the state changes. Here it always should, so each row
             // just pushes the new value straight back.
             ToggleSwitch {
+                trailing: true
                 width: parent.width
                 label: "Tracks"
                 description: "Your music"
@@ -190,6 +191,7 @@ Popup {
                 onToggled: function (value) { backupVM.includeTracks = value }
             }
             ToggleSwitch {
+                trailing: true
                 width: parent.width
                 label: "Instrumentals"
                 description: "Backing tracks — roughly doubles the size"
@@ -197,6 +199,7 @@ Popup {
                 onToggled: function (value) { backupVM.includeBacking = value }
             }
             ToggleSwitch {
+                trailing: true
                 objectName: "backupIncludeHistory"
                 width: parent.width
                 label: "Listening history and diagnostics"
@@ -332,6 +335,7 @@ Popup {
                 }
                 // A separate deliberate act, not the Confirm button.
                 ToggleSwitch {
+                    trailing: true
                     width: parent.width
                     label: "Overwrite this backup anyway"
                     checked: backupVM.overrideMismatch
@@ -368,6 +372,7 @@ Popup {
                     wrapMode: Text.WordWrap
                 }
                 ToggleSwitch {
+                    trailing: true
                     width: parent.width
                     label: "Remove them from the backup"
                     description: "Off by default — a backup is also somewhere deleted tracks survive"

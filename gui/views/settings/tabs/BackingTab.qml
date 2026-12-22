@@ -3,28 +3,28 @@ import "../../../components/settings"
 
 SettingsPane {
     id: pane
-    title: "Backing tracks"
-    description: "Fine-tune how instrumentals play."
+    title: "Backing"
     SettingsGroup {
         width: parent.width
-        title: "Instrumental playback"
+        label: "Instrumental playback"
         ChoiceSetting {
             width: parent.width
             label: "When no instrumental exists"
-            description: "Choose what happens as the queue advances in instrumental mode. Tracks you pick manually always play."
+            info: "What the queue does in instrumental mode when a track has no instrumental. A track you pick yourself always plays."
+            keywords: "missing karaoke skip mix"
             segmented: true
             options: ["Play the mix", "Skip the track"]
             currentIndex: playerVM.backingMissingBehavior === "skip" ? 1 : 0
-            onSelected: function(index) { playerVM.backingMissingBehavior = index === 1 ? "skip" : "mix" }
+            onSelected: index => playerVM.backingMissingBehavior = index === 1 ? "skip" : "mix"
         }
         SliderSetting {
             width: parent.width
             label: "Instrumental level"
-            description: "Adjust every instrumental during playback without changing its file. For more boost, leave some room below full player volume."
+            info: "Makes every instrumental louder or quieter as it plays. The files stay as they are. To boost them, keep the player’s volume a little below full."
             keywords: "gain loudness decibels volume"
             minimum: -12; maximum: 12; step: 0.5; decimals: 1; suffix: " dB"
             value: playerVM.backingGainDb
-            onCommitted: function(v) { playerVM.backingGainDb = v }
+            onCommitted: v => playerVM.backingGainDb = v
         }
     }
 }

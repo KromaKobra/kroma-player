@@ -1,6 +1,5 @@
 import QtQuick
 import Quilt.Controls as C
-import QtQuick.Controls
 
 SettingRow {
     id: root
@@ -10,9 +9,8 @@ SettingRow {
     property real step: 1
     property int decimals: 0
     property string suffix: ""
-    property int valueWidth: 76
     signal committed(real value)
-    controlWidth: valueWidth + 100
+    controlWidth: 176
     C.NumberField {
         objectName: "numberInput"
         width: parent.width
@@ -25,7 +23,7 @@ SettingRow {
         suffix: root.suffix
         steppers: true
         Accessible.name: root.label
-        Accessible.description: root.description + " Range: " + minimum + " to " + maximum
+        Accessible.description: (root.info || root.description) + " Range: " + minimum + " to " + maximum
         onEdited: value => root.committed(value)
     }
 }

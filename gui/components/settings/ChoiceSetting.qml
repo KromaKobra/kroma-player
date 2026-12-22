@@ -1,6 +1,5 @@
 import QtQuick
 import Quilt.Controls as C
-import QtQuick.Controls
 
 SettingRow {
     id: root
@@ -16,7 +15,7 @@ SettingRow {
         model: root.segmented ? root.options : []
         value: root.options[root.currentIndex]
         Accessible.name: root.label
-        Accessible.description: root.description
+        Accessible.description: root.info || root.description
         onEdited: value => root.selected(root.options.indexOf(value))
     }
     C.ComboBox {
@@ -25,7 +24,7 @@ SettingRow {
         model: root.segmented ? [] : root.options
         value: root.options[root.currentIndex]
         Accessible.name: root.label
-        Accessible.description: root.description
+        Accessible.description: root.info || root.description
         onEdited: value => root.selected(root.options.indexOf(value))
     }
 }

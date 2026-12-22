@@ -1,9 +1,9 @@
-"""The Settings page's seven tabs, and the two things QML will not tell you about.
+"""The Settings page's seven tabs, and the three things QML will not tell you about.
 
 Settings was one column of ten sections. It is seven tabs now, one file each under
 ``gui/views/settings/``, with the content gliding sideways as you move
-between them. Splitting a page into tabs invites two mistakes, and neither of
-them is an error in QML — both leave a window that loads clean and behaves
+between them. Splitting a page into tabs invites three mistakes, and none of
+them is an error in QML — each leaves a window that loads clean and behaves
 wrong, which is why they are asked about here rather than left to
 ``test_nocturne_loads``.
 
@@ -22,6 +22,10 @@ reports clicks and draws the index supplied by the view. If someone later adds `
 the restored-preference path quietly stops working. So the click is raised here
 without the click, and the index has to come back around through the view to
 arrive.
+
+**The third is hiding a tab's sections while a search has them.** The search moves
+every tab's sections into one column of results and back. A column that was itself
+hidden while it was away comes back blank, with every property as it should be.
 """
 from __future__ import annotations
 
@@ -240,51 +244,177 @@ def test_the_tab_bar_does_not_own_its_own_index(gui):
     )
 
 
-def test_search_finds_a_setting_in_another_category_and_reveals_it(gui):
+def _search(window, app, text):
+    """Type a search, and return the settings and sections left on the page."""
     from PySide6.QtCore import QObject
+    from PySide6.QtQuick import QQuickItem
+
+    window.findChild(QObject, "settingsSearch").setProperty("text", text)
+    app.processEvents()
+    return {
+        item.property("label"): item
+        for item in window.findChild(QObject, "settingsResults").findChildren(QQuickItem)
+        + [i for name in TAB_OBJECT_NAMES for i in window.findChild(QObject, name).findChildren(QQuickItem)]
+        if item.property("searchResult") is not None and item.property("shown")
+    }
+
+
+@pytest.fixture
+def settings(gui):
+    """Settings on screen with no search, and left that way."""
+    from PySide6.QtCore import QObject, Q_ARG, QMetaObject, Qt
 
     window, app = gui
+    assert QMetaObject.invokeMethod(window, "go", Qt.DirectConnection, Q_ARG("QVariant", SETTINGS_VIEW_INDEX))
     _go(window, app, 0)
+    yield window, app
+    window.findChild(QObject, "settingsSearch").setProperty("text", "")
+    _go(window, app, 0)
+
+
+def test_a_search_shows_the_settings_themselves_from_any_tab(settings):
+    """Not a list of links to them: what is found is changed where it was found."""
+    from PySide6.QtCore import QObject
+    from PySide6.QtQml import QQmlEngine
+
+    window, app = settings
     view = window.findChild(QObject, "settingsView")
-    search = window.findChild(QObject, "settingsSearch")
-    search.setProperty("text", "history length")
-    app.processEvents()
-    results = view.property("searchResults").toVariant()
-    assert [r["label"] for r in results] == ["History length"]
-    search.accepted.emit()
-    _settle(app)
-    assert view.property("currentTab") == 1
-    assert search.property("text") == ""
-    pane = window.findChild(QObject, "playbackTab")
-    assert pane.property("highlightedItem").property("label") == "History length"
+    found = _search(window, app, "history")
+
+    assert {"Listening history", "Keep listening history", "History length"} <= set(found)
+    assert "Theme" not in found
+    assert view.property("currentTab") == 0, "searching is not going to another tab"
+    assert _tab_bar(window).property("currentIndex") == -1
+
+    toggle = window.findChild(QObject, "historyEnabled")
+    assert found["Keep listening history"] is toggle and toggle.isVisible()
+    activity = QQmlEngine.contextForObject(window).contextProperty("activityVM")
+    before = activity.enabled
+    try:
+        toggle.toggled.emit(not before)
+        app.processEvents()
+        assert activity.enabled is not before
+        assert toggle.property("checked") is not before
+        assert toggle.isVisible(), "changing a setting is no reason for it to leave the results"
+    finally:
+        activity.enabled = before
 
 
-def test_search_matches_description_keywords_and_has_an_empty_state(gui):
+def test_a_search_marks_what_was_typed(settings):
+    from PySide6.QtQuick import QQuickItem
+
+    window, app = settings
+    setting = _search(window, app, "histo length")["History length"]
+    texts = [i.property("text") for i in setting.findChildren(QQuickItem) if i.property("plain") == "History length"]
+    assert len(texts) == 1
+    assert texts[0].count("background-color") == 2
+    assert ">Histo</span>ry " in texts[0] and ">length</span>" in texts[0]
+
+
+def test_enter_goes_to_the_first_setting_found(settings):
     from PySide6.QtCore import QObject
 
-    window, app = gui
-    view = window.findChild(QObject, "settingsView")
-    search = window.findChild(QObject, "settingsSearch")
-    search.setProperty("text", "HEADPHONES")
+    window, app = settings
+    found = _search(window, app, "history length")
+    window.findChild(QObject, "settingsSearch").accepted.emit()
     app.processEvents()
-    assert any(r["label"] == "Output device" for r in view.property("searchResults").toVariant())
-    search.setProperty("text", "no-setting-has-this-name")
-    app.processEvents()
-    assert view.property("searchResults").toVariant() == []
-    search.setProperty("text", "")
-    assert view.property("searchResults").toVariant() == []
+    focused = window.activeFocusItem()
+    while focused is not None and focused is not found["History length"]:
+        focused = focused.parentItem()
+    assert focused is not None
+
+
+def test_a_synonym_finds_a_setting_and_nothing_found_says_so(settings):
+    from PySide6.QtCore import QObject
+
+    window, app = settings
+    empty = window.findChild(QObject, "settingsNoMatch")
+    assert "Output device" in _search(window, app, "HEADPHONES")
+    assert not empty.isVisible()
+    assert _search(window, app, "no-setting-has-this-name") == {}
+    assert empty.isVisible() and "no-setting-has-this-name" in empty.property("text")
 
 
 @pytest.mark.parametrize("query", ["package", "rescan", "gui api", "interface api"])
-def test_search_offers_nothing_about_swapping_the_interface(gui, query):
+def test_search_offers_nothing_about_swapping_the_interface(settings, query):
+    assert _search(*settings, query) == {}
+
+
+def test_choosing_a_tab_ends_the_search(settings):
     from PySide6.QtCore import QObject
 
-    window, app = gui
-    search = window.findChild(QObject, "settingsSearch")
-    search.setProperty("text", query)
-    app.processEvents()
-    assert window.findChild(QObject, "settingsView").property("searchResults").toVariant() == []
-    search.setProperty("text", "")
+    window, app = settings
+    _search(window, app, "history")
+    _go(window, app, 3)
+    assert window.findChild(QObject, "settingsSearch").property("text") == ""
+    assert window.findChild(QObject, "settingsView").property("currentTab") == 3
+    assert window.findChild(QObject, "libraryTab").isVisible()
+    assert not window.findChild(QObject, "settingsResults").isVisible()
+
+
+def _drawn(window, tab):
+    """How many pixels of `tab` are not its background. Every other one is read."""
+    from PySide6.QtCore import QPointF
+
+    at = tab.mapToScene(QPointF(0, 0)).toPoint()
+    image = window.grabWindow()
+    ratio = image.devicePixelRatio()
+    left, top = int(at.x() * ratio), int(at.y() * ratio)
+    right = min(image.width(), left + int(tab.width() * ratio)) - 20
+    bottom = min(image.height(), top + int(tab.height() * ratio)) - 100
+    background = image.pixelColor(right, bottom).lightness()
+    return sum(
+        abs(image.pixelColor(x, y).lightness() - background) > 25
+        for x in range(left, right, 2) for y in range(top, bottom, 2)
+    )
+
+
+def test_every_tab_is_drawn_again_after_a_search(settings):
+    """The sections go to the results and back. A column that was itself hidden
+    over there comes back with every property right and nothing on the screen, so
+    the screen is what gets asked. One search that matches nothing hides them all."""
+    from PySide6.QtCore import QObject
+
+    window, app = settings
+    before = []
+    for index, name in enumerate(TAB_OBJECT_NAMES):
+        _go(window, app, index)
+        before.append(_drawn(window, window.findChild(QObject, name)))
+    assert min(before) > 200, before
+
+    _search(window, app, "no-setting-has-this-name")
+    window.grabWindow()
+    for index, name in enumerate(TAB_OBJECT_NAMES):
+        _go(window, app, index)
+        after = _drawn(window, window.findChild(QObject, name))
+        assert after > before[index] * 0.8, f"{name} drew {after} pixels, and {before[index]} before the search"
+
+
+def test_a_tab_is_where_it_was_scrolled_to_after_a_search(settings):
+    from PySide6.QtCore import QObject
+    from PySide6.QtQuick import QQuickItem
+
+    window, app = settings
+    _go(window, app, 1)
+    tab = window.findChild(QObject, "playbackTab")
+    flick = next(i for i in tab.childItems() if i.metaObject().indexOfProperty("contentY") >= 0)
+    height = window.height()
+    try:
+        window.setHeight(560)
+        _settle(app)
+        assert flick.property("contentHeight") > flick.height() + 60
+        flick.setProperty("contentY", 60)
+        _search(window, app, "theme")
+        # A frame lays the page out without what the search hid, which is less than
+        # a screenful. Coming back must not scroll to fit that.
+        window.grabWindow()
+        _search(window, app, "")
+        _settle(app)
+        assert flick.property("contentY") == 60
+    finally:
+        flick.setProperty("contentY", 0)
+        window.setHeight(height)
+        app.processEvents()
 
 
 def test_narrow_settings_keep_every_category(gui):

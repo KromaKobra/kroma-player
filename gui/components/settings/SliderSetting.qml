@@ -1,6 +1,5 @@
 import QtQuick
 import Quilt.Controls as C
-import QtQuick.Controls
 
 SettingRow {
     id: root
@@ -11,30 +10,30 @@ SettingRow {
     property int decimals: 0
     property string suffix: ""
     signal committed(real value)
-    controlWidth: 260
-    Column {
+    controlWidth: 320
+    Item {
         width: parent.width
-        spacing: 2
-        C.Label {
-            text: slider.value.toFixed(root.decimals) + root.suffix
-            textStyle: "bodyStrong"
-        }
+        height: theme.metrics.controlHeight
         C.Slider {
             id: slider
-            width: parent.width
-            height: 28
+            width: parent.width - amount.width - root.gap
+            height: parent.height
             from: root.minimum
             to: root.maximum
             stepSize: root.step
             value: root.value
             Accessible.name: root.label
-            Accessible.description: root.description
+            Accessible.description: root.info || root.description
             onEdited: value => root.committed(value)
         }
-        Row {
-            width: parent.width
-            C.Label { width: parent.width / 2; text: root.minimum + root.suffix; color: theme.palette.textSecondary; textStyle: "fine"}
-            C.Label { width: parent.width / 2; horizontalAlignment: Text.AlignRight; text: root.maximum + root.suffix; color: theme.palette.textSecondary; textStyle: "fine"}
+        C.Label {
+            id: amount
+            anchors.right: parent.right
+            anchors.verticalCenter: parent.verticalCenter
+            width: 64
+            text: (slider.value > 0 && root.minimum < 0 ? "+" : "") + slider.value.toFixed(root.decimals) + root.suffix
+            font.features: ({ "tnum": 1 })
+            textStyle: "secondary"
         }
     }
 }

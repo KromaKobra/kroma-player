@@ -1,19 +1,21 @@
 import QtQuick
 import Quilt.Controls as C
-import QtQuick.Controls
 
-import App
 SettingRow {
     id: root
-    property string accessibleLabel: label
     property bool checked: false
     signal toggled(bool value)
-    stacked: false
-    controlWidth: 50
+
+    controlFirst: !trailing
+    controlWidth: theme.metrics.switchWidth
+    rowPadding: trailing ? 14 : 4
+    onLabelClicked: control.activate()
+
     C.Switch {
+        id: control
         checked: root.checked
-        Accessible.name: root.accessibleLabel
-        Accessible.description: root.description
+        Accessible.name: root.label
+        Accessible.description: root.info || root.description
         onEdited: value => root.toggled(value)
     }
 }

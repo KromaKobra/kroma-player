@@ -1,6 +1,5 @@
 import QtQuick
 import Quilt.Controls as C
-import QtQuick.Controls
 
 SettingRow {
     id: root
@@ -10,21 +9,22 @@ SettingRow {
     property string secondaryText: ""
     signal requested()
     signal secondaryRequested()
-    stacked: true
+    controlWidth: 480
     Column {
         width: parent.width
-        spacing: 8
+        spacing: theme.metrics.spacingSmall
         C.TextField {
             width: parent.width
-            height: theme.metrics.controlHeight
             text: root.path
             placeholderText: root.placeholder
             readOnly: true
+            leftPadding: 0      // read-only, it has no frame to stand clear of
             Accessible.name: root.label
+            Accessible.description: root.info || root.description
         }
         Flow {
             width: parent.width
-            spacing: 8
+            spacing: theme.metrics.spacingSmall
             C.Button { text: root.actionText; onClicked: root.requested() }
             C.Button { text: root.secondaryText; visible: text !== ""; onClicked: root.secondaryRequested() }
         }

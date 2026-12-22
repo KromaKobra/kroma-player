@@ -3,7 +3,6 @@ import Quilt.Style as S
 import Quilt.Controls as C
 import QtQuick.Controls
 import QtQuick.Dialogs
-import "../../../components/controls"
 import "../../../components/dialogs"
 import "../../../components/settings"
 
@@ -24,7 +23,6 @@ import "../../../components/settings"
 SettingsPane {
     id: pane
     title: "Plugins"
-    description: "Add capabilities and manage what each extension can do."
 
     readonly property var plugins: pluginsVM.plugins
 
@@ -96,42 +94,43 @@ SettingsPane {
 
     // ============================================================ installed
     SettingsGroup {
-        title: "Installed plugins"
-        keywords: "install extensions permissions consent search download"
+        label: "Installed plugins"
+        info: "Plugins add what Kroma does not do on its own: searching online, fetching audio, identifying tracks, making instrumentals.\n\nEach runs as a program of its own, and only reaches your library through Kroma."
+        keywords: "extensions add-ons"
         width: parent.width
-        spacing: theme.metrics.spacing
-
-        C.Label {
-            width: parent.width
-            wrapMode: Text.WordWrap
-            text: "Plugins add what Kroma Player does not do on its own — online "
-                + "search, fetching audio, identifying tracks, making backing "
-                + "tracks. Each runs as its own program, and nothing it does "
-                + "reaches your library except through Kroma Player."
-            textStyle: "caption"
-        }
-
-        C.Button {
-            objectName: "installPluginButton"
-            text: "Install from file…"
-            iconName: "plus"
-            onClicked: kppDialog.open()
-        }
-
-        C.Label {
-            width: parent.width
-            visible: pane.plugins.length === 0
-            wrapMode: Text.WordWrap
-            text: "No plugins installed."
-            textStyle: "meta"
-        }
 
         Repeater {
             model: pane.plugins
-            delegate: PluginCard {
+            onItemAdded: pane.contentsChanged()
+            onItemRemoved: pane.contentsChanged()
+            delegate: PluginEntry {
                 required property var modelData
                 width: parent.width
                 plugin: modelData
+            }
+        }
+
+        SettingItem {
+            label: "Install from file"
+            keywords: "install add new kpp"
+            width: parent.width
+            implicitHeight: install.implicitHeight + 12
+            Row {
+                id: install
+                y: 6
+                spacing: theme.metrics.spacing
+                C.Button {
+                    objectName: "installPluginButton"
+                    text: "Install from file…"
+                    iconName: "plus"
+                    onClicked: kppDialog.open()
+                }
+                C.Label {
+                    anchors.verticalCenter: parent.verticalCenter
+                    visible: pane.plugins.length === 0
+                    text: "No plugins installed"
+                    textStyle: "meta"
+                }
             }
         }
     }
@@ -141,76 +140,75 @@ SettingsPane {
     // plugin, is never. The first is asked first; a later one is asked only
     // when every one before it had nothing.
     SettingsGroup {
-        title: "Provider priority"
+        label: "Provider priority"
+        info: "Where several plugins can do the same thing, they are asked in this order until one has an answer."
         keywords: "order first fallback"
         width: parent.width
-        spacing: theme.metrics.spacing
-        visible: pluginsVM.contestedKinds.length > 0
-        searchAvailable: pluginsVM.contestedKinds.length > 0
-
-        C.Label {
-            width: parent.width
-            wrapMode: Text.WordWrap
-            text: "Where more than one plugin can do the same thing, the first "
-                + "is asked first."
-            textStyle: "caption"
-        }
+        available: pluginsVM.contestedKinds.length > 0
 
         Repeater {
             model: pluginsVM.contestedKinds
-            delegate: Column {
+            onItemAdded: pane.contentsChanged()
+            onItemRemoved: pane.contentsChanged()
+            delegate: SettingRow {
                 id: kindBlock
                 required property var modelData
                 width: parent.width
-                spacing: 4
+                label: modelData.label
+                controlWidth: 340
 
-                C.Label {
-                    text: kindBlock.modelData.label
-                    textStyle: "body"
-                }
+                Column {
+                    width: parent.width
+                    Repeater {
+                        model: kindBlock.modelData.plugins
+                        delegate: Item {
+                            id: orderRow
+                            required property var modelData
+                            required property int index
+                            width: parent.width
+                            height: theme.metrics.controlHeight
 
-                Repeater {
-                    model: kindBlock.modelData.plugins
-                    delegate: Row {
-                        id: orderRow
-                        required property var modelData
-                        required property int index
-                        spacing: theme.metrics.spacingSmall
+                            function move(delta) {
+                                var ids = kindBlock.modelData.plugins.map(function (p) { return p.id })
+                                var to = orderRow.index + delta
+                                if (to < 0 || to >= ids.length)
+                                    return
+                                var moved = ids.splice(orderRow.index, 1)[0]
+                                ids.splice(to, 0, moved)
+                                pluginsVM.setProviderOrder(kindBlock.modelData.kind, ids)
+                            }
 
-                        function move(delta) {
-                            var ids = kindBlock.modelData.plugins.map(function (p) { return p.id })
-                            var to = orderRow.index + delta
-                            if (to < 0 || to >= ids.length)
-                                return
-                            var moved = ids.splice(orderRow.index, 1)[0]
-                            ids.splice(to, 0, moved)
-                            pluginsVM.setProviderOrder(kindBlock.modelData.kind, ids)
-                        }
-
-                        C.Label {
-                            anchors.verticalCenter: parent.verticalCenter
-                            width: 220
-                            elide: Text.ElideRight
-                            text: (orderRow.index + 1) + ".  " + orderRow.modelData.name
-                            textStyle: "caption"
-                        }
-                        C.IconButton {
-                            iconName: "chevron-left"
-                            rotation: 90
-                            implicitWidth: 26
-                            implicitHeight: implicitWidth
-                            enabled: orderRow.index > 0
-                            tip: "Ask earlier"
-                            onClicked: orderRow.move(-1)
-                        }
-                        C.IconButton {
-                            iconName: "chevron-left"
-                            rotation: -90
-                            implicitWidth: 26
-                            implicitHeight: implicitWidth
-                            enabled: orderRow.index < kindBlock.modelData.plugins.length - 1
-                            tip: "Ask later"
-                            onClicked: orderRow.move(1)
+                            C.Label {
+                                anchors.verticalCenter: parent.verticalCenter
+                                width: parent.width - earlier.width - later.width - theme.metrics.spacingSmall
+                                elide: Text.ElideRight
+                                text: (orderRow.index + 1) + ".  " + orderRow.modelData.name
+                                textStyle: "secondary"
+                            }
+                            C.IconButton {
+                                id: earlier
+                                anchors.right: later.left
+                                anchors.verticalCenter: parent.verticalCenter
+                                iconName: "chevron-left"
+                                rotation: 90
+                                implicitWidth: 28
+                                implicitHeight: implicitWidth
+                                enabled: orderRow.index > 0
+                                tip: "Ask earlier"
+                                onClicked: orderRow.move(-1)
+                            }
+                            C.IconButton {
+                                id: later
+                                anchors.right: parent.right
+                                anchors.verticalCenter: parent.verticalCenter
+                                iconName: "chevron-left"
+                                rotation: -90
+                                implicitWidth: 28
+                                implicitHeight: implicitWidth
+                                enabled: orderRow.index < kindBlock.modelData.plugins.length - 1
+                                tip: "Ask later"
+                                onClicked: orderRow.move(1)
+                            }
                         }
                     }
                 }
@@ -220,12 +218,10 @@ SettingsPane {
 
     // ================================================================ jobs
     SettingsGroup {
-        title: "Running tasks"
-        keywords: "jobs cancel progress"
+        label: "Running tasks"
+        keywords: "jobs progress"
         width: parent.width
-        spacing: 4
-        visible: pluginsVM.jobs.length > 0
-        searchAvailable: pluginsVM.jobs.length > 0
+        available: pluginsVM.jobs.length > 0
 
         Repeater {
             model: pluginsVM.jobs
@@ -240,163 +236,124 @@ SettingsPane {
         }
     }
 
-    Item { width: 1; height: theme.metrics.spacingLarge }
-
     // ============================================================ one plugin
 
-    component PluginCard: S.Part {
-        name: "card"
-        kind: S.Part.Panel
-        theme: S.ThemeScope.instance
-        checked: highlighted
-        id: card
+    // Laid out as a switch is, with the plugin's own settings under its name.
+    component PluginEntry: SettingItem {
+        id: entry
 
         property var plugin: ({})
-        property bool highlighted: false
-        readonly property string label: String(plugin.name || plugin.id || "")
-        readonly property string description: String(plugin.description || "")
-        readonly property string settingsSearchText: label + " " + description + " " + (plugin.provides || []).join(" ")
 
         readonly property bool missing: plugin.source === "missing"
         readonly property bool dev: plugin.source === "dev"
-        readonly property string problem:
-            plugin.error ? String(plugin.error)
-            : plugin.disabledReason ? String(plugin.disabledReason)
-            : missing ? "Turned on in this library, but not installed on this computer."
-            : ""
-
-        height: body.implicitHeight + theme.metrics.spacing * 2
+        // On the page and not behind the info button: each of these is why the
+        // plugin is not doing anything.
+        readonly property var problems: {
+            var found = []
+            if (plugin.error) found.push(String(plugin.error))
+            else if (plugin.disabledReason) found.push(String(plugin.disabledReason))
+            else if (missing) found.push("Turned on in this library, but not installed on this computer.")
+            var programs = plugin.programs || []
+            for (var i = 0; i < programs.length; ++i) {
+                if (!programs[i].available) found.push(programs[i].name + " was not found. See System.")
+                else if (programs[i].stale) found.push(programs[i].name + " is out of date. See System.")
+            }
+            return found
+        }
 
         objectName: "plugin:" + String(plugin.id || "")
+        label: String(plugin.name || plugin.id || "")
+        info: [String(plugin.description || ""),
+               (plugin.provides || []).length > 0 ? "Adds: " + plugin.provides.join(", ") : "",
+               pane.describeDeclarations(plugin.declares).join("\n"),
+               [plugin.version ? "Version " + plugin.version : "", plugin.author ? "by " + plugin.author : "",
+                plugin.running ? "running" : ""].filter(s => s !== "").join(" · ")]
+              .filter(s => s !== "").join("\n\n")
+        keywords: (plugin.provides || []).join(" ")
+        implicitHeight: body.implicitHeight + 8
+
+        C.Switch {
+            id: toggle
+            objectName: "pluginToggle"
+            y: 4
+            width: theme.metrics.switchWidth
+            Accessible.name: "Enable " + entry.label
+            Accessible.description: entry.info
+            checked: entry.plugin.enabled === true
+            enabled: !entry.missing && !pluginsVM.safeMode
+            onEdited: value => pluginsVM.setEnabled(entry.plugin.id, value)
+        }
 
         Column {
             id: body
-            anchors.left: parent.left
-            anchors.right: parent.right
-            anchors.top: parent.top
-            anchors.margins: theme.metrics.spacing
-            spacing: theme.metrics.spacingSmall
+            y: 4
+            x: toggle.width + 16
+            width: parent.width - x
 
             Item {
                 width: parent.width
-                height: Math.max(titleColumn.implicitHeight, toggle.implicitHeight)
+                height: Math.max(theme.metrics.controlHeight, words.implicitHeight)
 
                 Image {
                     id: pluginIcon
-                    anchors.left: parent.left
                     anchors.verticalCenter: parent.verticalCenter
-                    visible: String(card.plugin.iconUrl || "") !== ""
-                    width: visible ? 28 : 0
-                    height: 28
-                    sourceSize: Qt.size(56, 56)
-                    source: String(card.plugin.iconUrl || "")
+                    visible: String(entry.plugin.iconUrl || "") !== ""
+                    width: visible ? 24 : 0
+                    height: 24
+                    sourceSize: Qt.size(48, 48)
+                    source: String(entry.plugin.iconUrl || "")
                     fillMode: Image.PreserveAspectFit
                 }
-
-                Column {
-                    id: titleColumn
+                SettingLabel {
+                    id: words
+                    setting: entry
                     anchors.left: pluginIcon.right
                     anchors.leftMargin: pluginIcon.visible ? theme.metrics.spacingSmall : 0
-                    anchors.right: toggle.left
-                    anchors.rightMargin: theme.metrics.spacing
+                    anchors.right: uninstall.left
+                    anchors.rightMargin: theme.metrics.spacingSmall
                     anchors.verticalCenter: parent.verticalCenter
-                    spacing: 2
-
-                    C.Label {
-                        width: parent.width
-                        elide: Text.ElideRight
-                        text: String(card.plugin.name || card.plugin.id || "")
-                              + (card.plugin.version ? "  " + card.plugin.version : "")
-                        textStyle: "bodyStrong"
-                    }
-                    C.Label {
-                        width: parent.width
-                        elide: Text.ElideRight
-                        visible: text !== ""
-                        text: [card.plugin.author ? "by " + card.plugin.author : "",
-                               card.dev ? "development copy" : "",
-                               card.plugin.running ? "running" : ""]
-                              .filter(function (s) { return s !== "" }).join("  ·  ")
-                        color: theme.palette.textTertiary
-                        textStyle: "fine"
-                    }
+                    description: entry.dev ? "Development copy" : ""
                 }
-
-                ToggleSwitch {
-                    id: toggle
-                    objectName: "pluginToggle"
+                C.IconButton {
+                    id: uninstall
                     anchors.right: parent.right
                     anchors.verticalCenter: parent.verticalCenter
-                    width: 60
-                    accessibleLabel: "Enable " + card.label
-                    checked: card.plugin.enabled === true
-                    enabled: !card.missing && !pluginsVM.safeMode
-                    onToggled: function (value) { pluginsVM.setEnabled(card.plugin.id, value) }
+                    visible: !entry.missing && !entry.dev
+                    width: visible ? implicitWidth : 0
+                    iconName: "trash"
+                    tip: "Uninstall " + entry.label
+                    onClicked: {
+                        uninstallConfirm.pluginId = entry.plugin.id
+                        uninstallConfirm.pluginName = entry.plugin.name
+                        uninstallConfirm.open()
+                    }
                 }
             }
 
-            C.Label {
-                width: parent.width
-                visible: text !== ""
-                wrapMode: Text.WordWrap
-                text: String(card.plugin.description || "")
-                textStyle: "caption"
-            }
-
-            C.Label {
-                width: parent.width
-                visible: text !== ""
-                wrapMode: Text.WordWrap
-                text: card.problem
-                color: theme.palette.warning
-                textStyle: "small"
-            }
-
-            C.Label {
-                width: parent.width
-                visible: (card.plugin.provides || []).length > 0
-                wrapMode: Text.WordWrap
-                text: "Adds: " + (card.plugin.provides || []).join(", ")
-                color: theme.palette.textTertiary
-                textStyle: "fine"
-            }
-
-            C.Label {
-                width: parent.width
-                visible: (card.plugin.declares || []).length > 0
-                wrapMode: Text.WordWrap
-                text: pane.describeDeclarations(card.plugin.declares).join(" · ")
-                color: theme.palette.textTertiary
-                textStyle: "fine"
-            }
-
-            // The programs it needs, each with whether this machine has one.
-            // Settings → System has the full story and the install commands.
-            Flow {
-                width: parent.width
-                spacing: theme.metrics.spacingSmall
-                visible: (card.plugin.programs || []).length > 0
-
-                Repeater {
-                    model: card.plugin.programs || []
-                    delegate: C.Label {
-                        required property var modelData
-                        text: modelData.name + (modelData.available
-                              ? (modelData.stale ? " — out of date" : " ✓")
-                              : " — not found")
-                        color: modelData.available && !modelData.stale ? theme.palette.textSecondary : theme.palette.warning
-                        textStyle: "fine"
-                    }
+            Repeater {
+                model: entry.problems
+                delegate: C.Label {
+                    required property string modelData
+                    width: body.width
+                    bottomPadding: 6
+                    wrapMode: Text.WordWrap
+                    text: modelData
+                    textStyle: "warningNote"
                 }
             }
 
             // The settings form, from the manifest's `contributes.settings`.
             Repeater {
-                model: card.plugin.enabled ? (card.plugin.settings || []) : []
+                model: entry.plugin.enabled ? (entry.plugin.settings || []) : []
                 delegate: Loader {
                     id: settingLoader
                     required property var modelData
+                    readonly property string about: modelData.description || ""
+                    function store(value) { pluginsVM.setSetting(entry.plugin.id, modelData.key, value) }
                     width: body.width
+                    readonly property bool shown: item?.shown ?? true
+                    visible: shown
+                    height: shown ? implicitHeight : 0
                     sourceComponent: modelData.type === "bool" ? boolSetting
                                    : modelData.type === "enum" ? enumSetting
                                    : modelData.type === "int" ? intSetting
@@ -409,11 +366,9 @@ SettingsPane {
                         ToggleSwitch {
                             width: settingLoader.width
                             label: settingLoader.modelData.label
-                            description: settingLoader.modelData.description
+                            info: settingLoader.about
                             checked: settingLoader.modelData.value === true
-                            onToggled: function (value) {
-                                pluginsVM.setSetting(card.plugin.id, settingLoader.modelData.key, value)
-                            }
+                            onToggled: value => settingLoader.store(value)
                         }
                     }
                     Component {
@@ -421,12 +376,10 @@ SettingsPane {
                         ChoiceSetting {
                             width: settingLoader.width
                             label: settingLoader.modelData.label
-                            description: settingLoader.modelData.description || ""
+                            info: settingLoader.about
                             options: settingLoader.modelData.values
                             currentIndex: settingLoader.modelData.values.indexOf(settingLoader.modelData.value)
-                            onSelected: function(index) {
-                                pluginsVM.setSetting(card.plugin.id, settingLoader.modelData.key, settingLoader.modelData.values[index])
-                            }
+                            onSelected: index => settingLoader.store(settingLoader.modelData.values[index])
                         }
                     }
                     Component {
@@ -434,18 +387,11 @@ SettingsPane {
                         NumberSetting {
                             width: settingLoader.width
                             label: settingLoader.modelData.label
-                            description: settingLoader.modelData.description || ""
+                            info: settingLoader.about
                             value: Number(settingLoader.modelData.value)
-                            minimum: settingLoader.modelData.min !== null
-                                     && settingLoader.modelData.min !== undefined
-                                     ? settingLoader.modelData.min : -1000000
-                            maximum: settingLoader.modelData.max !== null
-                                     && settingLoader.modelData.max !== undefined
-                                     ? settingLoader.modelData.max : 1000000
-                            onCommitted: function (value) {
-                                pluginsVM.setSetting(card.plugin.id, settingLoader.modelData.key,
-                                                     Math.round(value))
-                            }
+                            minimum: settingLoader.modelData.min ?? -1000000
+                            maximum: settingLoader.modelData.max ?? 1000000
+                            onCommitted: value => settingLoader.store(Math.round(value))
                         }
                     }
                     Component {
@@ -453,11 +399,9 @@ SettingsPane {
                         TextSetting {
                             width: settingLoader.width
                             label: settingLoader.modelData.label
-                            description: settingLoader.modelData.description || ""
+                            info: settingLoader.about
                             text: String(settingLoader.modelData.value || "")
-                            onEdited: function (text) {
-                                pluginsVM.setSetting(card.plugin.id, settingLoader.modelData.key, text)
-                            }
+                            onEdited: text => settingLoader.store(text)
                         }
                     }
                     Component {
@@ -466,35 +410,14 @@ SettingsPane {
                             objectName: "pluginPathSetting:" + settingLoader.modelData.key
                             width: settingLoader.width
                             label: settingLoader.modelData.label
-                            description: settingLoader.modelData.description || ""
+                            info: settingLoader.about
                             path: String(settingLoader.modelData.value || "")
                             placeholder: settingLoader.modelData.type === "folder"
                                          ? "No folder selected" : "No file selected"
                             secondaryText: path !== "" ? "Clear" : ""
-                            onRequested: pane.choosePath(card.plugin.id, settingLoader.modelData)
-                            onSecondaryRequested: {
-                                pluginsVM.setSetting(card.plugin.id, settingLoader.modelData.key, "")
-                            }
+                            onRequested: pane.choosePath(entry.plugin.id, settingLoader.modelData)
+                            onSecondaryRequested: settingLoader.store("")
                         }
-                    }
-                }
-            }
-
-            Row {
-                spacing: theme.metrics.spacingSmall
-                visible: !card.missing && !card.dev
-
-                C.Button {
-                    text: "Uninstall"
-                    iconName: "trash"
-                    flat: true
-                    styleName: "dangerButton"
-                    horizontalPadding: 12
-                    implicitHeight: 30
-                    onClicked: {
-                        uninstallConfirm.pluginId = card.plugin.id
-                        uninstallConfirm.pluginName = card.plugin.name
-                        uninstallConfirm.open()
                     }
                 }
             }
