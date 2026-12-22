@@ -107,6 +107,7 @@ class PlayerViewModel(QObject):
         # bar and transport straight away. The ORM object held here is already
         # the updated one — only the notify is missing.
         self.event_bus.subscribe("track.updated", self._on_track_updated)
+        self.event_bus.subscribe("track.deleted", self._on_track_deleted)
 
     def _on_track_updated(self, track) -> None:
         if self._current_track is not None and track is not None \
@@ -121,6 +122,30 @@ class PlayerViewModel(QObject):
             # same whether the edit came from this GUI or from anywhere else.
             self.audio_backend.set_track_gain_db(getattr(track, "gain_db", 0.0) or 0.0)
             self.current_track_changed.emit()
+
+    def _on_track_deleted(self, track_id: int) -> None:
+        """Move on when the track that is playing leaves the library.
+
+        Its file is gone and so is its queue row. Left alone, the deck would run
+        on to the end and then advance past a track nobody has heard.
+        """
+        if self._queue_vm:
+            self._queue_vm.drop_track(track_id)
+        else:
+            self.queue_manager.remove_track(track_id)
+
+        if self._current_track is None or self.current_track_id != int(track_id):
+            return
+        was_playing = self._is_playing
+        self._pending_start = "auto"
+        self._skip_tracks_without_backing()
+        following = self.queue_manager.current()
+        if following is None:
+            self.stop_player()
+            return
+        self.load_track(following["id"])
+        if was_playing:
+            self.audio_backend.play()
 
     # ------------------------------------------------------------------
     # Properties exposed to QML
@@ -180,7 +205,7 @@ class PlayerViewModel(QObject):
         stale until the next track change — acceptable for greying out a
         button, and the alternative is a notify signal on every queue mutation.
         """
-        return len(self.queue_manager.queue_entries()) > 1
+        return len(self.queue_manager) > 1
 
     @Property(bool, notify=current_track_changed)
     def can_go_previous(self) -> bool:
@@ -279,7 +304,7 @@ class PlayerViewModel(QObject):
             return
         assert self._backing is not None
 
-        remaining = len(self.queue_manager.queue_entries())
+        remaining = len(self.queue_manager)
         while remaining > 0:
             current = self.queue_manager.current()
             if not current or self._backing.has(int(current["id"])):
@@ -340,10 +365,11 @@ class PlayerViewModel(QObject):
             return
 
         self._pending_start, self._pending_end = "selected", "replaced"
+        queued = self.queue_manager.queue_entries()
         for row in indices:
-            if 0 <= row < len(self.queue_manager.queue_entries()):
-                self.queue_manager.queue_entries()[row]["via"] = "direct"
-                self.queue_manager.queue_entries()[row].setdefault("sourceType", "queue")
+            if 0 <= row < len(queued):
+                queued[row]["via"] = "direct"
+                queued[row].setdefault("sourceType", "queue")
         self._apply_mutation(self.queue_manager.play_at(indices, self._listened))
         self._play_current()
 
@@ -397,6 +423,7 @@ class PlayerViewModel(QObject):
             start_reason = self._pending_start
             self._pending_start, self._pending_end = "selected", "replaced"
             self._current_track = track
+            self.queue_manager.loaded = True
             current = self.queue_manager.current() or {}
             self._playback_source = dict(current) if current.get("id") == track_id else {"id": track_id}
             self._duration      = track.duration_seconds
@@ -423,6 +450,7 @@ class PlayerViewModel(QObject):
         self.audio_backend.clear()
 
         self._current_track = None
+        self.queue_manager.loaded = False
         self._is_playing    = False
         self._position      = 0.0
         self._duration      = 0.0

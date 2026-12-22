@@ -2807,11 +2807,15 @@ Item {
         }
 
         ActionMenuItem {
-            text: root._rowsForMenu().length > 1
-                  ? "Remove " + root._rowsForMenu().length + " from queue"
-                  : "Remove from queue"
+            // The playing row stays in the queue, so it is not counted, and on
+            // its own there is nothing here to offer.
+            readonly property int removable: root._rowsForMenu().filter(
+                function (row) { return row >= root._minDropRow }).length
+            objectName: "removeFromQueueRow"
+            text: removable > 1 ? "Remove " + removable + " from queue"
+                                : "Remove from queue"
             iconName: "x"
-            visible: root.mode === "queue"
+            visible: root.mode === "queue" && removable > 0
             height: visible ? implicitHeight : 0
             onTriggered: queueVM.removeSelected()
         }

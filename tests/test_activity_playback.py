@@ -43,7 +43,7 @@ def rig(qt_app, tmp_path):
     backend = Backend()
     queue_vm = SimpleNamespace(notify_reset=lambda: None, refresh_selection=lambda: None,
                                notify_removed=lambda *a: None, notify_inserted=lambda *a: None,
-                               notify_played=lambda *a: None)
+                               notify_played=lambda *a: None, drop_track=queue.remove_track)
     player = PlayerViewModel(service, queue, backend, EventBus(), queue_vm)
     path = tmp_path / 'activity.db'
     recorder = create_recorder(path, ActivitySettings(None))
@@ -79,6 +79,57 @@ def test_next_natural_end_stop(rig):
     assert [r['skipped'] for r in result] == [1, 0, 0]
     assert [r['outcome'] for r in result] == ['partial', 'completed', 'play']
     assert [r['listened_ms'] for r in result] == [5000, 180000, 40000]
+
+
+def test_deleting_the_playing_track_moves_on(rig):
+    p = rig.player
+    p.play()
+    rig.hear(5)
+    p.event_bus.emit('track.deleted', 0)
+    assert (p.current_track_id, p.is_playing, p.position) == (1, True, 0.0)
+    assert [e['id'] for e in p.queue_manager.queue_entries()] == [1, 2, 3, 4]
+    assert p.queue_manager.history_entries() == [], 'gone, so not something to go back to'
+    rig.hear(5)
+    rig.backend.track_finished.emit()
+    assert p.current_track_id == 2, 'nothing was passed over unheard'
+    result = rows(rig)
+    assert [r['start_reason'] for r in result[:2]] == ['resume', 'auto']
+    assert [r['end_reason'] for r in result[:2]] == ['replaced', 'finished']
+
+
+def test_deleting_the_paused_track_moves_on_without_playing(rig):
+    p = rig.player
+    p.play()
+    p.pause()
+    p.event_bus.emit('track.deleted', 0)
+    assert (p.current_track_id, p.is_playing) == (1, False)
+
+
+def test_deleting_the_last_track_stops(rig):
+    p = rig.player
+    p.queue_manager.set_queue([{'id': 3}])
+    p.play()
+    p.event_bus.emit('track.deleted', 3)
+    assert not p.has_current_track and not p.is_playing
+
+
+def test_deleting_another_track_leaves_playback_alone(rig):
+    p = rig.player
+    p.play()
+    rig.hear(5)
+    p.event_bus.emit('track.deleted', 2)
+    assert (p.current_track_id, p.position) == (0, 5.0)
+    assert [e['id'] for e in p.queue_manager.queue_entries()] == [0, 1, 3, 4]
+
+
+def test_the_playing_row_cannot_be_taken_from_under_the_player(rig):
+    p = rig.player
+    p.play()
+    assert p.queue_manager.remove_rows([0, 1]) == [1]
+    p.next()
+    assert p.current_track_id == 2
+    p.stop_player()
+    assert p.queue_manager.remove_rows([0]) == [0], 'stopped, so it is a row like any other'
 
 
 def test_seek_pause_mute_restart_and_double_end(rig):

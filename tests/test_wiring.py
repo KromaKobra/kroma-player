@@ -267,9 +267,11 @@ def _seed_queue(registry, count=10):
     search = registry.get_service("search_view_model")
     queue = registry.get_service("queue_view_model")
 
+    # The way the Clear button does it. Removing row by row would never finish
+    # with a track loaded, because the row that is playing stays.
     queue.clearSelection()
-    while queue.rowCount() > 0:
-        queue.removeAt(0)
+    registry.get_service("player_view_model").stop_player()
+    queue.clearAll()
 
     _whole_library(search)
     ids = [search.trackIdAt(row) for row in range(count)]

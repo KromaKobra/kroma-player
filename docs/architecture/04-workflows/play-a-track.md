@@ -97,16 +97,31 @@ All of them are implemented in **exactly one place** — `_displace_current()` �
 and every navigation method routes through it:
 
 ```python
-current = self._queue.pop(0)
+current, self._current = self._current, None
 self._queue_selected.discard(current["uid"])   # leaving the queue drops its selection
 if not listened:
     return current, False                      # hand it back to be re-seated at queue[1]
-return current, self._history_prepend(current)
+return None, self._history_prepend(current)    # heard, so it is gone from the queue
 ```
 
 `self._listened` on `PlayerViewModel` is set once a track has played for
 `PlaybackSettings.listened_threshold_seconds`, and it is **irreversible per
 track** — seeking backwards does not un-listen it.
+
+### The queue has three parts
+
+A view sees one flat list with the playing track at row 0. Inside, `QueueManager`
+keeps the current track, *up next* (songs added by hand, and barely heard ones
+waiting to come back) and the rest of the *collection* being played from. The
+collection is also remembered whole, which is what turning shuffle off and
+repeating need. The module docstring defines the words, and `order.py` holds the
+mix.
+
+Today everything reaches it through `set_queue()`, which makes a hand-built
+collection: one plain list, where adding goes to the end.
+`play_collection()`, `set_shuffle()` and `set_repeat()` work and are tested, but
+nothing in the app calls them yet. See
+[the migration plan](../../plans/SHUFFLE_AND_REPEAT_MIGRATION_PLAN.md).
 
 ### History is the back-stack
 
@@ -251,7 +266,7 @@ tell a seek from progress by watching it.
 
 | Where | What | When |
 |---|---|---|
-| `QueueManager._queue` / `._history` | in memory | immediately |
+| `QueueManager` — the queue, its collection and history | in memory | immediately |
 | `queue_track_ids`, `history_track_ids` | `session.json`, `app` scope | on shutdown, via `persist_app_state()`, capped by `persisted_queue_limit` and `max_history_size` |
 | `volume` | `settings.json`, `app` scope | on change |
 | `audio_output_device` / `_name` | `settings.json`, `app` scope | on change |
@@ -276,7 +291,7 @@ back — the editor is the only thing that sets it.
 | A device is unplugged mid-playback | `output_devices_changed` fires and the list refreshes — devices come and go while the app runs, and that is exactly when someone is plugging things in |
 | No session bus | MPRIS registration is skipped at startup. Playback is **identical** |
 | The playing track is edited | `track.updated` reaches `_on_track_updated()`, which emits `current_track_changed` so the title bar follows |
-| The playing track is deleted | `track.deleted` removes it from the queue and history models; the deck keeps playing the open file |
+| The playing track is deleted | `track.deleted` removes it from the queue and history models, and `PlayerViewModel._on_track_deleted()` moves on to the next row, or stops if there is none |
 | The instrumental toggle is on and none exists | `BEHAVIOR_PLAY_MIX` plays the mix; `BEHAVIOR_SKIP` skips forward |
 
 ---
@@ -291,13 +306,14 @@ rules untrue somewhere, it belongs in `_displace_current()`, not in a caller.**
 
 ### Add a playback mode (shuffle, repeat)
 
-Today shuffle is an *action* — `replaceQueueAndPlayEntries()` with a shuffled list
-built in QML — not a state. Making it a state means:
+In the app, shuffle is still an *action* — `replaceQueueAndPlayEntries()` with a
+shuffled list built in QML — not a state. `QueueManager` already holds both
+switches. What is left, in the order
+[the migration plan](../../plans/SHUFFLE_AND_REPEAT_MIGRATION_PLAN.md) takes it:
 
-1. state on `QueueManager`, honoured in `advance()` and `previous()`;
-2. a `PlaybackSettings` key;
-3. properties on `PlayerViewModel`;
-4. `LoopStatus`/`Shuffle` on `_PlayerAdaptor` — see
+1. properties on `PlayerViewModel` and `PlaybackSettings` keys;
+2. the controls themselves;
+3. `LoopStatus`/`Shuffle` on `_PlayerAdaptor` — see
    [ADR 0006](../decisions/0006-mpris-omits-shuffle-and-repeat.md), which
    describes exactly what to add.
 
@@ -336,6 +352,7 @@ reimplement the logic on the MPRIS side**; it is a mirror.
 | File | What it pins |
 |---|---|
 | `tests/test_queue_policy.py` | The three rules, including that a passed-over track stays |
+| `tests/test_queue_rules.py` | Up next, the collection, passes, shuffle and repeat: one example per rule, then random actions checked against a plain list |
 | `tests/test_queue_playback.py` | Loading, advancing, previous-as-back-stack |
 | `tests/test_queue_removal.py`, `tests/test_queue_dismiss.py` | Removal, and what happens to selection |
 | `tests/test_audio_device.py` | `resolve_output_device()` when the saved device has gone |

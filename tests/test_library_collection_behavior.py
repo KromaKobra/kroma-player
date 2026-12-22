@@ -213,8 +213,9 @@ def test_playback_source_follows_entries_and_survives_queue_edits(qt_app, backen
                         {"id": ids[1], "sourceType": "artist", "sourceId": 17}])
     assert (player.currentSourceType, player.currentSourceId) == ("album", 42)
     queue.removeAt(0)
+    assert queue.rowCount() == 2, "the playing row is not removable"
     assert (player.currentSourceType, player.currentSourceId) == ("album", 42)
-    player.play_queue_rows([0])
+    player.play_queue_rows([1])
     assert (player.currentSourceType, player.currentSourceId) == ("artist", 17)
     player.pause()
     assert player.currentSourceId == 17

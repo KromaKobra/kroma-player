@@ -849,6 +849,47 @@ def test_the_queue_keeps_its_protected_row(table):
     ), "canDrag no longer asks _minDropRow, so the two rules can drift apart"
 
 
+def test_the_menu_only_offers_to_remove_what_can_be_removed(table, gui):
+    """The playing row stays, so it is not counted, and alone it offers nothing.
+
+    There is no audio behind these tracks, but loading one is enough: the row is
+    protected for as long as the player has a track open.
+    """
+    from PySide6.QtCore import Q_ARG, QMetaObject
+    from PySide6.QtQml import QQmlEngine
+
+    tbl, qt_app, queue = table
+    player = QQmlEngine.contextForObject(gui[0]).contextProperty("playerVM")
+    (item,) = (o for o in _descendants(tbl) if o.objectName() == "removeFromQueueRow")
+
+    def offered(*rows):
+        """What the menu says for a right-click on the first of *rows*."""
+        queue.setSelectedMultiple([queue.uidAt(row) for row in rows])
+        args = (queue.uidAt(rows[0]), queue.trackIdAt(rows[0]), rows[0], "", "track", 1)
+        assert QMetaObject.invokeMethod(
+            tbl, "openTrackMenu", *(Q_ARG("QVariant", value) for value in args))
+        _settle(qt_app, 50)
+        shown = item.property("text") if item.property("visible") else None
+        for menu in [o for o in _descendants(tbl) if o.property("opened")]:
+            QMetaObject.invokeMethod(menu, "close")
+        _settle(qt_app, 50)
+        return shown
+
+    try:
+        assert offered(0) == "Remove from queue", "nothing is loaded, so it is a row like any other"
+        player.load_track(queue.trackIdAt(0))
+        assert offered(0) is None
+        assert offered(0, 1) == "Remove from queue"
+        assert offered(1, 2, 0) == "Remove 2 from queue"
+
+        playing = queue.uidAt(0)
+        queue.setSelectedMultiple([queue.uidAt(row) for row in (0, 1, 2)])
+        queue.removeSelected()
+        assert queue.rowCount() == 10 and queue.uidAt(0) == playing
+    finally:
+        player.stop_player()
+
+
 def test_a_playlist_never_reserves_a_row(gui):
     """`_minDropRow` is a queue rule; on a playlist it is always 0."""
     window = gui[0]

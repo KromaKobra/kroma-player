@@ -175,6 +175,7 @@ you whether you changed its cost.
 |---|---|
 | `tests/test_queue_playback.py` | Loading, advancing, and the two decks |
 | `tests/test_queue_policy.py` | The three queue rules: resilience, the listen threshold, and Next as a deliberate "done with this" |
+| `tests/test_queue_rules.py` | What sits under them: up next, the collection, passes, shuffle and repeat, including random actions on fixed seeds |
 | `tests/test_queue_removal.py`, `tests/test_queue_dismiss.py` | Removal paths and what happens to selection |
 | `tests/test_audio_device.py` | `resolve_output_device()` when the saved device is gone |
 | `tests/test_mpris.py` | Metadata conversion, the adaptors, and inertness without a bus |

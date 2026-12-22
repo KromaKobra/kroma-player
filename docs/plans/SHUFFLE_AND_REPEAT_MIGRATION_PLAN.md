@@ -1,0 +1,238 @@
+# Build shuffle and repeat
+
+> **Status: phase 1 is done (2026-12-21).** Phase 2 is next. Update the table under [The phases](#the-phases) as each one lands.
+
+Read this if you are implementing shuffle, repeat or Autoplay in Kroma Player.
+
+**Prerequisites:** [Shuffle and repeat](SHUFFLE_AND_REPEAT_PLAN.md) explains what each control should do and why. This document covers only how to get there. If the two disagree about behavior, that one wins.
+
+## The phases
+
+| Phase | What you will notice | Status |
+| --- | --- | --- |
+| 1. Queue core | Nothing, apart from two bugs fixed | Done |
+| 2. Switches and saved state | Nothing new on screen except one setting | |
+| 3. Player bar | Shuffle and repeat work | |
+| 4. Queue panel | The queue shows *Up next* and what follows it | |
+| 5. Playing from lists | Double-clicking a song plays the album from there | |
+| 6. Desktop controls and documentation | Media widgets show both switches | |
+| 7. Better shuffle | Artists and albums are spread out | |
+| 8. Autoplay | Music can continue when the queue ends | |
+
+**Release phases 1 to 6 together.** Phases 7 and 8 can each follow in their own release. Every phase leaves the app working, so commit after each one.
+
+Phase 5 changes daily use the most. It comes late on purpose, so you can live with the rest first and judge it by itself.
+
+## Instructions for whoever implements this
+
+- Do one phase at a time, in order. Finish its *Done when* list before starting the next.
+- Record failing tests before you begin, so you can tell old failures from new ones. `scripts/check-docs` already reports 123 problems and exits non-zero.
+- After each phase run `python -m pytest -q -m "not gui"` and `python scripts/test-gui`. Tests run offscreen. Ask before using `KROMA_TEST_ONSCREEN=1`.
+- Keep `app/queue/` free of Qt. Keep queue rules out of QML.
+- Never test against a real vault.
+
+## The queue model
+
+This section is the reference for every phase. `QueueManager` in `app/queue/queue_manager.py` keeps its name and its public reading methods. What it stores changes.
+
+| State | Holds |
+| --- | --- |
+| Current | The entry in row 0. Empty only when the whole queue is empty |
+| Up next | Added songs, songs picked for *Play 3 songs*, and barely heard songs that were interrupted |
+| Rest | What remains of the collection in this pass, in the exact order shown |
+| Similar | Autoplay's songs. Phase 8 adds this part |
+| Collection | Every song in its own order, each with a fixed position number, so one song can appear twice |
+| Unshuffled order and resume point | The order to return to when shuffle turns off, and how far playback has got in it |
+| Heard | Positions finished in this pass |
+| Shuffle, repeat | The two switches |
+
+`queue_entries()` still returns one flat list: current, *Up next*, rest, similar. Row 0 stays the playing song, so Home, MPRIS and the Windows controls keep working. Next still removes the first row and Previous still inserts one, so today's animations survive. A new collection, a new pass or a toggle resets the list.
+
+Each entry gains three fields: its position, its pass number, and whether it was only interrupted.
+
+### Turning shuffle on
+
+1. Take interrupted collection songs out of *Up next*. Call them *waiting*.
+2. *Shown* is the current song if it belongs to the collection, then *waiting*, then the rest.
+3. The unshuffled order becomes every song not in *shown*, in its old order, followed by *shown*. The resume point goes just after the current song.
+4. The rest becomes a mix of every collection song that is not heard, not current and not in *Up next*.
+
+### Turning shuffle off
+
+1. Take *waiting* out of *Up next* as before.
+2. If the current song belongs to the collection, the resume point goes just after it in the unshuffled order. If it does not and something was waiting, the resume point goes at the first waiting song. Otherwise it stays put.
+3. The rest becomes the unshuffled order from the resume point, without songs that are heard, current or in *Up next*.
+
+### Rules that are easy to get wrong
+
+1. **Next takes from *Up next*, then the rest, then a new pass if repeat is on, then similar songs.** If none of those has a song, playback stops.
+2. **Only a song taken from the rest moves the resume point.** Songs from *Up next* and songs brought back by Previous do not.
+3. **A new pass starts from the collection's own order,** not from the last mix or from dragged rows. A mixed pass must not open with the song that just played.
+4. **Previous un-hears a song only if its history entry has the current pass number.** Anything older plays as a one-off.
+5. **Starting a collection keeps *Up next*.** What is left of a hand-built queue moves there too. Interrupted songs from an old album or playlist are dropped. The song that was playing goes to history if it was listened to.
+6. **A hand-built queue is a collection too.** It begins when songs are added to an empty queue, or when a song is played with nothing else waiting and repeat all is off. While it plays, *Add to queue* adds to the end of the collection, and *Play next* adds right after the current song.
+7. **A dragged block takes on the part of the queue it lands in.** On the line between two parts, it keeps the part its first row came from. A song that joins the rest gets a new position, after the row above it.
+8. **Removing a song removes it from the collection,** so repeat cannot bring it back.
+9. **When nothing is loaded, row 0 is an ordinary row.** This happens after a restart. It can be moved or removed, and the next row takes its place without being recorded.
+
+### How far this is tested
+
+I built a throwaway model of these rules and ran random actions against it and today's `QueueManager`. With both switches off, the rows and history matched over about 720,000 steps, including drags, multi-row plays and hand-built queues. *Add to queue* was compared only in hand-built queues, because elsewhere its place changes on purpose.
+
+With the switches in use, these held throughout:
+
+- Turning shuffle on and off again restored the order.
+- Each song played once per pass, with no repeat at the join between passes.
+- *Up next* kept its order through toggles and new collections.
+
+The model has no interface, saved state, playback or backing tracks. Those need the tests listed below.
+
+## 1. Queue core
+
+**Done on 2026-12-21.** The new code is in `app/queue/queue_manager.py` and `app/queue/order.py`, and the tests are in `tests/test_queue_rules.py`.
+
+**Goal:** replace the inside of the queue without changing what anyone sees.
+
+1. Rebuild `QueueManager` on the state above. In this phase `set_queue()` always creates a hand-built collection, which behaves exactly like today's list.
+2. Have every edit report what changed. Playing and toggling return a `QueueMutation`, inserting returns the range used, removing returns the rows that went, and moving returns its steps. `QueueViewModel` replays those as row signals and works nothing out for itself.
+3. Add a new file under `app/queue/` holding one function that mixes a list. It takes the random source as an argument, so tests can fix the seed. Phase 7 replaces its contents.
+4. Fix the bug with removing the playing song. Today, if you remove it from the queue, the next song is skipped and recorded in history without being heard. While a song is loaded, leave row 0 out of removals, and hide the menu item when it is the only row selected. If the playing track is deleted from the library, move on to the next song.
+5. Fix a second bug, found on the way. If you had listened to a song and it was also the last one in history, playing another row put it back in the queue instead of letting it go. Repeat would have triggered this constantly.
+
+**Tests:** `tests/test_queue_policy.py`, `tests/test_queue_playback.py`, `tests/test_queue_removal.py` and `tests/test_queue_dismiss.py` pass without changes to their existing tests. Two other files needed one edit each, because they removed the playing row: `tests/test_library_collection_behavior.py` and the queue helper in `tests/test_wiring.py`.
+
+**Done when**
+- [x] The app behaves as before, apart from the fixed bugs. The new class matched the old one over about 33 million random steps on six seeds, comparing rows, history, selection and what each action reported.
+- [x] The randomized test passes on several seeds.
+
+**Left for later phases**
+- `QueueManager.loaded` says whether row 0 is the song the player has open. The player sets it. Phase 2 must leave it off when it restores a saved queue.
+- Repeat one changes nothing in `advance()`, which always moves on. Phase 2 handles a song that ends.
+- If the last song waiting is deleted while it plays, playback stops, even with repeat on. Decide in phase 2 whether it should start a new pass.
+
+## 2. Switches and saved state
+
+**Goal:** the backend fully supports shuffle and repeat, before any button exists.
+
+1. In `app/viewmodels/player_view_model.py`, add:
+   - `shuffle`, a writable true or false;
+   - `repeatMode`, a writable `"off"`, `"all"` or `"one"`;
+   - `playCollection`, taking the songs, the starting row (or none) and whether to turn shuffle on, off or leave it.
+2. Give `playCollection` a lighter check for missing tracks. Asking only for ids took 14 ms for 10,000 songs in a test vault. Today's `_resolve_entry_data()` took 136 ms, which would be felt on a double-click. If tracks are dropped, adjust the starting row to match.
+3. When a song ends with repeat one on, load it again through `load_track()`, so listening history counts a new play. Next must still move on.
+4. Make `can_go_next` true when repeat is on, and signal it when the queue or a switch changes. Today it updates only with the track.
+5. Fix `_skip_tracks_without_backing()`. It stops after the rows left in the queue, which is too early once repeat can start a new pass. Search one full pass, then stop playback if nothing has an instrumental.
+6. Store the switches in `app/settings/playback.py`, beside the volume.
+7. In `app/bootstrap.py`, save the whole queue state under a new session key with a version number. Keep writing `queue_entries` and `queue_track_ids` so an older Kroma still opens. If their ids differ from the new state, an older version has run since, so use the old list.
+8. When only the old keys exist, entries marked `queued` become *Up next* and the others become the collection.
+9. In `gui/views/settings/tabs/PlaybackTab.qml`, turn *Queue saved on exit* into an on/off setting. A saved limit of 0 becomes off, and anything else becomes on.
+
+**Tests:** extend `tests/test_wiring.py`, `tests/test_activity_playback.py`, `tests/test_activity_provenance.py` and `tests/test_settings_documents.py`. Cover a restart in the middle of a shuffled pass, a session from today's version, a damaged session, and a track deleted between launches.
+
+**Done when**
+- [ ] A test can turn both switches on, play two full passes, restart and carry on in the same order.
+- [ ] Repeat one records a separate play each time.
+
+## 3. Player bar
+
+**Goal:** shuffle and repeat become usable.
+
+1. In `gui/components/playback/PlayerBar.qml`, add shuffle on the left of Previous and repeat on the right of Next, using the existing `transportButton` style. An active button gets the accent color and a small dot. Remove the comment that explains why there are none.
+2. Add a repeat-one icon to `gui/Nocturne/Icons.js`.
+3. In `gui/components/shell/RouteScope.qml`, add `Ctrl+S` and `Ctrl+R`. Ignore `Ctrl+S` while an editor is open, where people expect it to save. List both in `gui/views/settings/tabs/AboutTab.qml`.
+4. Point the Play and Shuffle buttons on the Songs, album, artist, playlist and Search pages at `playCollection`. Play turns shuffle off, Shuffle turns it on.
+5. Delete the three shuffles in `gui/components/library/DetailHero.qml`, `gui/views/library/LibraryView.qml` and `gui/views/search/SearchView.qml`.
+
+From here a real collection exists, so *Add to queue* starts using its new place. Phase 4 follows immediately, because it labels it.
+
+**Tests:** both buttons by mouse and keyboard, their names for screen readers, the narrowest window, and light and dark themes.
+
+**Done when**
+- [ ] No QML file shuffles anything.
+- [ ] Toggling shuffle never interrupts the song, and the artwork and lyrics do not flicker with repeat one.
+
+## 4. Queue panel
+
+**Goal:** the panel explains what will play and why.
+
+1. Give `QueueViewModel` the number of songs in each part, the collection's name, and a slot to clear *Up next*. Look the name up by type and id, and refresh it when an album, artist or playlist is renamed. If it was deleted, use "Next".
+2. In `gui/views/playback/QueueView.qml`, add the *Up next* and *Next from …* dividers. **Draw them over the gap between two rows. Do not add rows or change row heights.** The drag code in `gui/components/tracks/TrackTable.qml` multiplies row numbers by one fixed height, and five other lists share it. Rows are 58 px tall around 42 px artwork, which leaves a 16 px gap for a thin line and a small label.
+3. While a drag is in progress, move the divider to where it would end up if the song were dropped now.
+4. Use the table's existing `listFooter` for the line at the end: "Ends here", "Then starts again" or "Then reshuffles and starts again".
+5. Turn *Clear* into a two-item menu when *Up next* has songs. *Clear everything* keeps today's confirmation.
+
+**Tests:** dividers with each part empty and full, in the narrow docked panel, after scrolling, and during a drag in each direction across a divider.
+
+**Done when**
+- [ ] The dividers always sit between the right two rows.
+- [ ] Every other song list looks and drags exactly as before.
+
+## 5. Playing from lists
+
+**Goal:** a song chosen in an album plays the album from there.
+
+1. In `gui/components/tracks/TrackTable.qml`, add a property saying that this list plays as a collection. Turn it on for the album, artist, playlist and Songs pages. Leave it off for Search, History and Import.
+2. On those pages, a double-click or a press on the artwork's play button calls `playCollection` with the row number. Use the row, not the track id, because a playlist can hold the same song twice. Double-clicking in Songs still opens the editor.
+3. Update the right-click menu there: *Play from here*, *Play only this song*, *Play next*, *Add to queue*. A selection keeps *Play 3 tracks*, which plays only those.
+4. Point *Play* on album, artist and playlist cards at `playCollection`. The code is in `gui/components/library/LibraryEntityView.qml`, `gui/components/library/LibraryCollectionMenu.qml` and `app/viewmodels/home_view_model.py`. Several albums played together form one collection, headed "Next from your selection".
+5. Delete `replaceQueueAndPlayEntries()` and update the tests that call it. Keep `playEntries()` for one-off songs.
+6. Record the song you chose as a direct play and the rest as context, so Home's recommendations keep their meaning.
+
+One change to know about: *Play* on a card used to put the album in front of whatever was queued. It now replaces the old album. Your *Up next* songs stay.
+
+**Done when**
+- [ ] Double-clicking the second copy of a repeated song in a playlist continues from the second copy.
+- [ ] Playing a single song from Search returns to the album afterwards.
+
+## 6. Desktop controls and documentation
+
+1. **Linux:** in `app/system/mpris.py`, add `Shuffle` and `LoopStatus`. Off, one and all map to `None`, `Track` and `Playlist`. The class comment there already lists the steps. Replace the test in `tests/test_mpris.py` that expects both to be missing.
+2. **Windows:** in `app/system/smtc.py`, add the matching properties and change requests. Set initial values at startup, because Windows sends no change requests until a value has been set.
+3. **Decisions:** write an ADR that replaces [0006](../architecture/decisions/0006-mpris-omits-shuffle-and-repeat.md).
+4. **Reference pages:** update [context](../architecture/01-context.md), [play a track](../architecture/04-workflows/play-a-track.md), [system integration](../architecture/03-components/system-integration.md), [the view model reference](../VIEWMODELS.md), [the interface README](../../gui/README.md) and [the components README](../../gui/components/README.md).
+5. **Personalization:** [that design](../../design/music-personalization.md) still describes shuffle as an action started from five places. Point it at the mixing function instead.
+
+**Done when**
+- [ ] The player bar, media keys and desktop widget always show the same state.
+- [ ] `scripts/check-docs` reports nothing new.
+- [ ] The whole list under [Before release](#before-release) passes.
+
+## 7. Better shuffle
+
+Replace the plain random mix from phase 1 with one that spreads out artists and albums. The method is step 2 of the shuffle section in [the personalization design](../../design/music-personalization.md), with every song weighted equally.
+
+- Skip artist spacing when playing an artist, and album spacing when playing an album.
+- Read artist and album ids in one query the first time a collection is mixed, and keep them until it ends.
+- It must stay quick enough to press the button repeatedly. Measure it with 10,000 songs.
+
+**Done when**
+- [ ] Every song still plays once per pass.
+- [ ] Across many seeds, back-to-back songs by one artist are clearly rarer than with the plain mix.
+
+## 8. Autoplay
+
+1. Add an `autoplay` switch to `app/settings/playback.py`, off by default. Show it on the line at the end of the queue, and in Settings under Playback.
+2. When two songs or fewer are left, repeat is off and Autoplay is on, find about 20 similar songs on a background thread. Follow the worker pattern `HomeViewModel` uses, and discard the result if the queue has changed since.
+3. Choose library songs that share an artist, a genre or one of your playlists with the collection that is ending. Prefer songs that share more. Leave out anything already in the queue or played in the last day. Order them with the function from phase 7.
+4. With a private session on or listening history off, read no history. Use only tags, playlists and what is in the current queue.
+5. Show them under *Similar to Discovery*. They become the collection when the first one plays. Turning repeat on removes them.
+6. Base later batches on the original collection, not on the last batch, so the music does not drift.
+
+Personalized scores can replace the matching later without changing the queue.
+
+**Done when**
+- [ ] With Autoplay off, playback stops exactly as before.
+- [ ] In a library with nothing similar, playback stops without an error.
+- [ ] A private session reads nothing from listening history.
+
+## Before release
+
+- [ ] Turning shuffle on or off never interrupts the song playing.
+- [ ] Turning it on and straight off again leaves the collection in the same order.
+- [ ] Each song plays once per pass, and no song plays twice in a row between passes.
+- [ ] *Up next* keeps its order through every toggle and survives starting another collection.
+- [ ] Previous returns to the song heard last, shuffled or not, even across collections.
+- [ ] With repeat one, a song that ends plays again and Next moves on.
+- [ ] After a restart, the switches, the order and the collection are as they were left.
+- [ ] Upgrading with a queue saved by the current version loses no songs.
+- [ ] A 10,000-song library starts, toggles and drags without a visible pause.

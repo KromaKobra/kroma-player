@@ -28,9 +28,10 @@ logger = logging.getLogger(__name__)
 class QueueViewModel(TrackListModel):
     """Exposes QueueManager's queue to QML.
 
-    Row order lives in the manager; this model mirrors it. Every mutation
-    brackets the manager call in the matching Qt row signals, so reordering or
-    removing stays surgical rather than resetting the whole view.
+    Row order lives in the manager; this model mirrors it. The manager changes
+    first and says which rows it touched, and the matching Qt row signals are
+    replayed from that, so reordering or removing stays surgical rather than
+    resetting the whole view.
     """
 
     # The row about to leave because playback moved on, not because anyone asked
@@ -69,25 +70,63 @@ class QueueViewModel(TrackListModel):
             [e.get("uid", -1) for e in entries],
         )
 
-    def _row_of_uid(self, uid: int) -> int:
-        for row, entry in enumerate(self._mgr.queue_entries()):
-            if entry.get("uid") == uid:
-                return row
-        return -1
+    def _replay_removals(self, rows: list[int]) -> None:
+        """Announce rows the manager has already taken out, ascending.
+
+        Contiguous rows go in one signal pair, because three adjacent rows
+        leaving together is one departure and not three. Last run first, so the
+        numbers of the runs above it still hold.
+        """
+        runs: list[list[int]] = []
+        for row in rows:
+            if runs and row == runs[-1][1] + 1:
+                runs[-1][1] = row
+            else:
+                runs.append([row, row])
+
+        ids, uids = list(self._ids), list(self._uids)
+        for start, end in reversed(runs):
+            self.beginRemoveRows(QModelIndex(), start, end)
+            del ids[start:end + 1], uids[start:end + 1]
+            self._set_vectors(ids, uids)
+            self.endRemoveRows()
+
+        # The manager discarded the rows' selection on the way out. Once, not
+        # per run: the GUI has no use for the intermediate states.
+        self.refresh_selection()
+
+    def _replay_moves(self, moves: list) -> None:
+        """Announce a walk the manager has already taken, a step at a time.
+
+        Each step is announced separately so a view can follow the rows rather
+        than rebuild them, which is the whole reason this is not a reset.
+
+        This cannot lean on ``_pull``: that reads the manager, which is at the
+        *end* of the walk, and every step but the last needs the list as that
+        step leaves it. So the vectors are carried along by hand. They must land
+        exactly where the manager is — ``tests/test_queue_playback.py`` and
+        ``tests/test_queue_rules.py`` are what hold the walk honest.
+        """
+        ids, uids = list(self._ids), list(self._uids)
+        for src, dst in moves:
+            src, dst = int(src), int(dst)
+            if not 0 <= src < len(ids) or not 0 <= dst < len(ids) or src == dst:
+                continue
+            # Qt indexes the destination in the list *before* the row is lifted
+            # out, so a downward move has to name the slot past its target.
+            destination = dst + 1 if dst > src else dst
+            self.beginMoveRows(QModelIndex(), src, src, QModelIndex(), destination)
+            ids.insert(dst, ids.pop(src))
+            uids.insert(dst, uids.pop(src))
+            self._set_vectors(ids, uids)
+            self.endMoveRows()
 
     # ------------------------------------------------------------------
     # Slots called from QML
     # ------------------------------------------------------------------
 
     def removeAt(self, index: int) -> None:  # noqa: N802
-        if not 0 <= index < len(self._ids):
-            return
-        self.beginRemoveRows(QModelIndex(), index, index)
-        self._mgr.remove_at(index)
-        self._pull()
-        self.endRemoveRows()
-        # The manager discarded the row's selection on the way out.
-        self.refresh_selection()
+        self.removeAtRows([index])
 
     @Slot("QVariantList")
     def insertNextEntries(self, entries: list) -> None:
@@ -104,18 +143,17 @@ class QueueViewModel(TrackListModel):
     def appendEntries(self, entries: list) -> None:
         self._insert(entries, index=None)
 
-    def _insert(self, entries, index: int = 1) -> None:
+    def _insert(self, entries, index: Optional[int] = 1) -> None:
         """Insert a block of entries, bracketed in a single row signal pair.
 
-        The manager reports the range it actually used, so a queue shorter than
-        *index* still lands somewhere sensible instead of being guessed at here.
+        The manager reports the range it actually used. Where "add to queue"
+        lands depends on what is playing, and that is not worked out here.
         """
-        pending = [dict(entry, via="queued") for entry in entries]
-        if not pending:
+        used = self._mgr.insert_tracks(
+            [dict(entry, via="queued") for entry in entries], index)
+        if used is None:
             return
-        first = len(self._ids) if index is None else min(index, len(self._ids))
-        self.beginInsertRows(QModelIndex(), first, first + len(pending) - 1)
-        self._mgr.insert_tracks(pending, index)
+        self.beginInsertRows(QModelIndex(), *used)
         self._pull()
         self.endInsertRows()
 
@@ -134,36 +172,28 @@ class QueueViewModel(TrackListModel):
         carries only itself when it is not — leaving the selection undisturbed
         either way.
 
+        The playing row stays, whether or not it was named: the manager leaves
+        it out for as long as the player has a track open.
+
         Named to pair with ``removeAt`` above, and to stay clear of
         ``QAbstractItemModel.removeRows(row, count, parent)``, which is a base
         virtual and means something else.
         """
-        indices = sorted({int(r) for r in rows if 0 <= int(r) < len(self._ids)})
-        if not indices:
-            return
+        gone = self._mgr.remove_rows([int(row) for row in rows])
+        if gone:
+            self._replay_removals(gone)
 
-        # Descending, so each run's indices are still valid as the ones below
-        # it are removed.
-        runs: list[tuple[int, int]] = []
-        run_end = run_start = indices[-1]
-        for index in reversed(indices[:-1]):
-            if index == run_start - 1:
-                run_start = index
-            else:
-                runs.append((run_start, run_end))
-                run_end = run_start = index
-        runs.append((run_start, run_end))
+    def drop_track(self, track_id: int) -> None:
+        """Drop every queue row for a track that has left the library.
 
-        for start, end in runs:
-            self.beginRemoveRows(QModelIndex(), start, end)
-            for row in range(end, start - 1, -1):
-                self._mgr.remove_at(row)
-            self._pull()
-            self.endRemoveRows()
-
-        # Once, not per run: the selection is empty either way and the GUI has
-        # no use for the intermediate states.
-        self.refresh_selection()
+        Safe to call twice. The player calls it too, because it has to know the
+        rows are gone before it can move on from one of them, and the event bus
+        makes no promise about which of us hears first.
+        """
+        self._cache.invalidate(track_id)
+        gone = self._mgr.remove_track(track_id)
+        if gone:
+            self._replay_removals(gone)
 
     @Slot()
     def clearAll(self) -> None:  # noqa: N802
@@ -183,77 +213,19 @@ class QueueViewModel(TrackListModel):
         self.refresh_selection()
 
     def moveTrack(self, from_index: int, to_index: int) -> None:  # noqa: N802
-        """Move one row, or do nothing at all — quietly.
-
-        The guards are not decoration. Qt refuses a move whose destination is
-        the row's own position and answers ``beginMoveRows`` with False, which
-        leaves the ``endMoveRows`` after it unbalanced; and a source outside the
-        list would have the manager silently decline while Qt was told a move
-        had happened. Both are reachable from ``moveRows`` below, which drops a
-        block wherever the pointer left it and expects the members already in
-        place to cost nothing.
-        """
-        last = len(self._ids) - 1
-        if not 0 <= from_index <= last:
-            return
-        to_index = max(0, min(int(to_index), last))
-        if to_index == from_index:
-            return
-
-        destination = to_index + 1 if to_index > from_index else to_index
-        self.beginMoveRows(QModelIndex(), from_index, from_index, QModelIndex(), destination)
-        self._mgr.move(from_index, to_index)
-        self._pull()
-        self.endMoveRows()
+        """Move one row. One that is already there, or out of range, costs nothing."""
+        self.moveRows([from_index], to_index)
 
     @Slot("QVariantList", int)
     def moveRows(self, rows: list, to: int) -> None:  # noqa: N802
         """Move a set of rows so they land contiguously at *to*, in their own order.
 
         *to* is an index into the queue **with the moved rows already taken
-        out**. That is the only phrasing that stays unambiguous when the
-        selection straddles the drop point: "row 4" means something different
-        before and after three rows above it have been lifted, whereas "fourth
-        of what is left" does not move under you.
-
-        A non-contiguous selection cannot be one ``beginMoveRows``, and a model
-        reset would cost the view its scroll position and every delegate. So
-        this walks the block into place instead, one real move at a time — each
-        intermediate list is a valid model state, which is what lets a view
-        animate through it rather than blink.
-
-        Row numbers stop meaning anything after the first move; uids do not, so
-        the block is captured as uids up front and each member is looked up
-        again as its turn comes.
-
-        It goes in two phases because sending each member straight to its final
-        slot does not work: one that starts above the destination has to travel
-        down *through* the slots its own block-mates already occupy, and shoves
-        them back out on the way past. Gathering first and sliding after means
-        no move ever steps over a member that is already placed. At most two
-        moves per member, against a span-long walk for the naive version.
+        out** — see ``QueueManager.move_rows``, which says why and works out the
+        steps. A model reset would cost the view its scroll position and every
+        delegate, so they are replayed here one real move at a time.
         """
-        wanted = sorted({int(r) for r in rows if 0 <= int(r) < len(self._ids)})
-        if not wanted:
-            return
-
-        uids = [self._uids[row] for row in wanted]
-        dest = max(0, min(int(to), len(self._ids) - len(uids)))
-        head = wanted[0]
-
-        # Phase 1 — gather the block behind its first member, which does not
-        # move. Every step here is an upward move over rows that are not in the
-        # block, so nothing already gathered is disturbed.
-        for offset in range(1, len(uids)):
-            self.moveTrack(self._row_of_uid(uids[offset]), head + offset)
-
-        # Phase 2 — slide the contiguous block to its destination. Down has to
-        # go back to front and up front to back; either one the other way round
-        # walks a member over one already in place. A block that is already
-        # home costs nothing — moveTrack declines a move to where a row is.
-        order = range(len(uids) - 1, -1, -1) if dest > head else range(len(uids))
-        for offset in order:
-            self.moveTrack(self._row_of_uid(uids[offset]), dest + offset)
+        self._replay_moves(self._mgr.move_rows([int(row) for row in rows], int(to)))
 
     # ------------------------------------------------------------------
     # Mutation notification (called by PlayerViewModel after navigation)
@@ -277,43 +249,20 @@ class QueueViewModel(TrackListModel):
         """A row was played from inside the queue: it travels to the front.
 
         The manager has already done all of it, and what arrives here is the
-        walk it took — see ``QueueMutation.queue_moved``. Each step is announced
-        separately so a view can follow the rows rather than rebuild them, which
-        is the whole reason this is not a reset.
-
-        Unlike the other notifications this cannot lean on ``_pull``: that reads
-        the manager, which is at the *end* of the walk, and every step but the
-        last needs the list as that step leaves it. So the vectors are carried
-        along by hand and handed over a step at a time. They must land exactly
-        where the manager is — ``tests/test_queue_playback.py`` is what holds
-        that walk honest.
+        walk it took — see ``QueueMutation.queue_moved`` and ``_replay_moves``.
         """
-        ids = list(self._ids)
-        uids = list(self._uids)
-
         # First, because a track that is leaving should be seen leaving from
-        # where it was rather than from wherever the reorder pushed it.
-        if removed_index is not None and 0 <= removed_index < len(ids):
-            self.advance_removed.emit(int(uids[removed_index]))
-            self.beginRemoveRows(QModelIndex(), removed_index, removed_index)
+        # where it was rather than from wherever the reorder pushed it. Carried
+        # by hand for the same reason the steps are.
+        if removed_index is not None and 0 <= removed_index < len(self._ids):
+            ids, uids = list(self._ids), list(self._uids)
+            self.advance_removed.emit(int(uids.pop(removed_index)))
             ids.pop(removed_index)
-            uids.pop(removed_index)
+            self.beginRemoveRows(QModelIndex(), removed_index, removed_index)
             self._set_vectors(ids, uids)
             self.endRemoveRows()
 
-        for src, dst in moves:
-            src, dst = int(src), int(dst)
-            if not 0 <= src < len(ids) or not 0 <= dst < len(ids) or src == dst:
-                continue
-            # Qt indexes the destination in the list *before* the row is lifted
-            # out, so a downward move has to name the slot past its target — the
-            # same adjustment ``moveTrack`` makes.
-            destination = dst + 1 if dst > src else dst
-            self.beginMoveRows(QModelIndex(), src, src, QModelIndex(), destination)
-            ids.insert(dst, ids.pop(src))
-            uids.insert(dst, uids.pop(src))
-            self._set_vectors(ids, uids)
-            self.endMoveRows()
+        self._replay_moves(moves)
 
         # The manager dropped the departing row's selection on the way past.
         self.refresh_selection()
@@ -333,15 +282,4 @@ class QueueViewModel(TrackListModel):
     # ------------------------------------------------------------------
 
     def _on_track_deleted(self, track_id: int) -> None:
-        """Drop every queue row for a track that has left the library.
-
-        The queue can hold the same track more than once, so this removes all
-        of them rather than stopping at the first.
-        """
-        self._cache.invalidate(track_id)
-        while True:
-            entries = self._mgr.queue_entries()
-            row = next((i for i, e in enumerate(entries) if e.get("id") == track_id), -1)
-            if row < 0:
-                return
-            self.removeAt(row)
+        self.drop_track(track_id)

@@ -682,11 +682,16 @@ straddles the drop point: "row 4" means two different things before and after
 three rows above it have been lifted, whereas "fourth of what is left" does not
 move under you. So `moveRows([2, 5, 6], 3)` puts those three at rows 3, 4 and 5.
 
-Neither slot protects queue row 0. It is the track that is playing, and moving
-it — or moving anything on top of it — leaves the audio running while the queue
-believes something else is current. A view that offers reordering owns that rule:
-keep row 0 out of the source rows and clamp `to` to 1 or more while
-`playerVM.has_current_track`.
+Queue row 0 stays put while `playerVM.has_current_track`. It is the track that is
+playing, and taking it out or moving anything on top of it would leave the audio
+running while the queue believed something else was current. So both slots leave
+it out of the rows they are given, and `moveRows` puts nothing above row 1. A
+view should still not offer the gesture on that row, because nothing would
+happen. With nothing loaded, row 0 is a row like any other.
+
+Deleting the playing track from the library is the one way it leaves early. The
+player then moves on to the next row, playing only if it was playing before, and
+stops if there is none.
 
 Clear the queue with `clearAll()`, not by removing row after row. Emptying the
 list is one act, and a view is entitled to animate a removed row leaving — a walk
