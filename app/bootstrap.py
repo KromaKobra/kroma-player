@@ -21,6 +21,7 @@ from app.services.lyrics_service import LyricsService
 from app.services.playlist_service import PlaylistService
 from app.audio.qt_multimedia_backend import QtMultimediaBackend
 from app.queue.queue_manager import QueueManager
+from app.queue.session import restore_queue, save_queue
 from app.events.event_bus import EventBus
 from app.viewmodels.player_view_model import PlayerViewModel
 from app.viewmodels.search_view_model import SearchViewModel
@@ -263,32 +264,8 @@ def create_service_registry() -> ServiceRegistry:
     queue_manager = QueueManager(max_history=playback_settings.max_history_size)
     registry.register('queue_manager', queue_manager)
 
-    # Restore the queue and history from saved track IDs. Done here — before
-    # the view models are created — so they see the populated lists on first
-    # render. History is restored too because it doubles as the back-stack, so
-    # without it the Previous button would be dead after every restart.
-    def _restore(key: str) -> list[dict]:
-        from app.queue.entries import saved_entries
-        legacy = settings_store.session_app_get(key, None)
-        entry_key = key.replace('_track_ids', '_entries')
-        saved = settings_store.session_app_get(entry_key, None)
-        limit = playback_settings.persisted_queue_limit if key.startswith('queue') else playback_settings.max_history_size
-        entries = saved_entries(saved if isinstance(saved, list) else legacy, limit)
-        if isinstance(saved, list) and isinstance(legacy, list):
-            old_entries = saved_entries(legacy, limit)
-            if [e['id'] for e in entries] != [e['id'] for e in old_entries]:
-                # An older build may have updated just the legacy id vector.
-                entries = old_entries
-        existing = {t.id for t in track_service.get_tracks_by_ids([e['id'] for e in entries])}
-        return [e for e in entries if e['id'] in existing]
-
-    restored_queue = _restore("queue_track_ids")
-    if restored_queue:
-        queue_manager.set_queue(restored_queue)
-
-    restored_history = _restore("history_track_ids")
-    if restored_history:
-        queue_manager.set_history(restored_history)
+    # Before the view models are created, so they see the lists on first render.
+    restore_queue(settings_store, queue_manager, playback_settings, track_service.existing_ids)
 
     # Setup ViewModels
     queue_vm = QueueViewModel(queue_manager, event_bus, row_cache)
@@ -576,27 +553,7 @@ def persist_app_state(registry: ServiceRegistry) -> None:
 
     if store is not None:
         if queue_manager is not None:
-            settings = playback or PlaybackSettings(store)
-            # History is saved as well as the queue: it is the back-stack the
-            # Previous button pops from, so a session that restored only the queue
-            # would come back unable to step backwards.
-            def saved_ids(entries: list[dict], limit: int) -> list[int]:
-                # ``is not None`` rather than a truth test: an id of 0 is a real id.
-                return [e["id"] for e in saved_entries(entries, limit)]
-
-            from app.queue.entries import saved_entries
-            store.session_app_set('queue_entries', saved_entries(
-                queue_manager.queue_entries(), settings.persisted_queue_limit))
-            store.session_app_set('history_entries', saved_entries(
-                queue_manager.history_entries(), settings.max_history_size))
-            store.session_app_set(
-                "queue_track_ids",
-                saved_ids(queue_manager.queue_entries(), settings.persisted_queue_limit),
-            )
-            store.session_app_set(
-                "history_track_ids",
-                saved_ids(queue_manager.history_entries(), settings.max_history_size),
-            )
+            save_queue(store, queue_manager, playback or PlaybackSettings(store))
 
         store.flush()
 

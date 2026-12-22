@@ -71,8 +71,8 @@ sequenceDiagram
 
 ### Resolving what to play
 
-`_resolve_entry_data()` checks every id in **one query** and drops entries whose
-track is gone. A queue entry is little more than `{"id": n}` — the row cache fills
+`existing_ids()` checks every id without reading any track data, and entries whose
+track is gone are dropped. A queue entry is little more than `{"id": n}` — the row cache fills
 in everything else when something paints it, which is why restoring a
 five-hundred-track queue at startup costs one query.
 
@@ -117,10 +117,10 @@ collection is also remembered whole, which is what turning shuffle off and
 repeating need. The module docstring defines the words, and `order.py` holds the
 mix.
 
-Today everything reaches it through `set_queue()`, which makes a hand-built
-collection: one plain list, where adding goes to the end.
-`play_collection()`, `set_shuffle()` and `set_repeat()` work and are tested, but
-nothing in the app calls them yet. See
+`PlayerViewModel` exposes all of it as `playCollection()`, `shuffle` and
+`repeatMode`, but no view calls them yet. The Play buttons still go through
+`replaceQueueAndPlayEntries()` and `set_queue()`, which make a hand-built
+collection: one plain list, where adding goes to the end. See
 [the migration plan](../../plans/SHUFFLE_AND_REPEAT_MIGRATION_PLAN.md).
 
 ### History is the back-stack
@@ -267,8 +267,8 @@ tell a seek from progress by watching it.
 | Where | What | When |
 |---|---|---|
 | `QueueManager` — the queue, its collection and history | in memory | immediately |
-| `queue_track_ids`, `history_track_ids` | `session.json`, `app` scope | on shutdown, via `persist_app_state()`, capped by `persisted_queue_limit` and `max_history_size` |
-| `volume` | `settings.json`, `app` scope | on change |
+| `queue_state`, and flat lists of the queue and history for earlier versions | `session.json`, `app` scope | on shutdown, via `save_queue()` — see [persistence](../cross-cutting/persistence.md#who-saves-the-queue-and-why-it-is-not-the-gui) |
+| `volume`, `shuffle`, `repeat_mode` | `settings.json`, `app` scope | on change |
 | `audio_output_device` / `_name` | `settings.json`, `app` scope | on change |
 | the session bus | `PropertiesChanged` | coalesced |
 
@@ -285,7 +285,7 @@ back — the editor is the only thing that sets it.
 
 | What happens | What the user sees |
 |---|---|
-| An id no longer resolves | Silently dropped by `_resolve_entry_data()` |
+| An id no longer resolves | Silently dropped before it reaches the queue |
 | The audio file is missing | Qt reports an error; the deck does not start. The row stays at the front of the queue |
 | The saved output device is gone | `audioOutputDeviceMissing` is true; playback falls back to the system default and the settings list updates itself |
 | A device is unplugged mid-playback | `output_devices_changed` fires and the list refreshes — devices come and go while the app runs, and that is exactly when someone is plugging things in |
@@ -307,13 +307,12 @@ rules untrue somewhere, it belongs in `_displace_current()`, not in a caller.**
 ### Add a playback mode (shuffle, repeat)
 
 In the app, shuffle is still an *action* — `replaceQueueAndPlayEntries()` with a
-shuffled list built in QML — not a state. `QueueManager` already holds both
-switches. What is left, in the order
+shuffled list built in QML — not a state. The backend has both switches, saved and
+all. What is left, in the order
 [the migration plan](../../plans/SHUFFLE_AND_REPEAT_MIGRATION_PLAN.md) takes it:
 
-1. properties on `PlayerViewModel` and `PlaybackSettings` keys;
-2. the controls themselves;
-3. `LoopStatus`/`Shuffle` on `_PlayerAdaptor` — see
+1. the controls themselves, and the views that should call `playCollection()`;
+2. `LoopStatus`/`Shuffle` on `_PlayerAdaptor` — see
    [ADR 0006](../decisions/0006-mpris-omits-shuffle-and-repeat.md), which
    describes exactly what to add.
 
@@ -353,6 +352,8 @@ reimplement the logic on the MPRIS side**; it is a mirror.
 |---|---|
 | `tests/test_queue_policy.py` | The three rules, including that a passed-over track stays |
 | `tests/test_queue_rules.py` | Up next, the collection, passes, shuffle and repeat: one example per rule, then random actions checked against a plain list |
+| `tests/test_queue_session.py` | What comes back after a restart |
+| `tests/test_activity_playback.py` | Repeat, shuffle and `playCollection()` through the player, and what listening history records |
 | `tests/test_queue_playback.py` | Loading, advancing, previous-as-back-stack |
 | `tests/test_queue_removal.py`, `tests/test_queue_dismiss.py` | Removal, and what happens to selection |
 | `tests/test_audio_device.py` | `resolve_output_device()` when the saved device has gone |
@@ -370,8 +371,9 @@ Playback still leaves tracks.db unchanged. It now records listening in the separ
 activity.db through PlaybackTracker and a bounded writer queue. See
 [Activity](../03-components/activity.md) for thresholds, transition reasons,
 checkpoint recovery, and identity. Collection provenance and via travel on queue
-entries. Session restoration retains sourceType/sourceId and via alongside the
-legacy id vectors, falling back to context intent for a legacy bare-id entry.
+entries. Session restoration retains sourceType/sourceId and via, falling back to
+context intent for a legacy bare-id entry. A track that repeat brings round again
+plays with context intent, however it was first asked for.
 Search/library/Home/history surfaces can carry a sourceType without sourceId;
 queries and filter values are never provenance. Usage is separately metered by
 the same tracker heartbeat and does not affect credited audio listening time.

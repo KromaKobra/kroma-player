@@ -1,6 +1,6 @@
 # Build shuffle and repeat
 
-> **Status: phase 1 is done (2026-12-21).** Phase 2 is next. Update the table under [The phases](#the-phases) as each one lands.
+> **Status: phases 1 and 2 are done (2026-12-21).** Phase 3 is next. Update the table under [The phases](#the-phases) as each one lands.
 
 Read this if you are implementing shuffle, repeat or Autoplay in Kroma Player.
 
@@ -11,7 +11,7 @@ Read this if you are implementing shuffle, repeat or Autoplay in Kroma Player.
 | Phase | What you will notice | Status |
 | --- | --- | --- |
 | 1. Queue core | Nothing, apart from two bugs fixed | Done |
-| 2. Switches and saved state | Nothing new on screen except one setting | |
+| 2. Switches and saved state | Nothing new on screen except one setting | Done |
 | 3. Player bar | Shuffle and repeat work | |
 | 4. Queue panel | The queue shows *Up next* and what follows it | |
 | 5. Playing from lists | Double-clicking a song plays the album from there | |
@@ -69,7 +69,7 @@ Each entry gains three fields: its position, its pass number, and whether it was
 2. **Only a song taken from the rest moves the resume point.** Songs from *Up next* and songs brought back by Previous do not.
 3. **A new pass starts from the collection's own order,** not from the last mix or from dragged rows. A mixed pass must not open with the song that just played.
 4. **Previous un-hears a song only if its history entry has the current pass number.** Anything older plays as a one-off.
-5. **Starting a collection keeps *Up next*.** What is left of a hand-built queue moves there too. Interrupted songs from an old album or playlist are dropped. The song that was playing goes to history if it was listened to.
+5. **Starting a collection keeps *Up next*.** Songs still waiting in a hand-built queue move there too, unless they came with an album or repeat has already played them. Interrupted songs from an old album or playlist are dropped. The song that was playing goes to history if it was listened to.
 6. **A hand-built queue is a collection too.** It begins when songs are added to an empty queue, or when a song is played with nothing else waiting and repeat all is off. While it plays, *Add to queue* adds to the end of the collection, and *Play next* adds right after the current song.
 7. **A dragged block takes on the part of the queue it lands in.** On the line between two parts, it keeps the part its first row came from. A song that joins the rest gets a new position, after the row above it.
 8. **Removing a song removes it from the collection,** so repeat cannot bring it back.
@@ -105,12 +105,11 @@ The model has no interface, saved state, playback or backing tracks. Those need 
 - [x] The app behaves as before, apart from the fixed bugs. The new class matched the old one over about 33 million random steps on six seeds, comparing rows, history, selection and what each action reported.
 - [x] The randomized test passes on several seeds.
 
-**Left for later phases**
-- `QueueManager.loaded` says whether row 0 is the song the player has open. The player sets it. Phase 2 must leave it off when it restores a saved queue.
-- Repeat one changes nothing in `advance()`, which always moves on. Phase 2 handles a song that ends.
-- If the last song waiting is deleted while it plays, playback stops, even with repeat on. Decide in phase 2 whether it should start a new pass.
+`QueueManager.loaded` says whether row 0 is the song the player has open. The player sets it, and a restored queue starts with it off.
 
 ## 2. Switches and saved state
+
+**Done on 2026-12-21.** The switches and `playCollection` are in `app/viewmodels/player_view_model.py`. Saving is in `app/queue/session.py` and `app/queue/snapshot.py`.
 
 **Goal:** the backend fully supports shuffle and repeat, before any button exists.
 
@@ -118,20 +117,26 @@ The model has no interface, saved state, playback or backing tracks. Those need 
    - `shuffle`, a writable true or false;
    - `repeatMode`, a writable `"off"`, `"all"` or `"one"`;
    - `playCollection`, taking the songs, the starting row (or none) and whether to turn shuffle on, off or leave it.
-2. Give `playCollection` a lighter check for missing tracks. Asking only for ids took 14 ms for 10,000 songs in a test vault. Today's `_resolve_entry_data()` took 136 ms, which would be felt on a double-click. If tracks are dropped, adjust the starting row to match.
+2. Check for missing tracks by asking only for ids, in every play action. The old check read whole tracks and took 136 ms for 10,000 songs, which would be felt on a double-click. The new one takes 10 ms. If tracks are dropped, adjust the starting row to match.
 3. When a song ends with repeat one on, load it again through `load_track()`, so listening history counts a new play. Next must still move on.
-4. Make `can_go_next` true when repeat is on, and signal it when the queue or a switch changes. Today it updates only with the track.
-5. Fix `_skip_tracks_without_backing()`. It stops after the rows left in the queue, which is too early once repeat can start a new pass. Search one full pass, then stop playback if nothing has an instrumental.
+4. Make `can_go_next` true when repeat is on, and signal it when the queue or repeat changes. It used to update only with the track. The Linux and Windows media controls follow it.
+5. Fix `_skip_tracks_without_backing()`. It stopped after the rows left in the queue, which is too early once repeat can start a new pass. If nothing in the collection has an instrumental, stop playback without going round.
 6. Store the switches in `app/settings/playback.py`, beside the volume.
-7. In `app/bootstrap.py`, save the whole queue state under a new session key with a version number. Keep writing `queue_entries` and `queue_track_ids` so an older Kroma still opens. If their ids differ from the new state, an older version has run since, so use the old list.
+7. Save the whole queue state under a new session key with a version number. Keep writing `queue_entries` and `queue_track_ids` so an older Kroma still opens. If their ids differ from the new state, an older version has run since, so use the old list.
 8. When only the old keys exist, entries marked `queued` become *Up next* and the others become the collection.
-9. In `gui/views/settings/tabs/PlaybackTab.qml`, turn *Queue saved on exit* into an on/off setting. A saved limit of 0 becomes off, and anything else becomes on.
+9. In `gui/views/settings/tabs/PlaybackTab.qml`, turn *Queue saved on exit* into an on/off setting, *Remember the queue*. It reads and writes the old limit, where 0 means off, so nothing has to be converted and older versions agree with it.
+10. If the last song waiting is deleted while it plays and repeat is on, start a new pass. Phase 1 left this open.
 
-**Tests:** extend `tests/test_wiring.py`, `tests/test_activity_playback.py`, `tests/test_activity_provenance.py` and `tests/test_settings_documents.py`. Cover a restart in the middle of a shuffled pass, a session from today's version, a damaged session, and a track deleted between launches.
+**Tests:** `tests/test_queue_session.py` covers a restart, a session from an older version, a damaged session and tracks deleted between launches. `tests/test_queue_rules.py` checks that a restored queue goes on exactly like the original. The player tests are in `tests/test_activity_playback.py`, `tests/test_activity_provenance.py` and `tests/test_wiring.py`.
 
 **Done when**
-- [ ] A test can turn both switches on, play two full passes, restart and carry on in the same order.
-- [ ] Repeat one records a separate play each time.
+- [x] A test can turn both switches on, play two full passes, restart and carry on in the same order.
+- [x] Repeat one records a separate play each time.
+
+**Good to know for later phases**
+- From QML, `playCollection(entries, start, shuffle)` always takes three arguments. Pass `-1` for no starting row and `null` to leave shuffle alone.
+- It already records the chosen song as a direct play and the rest as context, which is step 6 of phase 5.
+- Until phase 3, the Play buttons still make a plain list, so *Add to queue* still goes to the end. The exception is a queue saved by an older version, which step 8 splits the first time it opens.
 
 ## 3. Player bar
 
@@ -176,7 +181,7 @@ From here a real collection exists, so *Add to queue* starts using its new place
 3. Update the right-click menu there: *Play from here*, *Play only this song*, *Play next*, *Add to queue*. A selection keeps *Play 3 tracks*, which plays only those.
 4. Point *Play* on album, artist and playlist cards at `playCollection`. The code is in `gui/components/library/LibraryEntityView.qml`, `gui/components/library/LibraryCollectionMenu.qml` and `app/viewmodels/home_view_model.py`. Several albums played together form one collection, headed "Next from your selection".
 5. Delete `replaceQueueAndPlayEntries()` and update the tests that call it. Keep `playEntries()` for one-off songs.
-6. Record the song you chose as a direct play and the rest as context, so Home's recommendations keep their meaning.
+6. Check that the song you chose counts as a direct play and the rest as context, so Home's recommendations keep their meaning. `playCollection` does this since phase 2.
 
 One change to know about: *Play* on a card used to put the album in front of whatever was queued. It now replaces the old album. Your *Up next* songs stay.
 

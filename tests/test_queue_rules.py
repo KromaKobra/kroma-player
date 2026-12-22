@@ -10,12 +10,15 @@ The rules are numbered in ``docs/plans/SHUFFLE_AND_REPEAT_MIGRATION_PLAN.md``.
 """
 from __future__ import annotations
 
+import copy
+import json
 from collections import Counter
 from random import Random
 
 import pytest
 
 from app.events.event_bus import EventBus
+from app.queue.entries import saved_entry
 from app.queue.order import mix
 from app.queue.queue_manager import QueueManager
 from app.viewmodels.queue_view_model import QueueViewModel
@@ -331,6 +334,26 @@ def test_starting_an_album_keeps_a_queue_built_by_hand():
     assert ids(mgr) == [21, 2, 3, 22]
 
 
+def test_a_plain_queue_that_came_from_an_album_goes_with_it():
+    mgr = QueueManager()
+    mgr.set_queue([{"id": i, "via": "context"} for i in (1, 2, 3)])
+    mgr.insert_tracks([{"id": 9, "via": "queued"}], None)
+    mgr.play_collection(songs(21, 22), listened=True)
+
+    assert ids(mgr) == [21, 9, 22]
+
+
+def test_a_hand_built_queue_on_its_second_time_round_has_been_heard():
+    mgr = QueueManager()
+    mgr.insert_tracks([{"id": i, "via": "queued"} for i in (1, 2)], None)
+    mgr.set_repeat("all")
+    mgr.advance()
+    mgr.advance()
+    mgr.play_collection(songs(21, 22), listened=True)
+
+    assert ids(mgr) == [21, 22]
+
+
 @pytest.mark.parametrize("seed", SEEDS)
 def test_a_shuffled_album_can_start_anywhere_and_plays_everything(seed):
     mgr = album(shuffle=True, seed=seed)
@@ -424,12 +447,43 @@ def test_a_deleted_track_leaves_every_part_of_the_queue():
     mgr.loaded = True
     mgr.advance()                                  # 1 is behind us, 2 is playing
 
-    assert mgr.remove_track(1) == [], "not in sight, but in the album"
-    assert mgr.remove_track(2) == [0, 1, 3]
+    assert mgr.remove_tracks([1]) == [], "not in sight, but in the album"
+    assert mgr.remove_tracks([2]) == [0, 1, 3]
     assert not mgr.loaded, "whatever is first now is not what the player has open"
     assert ids(mgr) == [3]
     mgr.advance()
     assert ids(mgr) == [3]
+
+
+def test_deleting_the_last_song_waiting_goes_round_again_if_repeat_is_on():
+    mgr = album(3, start=2)
+    mgr.set_repeat("all")
+    mgr.loaded = True
+
+    assert mgr.remove_tracks([3]) == [0]
+    assert ids(mgr) == [1, 2]
+    assert not mgr.loaded
+    assert heard(mgr) == [], "deleted, which is not a play"
+
+
+def test_there_is_a_next_song_until_the_end_and_always_with_repeat():
+    mgr = album(2)
+    assert mgr.has_next()
+    mgr.advance()
+    assert not mgr.has_next()
+    mgr.set_repeat("one")
+    assert mgr.has_next()
+    assert not QueueManager().has_next()
+
+
+def test_a_song_picked_by_name_is_not_picked_again_by_repeat():
+    mgr = QueueManager()
+    mgr.play_collection([{"id": 1, "via": "direct"}, {"id": 2, "via": "context"}])
+    mgr.set_repeat("all")
+    mgr.advance()
+    mgr.advance()
+
+    assert [e["via"] for e in mgr.queue_entries()] == ["context", "context"]
 
 
 def test_a_heard_song_leaves_even_when_history_already_ends_with_it():
@@ -455,7 +509,9 @@ def check(mgr: QueueManager) -> None:
     assert (mgr.current() is None) == (len(shown) == 0)
     assert len(set(ours)) == len(ours), "one song of the album is in the queue twice"
     assert all(mgr._is_ours(e) for e in mgr._rest)
-    assert not mgr._heard & {e["position"] for e in mgr._rest}, "heard, and still to come"
+    assert not mgr._heard & set(ours), "finished, and still to come"
+    assert all(mgr._songs[e["position"]] is e for e in shown if mgr._is_ours(e))
+    assert mgr.has_next() == (len(shown) > 1 or bool(shown and mgr.repeat != "off" and mgr._order))
     assert sorted(mgr._order) == sorted(mgr._unshuffled) == sorted(mgr._songs)
     assert 0 <= mgr._resume <= len(mgr._unshuffled)
     assert mgr._heard <= set(mgr._songs)
@@ -483,7 +539,8 @@ def act(mgr: QueueManager, rng: Random) -> str:
     """Do one thing at random, and compare it with a plain list doing the same."""
     was, was_ids, past = uids(mgr), ids(mgr), heard(mgr)
     listened = rng.random() < 0.6
-    some = songs(*(rng.randrange(1, 15) for _ in range(rng.randrange(1, 5))))
+    some = [{"id": rng.randrange(1, 15), "via": rng.choice(["direct", "queued", "context"])}
+            for _ in range(rng.randrange(1, 5))]
     rows = sorted(rng.sample(range(len(was)), rng.randint(1, len(was)))) if was else []
     named = [was[r] for r in rows]
     others = [u for u in was if u not in named]
@@ -565,10 +622,15 @@ def act(mgr: QueueManager, rng: Random) -> str:
         mgr.set_repeat(rng.choice(["off", "all", "one"]))
 
     elif what == "delete" and rng.random() < 0.4:
-        gone = rng.randrange(1, 15)
-        assert mgr.remove_track(gone) == [i for i, t in enumerate(was_ids) if t == gone]
-        assert ids(mgr) == [t for t in was_ids if t != gone]
-        assert all(e["id"] != gone for e in mgr._songs.values())
+        gone = {rng.randrange(1, 15), rng.randrange(1, 15)}
+        left = [t for t in was_ids if t not in gone]
+        order = [mgr._songs[p]["id"] for p in mgr._order if mgr._songs[p]["id"] not in gone]
+        assert mgr.remove_tracks(gone) == [i for i, t in enumerate(was_ids) if t in gone]
+        if was and not left and mgr.repeat != "off" and order:
+            assert Counter(ids(mgr)) == Counter(order), "round again, without them"
+        else:
+            assert ids(mgr) == left
+        assert not gone & {e["id"] for e in mgr._songs.values()}
 
     elif what == "select":
         mgr.set_selected_multiple(set(named))
@@ -579,7 +641,8 @@ def act(mgr: QueueManager, rng: Random) -> str:
     elif what == "collection" and rng.random() < 0.5:
         picks = [e["uid"] for e in mgr._up_next if not mgr._is_waiting(e)]
         if mgr._hand_built:
-            picks = [e["uid"] for e in mgr._up_next + mgr._rest]
+            picks = [e["uid"] for e in mgr._up_next if not mgr._is_waiting(e) or e["via"] != "context"]
+            picks += [e["uid"] for e in mgr._rest if e["via"] != "context"]
         start = rng.choice([None, rng.randrange(len(some))])
         shuffle = rng.choice([None, True, False])
         mgr.play_collection(some, start, shuffle, listened)
@@ -610,6 +673,109 @@ def test_random_actions_never_break_the_rules(seed):
             check(mgr)
 
     assert min(seen.values()) > 50, "an action this never tried has proved nothing"
+
+
+# ---------------------------------------------------------- across a restart
+
+
+def reopened(mgr: QueueManager) -> QueueManager:
+    """The queue as it comes back from a file."""
+    saved = json.loads(json.dumps(mgr.snapshot()))
+    history = [saved_entry(e) for e in mgr.history_entries()]
+    back = QueueManager(max_history=mgr.max_history)
+    back.restore(saved, history)
+    back.set_repeat(mgr.repeat)
+    return back
+
+
+@pytest.mark.parametrize("seed", SEEDS)
+def test_a_restored_queue_goes_on_exactly_like_the_original(seed):
+    """Not only the rows on screen: everything that decides what comes next."""
+    rng = Random(seed)
+    for _ in range(25):
+        mgr = QueueManager(max_history=rng.randrange(1, 9), rng=Random(rng.random()))
+        for _ in range(rng.randrange(40)):
+            act(mgr, rng)
+        mgr.loaded = False
+        back = reopened(mgr)
+        check(back)
+        assert back.snapshot() == mgr.snapshot()
+
+        mix_seed, act_seed = rng.random(), rng.random()
+        mgr._rng, back._rng = Random(mix_seed), Random(mix_seed)
+        one, other = Random(act_seed), Random(act_seed)
+        for _ in range(30):
+            assert act(mgr, one) == act(back, other)
+            check(back)
+            assert (ids(back), heard(back)) == (ids(mgr), heard(mgr))
+
+
+def test_a_queue_comes_back_in_the_middle_of_a_shuffled_pass():
+    mgr = album(6, shuffle=True, seed=3)
+    mgr.set_repeat("all")
+    mgr.insert_tracks([{"id": 9, "via": "queued", "sourceType": "search"}], None)
+    mgr.advance()
+    mgr.advance()
+    back = reopened(mgr)
+
+    assert ids(back) == ids(mgr)
+    assert back.shuffle and not back.loaded
+    order = []
+    while len(back) > 1:
+        order.append(back.current()["id"])
+        back.advance()
+    assert len({*order, back.current()["id"], *heard(mgr)}) == 7, "all six, and the one added"
+    back.advance()
+    assert sorted(ids(back)) == [1, 2, 3, 4, 5, 6]
+
+
+def damage(saved: dict, rng: Random) -> dict:
+    """Something a bad disk, or a hand in the file, could do to it."""
+    broken = copy.deepcopy(saved)
+    junk = [None, -1, 99, True, 1.5, "x", [], {}, {"id": "x"}, [[]], 0, 1, {"id": 3}]
+    key = rng.choice(list(broken))
+    value = broken[key]
+    how = rng.choice(["drop", "junk", "item", "double", "short"])
+    if how == "drop":
+        del broken[key]
+    elif how == "junk" or not isinstance(value, list) or not value:
+        broken[key] = rng.choice(junk)
+    elif how == "item":
+        value[rng.randrange(len(value))] = rng.choice(junk)
+    elif how == "double":
+        value.append(rng.choice(value))
+    else:
+        value.pop(rng.randrange(len(value)))
+    return broken
+
+
+@pytest.mark.parametrize("seed", SEEDS)
+def test_a_damaged_snapshot_is_refused_or_harmless(seed):
+    rng = Random(seed)
+    refused = 0
+    for _ in range(150):
+        mgr = QueueManager(rng=Random(rng.random()))
+        for _ in range(rng.randrange(5, 30)):
+            act(mgr, rng)
+        saved, history = mgr.snapshot(), [saved_entry(e) for e in mgr.history_entries()]
+        before = mgr.snapshot()
+        try:
+            mgr.restore(damage(saved, rng), history)
+        except ValueError:
+            refused += 1
+            assert mgr.snapshot() == before, "refused, but only after changing something"
+            continue
+        for _ in range(15):
+            check(mgr)
+            act(mgr, rng)
+
+    assert refused > 30
+
+
+@pytest.mark.parametrize("nonsense", [None, [], "x", 3, {}, {"version": 2}])
+def test_what_is_not_a_snapshot_is_refused(nonsense):
+    with pytest.raises(ValueError):
+        QueueManager().restore(nonsense, [])
 
 
 # ------------------------------------------------------ as the model reports it
@@ -678,3 +844,13 @@ def test_dropping_a_track_twice_says_so_once(qt_app, cache, library):
     vm.drop_track(2)
 
     assert removed == [(1, 1)]
+
+
+def test_a_view_sees_the_collection_start_again(qt_app, cache, library):
+    mgr = album(3, start=2)
+    mgr.set_repeat("all")
+    vm = QueueViewModel(mgr, EventBus(), cache)
+    view = Follower(vm)
+    vm.drop_track(3)
+
+    assert view.rows == uids(mgr) and ids(mgr) == [1, 2]

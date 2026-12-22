@@ -191,9 +191,13 @@ class QueueViewModel(TrackListModel):
         makes no promise about which of us hears first.
         """
         self._cache.invalidate(track_id)
-        gone = self._mgr.remove_track(track_id)
+        gone = self._mgr.remove_tracks([track_id])
         if gone:
             self._replay_removals(gone)
+        if len(self._mgr) != len(self._ids):
+            # It was the last one waiting and repeat is on, so what is in the
+            # queue now is the collection from the start.
+            self.notify_reset()
 
     @Slot()
     def clearAll(self) -> None:  # noqa: N802

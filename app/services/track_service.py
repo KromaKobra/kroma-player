@@ -15,7 +15,7 @@ All database access goes through repositories. This service handles:
 Relationship:
    Downloader/UI ← TrackService ← TrackRepository/ArtistRepository/GenreRepository ← SQLite
 """
-from typing import List, Mapping, NamedTuple, Optional, Any, Dict, Sequence
+from typing import List, Mapping, NamedTuple, Optional, Any, Dict, Iterable, Sequence, Set
 from datetime import datetime
 from pathlib import Path
 from app.library.recording_match import (
@@ -146,6 +146,10 @@ class TrackService:
     def get_tracks_by_ids(self, ids: List[int]) -> List[Track]:
         """Bulk-fetch tracks by id (used for display_data backfill)."""
         return self.track_repo.get_by_ids(ids)
+
+    def existing_ids(self, ids: Iterable[int]) -> Set[int]:
+        """Which of *ids* are still in the library. Reads no track data."""
+        return self.track_repo.existing_ids(ids)
 
     def get_track_by_id(self, track_id: int) -> Optional[Track]:
         """Fetch a track by ID."""

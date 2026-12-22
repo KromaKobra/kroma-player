@@ -53,7 +53,7 @@ flowchart TB
 | `app/session.py` | `session.json` — the disposable half, and `SESSION_VERSION` |
 | `app/settings/file.py` | `settings.json` — the durable half, and `SETTINGS_VERSION` |
 | `app/settings/store.py` | `SettingsStore` — the router across both documents and all three scopes, dirty tracking, `flush()` |
-| `app/settings/playback.py` | Listened threshold, history cap, queue limit, volume, output device |
+| `app/settings/playback.py` | Listened threshold, history cap, whether the queue is remembered, shuffle, repeat, volume, output device |
 | `app/settings/backing_track.py` | Instrumental policy, and the machine configuration for generating one |
 | `app/settings/export.py` | Format and destination |
 | `app/settings/backup.py` | Destination and scope |
@@ -275,7 +275,7 @@ policy is read on the UI thread and passed into a worker as plain values.
 | Add a preference for a new feature | A new module in `app/settings/`, named for the feature. Construct it in `create_service_registry()` after `SettingsStore` |
 | Expose it to QML | A property and a setter on the relevant view model, plus an entry in `docs/VIEWMODELS.md`. Do **not** route it through `settingsVM` — that channel is the GUI's own state |
 | Add GUI state | Nothing. It is the GUI's — `settingsVM.setValue()` for a preference, `setSessionValue()` for where the user was |
-| Change what is persisted at shutdown | `persist_app_state()` in `app/bootstrap.py` |
+| Change what is persisted at shutdown | `persist_app_state()` in `app/bootstrap.py`; for the queue, `app/queue/session.py` |
 | Store a path outside the vault | An absolute path in a façade. `ExportSettings.directory` and `BackupSettings.directory` are the precedents, and both say why absolute is right |
 
 Full recipe: [Add a settings toggle](../../guides/add-a-settings-toggle.md).
@@ -289,5 +289,5 @@ Full recipe: [Add a settings toggle](../../guides/add-a-settings-toggle.md).
 | `tests/test_settings_documents.py` | The split: which document a key lands in, that each survives the other's corruption, that no key a GUI supplies reaches the `app` scope, and that what older versions left is ignored and kept |
 | `tests/test_settings_tabs.py` | Every façade: defaults, coercion, clamping, round-trip |
 | `tests/test_plugin_consent.py` | Consent recorded as a hash, changed terms asking again, and a GUI unable to write the `plugins` scope |
-| `tests/test_queue_playback.py` | Queue and history persistence and restore |
+| `tests/test_queue_session.py` | Queue and history persistence and restore |
 | `tests/test_audio_device.py` | The saved output device, including when it has gone |

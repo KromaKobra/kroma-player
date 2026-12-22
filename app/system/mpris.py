@@ -489,6 +489,7 @@ class MprisService(QObject):
         vm.is_playing_changed.connect(
             lambda: self._mark_dirty(PLAYER_IFACE, "PlaybackStatus")
         )
+        vm.can_go_next_changed.connect(lambda: self._mark_dirty(PLAYER_IFACE, "CanGoNext"))
         vm.duration_changed.connect(self._on_duration_changed)
         vm.volume_changed.connect(lambda: self._mark_dirty(PLAYER_IFACE, "Volume"))
         vm.seeked.connect(self._on_seeked)

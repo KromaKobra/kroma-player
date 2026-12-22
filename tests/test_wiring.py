@@ -1046,6 +1046,48 @@ def test_shutdown_puts_the_queue_in_the_session_and_the_volume_in_the_settings(r
     assert "queue_track_ids" not in settings["app"]
 
 
+def test_qml_can_set_the_switch_or_leave_it(registry):
+    """``null`` has to arrive as "leave it alone", and not as off."""
+    from PySide6.QtQml import QQmlEngine, QQmlExpression
+
+    player = registry.get_service("player_view_model")
+    manager = registry.get_service("queue_manager")
+    search = registry.get_service("search_view_model")
+    search.query = ""
+    _whole_library(search)
+    ids = [search.trackIdAt(row) for row in range(5)]
+
+    engine = QQmlEngine()
+    engine.rootContext().setContextProperty("playerVM", player)
+    engine.rootContext().setContextProperty("songs", [{"id": i} for i in ids])
+
+    def run(code):
+        expression = QQmlExpression(engine.rootContext(), None, code)
+        value = expression.evaluate()
+        assert not expression.hasError(), expression.error().toString()
+        return value
+
+    try:
+        player.stop_player()
+        registry.get_service("queue_view_model").clearAll()
+        run("playerVM.shuffle = true; playerVM.repeatMode = 'all'")
+        assert (manager.shuffle, manager.repeat) == (True, "all")
+        run("playerVM.playCollection(songs, 3, null)")
+        assert manager.shuffle and manager.current()["id"] == ids[3]
+        run("playerVM.playCollection(songs, -1, false)")
+        assert [e["id"] for e in manager.queue_entries()] == ids
+        run("playerVM.playCollection(songs, 1, undefined)")
+        assert not manager.shuffle
+        assert [e["id"] for e in manager.queue_entries()] == ids[1:]
+        run("playerVM.playCollection(songs, -1, true)")
+        assert manager.shuffle and len(manager) == 5
+    finally:
+        player.shuffle = False
+        player.repeatMode = "off"
+        player.stop_player()
+        registry.get_service("queue_view_model").clearAll()
+
+
 def test_the_settings_singleton_is_registered_over_the_same_store(qt_app, registry):
     """`Kroma.Settings` is what lets the App singletons persist without a file of their own.
 

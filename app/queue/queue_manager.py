@@ -51,6 +51,8 @@ from dataclasses import dataclass
 from random import Random
 from typing import Iterable, Optional
 
+from app.queue import snapshot as snapshots
+from app.queue.entries import saved_entry
 from app.queue.order import mix
 
 
@@ -101,12 +103,12 @@ class QueueManager:
              also the back-stack the Previous button pops from.
 
     Both store the same entry shape:
-        { "id": int, "uid": int, "sourceType"?: str, "sourceId"?: int }
+        { "id": int, "uid": int, "via"?: str, "sourceType"?: str, "sourceId"?: int }
 
-    Optional collection provenance travels with the entry across both lists. A
-    song of the collection also carries its ``position`` and the ``pass`` it
-    belongs to, and ``interrupted`` while it waits in up next for having barely
-    been heard. Those three are this class's own bookkeeping.
+    Where it came from and how it was asked for travel with the entry across
+    both lists. A song of the collection also carries its ``position`` and the
+    ``pass`` it belongs to, and ``interrupted`` while it waits in up next for
+    having barely been heard. Those three are this class's own bookkeeping.
 
     Navigation methods return a QueueMutation and edits return the rows they
     touched, so the ViewModel layer can emit surgical Qt model signals without
@@ -223,6 +225,24 @@ class QueueManager:
         """History, newest first. Read-only view for models mirroring the list."""
         return self._history
 
+    def has_next(self) -> bool:
+        """Whether moving on leads to a track, rather than to the end."""
+        if self._up_next or self._rest:
+            return True
+        return self._current is not None and self._repeat != "off" and bool(self._order)
+
+    def known_ids(self) -> set[int]:
+        """Every track in here, whether or not anybody can see it."""
+        return {e["id"] for part in (self.queue_entries(), self._songs.values(), self._history)
+                for e in part}
+
+    def reachable_ids(self) -> list[int]:
+        """Every track that moving on can come to, starting with the current one."""
+        ids = [e["id"] for e in self.queue_entries()]
+        if self._repeat != "off":
+            ids += [e["id"] for e in self._songs.values()]
+        return ids
+
     # ------------------------------------------------------------------
     # The collection
     # ------------------------------------------------------------------
@@ -234,6 +254,14 @@ class QueueManager:
     def _is_waiting(self, entry: dict) -> bool:
         """Whether *entry* is only in up next for having been interrupted."""
         return bool(entry.get("interrupted")) and self._is_ours(entry)
+
+    def _was_asked_for(self, entry: dict) -> bool:
+        """Whether a song of the collection is there in its own right.
+
+        Not one that came with an album, nor one that repeat has brought round
+        again: whoever asked for it has had it.
+        """
+        return self._hand_built and entry.get("via") != "context"
 
     @staticmethod
     def _release(entry: dict) -> dict:
@@ -305,6 +333,19 @@ class QueueManager:
             return False
         return True
 
+    def _move_on(self, last_id: int) -> bool:
+        """Seat what comes next, going round again if repeat says so.
+
+        True when that took a new pass, which is a list nobody has seen yet.
+        """
+        if self._seat_next():
+            return False
+        if self._repeat != "off" and self._order:
+            self._start_pass(last_id)
+            return True
+        self._clear()
+        return False
+
     def _mark_taken(self, entry: dict) -> None:
         """Playback has got as far as *entry*, which came out of the rest.
 
@@ -322,6 +363,9 @@ class QueueManager:
             entry = self._songs[position] = self._fresh(self._songs[position])
             entry["pass"] = self._pass
             entry.pop("interrupted", None)
+            # Nobody picked it this time. It plays because the rest does.
+            if "via" in entry:
+                entry["via"] = "context"
         order = self._order
         if self._shuffle:
             order = mix(order, self._rng, lambda p: self._songs[p]["id"] == last_id)
@@ -423,16 +467,14 @@ class QueueManager:
         """Remove rows by hand. Returns the ones that went, ascending."""
         rows = self._editable(rows)
         self._discard(rows)
+        if rows and self._current is None and not self._seat_next():
+            self._clear()
         return rows
 
     def _discard(self, rows: list[int]) -> None:
-        if not rows:
-            return
         lifted = self._lift(rows)
         self._queue_selected -= {e["uid"] for e in lifted}
         self._forget({e["position"] for e in lifted if self._is_ours(e)})
-        if self._current is None and not self._seat_next():
-            self._clear()
 
     def remove_at(self, index: int) -> Optional[dict]:
         if not 0 <= index < len(self):
@@ -440,19 +482,24 @@ class QueueManager:
         entry = self.queue_entries()[index]
         return entry if self.remove_rows([index]) else None
 
-    def remove_track(self, track_id: int) -> list[int]:
-        """Forget a track that has left the library, playing or not.
+    def remove_tracks(self, track_ids: Iterable[int]) -> list[int]:
+        """Forget tracks that have left the library, playing or not.
 
         Returns the rows that went, ascending. Row 0 may be among them, and then
-        the track now at the front is not one the player has loaded.
+        the track now at the front is not one the player has loaded. If nothing
+        was waiting behind it and repeat is on, the queue is not empty
+        afterwards: the collection has started again without them.
         """
-        rows = [row for row, e in enumerate(self.queue_entries()) if e["id"] == track_id]
-        if rows and rows[0] == 0:
-            self.loaded = False
+        gone = set(track_ids)
+        current = self._current
+        rows = [row for row, e in enumerate(self.queue_entries()) if e["id"] in gone]
         self._discard(rows)
         # And from the parts of the collection nobody can see: what has already
         # played, and what turning shuffle off left behind.
-        self._forget({p for p, e in self._songs.items() if e["id"] == track_id})
+        self._forget({p for p, e in self._songs.items() if e["id"] in gone})
+        if current is not None and self._current is None:
+            self.loaded = False
+            self._move_on(current["id"])
         return rows
 
     def remove_from_history(self, index: int) -> Optional[dict]:
@@ -662,8 +709,8 @@ class QueueManager:
         leaves it as it is.
 
         Up next carries over. What was left of the last collection does not,
-        unless that was a queue built by hand: every track of one was asked for
-        by name, so they move to up next rather than being thrown away.
+        except for tracks that were asked for one by one and have yet to play:
+        a queue built by hand moves to up next rather than being thrown away.
         """
         songs = [self._from_outside(e) for e in entries]
         if not songs:
@@ -672,11 +719,9 @@ class QueueManager:
             self._shuffle = bool(shuffle)
 
         leaving, history_inserted = self._displace_current(listened)
-        kept = ([] if leaving is None else [leaving]) + self._up_next
-        if self._hand_built:
-            kept += self._rest
-        else:
-            kept = [e for e in kept if not self._is_waiting(e)]
+        front = ([] if leaving is None else [leaving]) + self._up_next
+        kept = [e for e in front if not self._is_waiting(e) or self._was_asked_for(e)]
+        kept += [e for e in self._rest if self._was_asked_for(e)]
         for entry in kept:
             self._release(entry)
 
@@ -710,11 +755,8 @@ class QueueManager:
 
         last_id = self._current["id"]
         _, history_inserted = self._displace_current(listened=True)
-        if not self._seat_next():
-            if self._repeat != "off" and self._order:
-                self._start_pass(last_id)
-                return QueueMutation(queue_reset=True, history_inserted=history_inserted)
-            self._clear()
+        if self._move_on(last_id):
+            return QueueMutation(queue_reset=True, history_inserted=history_inserted)
         return QueueMutation(
             queue_removed_index=0,
             # Only signal a history insert if one actually happened — a
@@ -871,6 +913,64 @@ class QueueManager:
         # resetting is what lets a view show the arrival; a reset tells it only
         # that everything is different now.
         return QueueMutation(queue_inserted_index=0, history_removed_index=0)
+
+    # ------------------------------------------------------------------
+    # Across a restart
+    # ------------------------------------------------------------------
+
+    def snapshot(self) -> dict:
+        """The whole queue as plain data. ``app/queue/snapshot.py`` has the shape."""
+        index = {position: i for i, position in enumerate(self._order)}
+
+        def place(entry: dict):
+            return index[entry["position"]] if self._is_ours(entry) else saved_entry(entry)
+
+        return {
+            "version": snapshots.VERSION,
+            "songs": [saved_entry(self._songs[p]) for p in self._order],
+            "unshuffled": [index[p] for p in self._unshuffled],
+            "resume": self._resume,
+            "heard": sorted(index[p] for p in self._heard),
+            "handBuilt": self._hand_built,
+            "shuffle": self._shuffle,
+            "current": None if self._current is None else place(self._current),
+            "upNext": [place(e) for e in self._up_next],
+            "interrupted": [place(e) for e in self._up_next if self._is_waiting(e)],
+            "rest": [place(e) for e in self._rest],
+            "history": [place(e) if self._is_ours(e) else None for e in self._history],
+        }
+
+    def restore(self, snapshot: dict, history: Iterable[dict]) -> None:
+        """Take up where :meth:`snapshot` left off, with nothing loaded.
+
+        ``history`` is what was in history at the time. Raises ValueError, with
+        nothing changed, for a snapshot that does not add up.
+        """
+        saved = snapshots.checked(snapshot)
+
+        self._clear()
+        self._begin([self._tag(entry) for entry in saved["songs"]], saved["handBuilt"])
+        self._shuffle = saved["shuffle"]
+        self._unshuffled = saved["unshuffled"]
+        self._resume = saved["resume"]
+        self._heard = saved["heard"]
+
+        def row(value) -> dict:
+            return self._songs[value] if type(value) is int else self._tag(value)
+
+        self._current = None if saved["current"] is None else row(saved["current"])
+        self._up_next = [row(value) for value in saved["upNext"]]
+        self._rest = [row(value) for value in saved["rest"]]
+        for position in saved["interrupted"]:
+            self._songs[position]["interrupted"] = True
+        self._queue_selected.clear()
+
+        # Previous takes a song of this pass back into it, so history has to
+        # know which ones those are. One it cannot vouch for is a one-off.
+        self.set_history(history)
+        for entry, position in zip(self._history, saved["history"]):
+            if position is not None and self._songs[position]["id"] == entry["id"]:
+                entry.update({"position": position, "pass": self._pass})
 
     # ------------------------------------------------------------------
     # Helper methods

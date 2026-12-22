@@ -44,14 +44,14 @@ SettingsPane {
             value: playerVM.maxHistorySize
             onCommitted: v => playerVM.maxHistorySize = v
         }
-        NumberSetting {
+        ToggleSwitch {
+            objectName: "rememberQueue"
             width: parent.width
-            label: "Queue saved on exit"
-            info: "The most tracks brought back the next time you open Kroma. At 0 you start with an empty queue."
-            keywords: "restore launch startup remember"
-            minimum: 0; maximum: 5000; step: 50; suffix: " tracks"
-            value: playerVM.persistedQueueLimit
-            onCommitted: v => playerVM.persistedQueueLimit = v
+            label: "Remember the queue"
+            info: "Brings back the queue and your place in it the next time you open Kroma. When this is off, you start with an empty queue."
+            keywords: "restore launch startup save exit"
+            checked: playerVM.rememberQueue
+            onToggled: v => playerVM.rememberQueue = v
         }
     }
     SettingsGroup {

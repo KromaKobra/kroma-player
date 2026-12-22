@@ -13,6 +13,7 @@ from __future__ import annotations
 
 from typing import Optional
 
+from app.queue.queue_manager import REPEAT_MODES
 from app.settings.store import SettingsStore
 
 # Keys, and the values used when the store has nothing to say.
@@ -20,6 +21,8 @@ LISTENED_THRESHOLD_KEY = "listened_threshold_seconds"
 MAX_HISTORY_KEY = "max_history_size"
 QUEUE_LIMIT_KEY = "persisted_queue_limit"
 VOLUME_KEY = "volume"
+SHUFFLE_KEY = "shuffle"
+REPEAT_MODE_KEY = "repeat_mode"
 OUTPUT_DEVICE_KEY = "audio_output_device"
 OUTPUT_DEVICE_NAME_KEY = "audio_output_device_name"
 
@@ -27,6 +30,7 @@ DEFAULT_LISTENED_THRESHOLD = 3.0
 DEFAULT_MAX_HISTORY = 100
 DEFAULT_QUEUE_LIMIT = 500
 DEFAULT_VOLUME = 0.2
+DEFAULT_REPEAT_MODE = "off"
 # Empty = follow whatever the system is using. Not a device id, so it can never
 # collide with one.
 DEFAULT_OUTPUT_DEVICE = ""
@@ -57,7 +61,7 @@ def _as_str(value) -> str:
 
 
 class PlaybackSettings:
-    """Typed accessors over the three playback keys.
+    """Typed accessors over the playback keys.
 
     Constructed with ``None`` it simply serves the defaults, so anything that
     builds a :class:`~app.viewmodels.player_view_model.PlayerViewModel` without
@@ -104,7 +108,22 @@ class PlaybackSettings:
                 MAX_HISTORY_KEY, _as_int(value, DEFAULT_MAX_HISTORY, 1, 10_000)
             )
 
-    # -- queue persistence cap ------------------------------------------
+    # -- keeping the queue ------------------------------------------------
+    #
+    # One question for the user, on or off, over a key that holds a number. The
+    # queue is saved whole now, but earlier versions capped it here and read 0
+    # as "do not save it". Keeping their key keeps every version of Kroma in
+    # agreement about this vault, and the number still caps the lists written
+    # for them.
+
+    @property
+    def remember_queue(self) -> bool:
+        return self.persisted_queue_limit > 0
+
+    @remember_queue.setter
+    def remember_queue(self, value: bool) -> None:
+        if bool(value) != self.remember_queue:
+            self.persisted_queue_limit = DEFAULT_QUEUE_LIMIT if value else 0
 
     @property
     def persisted_queue_limit(self) -> int:
@@ -121,6 +140,31 @@ class PlaybackSettings:
             self._store.app_set(
                 QUEUE_LIMIT_KEY, _as_int(value, DEFAULT_QUEUE_LIMIT, 0, 100_000)
             )
+
+    # -- shuffle and repeat ---------------------------------------------
+    #
+    # How you listen rather than where you were, so they are kept even when the
+    # queue is not.
+
+    @property
+    def shuffle(self) -> bool:
+        return self._store is not None and self._store.app_get(SHUFFLE_KEY, False) is True
+
+    @shuffle.setter
+    def shuffle(self, value: bool) -> None:
+        if self._store is not None:
+            self._store.app_set(SHUFFLE_KEY, bool(value))
+
+    @property
+    def repeat_mode(self) -> str:
+        """One of ``REPEAT_MODES``. Anything else in the file reads as off."""
+        value = None if self._store is None else self._store.app_get(REPEAT_MODE_KEY)
+        return value if value in REPEAT_MODES else DEFAULT_REPEAT_MODE
+
+    @repeat_mode.setter
+    def repeat_mode(self, value: str) -> None:
+        if self._store is not None and value in REPEAT_MODES:
+            self._store.app_set(REPEAT_MODE_KEY, value)
 
     # -- output level ---------------------------------------------------
     #

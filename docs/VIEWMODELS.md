@@ -509,14 +509,16 @@ and leaves its selected accent preset available as the fallback.
 | `current_track_cover_hash` | string (`""` when nothing is loaded) |
 | `is_playing` | bool |
 | `has_current_track` | bool |
-| `can_go_next` | bool — `next()` has somewhere to go |
+| `can_go_next` | bool — `next()` has somewhere to go. Always true with repeat on |
+| `shuffle` | bool, **writable** — setting it reorders what is still to come and leaves the playing track alone |
+| `repeatMode` | string, **writable** — `"off"`, `"all"` or `"one"` |
 | `can_go_previous` | bool — `previous()` does something (true whenever a track is loaded) |
 | `position` | real — seconds |
 | `duration` | real — seconds |
 | `volume` | real — `0.0`–`1.0`. Restored from the last session. |
 | `listenedThresholdSeconds` | real, **writable** — how long a track must play to count |
 | `maxHistorySize` | int, **writable** |
-| `persistedQueueLimit` | int, **writable** — how much queue survives a restart |
+| `rememberQueue` | bool, **writable** — whether the queue survives a restart |
 | `currentTrackHasBacking` | bool — the playing track has an instrumental |
 | `backingTrackEnabled` | bool, **writable** — play instrumentals where they exist |
 | `backingMissingBehavior` | string, **writable** — `"mix"` or `"skip"` |
@@ -531,10 +533,11 @@ and leaves its selected accent preset available as the fallback.
 | `play()` | Resume, or start the front of the queue. |
 | `pause()` | |
 | `toggle_playback()` | |
-| `next()` | Advance the queue; stops when it empties. |
+| `next()` | Advance the queue; stops when it empties, or goes round again with repeat on. |
 | `previous()` | Restarts the track if past the threshold, else steps back. |
 | `play_queue_rows(rows)` | Play rows *of the queue*; they move to the front in order. |
 | `playEntries(entries)` | Play tracks from anywhere else — library, search, history. They go to the front of the queue, which is otherwise kept. |
+| `playCollection(entries, start, shuffle)` | Play an album, playlist or other list in place of the last one. Tracks added by hand stay queued. |
 | `replaceQueueAndPlayEntries(entries)` | Discard the queue, refill it with `entries`, play the first. |
 | `stop_player()` | Stop and clear the loaded track. |
 | `seek(seconds)` | |
@@ -545,6 +548,17 @@ and leaves its selected accent preset available as the fallback.
 | `toggleBackingTrack()` | Switch between the instrumental and the mix. |
 
 Play slots take lists, so a multi-row selection is one call.
+
+`playCollection` takes all three arguments. `start` is a row of `entries`, not a
+track id, because a playlist can hold a track twice; `-1` means the top, or
+anywhere when shuffle is on. `shuffle` is `true` or `false` to set the switch and
+`null` to leave it. So a Play button passes `-1, false`, a Shuffle button
+`-1, true`, and a double-click on a row `row, null`. Pass the whole list and let
+it do the shuffling: it needs the real order to go back to.
+
+With `repeatMode` `"one"`, a track that ends plays again and counts as a new play.
+`next()` still moves on.
+
 Entry-aware slots accept `{id, sourceType?, sourceId?}`. Source metadata follows
 queue entries through reordering, history, Next and Previous. It describes the
 loaded track even if its queue row is removed; playing an entry without a source
@@ -553,7 +567,8 @@ Pausing retains it. The saved queue keeps `sourceType`, and `sourceId` for a
 collection, and never the text of a search or a filter. Rows are placed in the
 order given, which for a selection means display order.
 
-Signals: `current_track_changed`, `is_playing_changed`, `position_changed`,
+Signals: `current_track_changed`, `can_go_next_changed`, `shuffle_changed`,
+`repeat_mode_changed`, `is_playing_changed`, `position_changed`,
 `duration_changed`, `volume_changed`, `playback_settings_changed`,
 `backing_track_changed`, `audio_devices_changed`, `seeked(seconds)`,
 `playback_error(trackId, reason)`.
@@ -567,10 +582,9 @@ fires several times a second as playback advances normally, so it cannot tell
 you a jump happened. Use `seeked` to resync anything that interpolates between
 position updates, such as a waveform or a synced-lyrics cursor.
 
-Note that `can_go_next` and `can_go_previous` notify on `current_track_changed`,
-so a queue edit that leaves the playing track alone will not refresh them until
-the next track change. That is fine for enabling a button and wrong for anything
-that must be exact.
+`can_go_next` notifies on its own signal, so a queue edit or a change of
+`repeatMode` refreshes it without the track changing. `can_go_previous` follows
+`current_track_changed`, because a loaded track is all it depends on.
 
 ### Output device
 
@@ -646,7 +660,9 @@ The backend owns these. No view reimplements them, or needs to.
   and does not enter history. It has not been passed over — it is the very next
   thing up — so Next walks straight forward onto it again.
 
-Both lists are restored on the next launch.
+Both lists are restored on the next launch, along with the album or playlist the
+queue came from and how far it had got. `rememberQueue` turns that off for the
+queue. History, `shuffle` and `repeatMode` are kept either way.
 
 ### `queueVM` — the play queue
 

@@ -134,7 +134,7 @@ If nothing is playing and you add songs yourself, there is no album to come befo
 - *Add to queue* puts a song at the very end, as it does today.
 - *Play next* puts it after the current song.
 - Shuffle and repeat work on the whole list.
-- Starting an album moves the songs still waiting to *Up next*, because you asked for each of them.
+- Starting an album moves the songs still waiting to *Up next*, because you asked for each of them. Songs that repeat has already played are not kept.
 
 The same applies to a song played when nothing else is waiting: it becomes a collection of one, so repeat all loops it. Without this rule both buttons would light up and do nothing, which breaks your rule that "a control that silently does nothing is worse than no control". Spotify users have [asked for a way to shuffle their own queue](https://community.spotify.com/t5/Live-Ideas/All-Platforms-Can-we-have-a-shuffle-queue-button/idc-p/5188936), so this is a chance to do better.
 

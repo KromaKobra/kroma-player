@@ -52,6 +52,53 @@ def test_queue_session_provenance_survives_restart(qt_app, tmp_path):
         persist_app_state(restored)
 
 
+def test_shuffled_repeating_passes_survive_a_restart(qt_app, tmp_path):
+    """Both switches on, two full passes, quit partway through the third."""
+    from app.bootstrap import create_service_registry, persist_app_state
+    from app.utils.library_paths import set_library_root
+    from conftest import make_track
+    vault = tmp_path/'vault'
+    (vault/'.data').mkdir(parents=True, exist_ok=True)
+    set_library_root(vault)
+    reg = create_service_registry()
+    session = reg.get_service('db_session')
+    tracks = [make_track(session, title=f'Track {n}', duration_seconds=180) for n in range(6)]
+    session.add_all(tracks)
+    session.commit()
+    ids = {int(t.id) for t in tracks}
+    player, manager = reg.get_service('player_view_model'), reg.get_service('queue_manager')
+    player.repeatMode = 'all'
+    player.playCollection([dict(id=i, sourceType='album', sourceId=1) for i in sorted(ids)], -1, True)
+    played = []
+    for _ in range(14):
+        played.append(player.current_track_id)
+        player.next()
+    assert set(played[:6]) == set(played[6:12]) == ids
+    order = [e['id'] for e in manager.queue_entries()]
+    history = [e['id'] for e in manager.history_entries()]
+    player.stop_player()
+    persist_app_state(reg)
+
+    restored = create_service_registry()
+    try:
+        player, manager = restored.get_service('player_view_model'), restored.get_service('queue_manager')
+        queue = restored.get_service('queue_view_model')
+        assert (player.shuffle, player.repeatMode) == (True, 'all')
+        assert [queue.trackIdAt(row) for row in range(queue.rowCount())] == order
+        assert [e['id'] for e in manager.history_entries()] == history
+        assert player.can_go_next and not player.has_current_track
+        player.play()
+        rest = []
+        for _ in range(len(order)):
+            rest.append(player.current_track_id)
+            player.next()
+        assert rest == order
+        assert {*played[12:], *rest} == ids, 'the third pass ended with every song in it once'
+        assert {e['id'] for e in manager.queue_entries()} == ids, 'and a fourth began'
+    finally:
+        persist_app_state(restored)
+
+
 def test_older_build_queue_change_wins_over_stale_rich_entries(qt_app, tmp_path):
     import json
     from app.bootstrap import create_service_registry, persist_app_state

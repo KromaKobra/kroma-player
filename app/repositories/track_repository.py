@@ -20,7 +20,7 @@ Relationship to other modules:
 - Used by the library core (app/library) for windowed reads
 - Called by downloader.py when saving new tracks
 """
-from typing import Any, Dict, Iterable, List, Optional
+from typing import Any, Dict, Iterable, List, Optional, Set
 from sqlalchemy import bindparam, func, select
 from sqlalchemy.orm import Session, joinedload
 from app.library.fields import FIELDS_BY_KEY, SCALAR_FIELDS
@@ -511,6 +511,17 @@ class TrackRepository(BaseRepository[Track]):
                 pair = external_ids.joined_pair(row)
                 if pair is not None:
                     data["externalIds"][pair[0]] = pair[1]
+        return out
+
+    def existing_ids(self, ids: Iterable[int]) -> Set[int]:
+        """Which of *ids* are tracks in the library.
+
+        One column and no ORM objects, because the caller is about to play a
+        list that may be the whole library and a double-click is waiting on it.
+        """
+        out: Set[int] = set()
+        for chunk in _chunked(list(dict.fromkeys(ids))):
+            out.update(self.session.scalars(select(Track.id).where(Track.id.in_(chunk))))
         return out
 
     def fetch_durations(self, ids: List[int]) -> Dict[int, int]:

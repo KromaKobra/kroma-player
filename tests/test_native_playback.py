@@ -107,3 +107,29 @@ def test_reversing_a_switch_keeps_the_original_deck_until_end(backend):
     assert backend.player is original
     assert backend.current_category == DEFAULT_CATEGORY
     assert not backend.is_playing()
+
+
+def test_loading_the_same_file_again_when_it_ends_plays_it_again(backend):
+    """What repeat one does, from inside the signal that says the track ended."""
+    if not backend.available_output_devices():
+        pytest.skip("Live playback needs an audio output")
+    finished, positions = [], []
+
+    def again():
+        finished.append(True)
+        if len(finished) < 3:
+            positions.clear()
+            backend.load(SimpleNamespace(id=1))
+            backend.play()
+
+    backend.track_finished.connect(again)
+    backend.position_changed.connect(positions.append)
+    backend.play()
+    for lap in (1, 2):
+        backend.seek(4.6)
+        wait_for(lambda: len(finished) == lap)
+        wait_for(lambda: backend.is_playing() and 0 < backend.get_position() < 2)
+        assert max(positions) < 2, "it carried on from the end"
+    backend.seek(4.6)
+    wait_for(lambda: len(finished) == 3)
+    wait_for(lambda: not backend.is_playing())

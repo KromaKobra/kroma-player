@@ -1,10 +1,12 @@
 """Player ViewModel - state binding for playback controls."""
 
+from bisect import bisect_left
+
 from PySide6.QtCore import QObject, Signal, Slot, Property
 from typing import Optional, cast
 from app.models.track import Track
 from app.services.track_service import TrackService
-from app.queue.queue_manager import QueueManager, QueueMutation
+from app.queue.queue_manager import QueueManager, QueueMutation, REPEAT_MODES
 from app.audio.qt_multimedia_backend import QtMultimediaBackend, device_id
 from app.events.event_bus import EventBus
 from app.viewmodels.queue_view_model import QueueViewModel
@@ -23,6 +25,9 @@ class PlayerViewModel(QObject):
     track_started = Signal(int, str)
     track_ending = Signal(str)
     current_track_changed = Signal()
+    can_go_next_changed   = Signal()
+    shuffle_changed       = Signal()
+    repeat_mode_changed   = Signal()
     is_playing_changed    = Signal()
     position_changed      = Signal()
     duration_changed      = Signal()
@@ -70,6 +75,13 @@ class PlayerViewModel(QObject):
         self._position   = 0.0
         self._duration   = 0.0
         self._listened   = False  # irreversible per-track flag
+        # What was last announced of what the queue manager holds. An edit can
+        # change the first without the track changing, so the queue's own count
+        # is what says when to look again.
+        self._can_go_next = queue_manager.has_next()
+        self._shuffle = queue_manager.shuffle
+        if queue_view_model is not None:
+            queue_view_model.countChanged.connect(self._refresh_can_go_next)
         # Last session's level, pushed to the backend now so the first track to
         # play comes out at it rather than at whatever the output defaults to.
         self._volume     = self._settings.volume
@@ -132,15 +144,15 @@ class PlayerViewModel(QObject):
         if self._queue_vm:
             self._queue_vm.drop_track(track_id)
         else:
-            self.queue_manager.remove_track(track_id)
+            self.queue_manager.remove_tracks([track_id])
 
         if self._current_track is None or self.current_track_id != int(track_id):
             return
         was_playing = self._is_playing
         self._pending_start = "auto"
-        self._skip_tracks_without_backing()
+        playable = self._skip_tracks_without_backing()
         following = self.queue_manager.current()
-        if following is None:
+        if following is None or not playable:
             self.stop_player()
             return
         self.load_track(following["id"])
@@ -195,17 +207,57 @@ class PlayerViewModel(QObject):
     def has_current_track(self) -> bool:
         return self._current_track is not None
 
-    @Property(bool, notify=current_track_changed)
+    @Property(bool, notify=can_go_next_changed)
     def can_go_next(self) -> bool:
         """Whether Next has somewhere to go.
 
-        Index 0 is the playing track and ``advance()`` pops it, so a second
-        entry is what makes Next meaningful; with one left it only stops
-        playback. Queue edits that do not change the playing track leave this
-        stale until the next track change — acceptable for greying out a
-        button, and the alternative is a notify signal on every queue mutation.
+        True while anything is waiting behind the playing track, and always
+        with repeat on, when the last track leads back to the first. Otherwise
+        Next on the last one only stops playback.
         """
-        return len(self.queue_manager) > 1
+        return self.queue_manager.has_next()
+
+    def _refresh_can_go_next(self) -> None:
+        possible = self.queue_manager.has_next()
+        if possible != self._can_go_next:
+            self._can_go_next = possible
+            self.can_go_next_changed.emit()
+
+    # ------------------------------------------------------------------
+    # Shuffle and repeat
+    #
+    # The queue manager holds both while the app runs, because they are part of
+    # what the queue does. The settings are where they survive a restart.
+    # ------------------------------------------------------------------
+
+    def _get_shuffle(self) -> bool:
+        return self.queue_manager.shuffle
+
+    def _set_shuffle(self, value: bool) -> None:
+        """Turn shuffle on or off around the current track, which plays on."""
+        self._apply_mutation(self.queue_manager.set_shuffle(bool(value)))
+        self._keep_shuffle()
+
+    def _keep_shuffle(self) -> None:
+        """Remember the switch and announce it, if it has moved."""
+        if self._shuffle != self.queue_manager.shuffle:
+            self._shuffle = self._settings.shuffle = self.queue_manager.shuffle
+            self.shuffle_changed.emit()
+
+    def _get_repeat_mode(self) -> str:
+        return self.queue_manager.repeat
+
+    def _set_repeat_mode(self, value: str) -> None:
+        if value not in REPEAT_MODES or value == self.queue_manager.repeat:
+            return
+        self.queue_manager.set_repeat(value)
+        self._settings.repeat_mode = value
+        self.repeat_mode_changed.emit()
+        self._refresh_can_go_next()
+
+    shuffle = Property(bool, _get_shuffle, _set_shuffle, notify=shuffle_changed)
+    #: "off", "all" or "one".
+    repeatMode = Property(str, _get_repeat_mode, _set_repeat_mode, notify=repeat_mode_changed)
 
     @Property(bool, notify=current_track_changed)
     def can_go_previous(self) -> bool:
@@ -280,37 +332,44 @@ class PlayerViewModel(QObject):
         self._pending_start = "auto" if reason == "finished" else "next"
         self._pending_end = reason
         self._apply_mutation(self.queue_manager.advance())
-        self._skip_tracks_without_backing()
 
-        if self.queue_manager.current():
+        if self._skip_tracks_without_backing() and self.queue_manager.current():
             self._play_current()
         else:
             self.stop_player(self._pending_end)
 
-    def _skip_tracks_without_backing(self) -> None:
+    def _skip_tracks_without_backing(self) -> bool:
         """Advance past queued tracks that have no instrumental.
+
+        False when there is no track to play that has one.
 
         Only reached from :meth:`next` and end-of-track. Picking a specific
         track — double-clicking a row, a playlist's play button — always plays
         it; being silently skipped over after asking for something by name
         would read as the app ignoring you, whatever the setting says.
 
-        Bounded by the queue length so a queue where *nothing* has an
-        instrumental empties and stops rather than spinning.
+        A queue where *nothing* has an instrumental empties and stops. With
+        repeat on it never empties, so there it is looked at first: going round
+        once to find nothing would put a whole album nobody heard in history.
         """
         if not self._backing_enabled():
-            return
+            return True
         if self._backing_settings.missing_behavior != BEHAVIOR_SKIP:
-            return
-        assert self._backing is not None
+            return True
+        has = self._backing.has
 
-        remaining = len(self.queue_manager)
-        while remaining > 0:
+        reachable = self.queue_manager.reachable_ids()
+        if self.queue_manager.repeat != "off" and not any(has(i) for i in reachable):
+            return False
+        # Bounded all the same: an instrumental can be deleted under us.
+        for _ in reachable:
             current = self.queue_manager.current()
-            if not current or self._backing.has(int(current["id"])):
-                return
+            if current is None:
+                return False
+            if has(current["id"]):
+                return True
             self._apply_mutation(self.queue_manager.advance())
-            remaining -= 1
+        return False
 
     @Slot()
     def previous(self) -> None:
@@ -389,6 +448,38 @@ class PlayerViewModel(QObject):
         self._pending_start, self._pending_end = "selected", "replaced"
         entries = [dict(e, via="direct") for e in entries]
         self._apply_mutation(self.queue_manager.play_entries(entries, self._listened))
+        self._play_current()
+
+    @Slot("QVariantList", int, "QVariant")
+    def playCollection(self, entries: list, start: int = -1, shuffle=None) -> None:
+        """Play an album, a playlist or any other list, in place of the last one.
+
+        ``start`` is the row to begin at. A row and not a track id, because a
+        playlist can hold the same track twice. -1 is no row in particular:
+        the top, or anywhere when shuffle is on. ``shuffle`` sets the switch,
+        and null leaves it as it is.
+
+        Tracks added by hand stay queued. Tracks that have left the library are
+        dropped, and if that includes the one at ``start`` the next one after it
+        plays.
+        """
+        ids = [int(entry["id"]) for entry in entries]
+        existing = self.track_service.existing_ids(ids)
+        kept = [row for row, track_id in enumerate(ids) if track_id in existing]
+        if not kept:
+            return
+
+        songs = [dict(entries[row], id=ids[row], via="context") for row in kept]
+        first = None
+        if 0 <= start < len(ids):
+            first = min(bisect_left(kept, start), len(kept) - 1)
+            if kept[first] == start:
+                songs[first]["via"] = "direct"
+
+        self._pending_start, self._pending_end = "selected", "queue_replaced"
+        self._apply_mutation(self.queue_manager.play_collection(
+            songs, first, None if shuffle is None else bool(shuffle), self._listened))
+        self._keep_shuffle()
         self._play_current()
 
     @Slot("QVariantList")
@@ -497,7 +588,7 @@ class PlayerViewModel(QObject):
         ids = [int(entry["id"]) for entry in entries]
         if not ids:
             return []
-        existing = {t.id for t in self.track_service.get_tracks_by_ids(ids)}
+        existing = self.track_service.existing_ids(ids)
         return [dict(entry, id=track_id) for entry, track_id in zip(entries, ids)
                 if track_id in existing]
 
@@ -697,13 +788,13 @@ class PlayerViewModel(QObject):
             self._history_vm.notify_reset()
         self.playback_settings_changed.emit()
 
-    def _get_queue_limit(self) -> int:
-        return self._settings.persisted_queue_limit
+    def _get_remember_queue(self) -> bool:
+        return self._settings.remember_queue
 
-    def _set_queue_limit(self, value: int) -> None:
-        if value == self._settings.persisted_queue_limit:
+    def _set_remember_queue(self, value: bool) -> None:
+        if value == self._settings.remember_queue:
             return
-        self._settings.persisted_queue_limit = value
+        self._settings.remember_queue = value
         self.playback_settings_changed.emit()
 
     listenedThresholdSeconds = Property(
@@ -713,8 +804,8 @@ class PlayerViewModel(QObject):
     maxHistorySize = Property(
         int, _get_max_history, _set_max_history, notify=playback_settings_changed,
     )
-    persistedQueueLimit = Property(
-        int, _get_queue_limit, _set_queue_limit, notify=playback_settings_changed,
+    rememberQueue = Property(
+        bool, _get_remember_queue, _set_remember_queue, notify=playback_settings_changed,
     )
 
     # ------------------------------------------------------------------
@@ -821,5 +912,16 @@ class PlayerViewModel(QObject):
         self.is_playing_changed.emit()
 
     def _on_track_finished(self) -> None:
-        """Auto-advance when a track reaches its end."""
-        self._advance("finished")
+        """Auto-advance when a track reaches its end, or play it again."""
+        current = self.queue_manager.current()
+        if self.queue_manager.repeat != "one" or current is None:
+            self._advance("finished")
+            return
+        # Loaded afresh rather than rewound, so listening history has two plays
+        # and not one long one. Nobody asked for this one by name.
+        current["via"] = "context"
+        self._pending_start, self._pending_end = "auto", "finished"
+        self._play_current()
+        # It has been heard to the end. Being young again does not undo that,
+        # so if something else is played now it goes to history as it should.
+        self._listened = True

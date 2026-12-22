@@ -160,7 +160,7 @@ happen **once**, in small modules, rather than at every reader:
 
 | Module | Owns |
 |---|---|
-| `app/settings/playback.py` | Listened threshold, history cap, persisted-queue limit, volume, output device |
+| `app/settings/playback.py` | Listened threshold, history cap, whether the queue is remembered, shuffle, repeat, volume, output device |
 | `app/settings/backing_track.py` | Instrumental enabled, missing-track behaviour, gain, and the machine configuration for generation (interpreter, model, device) |
 | `app/settings/export.py` | Format and destination |
 | `app/settings/backup.py` | Destination and which parts of the vault a run covers |
@@ -212,8 +212,11 @@ both.
 {
   "version": 2,
   "app": {
-    "queue_track_ids": [42, 43, 44],
-    "history_track_ids": [41, 40]
+    "queue_state": {"version": 1, "songs": [{"id": 42, "via": "context"}], "…": "…"},
+    "queue_entries": [{"id": 42, "via": "context"}],
+    "queue_track_ids": [42],
+    "history_entries": [{"id": 41, "via": "context"}],
+    "history_track_ids": [41]
   },
   "gui": {
     "nocturne": {
@@ -246,10 +249,22 @@ silently discard the other.
 **The backend persists what it owns.** A GUI persists what *it* owns, through
 `settingsVM`, and cannot break anything else by forgetting to.
 
-Both lists are capped on the way out — the queue by
-`PlaybackSettings.persisted_queue_limit`, the history by `max_history_size` — and
-both filter on `e.get("id") is not None` rather than on truthiness, because **an
-id of 0 is a real id.**
+`save_queue()` and `restore_queue()` in `app/queue/session.py` do the work, in two
+forms:
+
+- **`queue_state` is the whole queue**: the album or playlist, its order, what has
+  been heard and what was added by hand. `app/queue/snapshot.py` lays it out and
+  refuses one that does not add up.
+- **The lists are for earlier versions**, which know nothing else. The queue's are
+  capped by `PlaybackSettings.persisted_queue_limit` and the history's by
+  `max_history_size`.
+
+The lists also settle which is newer. An earlier version rewrites them and leaves
+`queue_state` alone, so when the two name different tracks the lists win. They are
+the fallback for a damaged `queue_state` too.
+
+`rememberQueue` in Settings is that same limit read as on or off, where 0 has
+always meant "do not save the queue".
 
 History is saved as well as the queue because it is the back-stack the Previous
 button pops from; a session that restored only the queue would come back unable
@@ -358,7 +373,8 @@ Two things deliberately are **not** stored, and both are decisions:
 |---|---|
 | `tests/test_settings_documents.py` | The split itself: which document a key lands in, that the two survive each other's corruption, and that no key a GUI supplies reaches the `app` scope |
 | `tests/test_settings_tabs.py` | The typed façades and their defaults |
-| `tests/test_queue_playback.py`, `tests/test_queue_policy.py` | Queue and history state, including restore |
+| `tests/test_queue_session.py` | The queue across a restart: whole, damaged, and changed by an earlier version in between |
+| `tests/test_queue_rules.py` | That a restored queue goes on exactly as the original would have |
 | `tests/test_backup.py` | Manifest round-trip, the WAL snapshot, and `.part` sweeping |
 | `tests/test_plugin_consent.py` | That a plugin's consent fails closed, and a GUI cannot reach the `plugins` scope |
 | `tests/test_artist_migration.py` | A schema migration against a database that predates the column |

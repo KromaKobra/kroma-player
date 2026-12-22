@@ -300,6 +300,24 @@ def test_a_search_shows_the_settings_themselves_from_any_tab(settings):
         activity.enabled = before
 
 
+def test_the_queue_is_remembered_or_not_with_one_switch(settings):
+    from PySide6.QtCore import QObject
+    from PySide6.QtQml import QQmlEngine
+
+    window, app = settings
+    toggle = _search(window, app, "remember queue")["Remember the queue"]
+    assert toggle is window.findChild(QObject, "rememberQueue") and toggle.property("checked")
+    player = QQmlEngine.contextForObject(window).contextProperty("playerVM")
+    try:
+        toggle.toggled.emit(False)
+        app.processEvents()
+        assert player.rememberQueue is False and toggle.property("checked") is False
+    finally:
+        player.rememberQueue = True
+    app.processEvents()
+    assert toggle.property("checked") is True
+
+
 def test_a_search_marks_what_was_typed(settings):
     from PySide6.QtQuick import QQuickItem
 

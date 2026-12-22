@@ -92,6 +92,7 @@ class SmtcService(QObject):
                 (vm.duration_changed, self._update_timeline),
                 (vm.seeked, self._update_timeline),
                 (self._queue.countChanged, self._update_buttons),
+                (vm.can_go_next_changed, self._update_buttons),
             ):
                 self._cleanup.callback(QObject.disconnect, signal.connect(slot))
             self._update_track()

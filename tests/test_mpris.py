@@ -288,6 +288,7 @@ def _fake_player_class():
 
         current_track_changed = Signal()
         is_playing_changed = Signal()
+        can_go_next_changed = Signal()
         duration_changed = Signal()
         volume_changed = Signal()
         position_changed = Signal()
@@ -522,6 +523,17 @@ def test_a_burst_of_view_model_signals_becomes_one_properties_changed(service, p
     # Position advances continuously and is excluded from PropertiesChanged by
     # the spec; announcing it would put messages on the bus several times a second.
     assert "Position" not in names
+
+
+def test_next_becoming_possible_is_announced_without_a_track_change(service, player, qt_app):
+    sent = []
+    service._emit_properties_changed = lambda iface, changed: sent.append(changed)
+
+    player.can_go_next = False
+    player.can_go_next_changed.emit()
+    qt_app.processEvents()
+
+    assert sent == [{"CanGoNext": False}]
 
 
 def test_position_changes_alone_put_nothing_on_the_bus(service, player, qt_app):

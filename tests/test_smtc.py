@@ -98,6 +98,14 @@ def test_queue_edits_refresh_controls_without_switching_tracks(rig):
     assert not rig.controls.is_enabled
 
 
+def test_repeat_refreshes_next_without_switching_tracks(rig):
+    rig.player.play()
+    rig.queue.removeAt(1)
+    assert not rig.controls.is_next_enabled
+    rig.player.repeatMode = "all"
+    assert rig.controls.is_next_enabled
+
+
 def test_seek_updates_timeline_and_ignores_invalid_or_stale_requests(qt_app, rig):
     rig.player.play()
     rig.scrub(12.25)
