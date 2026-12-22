@@ -117,8 +117,14 @@ A view sees one flat list with the playing track at row 0. Inside, `QueueManager
 keeps the current track, *up next* (songs added by hand, and barely heard ones
 waiting to come back) and the rest of the *collection* being played from. The
 collection is also remembered whole, which is what turning shuffle off and
-repeating need. The module docstring defines the words, and `order.py` holds the
-mix.
+repeating need. The module docstring defines the words.
+
+`mix()` in `order.py` puts a shuffled collection in order. It draws songs at random,
+but usually turns one down when its artist or album has just come up, and keeps two
+releases of one recording apart. The queue passes in what was just heard, so the
+order also fits what is playing. `TrackService.song_traits()` supplies the tags. They
+are read once, the first time a collection is mixed, and never include listening
+history.
 
 `PlayerViewModel` exposes all of it as `playCollection()`, `shuffle` and
 `repeatMode`. `TrackTable.playAll()` and `playFrom()` hand over the whole list in its
@@ -328,6 +334,13 @@ Shuffle and repeat show the way, one layer at a time:
 [ADR 0018](../decisions/0018-shuffle-and-repeat-are-modes-the-queue-holds.md)
 says why the queue holds it.
 
+### Change how a shuffle spreads songs out
+
+The gaps and the odds are constants at the top of `app/queue/order.py`. To go by
+something new, such as genre, add it to `Traits`, fill it in
+`TrackService.song_traits()` and use it in `_chance()`. `tests/test_shuffle_mix.py`
+compares the result with a plain random order.
+
 ### Change what "listened" means
 
 `PlaybackSettings.listened_threshold_seconds` and where `self._listened` is set
@@ -364,6 +377,7 @@ reimplement the logic on the MPRIS side**; it is a mirror.
 |---|---|
 | `tests/test_queue_policy.py` | The three rules, including that a passed-over track stays |
 | `tests/test_queue_rules.py` | Up next, the collection, passes, shuffle and repeat: one example per rule, then random actions checked against a plain list |
+| `tests/test_shuffle_mix.py`, `tests/test_shuffle_traits.py` | How a shuffle spreads songs out, counted over many seeds, and what it reads to do so |
 | `tests/test_queue_session.py` | What comes back after a restart |
 | `tests/test_play_from_lists.py` | What playing a song, a selection or a card on each page does to the queue, by mouse in the real window |
 | `tests/test_activity_playback.py` | Repeat, shuffle and `playCollection()` through the player, and what listening history records |

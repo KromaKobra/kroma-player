@@ -177,6 +177,8 @@ you whether you changed its cost.
 | `tests/test_queue_policy.py` | The three queue rules: resilience, the listen threshold, and Next as a deliberate "done with this" |
 | `tests/test_queue_session.py` | The saved queue: restored whole, refused when damaged, and overruled by an earlier version that ran since |
 | `tests/test_queue_rules.py` | What sits under them: up next, the collection, passes, shuffle and repeat, including random actions on fixed seeds |
+| `tests/test_shuffle_mix.py` | The order a shuffle comes up with, compared with a plain random one over many fixed seeds |
+| `tests/test_shuffle_traits.py` | The tags a shuffle reads, in how many queries, and how long the button takes with 10,000 songs |
 | `tests/test_player_bar.py` | The shuffle and repeat buttons, their keys, and Play and Shuffle on every page, in the real window |
 | `tests/test_queue_panel.py` | The queue page's headings and the gaps they lie in, frame by frame: while songs play, scroll, move and are dragged. A selection across a gap, the last line, and Clear |
 | `tests/test_queue_removal.py`, `tests/test_queue_dismiss.py` | Removal paths and what happens to selection |

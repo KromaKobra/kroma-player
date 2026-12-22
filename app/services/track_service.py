@@ -28,6 +28,7 @@ from app.models.track import Album, Artist, Genre, Track
 # first. Kept with the id store because it reads ids by kind; imported here
 # so both halves are applied in one place.
 from app.plugins import external_ids
+from app.queue.order import Traits
 from app.repositories.track_repository import TrackRepository
 from app.repositories.album_repository import AlbumRepository
 from app.repositories.artist_repository import ArtistRepository
@@ -150,6 +151,18 @@ class TrackService:
     def existing_ids(self, ids: Iterable[int]) -> Set[int]:
         """Which of *ids* are still in the library. Reads no track data."""
         return self.track_repo.existing_ids(ids)
+
+    def song_traits(self, ids: Iterable[int]) -> Dict[int, Traits]:
+        """What a shuffle goes by to spread songs out, for the *ids* that exist.
+
+        From the tags alone. Nothing here knows what anybody has listened to.
+        """
+        return {
+            track_id: Traits(
+                track_id, row.artist_ids, row.album_ids,
+                recording_of(row.title, row.artists, row.duration_seconds))
+            for track_id, row in self.track_repo.fetch_likeness(ids).items()
+        }
 
     def get_track_by_id(self, track_id: int) -> Optional[Track]:
         """Fetch a track by ID."""

@@ -1046,6 +1046,29 @@ def test_shutdown_puts_the_queue_in_the_session_and_the_volume_in_the_settings(r
     assert "queue_track_ids" not in settings["app"]
 
 
+def test_a_shuffle_of_the_library_spreads_out_its_artists(registry):
+    """The queue is told who the songs are by, not only able to be."""
+    manager = registry.get_service("queue_manager")
+    queue = registry.get_service("queue_view_model")
+    session = registry.get_service("db_session")
+    by = {track.id: track.artists[0].id for track in session.query(Track) if track.artists}
+    was = manager.shuffle
+
+    together = 0
+    try:
+        for _ in range(10):
+            manager.play_collection([{"id": i, "sourceType": "library"} for i in by], shuffle=True)
+            order = [by[e["id"]] for e in manager.queue_entries()]
+            together += sum(a == b for a, b in zip(order, order[1:]))
+    finally:
+        manager.set_queue([])
+        manager.set_shuffle(was)
+        queue.notify_reset()
+
+    assert len(set(by.values())) == 5
+    assert together / 10 < len(by) / 5 * 0.7, "one pair in five would be chance"
+
+
 def test_qml_can_set_the_switch_or_leave_it(registry):
     """``null`` has to arrive as "leave it alone", and not as off."""
     from PySide6.QtQml import QQmlEngine, QQmlExpression

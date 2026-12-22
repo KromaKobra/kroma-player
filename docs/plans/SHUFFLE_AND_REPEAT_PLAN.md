@@ -1,6 +1,6 @@
 # Shuffle and repeat
 
-> **Status: built, apart from better shuffle and Autoplay (2026-12-22).** Where this page says "today", it means before the work began. What is left is in [the migration plan](SHUFFLE_AND_REPEAT_MIGRATION_PLAN.md).
+> **Status: built, apart from Autoplay (2026-12-22).** Where this page says "today", it means before the work began. What is left is in [the migration plan](SHUFFLE_AND_REPEAT_MIGRATION_PLAN.md).
 
 Read this if you are deciding how shuffle and repeat should work in Kroma Player, or building them.
 

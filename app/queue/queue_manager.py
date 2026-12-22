@@ -51,17 +51,20 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 from random import Random
-from typing import Iterable, Optional
+from typing import Callable, Iterable, Iterator, Mapping, Optional
 
 from app.queue import snapshot as snapshots
 from app.queue.entries import saved_entry, shared_source
-from app.queue.order import mix
+from app.queue.order import COPY_GAP, Traits, mix
 
 
 # Default cap for history. Overridable per-instance so a setting can drive it.
 DEFAULT_MAX_HISTORY = 100
 
 REPEAT_MODES = ("off", "all", "one")
+
+# Given track ids, what the mix goes by for each. Tracks nobody knows are left out.
+ReadTraits = Callable[[Iterable[int]], Mapping[int, Traits]]
 
 
 @dataclass
@@ -118,7 +121,8 @@ class QueueManager:
     """
 
     def __init__(self, max_history: int = DEFAULT_MAX_HISTORY,
-                 rng: Optional[Random] = None) -> None:
+                 rng: Optional[Random] = None,
+                 read_traits: Optional[ReadTraits] = None) -> None:
         # What is shown, in order.
         self._current: Optional[dict] = None
         self._up_next: list[dict] = []
@@ -144,6 +148,10 @@ class QueueManager:
         self._shuffle: bool = False
         self._repeat: str = "off"
         self._rng = rng if rng is not None else Random()
+        # What the mix goes by, by track id. Read the first time a collection is
+        # mixed and kept until it ends, so the button can be pressed repeatedly.
+        self._read_traits: ReadTraits = read_traits or (lambda _ids: {})
+        self._traits: dict[int, Traits] = {}
 
         # Whether row 0 is the track the player has open. Not so after a
         # restart, when the queue is back and nothing is loaded. The player says.
@@ -305,6 +313,7 @@ class QueueManager:
         self._next_position = len(songs)
         self._hand_built = hand_built
         self._source = shared_source(songs)
+        self._traits = {}
 
     def _clear(self) -> None:
         self._begin([], hand_built=False)
@@ -355,7 +364,7 @@ class QueueManager:
             return False
         return True
 
-    def _move_on(self, last_id: int) -> bool:
+    def _move_on(self) -> bool:
         """Seat what comes next, going round again if repeat says so.
 
         True when that took a new pass, which is a list nobody has seen yet.
@@ -363,7 +372,7 @@ class QueueManager:
         if self._seat_next():
             return False
         if self._repeat != "off" and self._order:
-            self._start_pass(last_id)
+            self._start_pass()
             return True
         self._clear()
         return False
@@ -376,7 +385,7 @@ class QueueManager:
         """
         self._resume = self._unshuffled.index(entry["position"]) + 1
 
-    def _start_pass(self, last_id: int) -> None:
+    def _start_pass(self) -> None:
         """Go round again, from the collection's own order and not the last mix."""
         self._pass += 1
         self._heard = set()
@@ -390,9 +399,40 @@ class QueueManager:
                 entry["via"] = "context"
         order = self._order
         if self._shuffle:
-            order = mix(order, self._rng, lambda p: self._songs[p]["id"] == last_id)
+            order = self._mix(order)
         self._rest = [self._songs[p] for p in order]
         self._seat_next()
+
+    def _mix(self, positions: Iterable[int], *coming: dict) -> Iterator[int]:
+        """Put songs of the collection in a random order.
+
+        *coming* is what plays before the first of them does, after everything
+        in history. An order that is fine by itself can still begin with the
+        artist somebody has just been listening to.
+        """
+        before = [*reversed(self._history[:COPY_GAP]), *coming][-COPY_GAP:]
+        self._learn({e["id"] for part in (self._songs.values(), before) for e in part})
+        return mix(positions, self._rng,
+                   lambda position: self._traits[self._songs[position]["id"]],
+                   [self._traits[e["id"]] for e in before])
+
+    def _learn(self, track_ids: set[int]) -> None:
+        """Read what the mix goes by, for the tracks it has not been read for."""
+        wanted = track_ids - self._traits.keys()
+        if not wanted:
+            return
+        found = self._read_traits(wanted)
+        # What every song of the collection has in common says nothing about
+        # them, and would only hurry along the odd one dragged in from outside.
+        # A queue built by hand is not an album, wherever its first song is from.
+        kind = "" if self._hand_built else self._source[0]
+        for track_id in wanted:
+            traits = found.get(track_id, Traits(track_id))
+            if kind == "artist":
+                traits = traits._replace(artists=frozenset())
+            elif kind == "album":
+                traits = traits._replace(albums=frozenset())
+            self._traits[track_id] = traits
 
     def _prune_selection(self) -> None:
         """Drop the selection of rows a wholesale change left behind."""
@@ -548,7 +588,7 @@ class QueueManager:
         self._forget({p for p, e in self._songs.items() if e["id"] in gone})
         if current is not None and self._current is None:
             self.loaded = False
-            self._move_on(current["id"])
+            self._move_on()
         return rows
 
     def remove_from_history(self, index: int) -> Optional[dict]:
@@ -736,7 +776,7 @@ class QueueManager:
             e["position"] for e in [self._current, *self._up_next] if self._is_ours(e)}
         left = [p for p in order if p not in taken]
         if on:
-            left = mix(left, self._rng)
+            left = self._mix(left, self._current, *self._up_next)
         self._rest = [self._songs[p] for p in left]
         self._prune_selection()
         return QueueMutation(queue_reset=True)
@@ -811,12 +851,15 @@ class QueueManager:
             self._release(entry)
 
         self._begin(songs, hand_built=False)
+        # History has it if it counted as heard.
+        last = [] if leaving is None else [leaving]
         if start is None:
-            start = self._rng.randrange(len(songs)) if self._shuffle else 0
+            start = next(self._mix(self._order, *last)) if self._shuffle else 0
         start = max(0, min(int(start), len(songs) - 1))
         order = self._order[start + 1:]
         if self._shuffle:
-            order = mix((p for p in self._order if p != start), self._rng)
+            order = self._mix((p for p in self._order if p != start),
+                              *last, self._songs[start], *kept)
         self._rest = [self._songs[p] for p in [start, *order]]
         self._seat_next()
         self._up_next = kept
@@ -838,9 +881,8 @@ class QueueManager:
         if self._current is None:
             return QueueMutation()
 
-        last_id = self._current["id"]
         _, history_inserted = self._displace_current(listened=True)
-        if self._move_on(last_id):
+        if self._move_on():
             return QueueMutation(queue_reset=True, history_inserted=history_inserted)
         return QueueMutation(
             queue_removed_index=0,

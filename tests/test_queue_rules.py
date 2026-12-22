@@ -4,7 +4,8 @@
 keep what they pass over, barely heard tracks come back. This file covers what
 sits underneath — up next, the rest of the collection, passes, and the two
 switches — first as one example per rule, then as random actions checked after
-every step against a plain list worked out here.
+every step against a plain list worked out here. ``test_shuffle_mix.py`` covers
+the order a shuffle comes up with.
 
 The rules are numbered in ``docs/plans/SHUFFLE_AND_REPEAT_MIGRATION_PLAN.md``.
 """
@@ -19,7 +20,7 @@ import pytest
 
 from app.events.event_bus import EventBus
 from app.queue.entries import saved_entry
-from app.queue.order import mix
+from app.queue.order import Traits
 from app.queue.queue_manager import QueueManager
 from app.viewmodels.queue_view_model import QueueViewModel
 
@@ -47,22 +48,6 @@ def album(count=8, *, start=None, shuffle=False, seed=0) -> QueueManager:
     mgr = QueueManager(rng=Random(seed))
     mgr.play_collection(songs(*range(1, count + 1)), start=start, shuffle=shuffle)
     return mgr
-
-
-# ------------------------------------------------------------------ the mix
-
-
-@pytest.mark.parametrize("seed", SEEDS)
-def test_a_mix_loses_nothing_and_does_not_open_with_what_to_avoid(seed):
-    mixed = mix([1, 1, 2, 3, 4], Random(seed), lambda i: i == 1)
-
-    assert sorted(mixed) == [1, 1, 2, 3, 4]
-    assert mixed[0] != 1
-
-
-def test_a_mix_of_nothing_but_the_song_to_avoid_still_plays():
-    assert mix([1, 1], Random(0), lambda i: i == 1) == [1, 1]
-    assert mix([], Random(0), lambda i: True) == []
 
 
 # ---------------------------------------------------------- adding by hand
@@ -276,6 +261,111 @@ def test_an_unknown_repeat_mode_is_refused():
     with pytest.raises(ValueError):
         mgr.set_repeat("some")
     assert mgr.repeat == "off"
+
+
+# ------------------------------------------------- what the mix goes by
+
+
+def library(artist=None, album=None, asked=None):
+    """What the library says about tracks, noting each time it is asked."""
+    def read(track_ids):
+        if asked is not None:
+            asked.append(set(track_ids))
+        return {i: Traits(i, frozenset([artist(i)] if artist else []),
+                          frozenset([album(i)] if album else [])) for i in track_ids}
+    return read
+
+
+def test_tags_are_read_once_for_each_collection_and_only_to_mix_it():
+    asked = []
+    mgr = QueueManager(rng=Random(0), read_traits=library(asked=asked))
+    mgr.play_collection(songs(*range(1, 9)))
+    mgr.set_repeat("all")
+    assert asked == [], "nothing has been mixed"
+
+    for on in (True, False, True):
+        mgr.set_shuffle(on)
+    for _ in range(20):
+        mgr.advance()
+    assert asked == [set(range(1, 9))]
+
+    mgr.insert_tracks(songs(50), None)
+    mgr.set_shuffle(False)
+    mgr.set_shuffle(True)
+    assert asked[1:] == [{50}], "only the one it had not heard of"
+
+    mgr.play_collection(songs(1, 2, 3), shuffle=True)
+    assert asked[2:] and set.union(*asked[2:]) >= {1, 2, 3}, "tags may have changed since"
+
+
+@pytest.mark.parametrize("listened", [True, False])
+def test_pressing_shuffle_again_starts_with_another_song(listened):
+    """Not even one of five seconds, which history knows nothing about."""
+    for seed in range(100):
+        mgr = album(4, shuffle=True, seed=seed)
+        playing = mgr.current()["id"]
+        mgr.play_collection(songs(1, 2, 3, 4), shuffle=True, listened=listened)
+
+        assert mgr.current()["id"] != playing
+
+
+def test_the_mix_follows_on_from_the_last_song_added_by_hand():
+    """That is what will be playing when the album's turn comes."""
+    same = 0
+    for seed in range(400):
+        mgr = QueueManager(rng=Random(seed), read_traits=library(artist=lambda i: i % 2))
+        mgr.play_collection(songs(*range(2, 22)), start=0)
+        mgr.insert_tracks(songs(51, 53), None)
+        mgr.set_shuffle(True)
+        same += ids(mgr)[3] % 2
+
+    assert same / 400 < 0.35, "half of them would be chance"
+
+
+def test_a_new_pass_follows_on_from_the_end_of_the_last_one():
+    same = 0
+    for seed in range(400):
+        mgr = QueueManager(rng=Random(seed), read_traits=library(artist=lambda i: i % 2))
+        mgr.play_collection(songs(*range(20)), shuffle=True)
+        mgr.set_repeat("all")
+        for _ in range(19):
+            mgr.advance()
+        last = mgr.current()["id"]
+        mgr.advance()
+        same += mgr.current()["id"] % 2 == last % 2
+
+    assert same / 400 < 0.4, "half of them would be chance"
+
+
+@pytest.mark.parametrize("kind", ["artist", "album"])
+def test_what_every_song_shares_does_not_push_the_others_forward(kind):
+    """Playing an artist, all but the one song dragged in are by them."""
+    places = []
+    for seed in range(1500):
+        read = library(**{kind: lambda i: 100 if i == 99 else 7})
+        mgr = QueueManager(rng=Random(seed), read_traits=read)
+        mgr.play_collection([{"id": i, "sourceType": kind, "sourceId": 7} for i in range(1, 32)], start=0)
+        mgr.insert_tracks(songs(99), None)
+        mgr.move_rows([1], 5)
+        assert mgr.part_sizes() == (0, 31), "it did not join them"
+        mgr.set_shuffle(True)
+        places.append(ids(mgr).index(99))
+
+    assert 15.3 < sum(places) / len(places) < 16.7, "16 is the middle"
+
+
+def test_a_queue_built_by_hand_is_spread_out_wherever_its_first_song_is_from():
+    together = 0
+    for seed in range(200):
+        mgr = QueueManager(rng=Random(seed), read_traits=library(artist=lambda i: i // 5))
+        mgr.insert_tracks([{"id": 0, "via": "queued", "sourceType": "artist", "sourceId": 0}], None)
+        mgr.insert_tracks(songs(*range(1, 50)), None)
+        assert mgr.source == ("artist", 0)
+        mgr.set_shuffle(True)
+        order = ids(mgr)
+        together += sum(a // 5 == b // 5 for a, b in zip(order, order[1:]))
+
+    assert together / 200 < 2, "4 would be chance"
 
 
 # ---------------------------------------------------------------- previous

@@ -20,7 +20,7 @@ Relationship to other modules:
 - Used by the library core (app/library) for windowed reads
 - Called by downloader.py when saving new tracks
 """
-from typing import Any, Dict, Iterable, List, Optional, Set
+from typing import Any, Dict, Iterable, List, NamedTuple, Optional, Set
 from sqlalchemy import bindparam, func, select
 from sqlalchemy.orm import Session, joinedload
 from app.library.fields import FIELDS_BY_KEY, SCALAR_FIELDS
@@ -118,6 +118,15 @@ def write_album_positions(session, order: Dict[int, List[int]]) -> None:
         .values(album_position=bindparam("p"))
     )
     session.execute(stmt, rows)
+
+
+class LikenessRow(NamedTuple):
+    """What a track has in common with others. ``artists`` is the joined names."""
+    title: str
+    duration_seconds: int
+    artists: str
+    artist_ids: frozenset[int]
+    album_ids: frozenset[int]
 
 
 class TrackRepository(BaseRepository[Track]):
@@ -522,6 +531,38 @@ class TrackRepository(BaseRepository[Track]):
         out: Set[int] = set()
         for chunk in _chunked(list(dict.fromkeys(ids))):
             out.update(self.session.scalars(select(Track.id).where(Track.id.in_(chunk))))
+        return out
+
+    def fetch_likeness(self, ids: Iterable[int]) -> Dict[int, LikenessRow]:
+        """Return what says that two of *ids* are alike, as a :class:`LikenessRow`.
+
+        Ids no track has are left out. One statement for a whole chunk and no
+        ORM objects, because a shuffle asks about a whole collection at once, and
+        that may be the library.
+        """
+        artists, albums = track_artists_association, track_albums_association
+        stmt = select(
+            Track.id, Track.title, Track.duration_seconds,
+            select(func.group_concat(Artist.name, ", "))
+            .join(artists, artists.c.artist_id == Artist.id)
+            .where(artists.c.track_id == Track.id).scalar_subquery(),
+            select(func.group_concat(artists.c.artist_id))
+            .where(artists.c.track_id == Track.id).scalar_subquery(),
+            select(func.group_concat(albums.c.album_id))
+            .where(albums.c.track_id == Track.id).scalar_subquery(),
+        )
+
+        def id_set(joined: Optional[str]) -> frozenset[int]:
+            return frozenset(map(int, joined.split(","))) if joined else frozenset()
+
+        out: Dict[int, LikenessRow] = {}
+        for chunk in _chunked(list(dict.fromkeys(ids))):
+            for track_id, title, seconds, names, artist_ids, album_ids in self.session.execute(
+                stmt.where(Track.id.in_(chunk))
+            ):
+                out[int(track_id)] = LikenessRow(
+                    title or "", int(seconds or 0), names or "",
+                    id_set(artist_ids), id_set(album_ids))
         return out
 
     def fetch_durations(self, ids: List[int]) -> Dict[int, int]:

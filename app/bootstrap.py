@@ -261,7 +261,8 @@ def create_service_registry() -> ServiceRegistry:
     update_settings = UpdateSettings(settings_store)
     registry.register('update_settings', update_settings)
 
-    queue_manager = QueueManager(max_history=playback_settings.max_history_size)
+    queue_manager = QueueManager(
+        max_history=playback_settings.max_history_size, read_traits=track_service.song_traits)
     registry.register('queue_manager', queue_manager)
 
     # Before the view models are created, so they see the lists on first render.

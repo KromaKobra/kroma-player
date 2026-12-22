@@ -314,7 +314,9 @@ structurally complete before a single field has been read.
 `fetch_durations()`. One per cache tier, each taking a list of ids. Ids are
 chunked at `_ID_CHUNK` (500) because SQLite has a limit on `IN (...)`
 parameters — which is why the test fixture seeds 1 200 tracks, so an ordinary
-full-library fetch exercises the chunking.
+full-library fetch exercises the chunking. `fetch_likeness()` is chunked the same
+way but fills no cache: it reads what a shuffle goes by to tell that two tracks
+are alike.
 
 **Writes** — `create_entry()`, `write_artist_order()`.
 

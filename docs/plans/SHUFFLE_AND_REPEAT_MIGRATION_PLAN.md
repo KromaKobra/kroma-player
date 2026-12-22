@@ -1,6 +1,6 @@
 # Build shuffle and repeat
 
-> **Status: phases 1 to 6 are done (2026-12-22) and can be released together.** Phase 7 is next. Update the table under [The phases](#the-phases) as each one lands.
+> **Status: phases 1 to 7 are done (2026-12-22).** Phases 1 to 6 can be released together, and phase 7 with them or after. Phase 8 is next. Update the table under [The phases](#the-phases) as each one lands.
 
 Read this if you are implementing shuffle, repeat or Autoplay in Kroma Player.
 
@@ -16,7 +16,7 @@ Read this if you are implementing shuffle, repeat or Autoplay in Kroma Player.
 | 4. Queue panel | The queue shows *Up next* and what follows it | Done |
 | 5. Playing from lists | Double-clicking a song plays the album from there | Done |
 | 6. Desktop controls and documentation | Media widgets show both switches | Done |
-| 7. Better shuffle | Artists and albums are spread out | |
+| 7. Better shuffle | Artists and albums are spread out | Done |
 | 8. Autoplay | Music can continue when the queue ends | |
 
 **Release phases 1 to 6 together.** Phases 7 and 8 can each follow in their own release. Every phase leaves the app working, so commit after each one.
@@ -225,15 +225,40 @@ One change to know about: *Play* on a card used to put the album in front of wha
 
 ## 7. Better shuffle
 
+**Done on 2026-12-22.** The mix is `mix()` in `app/queue/order.py`. `QueueManager` gets the tags from `TrackService.song_traits()`.
+
 Replace the plain random mix from phase 1 with one that spreads out artists and albums. The method is step 2 of the shuffle section in [the personalization design](../../design/music-personalization.md), with every song weighted equally.
 
-- Skip artist spacing when playing an artist, and album spacing when playing an album.
+- Skip artist spacing when playing an artist, and album spacing when playing an album. A queue built by hand always gets both, even if its first song came from an artist's page.
 - Read artist and album ids in one query the first time a collection is mixed, and keep them until it ends.
 - It must stay quick enough to press the button repeatedly. Measure it with 10,000 songs.
 
+Three things differ from step 2 as it was written:
+
+- **A song that is turned down comes back soon,** not anywhere in what is left. Drawing again from everything held back an artist with half of a 100-song playlist until about 12 of their songs played in a row at the end. The plain mix ended with 1 or 2.
+- **An artist with over a third of the songs is asked for one song in between,** because two do not fit.
+- **The whole list is spread out,** not only the first 50 songs.
+
+The mix also follows on from what was just heard. *Shuffle* never opens with the song already playing, and two releases of one recording get at least five other songs in between, or fewer in a list of about ten songs or less.
+
+| Songs | Back-to-back by one artist, plain mix | Now |
+| --- | --- | --- |
+| 10 artists with 5 songs each | 4.0 | 1.6 |
+| Library of 1,000 | 27 | 10 |
+| 50, of which 20 by one artist | 7.6 | 4.7 |
+| 100, of which 50 by one artist | 24 | 18 |
+
+With 10,000 songs, pressing the button again takes about 20 ms. Starting a list with shuffle on takes about 105 ms, up from 21 ms, because that is when the tags are read.
+
+**Tests:** `tests/test_shuffle_mix.py` counts over 400 seeds and compares with a plain random order. `tests/test_shuffle_traits.py` covers reading the tags and the time with 10,000 songs. What the queue tells the mix is in `tests/test_queue_rules.py`.
+
 **Done when**
-- [ ] Every song still plays once per pass.
-- [ ] Across many seeds, back-to-back songs by one artist are clearly rarer than with the plain mix.
+- [x] Every song still plays once per pass.
+- [x] Across many seeds, back-to-back songs by one artist are clearly rarer than with the plain mix.
+
+**Good to know for phase 8**
+- `mix(songs, rng, traits, before)` orders any list. Pass the end of the queue as `before`, so the first similar song does not repeat the last artist.
+- It yields songs one at a time, so collect them if you need the whole order.
 
 ## 8. Autoplay
 
