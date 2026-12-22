@@ -17,16 +17,8 @@ Spec: https://specifications.freedesktop.org/mpris-spec/latest/
 
 Deliberate omissions
 --------------------
-``LoopStatus`` and ``Shuffle`` are absent. Kroma's queue has no such modes —
-shuffle is an action that builds a shuffled queue, not a state — and
-``gui/README.md`` states the rule this follows: *a control that
-silently does nothing is worse than no control*. Both properties are optional
-in the spec, and clients grey out the buttons when they are missing, which is
-the honest outcome. See "Adding LoopStatus / Shuffle later" on
-:class:`_PlayerAdaptor` for what to change when the queue grows the modes.
-
-``TrackList`` and ``Playlists`` are not implemented either; ``HasTrackList`` is
-false accordingly.
+``TrackList`` and ``Playlists`` are not implemented; ``HasTrackList`` is false
+accordingly.
 """
 
 from __future__ import annotations
@@ -186,23 +178,6 @@ class _PlayerAdaptor(QDBusAbstractAdaptor):
     Every method delegates to :class:`~app.viewmodels.player_view_model.PlayerViewModel`.
     Note that they arrive on the Qt event loop like any other queued call, so
     they run on the GUI thread and need no extra synchronisation.
-
-    Adding LoopStatus / Shuffle later
-    ---------------------------------
-    When the queue gains repeat and shuffle modes, three edits light them up —
-    no restructuring, because registration and change-notification are already
-    generic over property names:
-
-    1. Add ``LoopStatus = Property(str, getter, setter)`` and
-       ``Shuffle = Property(bool, getter, setter)`` in the marked block below,
-       mapping onto the new view-model properties. LoopStatus is one of
-       ``"None"``, ``"Track"``, ``"Playlist"``; Kroma's repeat-queue is
-       ``"Playlist"``.
-    2. Add their names to the dirty set in ``MprisService`` on whichever notify
-       signal the view model emits for them.
-    3. Nothing else. Introspection picks new properties up from the metaobject,
-       and clients that gate on ``loopSupported`` / ``shuffleSupported`` enable
-       their buttons on their own.
     """
 
     Seeked = Signal("qlonglong")
@@ -211,7 +186,7 @@ class _PlayerAdaptor(QDBusAbstractAdaptor):
         super().__init__(service)
         self._service = service
 
-    # -- read-only properties ------------------------------------------
+    # -- properties ----------------------------------------------------
 
     def _playback_status(self) -> str:
         vm = self._service.player
@@ -246,6 +221,20 @@ class _PlayerAdaptor(QDBusAbstractAdaptor):
         # Both scales are 0.0–1.0, so no conversion; set_volume already clamps.
         self._service.player.set_volume(float(value))
 
+    def _shuffle(self) -> bool:
+        return self._service.player.shuffle
+
+    def _set_shuffle(self, value: bool) -> None:
+        self._service.player.shuffle = bool(value)
+
+    def _loop_status(self) -> str:
+        return mpris_metadata.loop_status(self._service.player.repeatMode)
+
+    def _set_loop_status(self, value: str) -> None:
+        mode = mpris_metadata.repeat_mode(value)
+        if mode is not None:
+            self._service.player.repeatMode = mode
+
     def _can_go_next(self) -> bool:
         return self._service.player.can_go_next
 
@@ -271,16 +260,14 @@ class _PlayerAdaptor(QDBusAbstractAdaptor):
     MinimumRate = Property(float, _minimum_rate)
     MaximumRate = Property(float, _maximum_rate)
     Volume = Property(float, _volume, _set_volume)
+    Shuffle = Property(bool, _shuffle, _set_shuffle)
+    LoopStatus = Property(str, _loop_status, _set_loop_status)
     CanGoNext = Property(bool, _can_go_next)
     CanGoPrevious = Property(bool, _can_go_previous)
     CanPlay = Property(bool, _can_play)
     CanPause = Property(bool, _can_pause)
     CanSeek = Property(bool, _can_seek)
     CanControl = Property(bool, _can_control)
-
-    # --- optional properties: LoopStatus, Shuffle ---
-    # Intentionally absent while the queue has no such modes. See the class
-    # docstring for the three-step recipe to add them.
 
     # -- methods -------------------------------------------------------
 
@@ -492,6 +479,8 @@ class MprisService(QObject):
         vm.can_go_next_changed.connect(lambda: self._mark_dirty(PLAYER_IFACE, "CanGoNext"))
         vm.duration_changed.connect(self._on_duration_changed)
         vm.volume_changed.connect(lambda: self._mark_dirty(PLAYER_IFACE, "Volume"))
+        vm.shuffle_changed.connect(lambda: self._mark_dirty(PLAYER_IFACE, "Shuffle"))
+        vm.repeat_mode_changed.connect(lambda: self._mark_dirty(PLAYER_IFACE, "LoopStatus"))
         vm.seeked.connect(self._on_seeked)
         # position_changed is deliberately not connected. Position is excluded
         # from PropertiesChanged by the spec precisely because it advances

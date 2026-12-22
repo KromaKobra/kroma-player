@@ -1,10 +1,10 @@
 # Shuffle and repeat
 
-> **Status: design agreed (2026-12-21), not built.** The phases for building it are in [the migration plan](SHUFFLE_AND_REPEAT_MIGRATION_PLAN.md).
+> **Status: built, apart from better shuffle and Autoplay (2026-12-22).** Where this page says "today", it means before the work began. What is left is in [the migration plan](SHUFFLE_AND_REPEAT_MIGRATION_PLAN.md).
 
 Read this if you are deciding how shuffle and repeat should work in Kroma Player, or building them.
 
-**Prerequisites:** [Play a track](../architecture/04-workflows/play-a-track.md) · [ADR 0006](../architecture/decisions/0006-mpris-omits-shuffle-and-repeat.md)
+**Prerequisites:** [Play a track](../architecture/04-workflows/play-a-track.md) · [ADR 0018](../architecture/decisions/0018-shuffle-and-repeat-are-modes-the-queue-holds.md)
 
 ## The short version
 

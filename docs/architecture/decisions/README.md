@@ -32,7 +32,7 @@ old one into agreeing with the new code.
 | [0003](0003-separation-runs-in-a-sidecar.md) | Separation runs in a sidecar interpreter | Accepted |
 | [0004](0004-vaults-carry-an-identity.md) | Vaults carry an identity, and a mismatched backup is refused | Accepted |
 | [0005](0005-applicationname-is-frozen.md) | `applicationName` is frozen at `"kord"` | Accepted |
-| [0006](0006-mpris-omits-shuffle-and-repeat.md) | MPRIS deliberately does not advertise shuffle or repeat | Accepted |
+| [0006](0006-mpris-omits-shuffle-and-repeat.md) | MPRIS deliberately does not advertise shuffle or repeat | Superseded by [0018](0018-shuffle-and-repeat-are-modes-the-queue-holds.md) |
 | [0007](0007-pyinstaller-prunes-qt-by-module-family.md) | PyInstaller prunes Qt by module family, and `PySide6-Essentials` is a trap | Accepted |
 | [0008](0008-lyrics-are-mirrored-into-the-database.md) | Lyrics are mirrored into the database, and the file stays the carrier | Accepted |
 | [0009](0009-preferences-and-session-state-are-separate-files.md) | Preferences and session state are separate files, and a GUI keeps none of its own | Accepted |
@@ -44,6 +44,7 @@ old one into agreeing with the new code.
 | [0015](0015-online-features-are-out-of-process-plugins.md) | Online features are out-of-process plugins | Accepted |
 | [0016](0016-activity-history-is-its-own-database.md) | Listening history owns a separate database | Accepted |
 | [0017](0017-kroma-ships-one-interface.md) | Kroma ships one interface, as plain QML | Accepted |
+| [0018](0018-shuffle-and-repeat-are-modes-the-queue-holds.md) | Shuffle and repeat are modes the queue holds, and the desktop shows them | Accepted |
 
 ---
 

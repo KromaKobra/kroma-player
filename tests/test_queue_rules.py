@@ -920,6 +920,21 @@ def test_a_view_that_follows_the_signals_ends_up_right(qt_app, cache, library, s
     assert view.resets == 0, "every one of these can be shown as rows moving"
 
 
+def test_a_drag_does_not_add_the_playing_time_up_again(qt_app, cache, library, monkeypatch):
+    """The songs are the same ones, and a long queue has thousands of them to add up."""
+    vm = QueueViewModel(album(12), EventBus(), cache)
+    total, asked = vm.totalDuration, []
+    monkeypatch.setattr(cache, "durations", asked.append)
+    vm.totalDurationChanged.connect(lambda: vm.totalDuration)
+
+    vm.moveRows([2, 5, 6, 9], 7)
+    assert vm.totalDuration == total and not asked
+
+    monkeypatch.undo()
+    vm.removeAtRows([3])
+    assert vm.totalDuration < total
+
+
 def test_dropping_a_track_twice_says_so_once(qt_app, cache, library):
     vm = QueueViewModel(album(4), EventBus(), cache)
     removed = []

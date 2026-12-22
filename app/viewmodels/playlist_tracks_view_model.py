@@ -244,9 +244,7 @@ class PlaylistTracksViewModel(TrackListModel):
         self.beginMoveRows(
             QModelIndex(), from_index, from_index, QModelIndex(), destination
         )
-        ids = list(self._ids)
-        ids.insert(to_index, ids.pop(from_index))
-        self._set_vectors(ids, ids)
+        self._move_vectors(from_index, to_index)
         self.endMoveRows()
 
     def _persist_order(self) -> None:

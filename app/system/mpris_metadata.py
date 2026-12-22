@@ -27,6 +27,9 @@ PLAYING = "Playing"
 PAUSED = "Paused"
 STOPPED = "Stopped"
 
+# Kroma's repeat modes and what MPRIS calls them.
+_LOOP_STATUS = {"off": "None", "one": "Track", "all": "Playlist"}
+
 
 def to_micros(seconds: float) -> int:
     """Convert seconds to the microseconds MPRIS uses for every time value."""
@@ -70,6 +73,16 @@ def playback_status(is_playing: bool, has_track: bool) -> str:
     if not has_track:
         return STOPPED
     return PLAYING if is_playing else PAUSED
+
+
+def loop_status(repeat_mode: str) -> str:
+    """The MPRIS ``LoopStatus`` for a repeat mode."""
+    return _LOOP_STATUS[repeat_mode]
+
+
+def repeat_mode(loop_status: str) -> str | None:
+    """Inverse of :func:`loop_status`; ``None`` if the spec has no such value."""
+    return next((mode for mode, name in _LOOP_STATUS.items() if name == loop_status), None)
 
 
 def iso_date(yyyymmdd: int | None) -> str | None:

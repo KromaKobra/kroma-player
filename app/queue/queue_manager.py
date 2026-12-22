@@ -30,10 +30,10 @@ with the playing track at row 0. Inside, it has three parts:
   played from.
 
 The collection itself is remembered whole, which is what turning shuffle off
-and repeating both need: each of its songs keeps a fixed *position*, so the
-same track can be in it twice. One run through it is a *pass*. The part of the
-queue a track sits in decides how it behaves, so dragging one across the line
-between two parts changes which rules it follows.
+and repeating both need: each of its songs keeps a fixed *position*, so a queue
+built by hand can hold the same track twice. One run through it is a *pass*. The
+part of the queue a track sits in decides how it behaves, so dragging one across
+the line between two parts changes which rules it follows.
 
 A queue built by hand, with no album behind it, is a collection as well. Then
 there is only the one list, and adding to the queue adds to its end.

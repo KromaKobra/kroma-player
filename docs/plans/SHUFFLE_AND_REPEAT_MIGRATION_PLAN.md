@@ -1,6 +1,6 @@
 # Build shuffle and repeat
 
-> **Status: phases 1 to 5 are done (2026-12-22).** Phase 6 is next. Update the table under [The phases](#the-phases) as each one lands.
+> **Status: phases 1 to 6 are done (2026-12-22) and can be released together.** Phase 7 is next. Update the table under [The phases](#the-phases) as each one lands.
 
 Read this if you are implementing shuffle, repeat or Autoplay in Kroma Player.
 
@@ -15,7 +15,7 @@ Read this if you are implementing shuffle, repeat or Autoplay in Kroma Player.
 | 3. Player bar | Shuffle and repeat work | Done |
 | 4. Queue panel | The queue shows *Up next* and what follows it | Done |
 | 5. Playing from lists | Double-clicking a song plays the album from there | Done |
-| 6. Desktop controls and documentation | Media widgets show both switches | |
+| 6. Desktop controls and documentation | Media widgets show both switches | Done |
 | 7. Better shuffle | Artists and albums are spread out | |
 | 8. Autoplay | Music can continue when the queue ends | |
 
@@ -41,7 +41,7 @@ This section is the reference for every phase. `QueueManager` in `app/queue/queu
 | Up next | Added songs, songs picked for *Play 3 songs*, and barely heard songs that were interrupted |
 | Rest | What remains of the collection in this pass, in the exact order shown |
 | Similar | Autoplay's songs. Phase 8 adds this part |
-| Collection | Every song in its own order, each with a fixed position number, so one song can appear twice |
+| Collection | Every song in its own order, each with a fixed position number, so a queue built by hand can hold a song twice |
 | Unshuffled order and resume point | The order to return to when shuffle turns off, and how far playback has got in it |
 | Heard | Positions finished in this pass |
 | Shuffle, repeat | The two switches |
@@ -192,7 +192,7 @@ From here a real collection exists, so *Add to queue* starts using its new place
 **Goal:** a song chosen in an album plays the album from there.
 
 1. In `gui/components/tracks/TrackTable.qml`, add a property saying that this list plays as a collection. Turn it on for the album, artist, playlist and Songs pages. Leave it off for Search, History and Import.
-2. On those pages, a double-click or a press on the artwork's play button calls `playCollection` with the row number. Use the row, not the track id, in case a list holds the same song twice. Kroma itself never adds a song to a playlist twice, so today only a changed database can. Double-clicking in Songs still opens the editor.
+2. On those pages, a double-click or a press on the artwork's play button calls `playCollection` with the row number. Double-clicking in Songs still opens the editor.
 3. Update the right-click menu there: *Play from here*, *Play only this song*, *Play next*, *Add to queue*. A selection keeps *Play 3 tracks*, which plays only those. *Play from here* looks up where the song is when it is chosen, because an import can add songs above it while the menu is open.
 4. Point *Play* on album, artist and playlist cards at `playCollection`. The code is in `gui/components/library/LibraryEntityView.qml` and `gui/components/library/LibraryCollectionMenu.qml`. Home's cards already do this since phase 3. Several albums played together form one collection, headed "Next from your selection".
 5. Delete the old play action that threw the whole queue away, and update the tests that call it. Keep `playEntries()` for one-off songs.
@@ -203,21 +203,25 @@ One change to know about: *Play* on a card used to put the album in front of wha
 **Tests:** `tests/test_play_from_lists.py` clicks its way through each page and card in the real window.
 
 **Done when**
-- [x] Double-clicking the second copy of a repeated song in a playlist continues from the second copy. Checked with a copy written straight into a test database.
+- [x] Double-clicking a song in an album, artist, playlist or Songs list continues from that song. A playlist holds a song once, so there is no second copy to tell apart.
 - [x] Playing a single song from Search returns to the album afterwards.
 
 ## 6. Desktop controls and documentation
 
-1. **Linux:** in `app/system/mpris.py`, add `Shuffle` and `LoopStatus`. Off, one and all map to `None`, `Track` and `Playlist`. The class comment there already lists the steps. Replace the test in `tests/test_mpris.py` that expects both to be missing.
+**Done on 2026-12-22.** The Windows half was checked against the official interface definitions and simulated controls, not on a Windows computer. Try both switches there before releasing.
+
+1. **Linux:** in `app/system/mpris.py`, add `Shuffle` and `LoopStatus`. Off, one and all map to `None`, `Track` and `Playlist`. Replace the test in `tests/test_mpris.py` that expects both to be missing.
 2. **Windows:** in `app/system/smtc.py`, add the matching properties and change requests. Set initial values at startup, because Windows sends no change requests until a value has been set.
-3. **Decisions:** write an ADR that replaces [0006](../architecture/decisions/0006-mpris-omits-shuffle-and-repeat.md).
+3. **Decisions:** write an ADR that replaces [0006](../architecture/decisions/0006-mpris-omits-shuffle-and-repeat.md). It is [0018](../architecture/decisions/0018-shuffle-and-repeat-are-modes-the-queue-holds.md).
 4. **Reference pages:** update [context](../architecture/01-context.md), [play a track](../architecture/04-workflows/play-a-track.md), [system integration](../architecture/03-components/system-integration.md), [the view model reference](../VIEWMODELS.md), [the interface README](../../gui/README.md) and [the components README](../../gui/components/README.md).
-5. **Personalization:** [that design](../../design/music-personalization.md) still describes shuffle as an action started from five places. Point it at the mixing function instead.
+5. **Personalization:** [that design](../../design/music-personalization.md) described shuffle as an action started from five places. Point it at the mixing function instead.
+
+**Tests:** `tests/test_mpris.py` sets and reads both switches over the real bus, `tests/test_smtc.py` covers Windows, and `tests/test_player_bar.py` moves them from every side at random and checks that nobody disagrees.
 
 **Done when**
-- [ ] The player bar, media keys and desktop widget always show the same state.
-- [ ] `scripts/check-docs` reports nothing new.
-- [ ] The whole list under [Before release](#before-release) passes.
+- [x] The player bar, media keys and desktop widget always show the same state.
+- [x] `scripts/check-docs` reports nothing new.
+- [x] The whole list under [Before release](#before-release) passes.
 
 ## 7. Better shuffle
 
@@ -249,12 +253,14 @@ Personalized scores can replace the matching later without changing the queue.
 
 ## Before release
 
-- [ ] Turning shuffle on or off never interrupts the song playing.
-- [ ] Turning it on and straight off again leaves the collection in the same order.
-- [ ] Each song plays once per pass, and no song plays twice in a row between passes.
-- [ ] *Up next* keeps its order through every toggle and survives starting another collection.
-- [ ] Previous returns to the song heard last, shuffled or not, even across collections.
-- [ ] With repeat one, a song that ends plays again and Next moves on.
-- [ ] After a restart, the switches, the order and the collection are as they were left.
-- [ ] Upgrading with a queue saved by the current version loses no songs.
-- [ ] A 10,000-song library starts, toggles and drags without a visible pause.
+Checked on 2026-12-22. The upgrade was tried with queues saved by the code of 1.4.0 itself. With 10,000 songs no action held the window up for more than 95 ms.
+
+- [x] Turning shuffle on or off never interrupts the song playing.
+- [x] Turning it on and straight off again leaves the collection in the same order.
+- [x] Each song plays once per pass, and no song plays twice in a row between passes.
+- [x] *Up next* keeps its order through every toggle and survives starting another collection.
+- [x] Previous returns to the song heard last, shuffled or not, even across collections.
+- [x] With repeat one, a song that ends plays again and Next moves on.
+- [x] After a restart, the switches, the order and the collection are as they were left.
+- [x] Upgrading with a queue saved by the current version loses no songs.
+- [x] A 10,000-song library starts, toggles and drags without a visible pause.

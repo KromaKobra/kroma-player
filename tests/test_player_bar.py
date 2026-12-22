@@ -128,6 +128,62 @@ def test_the_buttons_follow_a_change_made_elsewhere(bar):
     assert bar.says(bar.shuffle) == ("Shuffle is on", True)
 
 
+def test_the_desktop_and_the_bar_never_disagree(bar, monkeypatch):
+    """Whoever moves a switch: the bar, a desktop widget, Windows or a page.
+
+    The widget is taken at what it was last told, because that is all it goes by.
+    """
+    from random import Random
+    from types import SimpleNamespace
+    from unittest.mock import Mock
+
+    from app.system import smtc
+    from app.system.mpris import MprisService, MprisUnavailable
+
+    widget = {"Shuffle": False, "LoopStatus": "None"}
+    linux = MprisService(bar.player)
+    linux._emit_properties_changed = lambda _, changed: widget.update(changed)
+    try:
+        linux.start()
+    except MprisUnavailable as reason:
+        pytest.skip(str(reason))
+    media, controls = Mock(), Mock()
+    media.MediaPlaybackAutoRepeatMode = SimpleNamespace(NONE="None", TRACK="Track", LIST="Playlist")
+    monkeypatch.setattr(smtc, "_open_controls", lambda window: (media, controls))
+    windows = smtc.SmtcService(bar.player, bar.queue, Mock())
+    windows.start(object())
+
+    rng = Random(6)
+    album = [{"id": i} for i in range(1, 5)]
+    moves = [
+        lambda: _click(bar.window, bar.shuffle),
+        lambda: _click(bar.window, bar.repeat),
+        lambda: linux._player_adaptor.setProperty("Shuffle", rng.random() < 0.5),
+        lambda: linux._player_adaptor.setProperty("LoopStatus", rng.choice(["None", "Track", "Playlist"])),
+        lambda: windows._shuffle.emit(rng.random() < 0.5),
+        lambda: windows._repeat.emit(rng.choice(["NONE", "TRACK", "LIST"])),
+        lambda: bar.player.playCollection(album, -1, rng.choice([True, False, None])),
+        bar.player.next,
+    ]
+    loop_status = {"Repeat is off": "None", "Repeat is on": "Playlist",
+                   "Repeating this song": "Track"}
+    seen = set()
+    try:
+        for _ in range(80):
+            rng.choice(moves)()
+            bar.qt_app.processEvents()
+            while linux._flush_timer.isActive():
+                bar.qt_app.processEvents()
+            shown = bar.says(bar.shuffle)[1], loop_status[bar.says(bar.repeat)[0]]
+            assert (widget["Shuffle"], widget["LoopStatus"]) == shown
+            assert (controls.shuffle_enabled, controls.auto_repeat_mode) == shown
+            seen.add(shown)
+    finally:
+        linux.stop()
+        windows.stop()
+    assert len(seen) == 6, "every combination came up"
+
+
 def test_both_work_with_nothing_playing(bar):
     bar.player.stop_player()
     bar.queue.clearAll()

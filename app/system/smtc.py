@@ -15,6 +15,9 @@ from app.system import MediaControlsUnavailable
 
 logger = logging.getLogger(__name__)
 
+# Kroma's repeat modes and the names of MediaPlaybackAutoRepeatMode.
+_AUTO_REPEAT = {"off": "NONE", "one": "TRACK", "all": "LIST"}
+
 
 def _open_controls(window):
     # The desktop API needs an HWND. GetForCurrentView is for UWP apps.
@@ -54,6 +57,8 @@ class SmtcService(QObject):
 
     _button = Signal(str)
     _seek = Signal(object, float)
+    _shuffle = Signal(bool)
+    _repeat = Signal(str)
     _art_ready = Signal(str, object)
 
     def __init__(self, player, queue, cover_store):
@@ -69,6 +74,8 @@ class SmtcService(QObject):
         self._timer.timeout.connect(self._update_timeline)
         self._button.connect(self._on_button, Qt.ConnectionType.QueuedConnection)
         self._seek.connect(self._on_seek, Qt.ConnectionType.QueuedConnection)
+        self._shuffle.connect(self._on_shuffle, Qt.ConnectionType.QueuedConnection)
+        self._repeat.connect(self._on_repeat, Qt.ConnectionType.QueuedConnection)
         self._art_ready.connect(self._set_art, Qt.ConnectionType.QueuedConnection)
 
     def start(self, window) -> None:
@@ -84,6 +91,10 @@ class SmtcService(QObject):
             self._cleanup.callback(controls.remove_button_pressed, token)
             token = controls.add_playback_position_change_requested(self._position_requested)
             self._cleanup.callback(controls.remove_playback_position_change_requested, token)
+            token = controls.add_shuffle_enabled_change_requested(self._shuffle_requested)
+            self._cleanup.callback(controls.remove_shuffle_enabled_change_requested, token)
+            token = controls.add_auto_repeat_mode_change_requested(self._repeat_requested)
+            self._cleanup.callback(controls.remove_auto_repeat_mode_change_requested, token)
 
             vm = self._player
             for signal, slot in (
@@ -93,9 +104,13 @@ class SmtcService(QObject):
                 (vm.seeked, self._update_timeline),
                 (self._queue.countChanged, self._update_buttons),
                 (vm.can_go_next_changed, self._update_buttons),
+                (vm.shuffle_changed, self._update_modes),
+                (vm.repeat_mode_changed, self._update_modes),
             ):
                 self._cleanup.callback(QObject.disconnect, signal.connect(slot))
             self._update_track()
+            # Windows asks for no change to a value that was never set.
+            self._update_modes()
         except Exception as exc:
             self.stop()
             raise MediaControlsUnavailable(f"SMTC registration failed: {exc}") from exc
@@ -114,6 +129,12 @@ class SmtcService(QObject):
 
     def _position_requested(self, sender, args):
         self._seek.emit(self._track_id, args.requested_playback_position.total_seconds())
+
+    def _shuffle_requested(self, sender, args):
+        self._shuffle.emit(args.requested_shuffle_enabled)
+
+    def _repeat_requested(self, sender, args):
+        self._repeat.emit(args.requested_auto_repeat_mode.name)
 
     @Slot(str)
     def _on_button(self, button):
@@ -138,6 +159,29 @@ class SmtcService(QObject):
             return
         if 0 <= seconds <= (vm.duration or 0.0):
             vm.seek(seconds)
+
+    @Slot(bool)
+    def _on_shuffle(self, enabled):
+        if self._controls is not None:
+            self._player.shuffle = enabled
+
+    @Slot(str)
+    def _on_repeat(self, name):
+        if self._controls is None:
+            return
+        for mode, windows_name in _AUTO_REPEAT.items():
+            if windows_name == name:
+                self._player.repeatMode = mode
+
+    @Slot()
+    def _update_modes(self):
+        vm = self._player
+        try:
+            self._controls.shuffle_enabled = vm.shuffle
+            self._controls.auto_repeat_mode = getattr(
+                self._media.MediaPlaybackAutoRepeatMode, _AUTO_REPEAT[vm.repeatMode])
+        except Exception:
+            logger.debug("Could not update SMTC shuffle and repeat", exc_info=True)
 
     @Slot()
     def _update_buttons(self):

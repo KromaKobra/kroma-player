@@ -210,7 +210,6 @@ Three things make that safe, and all three are in
 |---|---|
 | Swappable interfaces | There is one, Nocturne, and it ships with the application. It is themed and rearranged from inside, not replaced ([ADR 0017](decisions/0017-kroma-ships-one-interface.md)) |
 | Any server, account or sync service | The library is a folder. Portability is achieved by copying it, and backup is a file diff |
-| Shuffle and repeat *modes* | Shuffle is an action that builds a shuffled queue, not a state. MPRIS therefore does not advertise `LoopStatus` or `Shuffle`, and clients grey those buttons out — see `app/system/mpris.py` |
 | Online code in the core | Every online feature is a plugin, in its own process, and none of it ships with Kroma — so a plain install has none of it, and a plugin's upstream can change without a Kroma release ([ADR 0015](decisions/0015-online-features-are-out-of-process-plugins.md)) |
 | In-process plugins | A plugin that crashes, hangs or prints to stdout would take the application with it. A process boundary makes that the plugin's problem |
 | Bundled ffmpeg, plugin programs or PyTorch | Ordinary programs a user installs once, and a plugin's may need updating faster than any release; PyTorch depends on the user's accelerator and pinning one build would be wrong for most people |

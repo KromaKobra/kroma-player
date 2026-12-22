@@ -551,13 +551,15 @@ and leaves its selected accent preset available as the fallback.
 Play slots take lists, so a multi-row selection is one call.
 
 `playCollection` takes all three arguments. `start` is a row of `entries`, not a
-track id, because a list may hold a track twice; `-1` means the top, or
-anywhere when shuffle is on. `shuffle` is `true` or `false` to set the switch and
+track id; `-1` means the top, or anywhere when shuffle is on. `shuffle` is `true` or `false` to set the switch and
 `null` to leave it. So a Play button passes `-1, false`, a Shuffle button
 `-1, true`, a double-click on a row `row, null`, and *Play* on an album card
 `-1, null`. The track at `start` is recorded as chosen (`via` is `"direct"`) and the
 others as having come with it (`"context"`). Pass the whole list and let
 it do the shuffling: it needs the real order to go back to.
+
+The desktop's media controls read and write `shuffle` and `repeatMode` too, so
+either can change without a click in the window.
 
 With `repeatMode` `"one"`, a track that ends plays again and counts as a new play.
 `next()` still moves on.

@@ -478,6 +478,16 @@ class TrackListModel(QAbstractListModel):
         # the count moving, and the total still changes.
         self._invalidate_total_duration()
 
+    def _move_vectors(self, src: int, dst: int) -> None:
+        """Carry one row from *src* to *dst*, inside ``beginMoveRows``.
+
+        Not ``_set_vectors``, which copies the whole list and has the playing
+        time added up again. A drag of many rows is this many times over, and
+        the tracks in the list are still the same ones.
+        """
+        for vector in (self._ids, self._uids):
+            vector.insert(dst, vector.pop(src))
+
     def track_ids(self) -> list[int]:
         return list(self._ids)
 

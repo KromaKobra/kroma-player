@@ -152,8 +152,8 @@ that is on has the accent colour and a dot, because the accent comes from the
 cover and is sometimes too faint to tell by itself. How the two should behave is
 in [the plan](../docs/plans/SHUFFLE_AND_REPEAT_PLAN.md).
 
-The system media widget still greys both out: `app/system/mpris.py` leaves
-`Shuffle` and `LoopStatus` out, and documents what to add.
+The desktop's media widget shows and sets the same two switches, so either can
+change without a click in the window. Bind to them and keep no copy.
 
 **The window is frameless.** Nocturne draws its own title bar so it can be part
 of the layout. Dragging, double-click-to-maximise, and all eight resize edges

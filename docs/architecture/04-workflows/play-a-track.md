@@ -316,13 +316,17 @@ rules untrue somewhere, it belongs in `_displace_current()`, not in a caller.**
 
 ### Add a playback mode (shuffle, repeat)
 
-Both are in the app: the state is in `QueueManager`, the switches are on
-`PlayerViewModel`, and the buttons are in `gui/components/playback/PlayerBar.qml`.
-The desktop's media controls do not have them yet. That is `LoopStatus`/`Shuffle`
-on `_PlayerAdaptor`, and
-[ADR 0006](../decisions/0006-mpris-omits-shuffle-and-repeat.md) describes exactly
-what to add. [The migration plan](../../plans/SHUFFLE_AND_REPEAT_MIGRATION_PLAN.md)
-says what else is left.
+Shuffle and repeat show the way, one layer at a time:
+
+1. `QueueManager` holds the state and decides what it means for the queue.
+2. `PlaybackSettings` saves it.
+3. `PlayerViewModel` offers it as a property with its own notify signal.
+4. Each control reads and writes that property: the buttons in
+   `gui/components/playback/PlayerBar.qml`, `Shuffle` and `LoopStatus` on
+   `_PlayerAdaptor`, and `_update_modes()` in `app/system/smtc.py`.
+
+[ADR 0018](../decisions/0018-shuffle-and-repeat-are-modes-the-queue-holds.md)
+says why the queue holds it.
 
 ### Change what "listened" means
 

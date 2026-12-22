@@ -327,9 +327,13 @@ changes are about tracks the list does not hold.
 ### Total duration
 
 `TrackListModel` caches the summed duration of its id vector and invalidates it
-whenever the vector changes — unconditionally, because a queue edit can swap one
-track for another without the count moving and the total still changes. Read
-through `_invalidate_total_duration()`.
+whenever the vector changes — even if the count does not, because a queue edit can
+swap one track for another and the total still changes. Read through
+`_invalidate_total_duration()`.
+
+Moving rows is the exception. `_move_vectors()` keeps the total, because the
+tracks are the same ones. A drag is one move per row, so adding it up each time
+froze the window for a second when 200 songs were dragged in a queue of 10,000.
 
 Durations are deliberately **not** stored in the row cache. `TrackRowCache.durations()`
 goes straight to the repository, because list totals read every id in a list at

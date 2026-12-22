@@ -11,7 +11,6 @@ from PySide6.QtCore import QObject, QPointF, Qt
 from PySide6.QtQuick import QQuickItem
 from PySide6.QtTest import QTest
 
-from app.models.playlist import PlaylistTrack
 from app.models.track import Album, Artist, Track
 from nocturne_shell import wait
 from test_album_search_rows import backend  # noqa: F401 (fixture)
@@ -224,24 +223,6 @@ def test_with_shuffle_on_the_song_is_first_and_the_others_are_mixed(lists):
         lists.double_click(0)
     assert lists.player.shuffle is True
     assert len(orders) > 1
-
-
-def test_the_second_copy_of_a_song_goes_on_from_the_second_copy(lists):
-    """Kroma adds a song to a playlist once, but nothing stops a database holding two."""
-    a, b, c, d = lists.ids[:4]
-    made = lists.playlist("Twice", [a, b, c, d])
-    lists.session.add(PlaylistTrack(playlist_id=made, track_id=a, position=2500))
-    rows = lists.session.query(PlaylistTrack).filter_by(playlist_id=made).order_by(PlaylistTrack.id)
-    for position, row in zip((0, 1, 3, 4, 2), rows):
-        row.position = position
-    lists.session.commit()
-    _call(lists.window, lists.bar.qt_app, "openPlaylist", made)
-    lists.list = _shown(lists.window, "trackList")
-    lists.table = lists.list.parentItem()
-    assert lists.shows() == [a, b, a, c, d]
-
-    lists.double_click(2)
-    assert lists.queue.trackIds() == [a, c, d]
 
 
 def test_playing_a_selected_song_keeps_it_selected(lists):

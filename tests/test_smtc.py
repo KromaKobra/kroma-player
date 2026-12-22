@@ -40,6 +40,7 @@ def rig(qt_app, monkeypatch, cache):
     media = SimpleNamespace(
         MediaPlaybackStatus=SimpleNamespace(PLAYING="playing", PAUSED="paused", STOPPED="stopped"),
         MediaPlaybackType=SimpleNamespace(MUSIC="music"),
+        MediaPlaybackAutoRepeatMode=SimpleNamespace(NONE="none", TRACK="track", LIST="list"),
         SystemMediaTransportControlsTimelineProperties=SimpleNamespace,
     )
     controls = Mock()
@@ -49,6 +50,15 @@ def rig(qt_app, monkeypatch, cache):
     button = controls.add_button_pressed.call_args.args[0]
     seek = controls.add_playback_position_change_requested.call_args.args[0]
 
+    shuffle = controls.add_shuffle_enabled_change_requested.call_args.args[0]
+    repeat = controls.add_auto_repeat_mode_change_requested.call_args.args[0]
+
+    def ask_shuffle(on):
+        shuffle(None, SimpleNamespace(requested_shuffle_enabled=on))
+
+    def ask_repeat(name):
+        repeat(None, SimpleNamespace(requested_auto_repeat_mode=SimpleNamespace(name=name)))
+
     def press(name):
         button(None, SimpleNamespace(button=SimpleNamespace(name=name)))
 
@@ -56,7 +66,8 @@ def rig(qt_app, monkeypatch, cache):
         seek(None, SimpleNamespace(requested_playback_position=timedelta(seconds=seconds)))
 
     yield SimpleNamespace(service=service, player=player, queue=queue, controls=controls, tracks=tracks,
-                          press=press, scrub=scrub, display=controls.display_updater)
+                          press=press, scrub=scrub, ask_shuffle=ask_shuffle, ask_repeat=ask_repeat,
+                          display=controls.display_updater)
     service.stop()
 
 
@@ -106,6 +117,46 @@ def test_repeat_refreshes_next_without_switching_tracks(rig):
     assert rig.controls.is_next_enabled
 
 
+def test_shuffle_and_repeat_are_shown_from_the_start(rig):
+    """Windows asks for no change to a value the app has never set."""
+    c = rig.controls
+    assert c.shuffle_enabled is False and c.auto_repeat_mode == "none"
+    rig.service.stop()
+    rig.player.shuffle = True
+    rig.player.repeatMode = "one"
+    assert c.shuffle_enabled is False and c.auto_repeat_mode == "none"
+    rig.service.start(object())
+    assert c.shuffle_enabled is True and c.auto_repeat_mode == "track"
+
+
+def test_shuffle_and_repeat_asked_for_by_windows_use_the_player_on_the_qt_thread(qt_app, rig):
+    c = rig.controls
+
+    def ask(function, value):
+        worker = Thread(target=function, args=(value,))
+        worker.start()
+        worker.join()
+
+    ask(rig.ask_shuffle, True)
+    assert not rig.player.shuffle
+    qt_app.processEvents()
+    assert rig.player.shuffle and c.shuffle_enabled is True
+    for name, mode in (("LIST", "all"), ("TRACK", "one"), ("NONE", "off")):
+        ask(rig.ask_repeat, name)
+        qt_app.processEvents()
+        assert rig.player.repeatMode == mode and c.auto_repeat_mode == name.lower()
+
+
+def test_shuffle_and_repeat_changed_in_the_app_reach_windows(rig):
+    rig.player.toggleShuffle()
+    assert rig.controls.shuffle_enabled is True
+    seen = []
+    for _ in range(3):
+        rig.player.cycleRepeatMode()
+        seen.append(rig.controls.auto_repeat_mode)
+    assert seen == ["list", "track", "none"]
+
+
 def test_seek_updates_timeline_and_ignores_invalid_or_stale_requests(qt_app, rig):
     rig.player.play()
     rig.scrub(12.25)
@@ -133,14 +184,21 @@ def test_artwork_cannot_follow_a_skip(qt_app, rig):
 
 def test_stop_unsubscribes_and_drops_pending_commands(qt_app, rig):
     rig.press("PLAY")
+    rig.ask_shuffle(True)
+    rig.ask_repeat("LIST")
     rig.service.stop()
     rig.service.stop()
     qt_app.processEvents()
     assert not rig.player.has_current_track
+    assert not rig.player.shuffle and rig.player.repeatMode == "off"
     c = rig.controls
     c.remove_button_pressed.assert_called_once_with(c.add_button_pressed.return_value)
     c.remove_playback_position_change_requested.assert_called_once_with(
         c.add_playback_position_change_requested.return_value)
+    c.remove_shuffle_enabled_change_requested.assert_called_once_with(
+        c.add_shuffle_enabled_change_requested.return_value)
+    c.remove_auto_repeat_mode_change_requested.assert_called_once_with(
+        c.add_auto_repeat_mode_change_requested.return_value)
     rig.player.play()
     assert not c.is_enabled and c.playback_status == "stopped"
 
@@ -149,8 +207,10 @@ def test_partial_registration_is_rolled_back(rig):
     rig.service.stop()
     c = rig.controls
     c.reset_mock()
-    c.add_playback_position_change_requested.side_effect = OSError("unavailable")
+    c.add_auto_repeat_mode_change_requested.side_effect = OSError("unavailable")
     with pytest.raises(MediaControlsUnavailable):
         rig.service.start(object())
     c.remove_button_pressed.assert_called_once()
+    c.remove_playback_position_change_requested.assert_called_once()
+    c.remove_shuffle_enabled_change_requested.assert_called_once()
     assert not c.is_enabled

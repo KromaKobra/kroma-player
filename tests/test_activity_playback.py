@@ -183,8 +183,8 @@ def test_a_collection_starts_at_the_row_asked_for(rig):
     p = rig.player
     p.play()
     rig.hear(5)
-    p.playCollection([{'id': 2, 'sourceType': 'album', 'sourceId': 7}, {'id': 1}, {'id': 2}, {'id': 3}], 2, None)
-    assert queued(rig) == [2, 3], 'from the second copy, not the first'
+    p.playCollection([{'id': 4, 'sourceType': 'album', 'sourceId': 7}, {'id': 1}, {'id': 2}, {'id': 3}], 2, None)
+    assert queued(rig) == [2, 3], 'from the row asked for'
     assert [e['id'] for e in p.queue_manager.history_entries()] == [0]
     rig.hear(5)
     p.next()

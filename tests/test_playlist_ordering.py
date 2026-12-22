@@ -101,6 +101,16 @@ def test_reordering_is_not_a_reset(playlist):
     assert vm.trackIds() == [ids[0], ids[5], ids[1], ids[2], ids[3], ids[4], ids[6], ids[7]]
 
 
+def test_reordering_does_not_add_the_playing_time_up_again(playlist):
+    vm, *_ = playlist
+    total, asked = vm.totalDuration, []
+    vm.totalDurationChanged.connect(lambda: asked.append(vm.totalDuration))
+
+    vm.moveRows([1, 5, 6], 2)
+
+    assert vm.totalDuration == total and not asked
+
+
 def test_the_models_own_write_does_not_come_back_around(playlist):
     """The guard that lets the brackets exist.
 
@@ -126,6 +136,19 @@ def test_another_writer_still_reaches_the_open_playlist(playlist):
     service.remove_tracks(pid, [ids[4]])
 
     assert vm.trackIds() == ids[:4] + ids[5:], "an outside removal was ignored"
+
+
+# ---------------------------------------------------------------- one copy each
+
+
+def test_a_playlist_holds_a_song_once(playlist):
+    vm, service, repo, pid, ids = playlist
+    new = repo.session.query(Track.id).filter(Track.id.not_in(ids)).first()[0]
+
+    assert service.add_track(pid, ids[3]) is False
+    assert service.add_tracks(pid, [ids[0], new, new]) == 1
+
+    assert vm.trackIds() == ids + [new]
 
 
 # ------------------------------------------------------------------- grouping

@@ -9,8 +9,9 @@ Model hierarchy:
 - Playlist: a named, ordered collection of tracks.
 - PlaylistTrack: the ordered join row linking a playlist to one track at a given
   ``position``. This is a first-class table (not a bare association table) because
-  it carries the explicit ordering column and lets the same track appear at a known
-  spot without gap-shuffling tricks.
+  it carries the explicit ordering column and lets a track sit at a known spot
+  without gap-shuffling tricks. A playlist holds a track once:
+  ``PlaylistRepository.add_track`` refuses a second copy.
 
 Design notes:
 - Tracks are referenced by id only. Track metadata always lives on Track — a

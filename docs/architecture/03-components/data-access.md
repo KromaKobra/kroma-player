@@ -112,8 +112,9 @@ column the read paths fell back on `artists.id` — the order the artist joined 
 appear on.
 
 **`playlist_tracks` is a first-class table, not a bare association table**,
-because it carries an explicit `position` and lets the same track sit at a known
-spot without gap-shuffling tricks. New tracks go to `max(position)+1`, removals
+because it carries an explicit `position` and lets a track sit at a known spot
+without gap-shuffling tricks. A playlist holds a track once: `add_track()`
+refuses a second copy. New tracks go to `max(position)+1`, removals
 leave gaps, and `set_order()` renumbers the block densely.
 
 ---

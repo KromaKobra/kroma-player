@@ -184,22 +184,20 @@ class QueueViewModel(TrackListModel):
 
         This cannot lean on ``_pull``: that reads the manager, which is at the
         *end* of the walk, and every step but the last needs the list as that
-        step leaves it. So the vectors are carried along by hand. They must land
+        step leaves it. So the rows are carried along by hand. They must land
         exactly where the manager is — ``tests/test_queue_playback.py`` and
         ``tests/test_queue_rules.py`` are what hold the walk honest.
         """
-        ids, uids = list(self._ids), list(self._uids)
+        count = len(self._ids)
         for src, dst in moves:
             src, dst = int(src), int(dst)
-            if not 0 <= src < len(ids) or not 0 <= dst < len(ids) or src == dst:
+            if not 0 <= src < count or not 0 <= dst < count or src == dst:
                 continue
             # Qt indexes the destination in the list *before* the row is lifted
             # out, so a downward move has to name the slot past its target.
             destination = dst + 1 if dst > src else dst
             self.beginMoveRows(QModelIndex(), src, src, QModelIndex(), destination)
-            ids.insert(dst, ids.pop(src))
-            uids.insert(dst, uids.pop(src))
-            self._set_vectors(ids, uids)
+            self._move_vectors(src, dst)
             self.endMoveRows()
 
     # ------------------------------------------------------------------

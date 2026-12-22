@@ -466,10 +466,9 @@ class PlayerViewModel(QObject):
     def playCollection(self, entries: list, start: int = -1, shuffle=None) -> None:
         """Play an album, a playlist or any other list, in place of the last one.
 
-        ``start`` is the row to begin at. A row and not a track id, because a
-        list may hold the same track twice. -1 is no row in particular:
-        the top, or anywhere when shuffle is on. ``shuffle`` sets the switch,
-        and null leaves it as it is.
+        ``start`` is the row to begin at. -1 is no row in particular: the top,
+        or anywhere when shuffle is on. ``shuffle`` sets the switch, and null
+        leaves it as it is.
 
         Tracks added by hand stay queued. Tracks that have left the library are
         dropped, and if that includes the one at ``start`` the next one after it

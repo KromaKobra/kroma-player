@@ -124,7 +124,7 @@ added by hand. `TrackTable.playAll(shuffled)` and `playFrom(row)` call it with t
 whole list.
 `queueVM.insertNextEntries` and
 `appendEntries` preserve source metadata. `currentSourceType`/`currentSourceId`
-describe the loaded track, including while paused; provenance is session-only.
+describe the loaded track, including while paused; the saved queue keeps both.
 Album collection roles add `totalDuration`, `primaryArtists`, and `releaseDate`;
 artists add `totalDuration`. Durations are seconds. Primary artists are majority
 contributors, falling back to everyone tied for the largest share; release date

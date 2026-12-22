@@ -104,6 +104,24 @@ def test_two_booleans_map_onto_the_three_mpris_states(is_playing, has_track, exp
 
 
 # ----------------------------------------------------------------------
+# LoopStatus
+# ----------------------------------------------------------------------
+
+
+@pytest.mark.parametrize(
+    "repeat_mode,loop_status", [("off", "None"), ("one", "Track"), ("all", "Playlist")]
+)
+def test_each_repeat_mode_has_one_loop_status_and_back(repeat_mode, loop_status):
+    assert mpris_metadata.loop_status(repeat_mode) == loop_status
+    assert mpris_metadata.repeat_mode(loop_status) == repeat_mode
+
+
+@pytest.mark.parametrize("unknown", ["", "none", "all", "Album"])
+def test_a_loop_status_the_spec_does_not_have_is_no_repeat_mode(unknown):
+    assert mpris_metadata.repeat_mode(unknown) is None
+
+
+# ----------------------------------------------------------------------
 # Dates and artists
 # ----------------------------------------------------------------------
 
@@ -291,6 +309,8 @@ def _fake_player_class():
         can_go_next_changed = Signal()
         duration_changed = Signal()
         volume_changed = Signal()
+        shuffle_changed = Signal()
+        repeat_mode_changed = Signal()
         position_changed = Signal()
         seeked = Signal(float)
 
@@ -309,6 +329,8 @@ def _fake_player_class():
             self.volume = 0.5
             self.can_go_next = True
             self.can_go_previous = True
+            self.shuffle = False
+            self.repeatMode = "off"
             # Doubles as its own track service, which is all the service asks of it.
             self.track_service = self
 
@@ -407,21 +429,119 @@ def test_a_second_instance_takes_a_suffixed_name_instead_of_going_invisible(play
         QDBusConnection.disconnectFromBus("kroma-test-squatter")
 
 
-def test_shuffle_and_loopstatus_are_absent_so_clients_disable_those_buttons(service):
-    """Kroma's queue has no such modes. See the note in gui/README.md.
+def test_shuffle_and_repeat_changing_in_the_app_is_announced(service, player, qt_app):
+    sent = []
+    service._emit_properties_changed = lambda iface, changed: sent.append(changed)
 
-    Both properties are optional in the spec, and their absence is what makes a
-    client grey the controls out instead of offering a switch that does nothing.
+    player.shuffle, player.repeatMode = True, "one"
+    player.shuffle_changed.emit()
+    player.repeat_mode_changed.emit()
+    qt_app.processEvents()
+
+    assert sent == [{"Shuffle": True, "LoopStatus": "Track"}]
+
+
+def test_a_loop_status_nobody_knows_changes_nothing(service, player):
+    player.repeatMode = "all"
+    service._player_adaptor.setProperty("LoopStatus", "Album")
+    assert player.repeatMode == "all"
+
+
+@pytest.fixture
+def widget(qt_app, cache, tmp_path):
+    """A desktop widget's view of the real player, over a connection of its own.
+
+    Everything here crosses the bus, so the types and the names are the ones a
+    real widget gets. The player is the one the player bar is bound to.
     """
-    adaptor = service._player_adaptor
-    names = {
-        adaptor.metaObject().property(i).name()
-        for i in range(adaptor.metaObject().propertyOffset(), adaptor.metaObject().propertyCount())
-    }
-    assert "LoopStatus" not in names
-    assert "Shuffle" not in names
-    # The ones that must be there, since their absence would disable real controls.
-    assert {"PlaybackStatus", "Metadata", "Position", "Volume", "CanSeek"} <= names
+    from types import SimpleNamespace
+    from unittest.mock import Mock
+
+    from PySide6.QtCore import SLOT, QObject, Signal, Slot
+    from PySide6.QtDBus import QDBus, QDBusConnection, QDBusMessage
+
+    from app.events.event_bus import EventBus
+    from app.queue.queue_manager import QueueManager
+    from app.system.mpris import OBJECT_PATH, PLAYER_IFACE, PROPERTIES_IFACE, MprisService
+    from app.viewmodels.player_view_model import PlayerViewModel
+    from app.viewmodels.queue_view_model import QueueViewModel
+
+    _session_bus_or_skip()
+
+    class Audio(QObject):
+        playback_state_changed = Signal(bool)
+
+    class Widget(QObject):
+        def __init__(self):
+            super().__init__()
+            self.heard = []
+
+        # Typed, so a message whose signature is off never arrives.
+        @Slot(str, "QVariantMap", "QStringList")
+        def changed(self, interface, properties, invalidated):
+            self.heard.append(properties)
+
+        def ask(self, member, *arguments):
+            message = QDBusMessage.createMethodCall(
+                service.bus_name, OBJECT_PATH, PROPERTIES_IFACE, member)
+            message.setArguments([PLAYER_IFACE, *arguments])
+            reply = connection.call(message, QDBus.CallMode.BlockWithGui, 5000)
+            assert reply.type() != QDBusMessage.MessageType.ErrorMessage, reply.errorMessage()
+            return reply.arguments()
+
+        def get(self, name):
+            return self.ask("Get", name)[0].variant()
+
+    tracks = {i: _StubTrack(id=i, duration_seconds=90.0, cover_hash="") for i in range(1, 6)}
+    events, manager = EventBus(), QueueManager()
+    manager.set_queue([{"id": i} for i in tracks])
+    signals, audio = Audio(), Mock()
+    audio.playback_state_changed = signals.playback_state_changed
+    vm = PlayerViewModel(
+        SimpleNamespace(get_track_by_id=tracks.get,
+                        get_tracks_by_ids=lambda ids: [tracks[i] for i in ids if i in tracks]),
+        manager, audio, events, QueueViewModel(manager, events, cache))
+    service = MprisService(vm)
+    service.start()
+    connection = QDBusConnection.connectToBus(
+        QDBusConnection.BusType.SessionBus, "kroma-test-widget")
+    client = Widget()
+    assert connection.connect(service.bus_name, OBJECT_PATH, PROPERTIES_IFACE,
+                              "PropertiesChanged", client,
+                              SLOT("changed(QString,QVariantMap,QStringList)"))
+    yield SimpleNamespace(player=vm, ask=client.ask, get=client.get, heard=client.heard)
+    service.stop()
+    QDBusConnection.disconnectFromBus("kroma-test-widget")
+
+
+def test_a_desktop_widget_sees_and_sets_shuffle_and_repeat(widget, qt_app):
+    from time import monotonic
+
+    from PySide6.QtDBus import QDBusVariant
+
+    def news():
+        until = monotonic() + 5
+        while not widget.heard and monotonic() < until:
+            qt_app.processEvents()
+        return widget.heard.pop()
+
+    player = widget.player
+    assert widget.get("Shuffle") is False and widget.get("LoopStatus") == "None"
+
+    # Set on the desktop: the player follows, and so does everyone watching it.
+    widget.ask("Set", "Shuffle", QDBusVariant(True))
+    assert player.shuffle and widget.get("Shuffle") is True
+    assert news() == {"Shuffle": True}
+    for loop_status, mode in (("Playlist", "all"), ("Track", "one"), ("None", "off")):
+        widget.ask("Set", "LoopStatus", QDBusVariant(loop_status))
+        assert player.repeatMode == mode and widget.get("LoopStatus") == loop_status
+        assert news()["LoopStatus"] == loop_status
+
+    # Set in the app, with the slots behind the player bar's two buttons.
+    player.toggleShuffle()
+    assert news() == {"Shuffle": False} and widget.get("Shuffle") is False
+    player.cycleRepeatMode()
+    assert news()["LoopStatus"] == "Playlist" == widget.get("LoopStatus")
 
 
 def test_transport_methods_reach_the_view_model(service):

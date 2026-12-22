@@ -93,6 +93,9 @@ SMTC receives the timeline on track, duration, playback state and seek changes,
 and every five seconds during playback. A Qt worker converts cached AVIF covers
 to in-memory PNG streams. The service checks the cover hash before attaching
 the result, so a slow conversion cannot replace the next song's artwork.
+
+Shuffle and repeat are set once at the start and again on every change. The first
+time matters: Windows sends no change request for a value it was never given.
 On shutdown it disconnects the Qt signals, removes the WinRT event handlers
 and disables the controls.
 
@@ -115,22 +118,19 @@ Bus name: `org.mpris.MediaPlayer2.kromaplayer`. Two adaptors — `_RootAdaptor` 
 `org.mpris.MediaPlayer2` (identity, `Raise`, `Quit`) and `_PlayerAdaptor` for
 `org.mpris.MediaPlayer2.Player` (transport, position, metadata).
 
+### Shuffle and repeat
+
+`Shuffle` and `LoopStatus` read and write `PlayerViewModel.shuffle` and
+`PlayerViewModel.repeatMode`, so a desktop widget and the player bar move the same
+switch. Repeat off, one and all are `None`, `Track` and `Playlist`. A value outside
+the specification is ignored. See
+[ADR 0018](../decisions/0018-shuffle-and-repeat-are-modes-the-queue-holds.md).
+
 ### Deliberate omissions
 
-**`LoopStatus` and `Shuffle` are absent**, and that is a decision rather than an
-oversight:
-
-> Kroma's queue has no such modes — shuffle is an action that builds a shuffled
-> queue, not a state — and `gui/README.md` states the rule this follows:
-> *a control that silently does nothing is worse than no control*.
-
-Both properties are optional in the spec, and clients grey the buttons out when
-they are missing, which is the honest outcome. `_PlayerAdaptor` carries a note on
-what to change when the queue grows the modes. See
-[ADR 0006](../decisions/0006-mpris-omits-shuffle-and-repeat.md).
-
-`TrackList` and `Playlists` are not implemented either, and `HasTrackList` is
-false accordingly.
+`TrackList` and `Playlists` are not implemented, and `HasTrackList` is false
+accordingly. Both are optional, and a control that silently does nothing is worse
+than no control.
 
 ### Property change batching
 
@@ -380,7 +380,7 @@ the pane opens the folder and says what to do with it.
 | I want to… | Do this |
 |---|---|
 | Add an MPRIS property | A `Property` on the right adaptor, reading from `PlayerViewModel`. If it can change, add it to the dirty set so `PropertiesChanged` fires |
-| Advertise shuffle or repeat | Only once the queue actually has modes. `_PlayerAdaptor` says what to change; see [ADR 0006](../decisions/0006-mpris-omits-shuffle-and-repeat.md) |
+| Change what the desktop calls a repeat mode | `loop_status()` and `repeat_mode()` in `mpris_metadata.py`, and `_AUTO_REPEAT` in `smtc.py` |
 | Change what the mixer shows | `_announce_audio_identity()` in `app/main.py`, and `IDENTITY` in `app/system/mpris.py`. Not `applicationName` |
 | Add an external program Kroma itself needs | `app/utils/binaries.py`, returning `None` when absent, and report it in `DependenciesViewModel`. One a plugin needs is the plugin's to declare, under `requires.programs` |
 | Spawn a child process | `no_window()` from `app/utils/proc.py`. For ffmpeg, `run_ffmpeg()` |
@@ -395,8 +395,8 @@ the pane opens the folder and says what to do with it.
 
 | File | What it pins |
 |---|---|
-| `tests/test_mpris.py` | Metadata conversion, object-path round-trip, the adaptors, and inertness without a bus |
-| `tests/test_smtc.py` | Windows commands, timeline, metadata, queue edits and cleanup |
+| `tests/test_mpris.py` | Metadata conversion, object-path round-trip, the adaptors, shuffle and repeat set and read over the bus, and inertness without one |
+| `tests/test_smtc.py` | Windows commands, shuffle and repeat, timeline, metadata, queue edits and cleanup |
 | `tests/test_native_window.py` | The frameless repair, and that it is a no-op off Windows |
 | `tests/test_install_kind.py` | Each install kind from its condition, in order, and what each may do |
 | `tests/test_update_release.py` | Parsing GitHub's answer, and every malformed one returning `None` without raising |
