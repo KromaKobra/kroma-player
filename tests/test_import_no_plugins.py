@@ -166,11 +166,11 @@ def test_the_matching_options_are_not_drawn(app_graph, qt_app):
     from nocturne_shell import load_window
     from app.artwork.cover_provider import CoverImageProvider
     from app.artwork.local_art_provider import LocalArtImageProvider
-    from app.gui.gui_paths import bundled_gui_root
+    from app.gui.nocturne import gui_root
     from app.main import CONTEXT_PROPERTIES, _register_qml_types
 
     _register_qml_types(app_graph)
-    directory = bundled_gui_root() / "nocturne"
+    directory = gui_root()
     engine = QQmlApplicationEngine()
     engine.addImageProvider("cover", CoverImageProvider(app_graph.get_service("cover_store")))
     engine.addImageProvider("localart", LocalArtImageProvider())

@@ -17,7 +17,7 @@ import pytest
 from PySide6.QtCore import Property, QObject, QUrl, Signal
 from PySide6.QtQml import QQmlApplicationEngine
 
-from app.gui.gui_paths import bundled_gui_root
+from app.gui.nocturne import gui_root
 from conftest import gui_engine
 
 
@@ -36,7 +36,7 @@ class _SourceStub(QObject):
 
 
 def _cell(qt_app, tmp_path, *, track_id, uid=7):
-    nocturne = bundled_gui_root() / "nocturne"
+    nocturne = gui_root()
     source = tmp_path / "Probe.qml"
     source.write_text(
         """

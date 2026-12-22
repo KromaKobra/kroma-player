@@ -22,7 +22,7 @@ import pytest
 from PySide6.QtCore import QUrl
 from PySide6.QtQml import QQmlApplicationEngine
 
-from app.gui.gui_paths import bundled_gui_root
+from app.gui.nocturne import gui_root
 from conftest import gui_engine
 
 
@@ -52,7 +52,7 @@ Item {
 @pytest.fixture
 def harness(qt_app, tmp_path):
     """The component alone, in an Item whose width a test can simply assign."""
-    directory = bundled_gui_root() / "nocturne"
+    directory = gui_root()
     source = tmp_path / "Harness.qml"
     source.write_text(HARNESS % QUrl.fromLocalFile(str(directory / "components" / "chips")).toString())
 

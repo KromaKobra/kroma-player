@@ -198,7 +198,7 @@ def test_the_property_notifies_so_a_binding_follows_it(qt_app, vm, stash):
 def test_the_status_cell_follows_the_queue(qt_app, vm, tmp_path):
     """The binding itself, against a real view model.
 
-    Not covered by `test_gui_packages`, which loads the whole GUI but with an
+    Not covered by `test_nocturne_loads`, which loads the whole GUI but with an
     empty import list — the status cells are inside a Loader that never becomes
     active, so nothing there ever evaluates this. A renamed property would sail
     through it and fail only in front of the user.
@@ -206,9 +206,9 @@ def test_the_status_cell_follows_the_queue(qt_app, vm, tmp_path):
     from PySide6.QtCore import QUrl
     from PySide6.QtQml import QQmlApplicationEngine
 
-    from app.gui.gui_paths import bundled_gui_root
+    from app.gui.nocturne import gui_root
 
-    nocturne = bundled_gui_root() / "nocturne"
+    nocturne = gui_root()
     source = tmp_path / "Probe.qml"
     source.write_text(
         """

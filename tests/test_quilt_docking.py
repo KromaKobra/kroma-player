@@ -1,4 +1,4 @@
-"""Exercise the compiled three-panel preview through real Qt input."""
+"""Exercise the three-panel preview through real Qt input."""
 import json
 
 from PySide6.QtCore import QCoreApplication, QEvent, QPoint, Qt
@@ -8,7 +8,6 @@ from PySide6.QtTest import QTest
 import pytest
 import shiboken6
 
-from test_gui_bundle import rcc  # noqa: F401
 from test_quilt_theme import load_script, needs_quilt
 
 pytestmark = needs_quilt
@@ -16,8 +15,8 @@ script = load_script()
 
 
 @pytest.fixture
-def preview(qt_app, rcc, tmp_path):  # noqa: F811
-    engine, window = script.build_engine(tmp_path, dock=True)
+def preview(qt_app):
+    engine, window = script.build_engine(dock=True)
     prefs = script.appearance(engine)
     original = prefs.property("reducedMotion")
     prefs.setProperty("reducedMotion", True)

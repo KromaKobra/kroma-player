@@ -1,4 +1,4 @@
-"""Opt-in native DockWindows, using the compiled GUI and disposable session."""
+"""Opt-in native DockWindows, with a disposable session."""
 import json
 
 import pytest
@@ -8,7 +8,6 @@ from PySide6.QtTest import QTest
 
 from app.gui.quilt import runtime_root
 from nocturne_shell import active, wait
-from test_gui_bundle import rcc  # noqa: F401
 from test_quilt_music_panels import LYRICS, Shell, below, settle
 from test_quilt_shell import WORKSPACE, compiled  # noqa: F401
 from test_tile_size import backend  # noqa: F401

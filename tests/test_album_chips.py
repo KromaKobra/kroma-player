@@ -31,7 +31,7 @@ from app.main import CONTEXT_PROPERTIES  # noqa: E402
 from app.models.track import Album, Artist, Track  # noqa: E402
 from conftest import gui_engine  # noqa: E402
 
-NOCTURNE = REPO_ROOT / "gui" / "nocturne"
+NOCTURNE = REPO_ROOT / "gui"
 
 
 @pytest.fixture

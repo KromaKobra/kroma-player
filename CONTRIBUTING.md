@@ -13,7 +13,7 @@ and paste the result. Read it first and remove anything you'd rather not share.
 
 | Area | Start here |
 | --- | --- |
-| Interface | [gui/nocturne](gui/nocturne/), [component directory](gui/nocturne/components/README.md) |
+| Interface | [gui](gui/), [component directory](gui/components/README.md) |
 | What the interface can read and call | [viewmodels](app/viewmodels/), [GUI API](docs/GUI_API.md) |
 | Library, search and database | [services](app/services/), [search](app/search/), [repositories](app/repositories/) |
 | Importing and exporting | [importer](app/importer/), [exporter](app/exporter/) |
@@ -41,8 +41,8 @@ Tests need no display and never touch your own library. Use the closest
 the interface's QML builds its engine with `gui_engine` from `tests/conftest.py`,
 which adds the interface and Quilt to the import path and sets Nocturne's theme.
 
-After a QML change, run `python scripts/build-gui`, then try it in the app.
-Check it in light and dark modes, with the window narrow and wide.
+The app loads the QML in `gui/` directly, so a change shows the next time you
+start it. Check it in light and dark modes, with the window narrow and wide.
 
 ## Submit a pull request
 

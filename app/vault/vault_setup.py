@@ -1,12 +1,11 @@
 """First-run vault setup — the popup that asks the user where their music lives.
 
-This runs before ``create_service_registry()``: every path in the application
-(the databases, the artwork cache, the installed GUI packages) hangs off the
-vault, so nothing else can be built until it is known.
+This runs before ``create_service_registry()``: every path in the library (the
+databases, the artwork cache) hangs off the vault, so nothing else can be built
+until it is known.
 
-The window is deliberately built into the application rather than shipped as
-part of a GUI package — a GUI package is installed *inside* the vault, so it
-cannot be what asks for it.
+The window is separate from the interface under ``gui/``, whose QML needs the
+view models that only exist once there is a vault. It borrows its fonts.
 """
 
 from __future__ import annotations
@@ -21,6 +20,7 @@ from PySide6.QtQml import QQmlApplicationEngine
 
 from app.backup.locator import is_backup
 from app.config.kord_config import get_vault_path
+from app.gui.nocturne import gui_root
 from app.vault.vault_locator import (
     configured_vault,
     create_vault,
@@ -36,7 +36,6 @@ logger = logging.getLogger(__name__)
 QML_FILENAME = "VaultSetup.qml"
 
 # The two Barlow styles the window draws with: body text and its bold heading.
-# kroma-player.spec ships the same two in a frozen build; keep them in step.
 FONT_FILES = ("Barlow-Regular.ttf", "Barlow-Bold.ttf")
 
 _MISSING_VAULT_MESSAGE = (
@@ -54,16 +53,8 @@ def qml_path() -> Path:
 
 
 def font_dir() -> Path:
-    """Return the folder holding Barlow, frozen or from source.
-
-    These are the official GUI's own files. Its bundle cannot supply them,
-    because the bundle is installed in the vault this window is choosing, so
-    kroma-player.spec copies the files this window needs to the same relative
-    path in a frozen build.
-    """
-    meipass = getattr(sys, "_MEIPASS", None)
-    root = Path(meipass) if meipass else Path(__file__).resolve().parents[2]
-    return root / "gui" / "nocturne" / "Nocturne" / "fonts"
+    """Return the folder holding Barlow, frozen or from source: Nocturne's own files."""
+    return gui_root() / "Nocturne" / "fonts"
 
 
 def _load_fonts() -> list[int]:

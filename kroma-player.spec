@@ -101,6 +101,30 @@ print(
     + (", ".join(Path(src).name for src, _ in external_binaries) or "none (PATH at runtime)")
 )
 
+# ---------------------------------------------------------------------------
+# The interface
+# ---------------------------------------------------------------------------
+# Nocturne ships as it is in the repository, at the same relative path, which is
+# where app/gui/nocturne.py looks for it. What may lie beside it in a working
+# copy and is no part of it: notes, the bundles older versions compiled it into
+# (gui/nocturne.kpi and its .kpi.json), and caches and hidden files.
+
+
+def in_the_interface(path):
+    return not (
+        path.name.endswith((".md", ".kpi", ".kpi.json", ".qmlc", ".jsc"))
+        or any(part.startswith((".", "__")) for part in path.parts)
+    )
+
+
+gui_datas = [
+    (str(path), str(path.parent))
+    for path in sorted(Path("gui").rglob("*"))
+    if path.is_file() and in_the_interface(path)
+]
+if not Path("gui/main.qml").is_file():
+    raise SystemExit("gui/main.qml is missing")
+
 # certifi's CA bundle is required for HTTPS requests in frozen apps.
 certifi_datas = collect_data_files("certifi")
 
@@ -116,29 +140,12 @@ a = Analysis(
     pathex=[],
     binaries=external_binaries,
     datas=[
-        # The official GUI, compiled. `scripts/build-gui` must have been run
-        # before packaging: this ships the .kpi bundle, not the QML source, and
-        # a frozen build never compiles anything. The sidecar beside it is the
-        # build record, which is what lets a launch decide whether the copy in
-        # the vault is stale without opening either file.
-        #
-        # It is installed into the user's gui folder on first run (see
-        # app/gui/installer.py) and also serves as the in-bundle fallback if
-        # every installed GUI fails to load.
-        ("gui/nocturne.kpi", "gui"),
-        ("gui/nocturne.kpi.json", "gui"),
+        *gui_datas,
         ("assets",    "assets"),
-        # The first-run vault picker. Built into the app, not part of a GUI
-        # package — it runs before any GUI has been resolved.
+        # The first-run vault picker. It draws with the Barlow in gui_datas.
         ("app/vault/VaultSetup.qml", "app/vault"),
-        # The Barlow styles that picker draws with. The official GUI's own
-        # files, copied to the same relative path so vault_setup.font_dir()
-        # finds them frozen or from source. OFL.txt is the font's licence,
-        # which has to travel with it.
-        *[
-            (f"gui/nocturne/Nocturne/fonts/{name}", "gui/nocturne/Nocturne/fonts")
-            for name in ("Barlow-Regular.ttf", "Barlow-Bold.ttf", "OFL.txt")
-        ],
+        # What app/smoke.py checks the shipped Quilt with.
+        ("packaging/quilt/probe/main.qml", "packaging/quilt/probe"),
         *certifi_datas,
     ],
     hiddenimports=[

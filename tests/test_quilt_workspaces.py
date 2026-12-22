@@ -1,4 +1,4 @@
-"""Named workspaces in a compiled bundle: the built-in ones and a user's own.
+"""Named workspaces: the built-in ones and a user's own.
 
 A workspace is a way to arrange the window. Opening one has to leave everything
 else alone: what is playing, what is being typed, and the arrangement on screen
@@ -19,7 +19,6 @@ import shiboken6
 from app.gui.quilt import runtime_root
 from app.settings.store import SettingsStore
 from nocturne_shell import wait
-from test_gui_bundle import rcc  # noqa: F401
 from test_quilt_browse_panels import Browse, js, library  # noqa: F401
 from test_quilt_music_panels import LYRICS, below, row, settle
 from test_quilt_navigation import flat
@@ -688,7 +687,7 @@ def test_named_ones_outlast_the_session(shell, library, compiled):  # noqa: F811
     assert cleared.go("own-1") and cleared.tree() == tree
     cleared.window.close()
     # One file each.
-    disk, package = SettingsStore(), cleared.settings.guiPackage
+    disk, package = SettingsStore(), "nocturne"
     assert json.loads(disk.gui_get(package, KEY))["items"] == kept
     assert disk.session_gui_get(package, KEY) is None
     assert disk.gui_get(package, WORKSPACE) is None

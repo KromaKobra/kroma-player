@@ -1,0 +1,187 @@
+"""What a launch loads, with the real ``main()`` in a process of its own.
+
+Kroma ships one interface and loads it from its own files. Older versions let a
+vault or an environment variable pick another, and kept compiled copies in the
+vault. All of that may still be on a user's disk, so these tests start with it
+there and hold two things: it changes nothing, and nothing changes it.
+"""
+import hashlib
+import json
+import os
+from pathlib import Path
+import shutil
+import subprocess
+import sys
+
+import pytest
+
+from conftest import GUI, REPO_ROOT
+
+# Runs main() until its window has settled, then quits as a user would. With a
+# folder in KROMA_TEST_ROOT, the application believes that is where it is.
+LAUNCH = """
+import json, os, sys
+from pathlib import Path
+sys.path.insert(0, sys.argv.pop(1))
+from PySide6.QtCore import QTimer
+from PySide6.QtGui import QGuiApplication
+from app import main
+from app.gui import nocturne
+if root := os.environ.get("KROMA_TEST_ROOT"):
+    nocturne.application_root = lambda: Path(root)
+load = main._load_nocturne
+def and_quit(engine):
+    loaded = load(engine)
+    if loaded:
+        def leave():
+            window, = engine.rootObjects()
+            source = engine.contextForObject(window).baseUrl().toLocalFile()
+            print("LOADED", json.dumps([source, window.objectName(), window.isVisible()]), flush=True)
+            QGuiApplication.instance().quit()
+        QTimer.singleShot(700, leave)
+    return loaded
+main._load_nocturne = and_quit
+sys.exit(main.main())
+"""
+
+
+class Machine:
+    """A user's home, vault and environment, all in a temporary folder."""
+
+    def __init__(self, folder):
+        self.home = folder / "home"
+        self.vault = folder / "venomvault"
+        self.data = self.vault / ".data"
+        self.elsewhere = folder / "elsewhere"
+        for path in (self.home, self.data, self.elsewhere):
+            path.mkdir(parents=True)
+        for config in (self.home / "config", self.home / "Library" / "Application Support"):
+            (config / "kord").mkdir(parents=True)
+            (config / "kord" / "kord-config.json").write_text(
+                json.dumps({"version": 1, "vault_path": str(self.vault)}), encoding="utf-8")
+        # No update check: a test does not go online.
+        self.write("settings.json", {"version": 1, "app": {"updates_check_on_launch": False}})
+
+    def write(self, name, document):
+        (self.data / name).write_text(json.dumps(document), encoding="utf-8")
+
+    def read(self, name):
+        return json.loads((self.data / name).read_text(encoding="utf-8"))
+
+    def launch(self, **env):
+        """Start Kroma from an unrelated folder, and return the finished process."""
+        home = str(self.home)
+        return subprocess.run(
+            [sys.executable, "-c", LAUNCH, str(REPO_ROOT)], cwd=self.elsewhere,
+            capture_output=True, encoding="utf-8", errors="replace", timeout=90,
+            env={**os.environ, "HOME": home, "USERPROFILE": home, "APPDATA": str(self.home / "config"),
+                 "XDG_CONFIG_HOME": str(self.home / "config"), "XDG_CACHE_HOME": str(self.home / "cache"),
+                 "XDG_DATA_HOME": str(self.home / "data"),
+                 # Not the desktop's media keys, which would show this copy as a player.
+                 "DBUS_SESSION_BUS_ADDRESS": "unix:path=/nonexistent",
+                 "QT_QPA_PLATFORM": "offscreen", **env})
+
+
+@pytest.fixture
+def machine(tmp_path, qt_app):       # qt_app only marks these as GUI tests, see conftest.py
+    return Machine(tmp_path)
+
+
+def loaded(process):
+    """The file the window came from, its name and whether it was showing."""
+    assert process.returncode == 0, process.stderr
+    line, = (line for line in process.stdout.splitlines() if line.startswith("LOADED "))
+    return json.loads(line.removeprefix("LOADED "))
+
+
+def digests(folder):
+    return {path.relative_to(folder).as_posix(): hashlib.sha256(path.read_bytes()).hexdigest()
+            for path in folder.rglob("*") if path.is_file()}
+
+
+def test_a_fresh_vault_opens_nocturne_and_gets_no_copy_of_it(machine):
+    source, _, visible = loaded(machine.launch())
+    assert Path(source) == GUI / "main.qml" and visible
+    assert (machine.data / "tracks.db").is_file(), "the launch really used this vault"
+    assert not (machine.data / "gui").exists()
+    assert list(machine.elsewhere.iterdir()) == []
+
+
+def test_what_older_versions_left_changes_nothing_and_is_left_alone(machine):
+    legacy = machine.data / "gui"
+    for name, content in {
+        "nocturne.kpi": b"an old bundle", "someone-elses.kpi": b"\x00not a bundle", "index.json": b"{ corrupt",
+        "nocturne.bak/main.qml": b"import QtQuick\nWindow {}", ".cache/abc123/main.qmlc": b"bytecode",
+    }.items():
+        (legacy / name).parent.mkdir(parents=True, exist_ok=True)
+        (legacy / name).write_bytes(content)
+    before = digests(legacy)
+
+    machine.write("session.json", {
+        "version": 2, "selected_gui": "someone-elses",
+        "gui": {"someone-elses": {"navIndex": 5}, "nocturne": {"navIndex": 1, "window.workspace": ""}}})
+    machine.write("settings.json", {
+        "version": 1, "app": {"updates_check_on_launch": False, "backup_guis": True},
+        "gui": {"someone-elses": {"accent": "bloom"}, "nocturne": {"accent": "ember"}}})
+
+    # A GUI in a checkout, as KROMA_GUI_DIR used to name one, and one in the
+    # folder Kroma is started from.
+    for folder in (machine.home / "mygui", machine.elsewhere / "gui"):
+        folder.mkdir()
+        (folder / "main.qml").write_text("import QtQuick\nWindow { visible: true }", encoding="utf-8")
+        (folder / "gui.json").write_text("{}", encoding="utf-8")
+    process = machine.launch(KROMA_GUI="someone-elses", KROMA_GUI_DIR=str(machine.home / "mygui"),
+                             KROMA_NO_GUI_BUILD="1")
+    source, _, visible = loaded(process)
+    assert Path(source) == GUI / "main.qml" and visible
+
+    assert digests(legacy) == before
+    session, settings = machine.read("session.json"), machine.read("settings.json")
+    assert session["selected_gui"] == "someone-elses" and session["gui"]["someone-elses"] == {"navIndex": 5}
+    assert settings["app"]["backup_guis"] is True and settings["gui"]["someone-elses"] == {"accent": "bloom"}
+    assert settings["gui"]["nocturne"]["accent"] == "ember"
+
+
+@pytest.fixture
+def installation(tmp_path):
+    """A copy of the application's files, for a test to damage."""
+    root = tmp_path / "installation"
+    shutil.copytree(GUI, root / "gui", ignore=shutil.ignore_patterns("*.kpi*", "__*"))
+    return root
+
+
+def test_a_missing_interface_stops_startup_and_says_which_file(machine, installation):
+    entry = installation / "gui" / "main.qml"
+    entry.unlink()
+    # An old bundle is no way out.
+    (machine.data / "gui").mkdir()
+    (machine.data / "gui" / "nocturne.kpi").write_bytes(b"an old bundle")
+    process = machine.launch(KROMA_TEST_ROOT=str(installation))
+    assert process.returncode == 1 and "LOADED" not in process.stdout
+    assert str(entry) in process.stderr
+
+
+def test_a_broken_quilt_import_stops_startup_and_says_what_to_do(machine, installation):
+    dock = installation / "gui" / "components" / "docking" / "DockShell.qml"
+    text = dock.read_text(encoding="utf-8")
+    assert "import Quilt as Q" in text
+    dock.write_text(text.replace("import Quilt as Q", "import Quilt.Missing as Q"), encoding="utf-8")
+    process = machine.launch(KROMA_TEST_ROOT=str(installation))
+    assert process.returncode == 1 and "LOADED" not in process.stdout
+    assert "Quilt.Missing" in process.stderr and "scripts/fetch-quilt" in process.stderr
+    assert str(installation / "gui" / "main.qml") in process.stderr
+
+
+def test_an_edit_shows_on_the_next_launch(machine, installation):
+    """Qt caches compiled QML by itself. A changed file must not be served from there."""
+    entry = installation / "gui" / "main.qml"
+    root = str(installation)
+    text = entry.read_text(encoding="utf-8")
+    source, name, _ = loaded(machine.launch(KROMA_TEST_ROOT=root))
+    assert Path(source) == entry
+    warm = loaded(machine.launch(KROMA_TEST_ROOT=root))
+    assert warm[1] == name
+    head, brace, rest = text.partition("ApplicationWindow {")
+    assert brace
+    entry.write_text(f'{head}{brace}\n    objectName: "edited"{rest}', encoding="utf-8")
+    assert loaded(machine.launch(KROMA_TEST_ROOT=root))[1] == "edited"

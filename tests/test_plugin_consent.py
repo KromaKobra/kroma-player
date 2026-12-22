@@ -128,7 +128,7 @@ def test_the_gui_is_asked_and_its_answer_is_what_enables(tmp_path, monkeypatch):
 ])
 def test_settings_vm_cannot_write_the_plugins_scope(qt_app, key):
     store = SettingsStore({}, {})
-    vm = SettingsViewModel(store, "nocturne")
+    vm = SettingsViewModel(store)
 
     vm.setValue(key, {"sha256": "forged"})
 

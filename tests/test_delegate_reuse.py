@@ -37,10 +37,11 @@ if str(REPO_ROOT) not in sys.path:
     sys.path.insert(0, str(REPO_ROOT))
 
 from test_cover_masks import _block_at  # noqa: E402
-from test_gui_packages import CONTEXT_PROPERTIES, backend  # noqa: E402,F401
+from app.main import CONTEXT_PROPERTIES  # noqa: E402
+from test_nocturne_loads import backend  # noqa: E402,F401
 from conftest import gui_engine  # noqa: E402
 
-TRACK_TABLE = REPO_ROOT / "gui" / "nocturne" / "components" / "tracks" / "TrackTable.qml"
+TRACK_TABLE = REPO_ROOT / "gui" / "components" / "tracks" / "TrackTable.qml"
 
 
 def _source() -> str:
@@ -212,10 +213,10 @@ def test_the_live_track_list_pools_its_rows(qt_app, backend):
     from PySide6.QtQml import QQmlApplicationEngine, QQmlComponent
 
     from app.artwork.cover_provider import CoverImageProvider
-    from app.gui.gui_paths import bundled_gui_root
+    from app.gui.nocturne import gui_root
     from app.library.track_query import TrackQuery
 
-    nocturne = bundled_gui_root() / "nocturne"
+    nocturne = gui_root()
     engine = QQmlApplicationEngine()
     engine.addImageProvider(
         "cover", CoverImageProvider(backend.get_service("cover_store"))

@@ -15,7 +15,7 @@ from conftest import gui_engine
 
 @pytest.fixture
 def controls(qt_app):
-    directory = Path(__file__).resolve().parents[1] / "gui" / "nocturne"
+    directory = Path(__file__).resolve().parents[1] / "gui"
     engine = QQmlApplicationEngine()
     gui_engine(engine)
     warnings = []

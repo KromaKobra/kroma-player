@@ -18,7 +18,7 @@ SettingsPane {
         PathSetting {
             width: parent.width
             label: "Library vault"
-            description: "Your audio, database, artwork and interface packages live together in this folder."
+            description: "Your audio, database and artwork live together in this folder."
             keywords: "location directory move files storage"
             path: typeof databaseVM !== "undefined" ? databaseVM.vaultPath : ""
             actionText: "Open folder"

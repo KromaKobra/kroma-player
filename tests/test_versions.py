@@ -56,7 +56,7 @@ def test_every_contract_is_a_positive_integer(label, minimum, current):
 def test_the_app_version_is_a_semver_string():
     """Identity versions are strings and are only ever ordered, never compared
     against a supported range."""
-    from app.gui.manifest import version_tuple
+    from app.update.release import version_tuple
 
     assert isinstance(APP_VERSION, str)
     assert len(version_tuple(APP_VERSION)) >= 2
@@ -67,7 +67,7 @@ CHANGELOG_DIR = REPO_ROOT / "docs" / "changelog"
 
 def _released_versions() -> list[str]:
     """Every version ``docs/changelog/`` has an entry for, newest last."""
-    from app.gui.manifest import version_tuple
+    from app.update.release import version_tuple
 
     names = [path.stem.lstrip("v") for path in CHANGELOG_DIR.glob("v*.md")]
     return sorted(names, key=version_tuple)
@@ -94,7 +94,7 @@ def test_no_changelog_is_newer_than_the_app_version():
     updater, as a build older than its own tag — so every user would be offered
     the version they are already running, forever.
     """
-    from app.gui.manifest import version_tuple
+    from app.update.release import version_tuple
 
     released = _released_versions()
     assert released, "docs/changelog/ has no entries at all"
@@ -188,22 +188,3 @@ def test_plugins_written_before_the_search_rework_still_load(api):
 
     manifest = replace(FAKE_MANIFEST, api=api)
     assert manifest.is_compatible, manifest.incompatibility_reason()
-
-
-def test_the_bundled_gui_targets_this_api_level():
-    """15 removed members, so the GUI shipped beside it must say it knows that."""
-    import json
-    from pathlib import Path
-
-    manifest = json.loads(
-        (Path(__file__).resolve().parents[1] / "gui" / "nocturne" / "gui.json").read_text()
-    )
-    assert MIN_GUI_API_VERSION <= manifest["api_version"] <= GUI_API_VERSION
-
-
-def test_the_bundled_gui_carries_the_app_version():
-    """Nocturne ships only inside the app, so it has no version of its own to keep."""
-    import json
-
-    manifest = json.loads((REPO_ROOT / "gui" / "nocturne" / "gui.json").read_text("utf-8"))
-    assert manifest["version"] == APP_VERSION

@@ -51,11 +51,8 @@ from app.utils.library_paths import covers_db_path, data_root, tracks_db_path
 from app.system.mpris import MprisService
 from app.system.mpris_art import CACHE_DIR_NAME
 from app.system.smtc import SmtcService
-from app.gui.installer import ensure_official_gui_installed
-from app.gui.resolver import resolve_gui
 from app.session import load_session
 from app.settings.file import load_settings
-from app.viewmodels.gui_view_model import GuiViewModel
 from app.library.context import LibraryContext, set_library_context
 from app.library.row_cache import TrackRowCache
 from app.settings.store import SettingsStore
@@ -123,12 +120,11 @@ def create_service_registry() -> ServiceRegistry:
     # geometry and pane state move out of the backend without losing
     # persistence along the way.
     #
-    # Built early, before the GUI is even resolved and before the plugin host:
-    # it owns both documents — settings.json for preferences, session.json for
-    # where you were — and which GUI to load is a key in the second of them,
-    # which plugins are on a key in the first. Everything that persists
-    # anything reads and writes through this one object, so there is one copy
-    # of each document and one path to disk.
+    # Built early, before the plugin host: it owns both documents —
+    # settings.json for preferences, session.json for where you were — and which
+    # plugins are on is a key in the first. Everything that persists anything
+    # reads and writes through this one object, so there is one copy of each
+    # document and one path to disk.
     settings_store = SettingsStore(load_session(), load_settings())
     registry.register('settings_store', settings_store)
 
@@ -243,16 +239,6 @@ def create_service_registry() -> ServiceRegistry:
     # Setup audio backend
     audio_backend = QtMultimediaBackend()
     registry.register('audio_backend', audio_backend)
-
-    # Resolve the GUI before anything QML-facing is built. The official GUI is
-    # installed into ~/Music/venomvault/.data/gui/nocturne.kpi first — one
-    # compiled file, refreshed only when its build id has moved — so the vault
-    # holds the interface it is opened with rather than depending on the
-    # application that happens to be launching it.
-    ensure_official_gui_installed()
-    resolved_gui = resolve_gui(settings_store.selected_gui)
-    registry.register('resolved_gui', resolved_gui)
-    registry.register('gui_view_model', GuiViewModel(resolved_gui, settings_store))
 
     # The backend's own policy, read through typed façades rather than string
     # literals at each call site. All of it durable: these are preferences.
@@ -428,7 +414,7 @@ def create_service_registry() -> ServiceRegistry:
     )
     registry.register('backing_track_view_model', backing_track_vm)
 
-    settings_vm = SettingsViewModel(settings_store, resolved_gui.manifest.name if resolved_gui else "")
+    settings_vm = SettingsViewModel(settings_store)
     registry.register('settings_view_model', settings_vm)
 
     # Right-sidebar track-info panel. Reads full track metadata via the service

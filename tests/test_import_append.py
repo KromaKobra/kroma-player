@@ -625,7 +625,7 @@ def test_the_cell_offers_a_button_exactly_when_the_backend_accepts_one(
     from PySide6.QtCore import QUrl
     from PySide6.QtQml import QQmlApplicationEngine
 
-    from app.gui.gui_paths import bundled_gui_root
+    from app.gui.nocturne import gui_root
     from app.viewmodels.import_view_model import ALL_STATES, SAVEABLE_STATES
 
     expected = [state in SAVEABLE_STATES for state in ALL_STATES]
@@ -646,7 +646,7 @@ def test_the_cell_offers_a_button_exactly_when_the_backend_accepts_one(
     assert [vm._is_stashable(rows[s]) for s in ALL_STATES] == expected
 
     # -- the cell
-    nocturne = bundled_gui_root() / "nocturne"
+    nocturne = gui_root()
     components = QUrl.fromLocalFile(str(nocturne / "components")).toString()
     cells = "\n".join(
         f"""
@@ -750,7 +750,7 @@ def test_the_list_scrolls_so_the_new_rows_read_as_the_top(qt_app, vm, tmp_path):
     from PySide6.QtCore import QMetaObject, QTimer, QUrl
     from PySide6.QtQml import QQmlApplicationEngine
 
-    from app.gui.gui_paths import bundled_gui_root
+    from app.gui.nocturne import gui_root
 
     # Long enough that the viewport cannot swallow it whatever size the
     # platform hands the window — the offscreen plugin sizes it from the
@@ -759,7 +759,7 @@ def test_the_list_scrolls_so_the_new_rows_read_as_the_top(qt_app, vm, tmp_path):
     count = 400
     vm._on_search_finished([_row(f"T{i}") for i in range(count)])
 
-    nocturne = bundled_gui_root() / "nocturne"
+    nocturne = gui_root()
     components = QUrl.fromLocalFile(str(nocturne / "components")).toString()
     probes = [0, 1, 5, 20, count - 3, count - 1]
     source = tmp_path / "Probe.qml"

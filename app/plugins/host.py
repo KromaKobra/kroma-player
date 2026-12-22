@@ -231,9 +231,8 @@ class PluginHost(QObject):
                     continue
                 found[child.name] = self._load(child, SOURCE_INSTALLED, expect_id=child.name)
 
-        # A checkout wins over an installed copy of the same plugin, exactly as
-        # $KROMA_GUI_DIR wins over an installed GUI: it is what the developer is
-        # working on.
+        # A checkout wins over an installed copy of the same plugin: it is what
+        # the developer is working on.
         for checkout in paths.dev_dirs():
             record = self._load(checkout, SOURCE_DEV)
             found[record.id] = record

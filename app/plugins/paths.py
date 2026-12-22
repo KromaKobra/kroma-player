@@ -14,9 +14,8 @@ between runs — and it is the plugin's own: the host creates the folder and
 passes its path in ``initialize`` and never reads it.
 
 ``KROMA_PLUGIN_DIR`` points at plugin source checkouts, one or several
-separated by ``os.pathsep``, and loads them straight from there — the plugin
-counterpart of ``KROMA_GUI_DIR``. A folder may be a plugin itself or hold
-plugins one level down.
+separated by ``os.pathsep``, and loads them straight from there. A folder may
+be a plugin itself or hold plugins one level down.
 
 Temporary output — the directory an ``audio.get`` writes its file into — goes
 under one root per process, so a crash leaves one folder to sweep rather than a

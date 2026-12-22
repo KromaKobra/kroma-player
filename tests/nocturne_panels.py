@@ -17,7 +17,7 @@ from PySide6.QtQuick import QQuickItem
 from PySide6.QtTest import QTest
 
 from app.bootstrap import create_service_registry
-from app.gui.gui_paths import bundled_gui_root
+from app.gui.nocturne import gui_root
 from app.main import _build_engine, _register_qml_types
 from nocturne_capture import prepare, rss
 
@@ -36,7 +36,7 @@ def test_panels(qt_app, db, isolated_library_root):
     settings.setValue("reducedMotion", True)
     engine = _build_engine(registry)
     from nocturne_shell import load_window
-    load_window(engine, bundled_gui_root() / "nocturne")
+    load_window(engine, gui_root())
     window = engine.rootObjects()[0]
     window.goLibrary(0)  # the live shell starts on Home
     swaps = []

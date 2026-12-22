@@ -23,9 +23,9 @@ class LargeModel(QAbstractListModel):
 
 @pytest.fixture
 def wall(qt_app, tmp_path):
-    from app.gui.gui_paths import bundled_gui_root
+    from app.gui.nocturne import gui_root
 
-    directory = bundled_gui_root() / "nocturne"
+    directory = gui_root()
     engine = QQmlApplicationEngine()
     gui_engine(engine)
     model = LargeModel()

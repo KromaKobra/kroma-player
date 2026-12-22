@@ -17,7 +17,6 @@ import shiboken6
 from app.gui.quilt import runtime_root
 from app.models.track import Album, Artist, Track
 from nocturne_shell import wait
-from test_gui_bundle import rcc  # noqa: F401
 from test_quilt_music_panels import Shell, below, settle
 from test_quilt_shell import WORKSPACE, compiled  # noqa: F401
 from test_tile_size import backend  # noqa: F401

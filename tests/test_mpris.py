@@ -407,7 +407,7 @@ def test_a_second_instance_takes_a_suffixed_name_instead_of_going_invisible(play
 
 
 def test_shuffle_and_loopstatus_are_absent_so_clients_disable_those_buttons(service):
-    """Kroma's queue has no such modes. See the note in gui/nocturne/README.md.
+    """Kroma's queue has no such modes. See the note in gui/README.md.
 
     Both properties are optional in the spec, and their absence is what makes a
     client grey the controls out instead of offering a switch that does nothing.

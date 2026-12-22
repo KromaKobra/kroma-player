@@ -16,7 +16,7 @@ from PySide6.QtCore import QCoreApplication, QEvent, QObject
 from PySide6.QtQuick import QQuickItem
 
 from app.bootstrap import create_service_registry
-from app.gui.gui_paths import bundled_gui_root
+from app.gui.nocturne import gui_root
 from app.main import _build_engine, _register_qml_types
 from nocturne_capture import prepare, rss
 from nocturne_shell import load_window, wait
@@ -39,7 +39,7 @@ def test_browse(qt_app, db, isolated_library_root):
     settings.setSessionValue("navIndex", 4)
     settings.setValue("reducedMotion", True)
     engine = _build_engine(registry)
-    load_window(engine, bundled_gui_root() / "nocturne")
+    load_window(engine, gui_root())
     window = engine.rootObjects()[0]
     window.goLibrary(0)  # the live shell starts on Home
     swaps = []

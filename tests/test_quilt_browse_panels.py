@@ -1,4 +1,4 @@
-"""Several artists, albums and playlists on screen at once, in a compiled bundle.
+"""Several artists, albums and playlists on screen at once.
 
 Each browse panel keeps a route, a selection and a scroll position of its own,
 over one library that all of them and Main share. What matters is that they stay
@@ -22,7 +22,6 @@ from app.library.track_query import TrackQuery
 from app.models.track import Album, Artist, Track
 from app.viewmodels.library_types import LIBRARY_TYPES
 from nocturne_shell import wait
-from test_gui_bundle import rcc  # noqa: F401
 from test_quilt_music_panels import Shell, below, row, settle
 from test_quilt_shell import WORKSPACE, compiled  # noqa: F401
 from test_tile_size import backend  # noqa: F401

@@ -37,7 +37,7 @@ def gui(qt_app, tmp_path_factory):
     from nocturne_shell import load_window
     from app.artwork.cover_provider import CoverImageProvider
     from app.artwork.local_art_provider import LocalArtImageProvider
-    from app.gui.gui_paths import bundled_gui_root
+    from app.gui.nocturne import gui_root
     from app.main import CONTEXT_PROPERTIES, _register_qml_types
     from app.utils.library_paths import set_library_root
 
@@ -50,7 +50,7 @@ def gui(qt_app, tmp_path_factory):
     registry = create_service_registry()
     _register_qml_types(registry)
 
-    directory = bundled_gui_root() / "nocturne"
+    directory = gui_root()
     engine = QQmlApplicationEngine()
     engine.addImageProvider(
         "cover", CoverImageProvider(registry.get_service("cover_store"))

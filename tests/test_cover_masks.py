@@ -30,7 +30,7 @@ REPO_ROOT = Path(__file__).resolve().parents[1]
 if str(REPO_ROOT) not in sys.path:
     sys.path.insert(0, str(REPO_ROOT))
 
-NOCTURNE = REPO_ROOT / "gui" / "nocturne"
+NOCTURNE = REPO_ROOT / "gui"
 
 # Views that put many equally-sized covers on screen at once, and so must hand
 # every CoverArt one shared mask.

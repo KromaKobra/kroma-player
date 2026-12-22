@@ -2,20 +2,11 @@ import QtQuick
 import Quilt.Controls as C
 import "../../../components/settings"
 
-// The reference card: what the keys do, and what this package is.
+// The reference card: what the keys do, and which build this is.
 SettingsPane {
     id: pane
     title: "About"
     description: "App details and shortcuts to get around faster."
-
-    onActiveChanged: {
-        if (!active)
-            return
-        // Prints the API version and the install path, both of which come from
-        // a refresh.
-        if (typeof guiVM !== "undefined")
-            guiVM.refresh()
-    }
 
     // ==================================================== shortcuts
     SettingsGroup {
@@ -73,14 +64,11 @@ SettingsPane {
     // ======================================================== about
     SettingsGroup {
         title: "Kroma Player"
-        keywords: "version build interface API"
+        keywords: "version build credits Nocturne Quilt Barlow"
         width: parent.width
         spacing: 4
 
-        // The application's own version, which this card never named. It is the
-        // first thing any bug report needs — the GUI API version below says
-        // which contract the interface was written against, and says nothing
-        // about which build of Kroma is running it.
+        // The first thing any bug report needs.
         C.Label {
             width: parent.width
             text: "Kroma Player "
@@ -95,13 +83,7 @@ SettingsPane {
             wrapMode: Text.WordWrap
             lineHeight: 1.45
             textStyle: "meta"
-            text: "Nocturne is the official interface for Kroma Player, built against "
-                + "GUI API version "
-                + (typeof guiVM !== "undefined" ? guiVM.apiVersion : "?")
-                + ".\nLoaded from "
-                + (typeof guiVM !== "undefined" ? guiVM.currentBundle : "")
-                + (typeof guiVM !== "undefined" && guiVM.currentBuildId
-                   ? " (build " + guiVM.currentBuildId + ")" : "")
+            text: "The interface is Nocturne, built with Quilt and set in Barlow."
         }
     }
 

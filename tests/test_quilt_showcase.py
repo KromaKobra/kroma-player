@@ -15,12 +15,11 @@ import pytest
 import shiboken6
 
 from app.gui.quilt import runtime_root
-from test_gui_bundle import rcc  # noqa: F401
 from test_quilt_theme import SCRIPT, load_script, needs_quilt, problems
 from test_theme_guards import declared, glyph_names
 
 ROOT = Path(__file__).resolve().parents[1]
-SHOWCASE = ROOT / "gui" / "nocturne" / "previews" / "QuiltShowcase.qml"
+SHOWCASE = ROOT / "gui" / "previews" / "QuiltShowcase.qml"
 
 # Public types the showcase does not place, and why.
 NOT_PLACED = {
@@ -68,10 +67,10 @@ def test_showcase_loads_themed_and_closes_cleanly(tmp_path):
 
 
 @needs_quilt
-def test_the_showcase_shows_every_kind_text_style_and_icon(qt_app, rcc, tmp_path):  # noqa: F811
+def test_the_showcase_shows_every_kind_text_style_and_icon(qt_app):
     """Whatever NocturneLook.qml declares and Icons.js draws has a place in the showcase."""
     script = load_script()
-    engine, window = script.build_engine(tmp_path, showcase=True)
+    engine, window = script.build_engine(showcase=True)
     dock = window.findChild(QObject, "dock")
     for panel in ("tokens", "kinds", "icons"):
         dock.openPanel(panel)

@@ -37,7 +37,7 @@ REPO_ROOT = Path(__file__).resolve().parents[1]
 if str(REPO_ROOT) not in sys.path:
     sys.path.insert(0, str(REPO_ROOT))
 
-from app.gui.gui_paths import bundled_gui_root  # noqa: E402
+from app.gui.nocturne import gui_root  # noqa: E402
 from app.main import CONTEXT_PROPERTIES, _register_qml_types  # noqa: E402
 from nocturne_shell import load_window
 from tests.fakes.providers import (  # noqa: E402
@@ -71,7 +71,7 @@ def gui(qt_app, tmp_path_factory):
         FakeRegistry(audio=FakeAudio(), identity=FakeIdentity()),
     )
 
-    directory = bundled_gui_root() / "nocturne"
+    directory = gui_root()
     engine = QQmlApplicationEngine()
     engine.addImageProvider(
         "cover", CoverImageProvider(registry.get_service("cover_store"))

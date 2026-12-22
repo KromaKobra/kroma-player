@@ -1,9 +1,9 @@
 """Session persistence — the disposable half of what a launch remembers.
 
 ``<vault>/.data/session.json`` holds *where you were*: the queue, the history,
-the window's size, which page was open, which GUI package to load. Losing it
-costs a session, never a preference — *how you like it* lives in
-``settings.json`` beside it, written by :mod:`app.settings.file`.
+the window's size, which page was open. Losing it costs a session, never a
+preference — *how you like it* lives in ``settings.json`` beside it, written by
+:mod:`app.settings.file`.
 
 Version 2 is the nested shape. Version 1 was a single flat ``settings`` bag that
 mixed queue state, durable preferences and GUI presentation into one lifetime;

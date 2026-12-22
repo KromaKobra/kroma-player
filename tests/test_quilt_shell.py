@@ -1,4 +1,4 @@
-"""The Quilt shell in a compiled Nocturne bundle over a disposable library."""
+"""The Quilt shell, loaded as a launch loads it, over a disposable library."""
 import json
 import shutil
 import os
@@ -10,51 +10,49 @@ from PySide6.QtTest import QTest
 import pytest
 import shiboken6
 
-from app.gui.bundle import unmount
-from app.gui.compiler import build_bundle
-from app.gui.gui_paths import bundled_gui_source
 from app.gui.quilt import runtime_root
-from app.gui.resolver import ResolvedGui, inspect_bundle
-from app.main import _build_engine, _load_gui
+from app.main import _build_engine, _load_qml
+from conftest import GUI
 from nocturne_shell import active, wait
-from test_gui_bundle import rcc  # noqa: F401
 from test_tile_size import backend  # noqa: F401
 
 
 @pytest.fixture
-def compiled(qt_app, backend, rcc, tmp_path, request):  # noqa: F811
+def compiled(qt_app, backend, tmp_path, request):  # noqa: F811
+    """An engine, the GUI folder to load into it, its settings and its warnings."""
     # The engine requires a GUI application. Request it explicitly so the
     # collection hook also classifies every fixture using this shell as GUI.
-    bundle = tmp_path / "nocturne.kpi"
-    source = bundled_gui_source("nocturne")
+    source = GUI
     if getattr(request, "param", None) == "missing":
         # Native modules may already be registered by another engine. Give
         # the dock an unresolvable import in this test copy.
-        source = shutil.copytree(source, tmp_path / "nocturne")
+        source = shutil.copytree(GUI, tmp_path / "gui", ignore=shutil.ignore_patterns("*.kpi*"))
         dock = source / "components/docking/DockShell.qml"
         dock.write_text(dock.read_text(encoding="utf-8").replace(
             "import Quilt as Q", "import Quilt.Missing as Q"), encoding="utf-8")
-    build_bundle(source, bundle)
-    candidate = inspect_bundle(bundle)
-    resolved = ResolvedGui(candidate.manifest, bundle, candidate.build_id, "nocturne")
     backend.get_service("plugins_view_model").dismissNotice()
     backend.get_service("updates_view_model").checkOnLaunch = False
     engine = _build_engine(backend)
     warnings = []
     engine.warnings.connect(lambda group: warnings.extend(w.toString() for w in group))
     try:
-        yield engine, resolved, backend.get_service("settings_view_model"), warnings
+        yield engine, source, backend.get_service("settings_view_model"), warnings
     finally:
         shiboken6.delete(engine)
-        unmount(bundle, resolved.mount_root)
+
+
+def load(engine, source):
+    """Nocturne from the folder *source*, by the loader a launch uses."""
+    return _load_qml(engine, source, source / "main.qml")
 
 
 @pytest.mark.parametrize("compiled", ["missing"], indirect=True)
-def test_missing_runtime_prevents_startup(compiled):
-    engine, resolved, _, warnings = compiled
-    assert not _load_gui(engine, resolved)
+def test_missing_runtime_prevents_startup(compiled, caplog):
+    engine, source, _, warnings = compiled
+    assert not load(engine, source)
     assert not engine.rootObjects()
     assert any("Quilt" in message for message in warnings)
+    assert str(source / "main.qml") in caplog.text and "scripts/fetch-quilt" in caplog.text
 
 
 @pytest.mark.skipif(not (runtime_root() / "Quilt").exists(), reason="run scripts/fetch-quilt")
@@ -93,9 +91,9 @@ def test_live_placement(compiled):
 def test_page_margin_drag_keeps_selection_and_escape_clears_it(compiled):
     from PySide6.QtCore import QObject, QPoint
 
-    engine, resolved, settings, warnings = compiled
+    engine, source, settings, warnings = compiled
     settings.setValue("reducedMotion", True)
-    assert _load_gui(engine, resolved)
+    assert load(engine, source)
     window, = engine.rootObjects()
     assert active(window)
     rail = window.findChild(QQuickItem, "navRail")
@@ -138,9 +136,9 @@ def capture(window, name):
 
 
 def load_workspace(compiled):
-    engine, resolved, settings, _ = compiled
+    engine, source, settings, _ = compiled
     settings.setValue("reducedMotion", True)
-    assert _load_gui(engine, resolved)
+    assert load(engine, source)
     window = engine.rootObjects()[-1]
     assert active(window)
     dock = window.findChild(QQuickItem, "nocturneDock")

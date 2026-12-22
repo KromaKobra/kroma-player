@@ -24,7 +24,7 @@ from __future__ import annotations
 import pytest
 from PySide6.QtQml import QQmlApplicationEngine
 
-from app.gui.gui_paths import bundled_gui_root
+from app.gui.nocturne import gui_root
 from app.main import CONTEXT_PROPERTIES, _register_qml_types
 from app.models.track import Album, Artist, Track
 
@@ -78,7 +78,7 @@ def backend(tmp_path, monkeypatch):
 def _load(qt_app, backend):
     """Bring up Nocturne. Seed any preference *before* calling this — `Theme`
     reads the store once, when its engine builds it."""
-    directory = bundled_gui_root() / "nocturne"
+    directory = gui_root()
     engine = QQmlApplicationEngine()
 
     from app.artwork.cover_provider import CoverImageProvider

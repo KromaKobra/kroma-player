@@ -33,7 +33,7 @@ def home_gui(qt_app, tmp_path):
     session.commit()
     ids = [int(t.id) for t in tracks]
     _register_qml_types(registry)
-    directory = __import__('pathlib').Path(__file__).parents[1] / 'gui' / 'nocturne'
+    directory = __import__('pathlib').Path(__file__).parents[1] / 'gui'
     engine = QQmlApplicationEngine()
     engine.addImageProvider('cover', CoverImageProvider(registry.get_service('cover_store')))
     engine.addImageProvider('localart', LocalArtImageProvider())

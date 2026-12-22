@@ -4,7 +4,9 @@
 import logging
 import os
 import sys
+from pathlib import Path
 
+from PySide6.QtCore import QUrl
 from PySide6.QtGui import QGuiApplication, QIcon
 from PySide6.QtQml import (
     QQmlApplicationEngine,
@@ -16,15 +18,13 @@ from PySide6.QtQuickControls2 import QQuickStyle
 from app.artwork.local_art_provider import LocalArtImageProvider
 from app.bootstrap import create_service_registry, persist_app_state
 from app.backup.identity import ensure_vault_id
-from app.gui.bundle import BundleError, mount
-from app.gui.gui_paths import bundled_gui_bundle, gui_cache_dir, gui_root
 from app.library.track_query import TrackQuery
 from app.gui import quilt
 from app.gui.native_window import enable_for_root_objects
+from app.gui.nocturne import gui_root
 from app.gui.pointer import Pointer
 from app.gui.wheel_forwarder import WheelForwarder
 from app.gui.scroll_gesture import ScrollGestureController, configure_wheel_scrolling
-from app.gui.resolver import ResolvedGui, inspect_bundle
 from app.system import MediaControlsUnavailable
 from app.system.mpris import IDENTITY
 from app.versions import APP_VERSION
@@ -48,9 +48,8 @@ logger = logging.getLogger(__name__)
 # three have to agree — the shell matches them up to find the app's icon.
 DESKTOP_FILE_NAME = "kroma-player"
 
-# ViewModel context properties handed to the GUI. This mapping *is* the object
-# half of the GUI API — see docs/GUI_API.md. Adding an entry is a compatible
-# change; removing or renaming one requires a GUI_API_VERSION bump.
+# The view models Nocturne's QML reads, by the name it reads them under. Internal
+# to the application: the QML ships with it, so the two change together.
 CONTEXT_PROPERTIES = {
     "homeVM":           "home_view_model",
     "activityVM":       "activity_view_model",
@@ -70,7 +69,6 @@ CONTEXT_PROPERTIES = {
     "lyricVM":          "lyrics_view_model",
     "playlistsVM":      "playlists_view_model",
     "playlistTracksVM": "playlist_tracks_view_model",
-    "guiVM":            "gui_view_model",
     "libraryVM":        "library_view_model",
     "backingVM":        "backing_track_view_model",
     "editVM":           "track_edit_view_model",
@@ -101,8 +99,8 @@ SINGLE_INSTANCE_MUTEX = "KromaPlayerSingleInstance"
 # closes, and a local would be collected the moment the function returned.
 _single_instance_handle = None
 
-# QML types a GUI can instantiate for itself. Unlike the context properties
-# above — which are objects the backend owns and hands over — these let a GUI
+# QML types the GUI can instantiate for itself. Unlike the context properties
+# above — which are objects the backend owns and hands over — these let the GUI
 # declare as many track lists as it wants, of whatever shape it wants:
 #
 #     import Kroma.Library 1.0
@@ -140,21 +138,20 @@ def _build_settings_singleton(engine) -> SettingsViewModel:
     if source is None:
         raise RuntimeError(
             "Kroma.Settings was imported before the settings store was known; "
-            "call register_settings_singleton() before loading a GUI"
+            "call register_settings_singleton() before loading the GUI"
         )
-    return SettingsViewModel(source.store, source.guiPackage, parent=engine)
+    return SettingsViewModel(source.store, parent=engine)
 
 
 def register_settings_singleton(view_model: SettingsViewModel) -> None:
     """Make *view_model*'s store importable from QML as ``Kroma.Settings``.
 
     The blocker this removes: a QML ``pragma Singleton`` cannot see root-context
-    properties, so a GUI's design tokens — a singleton by nature, since every
-    component reads them — had no way to reach ``settingsVM`` and used to keep a
-    QSettings file inside the GUI package folder instead.
+    properties, so the GUI's own singletons, ``Appearance`` above all, have no
+    way to reach ``settingsVM``.
 
     Kept separate from the registration below because it is the half that needs
-    a built registry, and because a caller that only wants the types a GUI
+    a built registry, and because a caller that only wants the types the GUI
     declares for itself has no registry to give.
 
     The registration itself happens once per process, and that guard is
@@ -188,7 +185,7 @@ def _register_settings_singleton_type() -> None:
 
 
 def _register_qml_types(registry=None) -> None:
-    """Register everything a GUI package can ``import``.
+    """Register everything the GUI can ``import`` from the application.
 
     *registry* is optional because the types have to exist before the backend
     does. Without one, ``Kroma.Settings`` is registered but has no store behind
@@ -198,9 +195,9 @@ def _register_qml_types(registry=None) -> None:
     Call it **before the first QML engine in the process** — not merely before
     the GUI's. A type registered after any engine has existed, even one long
     since deleted such as the vault setup window's, is not reliably picked up,
-    and the failure does not name the late type: Nocturne's `Theme` imports
+    and the failure does not name the late type: ``Appearance`` imports
     ``Kroma.Settings`` and dies with "Cannot assign object of type QtObject to
-    property of type QObject*", taking every view that uses `Theme` with it.
+    property of type QObject*", taking every view that uses it with it.
     """
     global _qml_types_registered
     if not _qml_types_registered:
@@ -227,9 +224,9 @@ def _register_qml_types(registry=None) -> None:
 
 
 def _build_engine(registry) -> QQmlApplicationEngine:
-    """A QML engine with the image providers and view models a GUI expects.
+    """A QML engine with the image providers and view models the GUI expects.
 
-    Everything short of loading a GUI into it, so the smoke test in
+    Everything short of loading the GUI into it, so the smoke test in
     :mod:`app.smoke` builds exactly the engine a launch does rather than a copy
     of it that could drift.
     """
@@ -251,23 +248,16 @@ def _build_engine(registry) -> QQmlApplicationEngine:
     return engine
 
 
-def _load_gui(engine: QQmlApplicationEngine, resolved: ResolvedGui) -> bool:
-    """Mount a GUI bundle and load its entry file.
+def _load_qml(engine: QQmlApplicationEngine, import_root: Path, entry: Path) -> bool:
+    """Load the window in the file *entry*, with *import_root* on the import path.
 
-    Returns True if a window was created. A bundle that will not mount is one
-    more way for a GUI to fail, and it is handled like all the others — by
-    returning False so the caller can fall back.
+    Returns True if a window was created. Otherwise the reason is logged with
+    the path it was loaded from, and the caller decides what that means.
     """
-    try:
-        mount(resolved.bundle_path, resolved.mount_root)
-    except BundleError as exc:
-        logger.error("Could not mount %s: %s", resolved.bundle_path, exc)
-        return False
-
-    # The mount root goes on the import path so a package can ship its own QML
-    # modules (a folder with a qmldir) and import them by name, exactly as it
-    # could when the package was a folder.
-    engine.addImportPath(resolved.import_path)
+    # The import root is where a folder with a qmldir can be imported by name:
+    # Nocturne's own App and Nocturne modules. Quilt goes in front of it, so the
+    # native modules shipped with the application are the ones found.
+    engine.addImportPath(str(import_root))
     quilt.add_import_path(engine)
     previous = len(engine.rootObjects())
     errors = []
@@ -277,63 +267,29 @@ def _load_gui(engine: QQmlApplicationEngine, resolved: ResolvedGui) -> bool:
 
     engine.warnings.connect(collect)
     try:
-        engine.load(resolved.entry_url)
+        engine.load(QUrl.fromLocalFile(str(entry)))
     finally:
         engine.warnings.disconnect(collect)
     if len(engine.rootObjects()) == previous:
         detail = "\n".join(errors)
-        logger.error("Cannot load %s from %s. %s", resolved.manifest.name,
-                     resolved.entry_url.toString(), detail)
+        logger.error("Cannot load %s. %s", entry, detail)
         if "quilt" in detail.lower():
             logger.error("Check the Quilt plugins in %s. Install them with scripts/fetch-quilt "
                          "(or build them with scripts/build-quilt and the matching Qt SDK), "
                          "or reinstall Kroma.", quilt.runtime_root())
         return False
 
-    # A GUI that drew its own title bar asked Qt for a frameless window, which
-    # on Windows costs it snapping, taskbar minimising and the rest. QML cannot
-    # reach the native handle to get those back, so the backend does it.
+    # The window draws its own title bar, so it asked Qt for a frameless one,
+    # which on Windows costs it snapping, taskbar minimising and the rest. QML
+    # cannot reach the native handle to get those back, so the backend does it.
     enable_for_root_objects(engine.rootObjects()[previous:])
     return True
 
 
-def _bundled_fallback(already_tried: ResolvedGui) -> ResolvedGui | None:
-    """The GUI shipped inside the application, unless that is what just failed."""
-    path = bundled_gui_bundle()
-    if path == already_tried.bundle_path or not path.is_file():
-        return None
-    candidate = inspect_bundle(path, bundled=True)
-    if candidate.manifest is None or not candidate.manifest.is_compatible:
-        logger.error("The GUI shipped with this build is unusable: %s", candidate.error)
-        return None
-    return ResolvedGui(
-        candidate.manifest, path, candidate.build_id, already_tried.requested
-    )
-
-
-def _enable_qml_disk_cache(resolved: ResolvedGui) -> None:
-    """Point Qt's compiled-QML cache at the vault, keyed by build id.
-
-    Qt caches the bytecode it compiles each QML file into and reuses it on the
-    next launch, which is most of the difference between a warm start and a cold
-    one. Left alone it writes into a system temp folder that gets swept; put in
-    the vault it survives, and keyed by build id it cannot be mistaken for the
-    cache of a bundle that has since been rebuilt.
-
-    Read by Qt when the engine first compiles something, so it has to be set
-    before the engine exists. An existing value is left alone — someone
-    debugging a caching problem set it on purpose.
-    """
-    if os.environ.get("QML_DISK_CACHE_PATH"):
-        return
-    cache = gui_cache_dir(resolved.build_id)
-    try:
-        cache.mkdir(parents=True, exist_ok=True)
-    except OSError as exc:
-        # A read-only vault still runs; it just recompiles its QML each launch.
-        logger.debug("No QML disk cache at %s: %s", cache, exc)
-        return
-    os.environ["QML_DISK_CACHE_PATH"] = str(cache)
+def _load_nocturne(engine: QQmlApplicationEngine) -> bool:
+    """Load the application's window. There is no other interface to fall back to."""
+    root = gui_root()
+    return _load_qml(engine, root, root / "main.qml")
 
 
 def _log_runtime() -> None:
@@ -515,10 +471,10 @@ def _main():
     if smoke is not None:
         return run_smoke_test(app, smoke.report, smoke.linger)
 
-    # Locate the vault before anything else. The databases, the artwork cache
-    # and the installed GUI bundles all live inside it, so nothing below can be
-    # built until it is known. If the user closes the setup window without
-    # choosing one, there is no library to open — exit quietly.
+    # Locate the vault before anything else. The databases and the artwork cache
+    # live inside it, so nothing below can be built until it is known. If the
+    # user closes the setup window without choosing one, there is no library to
+    # open — exit quietly.
     #
     # A vault this build cannot open is sent back to the picker rather than
     # opened anyway: a layout from a newer build (vault.json), or a library
@@ -561,21 +517,9 @@ def _main():
     _sweep_plugin_leftovers()
     _sweep_update_leftovers()
 
-    # Create service registry (dependency injection). This also seeds and
-    # resolves the GUI package, and builds the plugin host — which starts no
-    # plugin until something asks one a question.
+    # Create service registry (dependency injection). This also builds the
+    # plugin host — which starts no plugin until something asks one a question.
     registry = create_service_registry()
-
-    resolved: ResolvedGui | None = registry.get_service('resolved_gui')
-    if resolved is None:
-        logger.error(
-            "No GUI could be loaded. Install a .kpi under %s or set KROMA_GUI_DIR.",
-            gui_root(),
-        )
-        return 1
-
-    # Before the engine exists — see the docstring.
-    _enable_qml_disk_cache(resolved)
 
     # Point the settings singleton at the store, now that there is one. The
     # types themselves were registered before the vault setup window.
@@ -584,19 +528,8 @@ def _main():
     # Create QML engine, with the providers and view models in place.
     engine = _build_engine(registry)
 
-    # Load the GUI. A third-party GUI that fails to load must not leave the user
-    # with a dead application, so fall back to the copy inside the bundle.
-    if not _load_gui(engine, resolved):
-        logger.error(
-            "GUI '%s' failed to load from %s", resolved.manifest.name, resolved.bundle_path
-        )
-        fallback = _bundled_fallback(resolved)
-        if fallback is None:
-            return 1
-        logger.warning("Falling back to the bundled '%s' GUI", fallback.manifest.name)
-        engine.clearComponentCache()
-        if not _load_gui(engine, fallback):
-            return 1
+    if not _load_nocturne(engine):
+        return 1
 
     # SMTC binds to the native window handle. MPRIS needs the window for Raise.
     media_controls = registry.get_service('media_controls')
@@ -610,7 +543,7 @@ def _main():
             app.aboutToQuit.connect(media_controls.stop)
 
     # The backend persists what it owns — the queue, and whatever the GUI
-    # asked it to store — rather than relying on a GUI to call in on the way out.
+    # asked it to store — rather than relying on the GUI to call in on the way out.
     app.aboutToQuit.connect(lambda: persist_app_state(registry))
 
     return app.exec()

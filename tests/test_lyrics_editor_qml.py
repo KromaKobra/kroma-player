@@ -3,14 +3,14 @@
 `tests/test_lyrics_edit.py` covers what the view model does with a finished
 draft, and `tests/test_lyrics_editing.py` covers the arithmetic under it. What
 neither reaches is the part in between: the draft itself lives in a QML
-`ListModel` in `gui/nocturne/components/playback/LyricsPane.qml`, deliberately, because a
+`ListModel` in `gui/components/playback/LyricsPane.qml`, deliberately, because a
 per-keystroke conversation with the backend would rewrite the list the editor's
 own text fields are reading and Qt drops a field's binding the moment somebody
 types into it.
 
 So the row operations — split a paste into rows, insert beneath, move, re-sort
 on a typed timecode — are QML functions, and this is where they are pinned.
-`tests/test_gui_packages.py` proves the file loads; it cannot prove that
+`tests/test_nocturne_loads.py` proves the file loads; it cannot prove that
 pasting three lines produces three rows.
 
 The harness displays the same LyricsPane used by the page catalog. A visible
@@ -64,7 +64,7 @@ def editor(qt_app, tmp_path_factory):
 
     from app.artwork.cover_provider import CoverImageProvider
     from app.artwork.local_art_provider import LocalArtImageProvider
-    from app.gui.gui_paths import bundled_gui_root
+    from app.gui.nocturne import gui_root
     from app.main import CONTEXT_PROPERTIES, _register_qml_types
     from app.models.track import Track
     from app.utils.library_paths import set_library_root
@@ -80,7 +80,7 @@ def editor(qt_app, tmp_path_factory):
     _register_qml_types(registry)
 
     warnings: list[str] = []
-    directory = bundled_gui_root() / "nocturne"
+    directory = gui_root()
     engine = QQmlApplicationEngine()
     engine.warnings.connect(
         lambda errors: warnings.extend(e.toString() for e in errors)
@@ -403,7 +403,7 @@ def test_a_half_typed_timecode_leaves_the_row_where_it_is(editor):
 def test_the_editor_runs_without_a_single_qml_warning(editor):
     """A binding loop or a missing property loads clean and behaves wrong, so
     the warnings are collected across every operation above and asserted here
-    the way `tests/test_gui_packages.py` does for the load."""
+    the way `tests/test_nocturne_loads.py` does for the load."""
     editor.open_with(SYNCED)
     editor.call("insertLines", 1, ["x"])
     editor.call("splitPaste", 0, "", "", ["a", "b"])

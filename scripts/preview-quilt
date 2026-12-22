@@ -5,9 +5,9 @@
     python scripts/preview-quilt --capture DIR    # PNGs of each theme and state, then exit
     python scripts/preview-quilt --showcase       # every Quilt control, laid out as an application
 
-Compiles gui/nocturne and loads its preview out of the bundle, with the staged
-Quilt modules (scripts/fetch-quilt). Settings stay in memory and the library is
-a temporary folder, so nothing reaches a vault.
+Loads a preview from gui/previews, with the staged Quilt modules
+(scripts/fetch-quilt). Settings stay in memory and the library is a temporary
+folder, so nothing reaches a vault.
 """
 import argparse
 import io
@@ -84,17 +84,16 @@ def stand_ins(engine):
         engine.rootContext().setContextProperty(name, made)
 
 
-def build_engine(work, *, dock=False, showcase=False):
+def build_engine(*, dock=False, showcase=False):
     """An engine showing the preview, and the window in it."""
     from PySide6.QtGui import QImage
     from PySide6.QtQml import QQmlApplicationEngine
     from PySide6.QtQuick import QQuickImageProvider
 
     from app.artwork.palette import extract_palette
-    from app.gui.compiler import build_bundle
-    from app.gui.quilt import preview_of
-    from app.gui.resolver import ResolvedGui, inspect_bundle
-    from app.main import _load_gui
+    from app.gui.nocturne import gui_root
+    from app.gui.quilt import DOCK_ENTRY, PREVIEW_ENTRY, SHOWCASE_ENTRY
+    from app.main import _load_qml
 
     class Covers(QQuickImageProvider):
         def __init__(self):
@@ -103,11 +102,6 @@ def build_engine(work, *, dock=False, showcase=False):
         def requestImage(self, key, size, requested):
             return QImage.fromData(cover(int(key)))
 
-    bundle = work / "nocturne.kpi"
-    build_bundle(ROOT / "gui" / "nocturne", bundle)
-    candidate = inspect_bundle(bundle)
-    if candidate.manifest is None:
-        sys.exit(candidate.error)
     engine = QQmlApplicationEngine()
     engine.addImageProvider("cover", Covers())
     engine.setInitialProperties({} if dock else {
@@ -116,8 +110,8 @@ def build_engine(work, *, dock=False, showcase=False):
     })
     if showcase:
         stand_ins(engine)
-    resolved = ResolvedGui(candidate.manifest, bundle, candidate.build_id, "nocturne")
-    if not _load_gui(engine, preview_of(resolved, dock=dock, showcase=showcase)):
+    entry = DOCK_ENTRY if dock else SHOWCASE_ENTRY if showcase else PREVIEW_ENTRY
+    if not _load_qml(engine, gui_root(), gui_root() / entry):
         sys.exit("The preview did not load. Run scripts/fetch-quilt first.")
     return engine, engine.rootObjects()[0]
 
@@ -330,12 +324,11 @@ def main():
     QQuickStyle.setStyle("Fusion")
     app = QGuiApplication(sys.argv[:1])
     with tempfile.TemporaryDirectory() as folder:
-        work = Path(folder)
-        set_library_root(work)      # where a settings flush would go
-        settings = SettingsViewModel(SettingsStore({}, {}), "preview")
+        set_library_root(Path(folder))      # where a settings flush would go
+        settings = SettingsViewModel(SettingsStore({}, {}))
         _register_qml_types()
         register_settings_singleton(settings)
-        engine, window = build_engine(work, dock=args.dock, showcase=args.showcase)
+        engine, window = build_engine(dock=args.dock, showcase=args.showcase)
         if args.capture:
             render = capture_dock if args.dock else capture_showcase if args.showcase else capture
             render(engine, window, args.capture, args.only)

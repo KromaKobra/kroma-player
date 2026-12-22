@@ -1,8 +1,8 @@
 # Nocturne settings components
 
-Settings live in `gui/nocturne/views/settings/`, with category pages in `tabs/`.
+Settings live in `gui/views/settings/`, with category pages in `tabs/`.
 `SettingsView.qml` owns category selection, search, and navigation. Reusable
-controls live beside this guide in `gui/nocturne/components/settings/`.
+controls live beside this guide in `gui/components/settings/`.
 Pages stay instantiated to retain their scroll
 position and backend signal connections. Refresh expensive data only when a
 page's `active` property becomes true.

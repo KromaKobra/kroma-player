@@ -22,7 +22,7 @@ from __future__ import annotations
 import pytest
 from PySide6.QtQml import QQmlApplicationEngine
 
-from app.gui.gui_paths import bundled_gui_root
+from app.gui.nocturne import gui_root
 from app.main import CONTEXT_PROPERTIES, _register_qml_types
 from app.models.track import Album, Artist, Track
 from tests.fakes.providers import FakeMetadata, FakeRegistry, use_registry
@@ -74,7 +74,7 @@ def backend(tmp_path, monkeypatch):
 
 def _load(qt_app, backend, album_id):
     """Open the album page on *album_id*, with its scrolling header laid out."""
-    directory = bundled_gui_root() / "nocturne"
+    directory = gui_root()
     engine = QQmlApplicationEngine()
 
     from app.artwork.cover_provider import CoverImageProvider

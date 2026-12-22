@@ -9,7 +9,7 @@ from PySide6.QtTest import QTest
 from test_tab_navigation import gui as application_gui
 from conftest import gui_engine
 
-GUI = Path(__file__).resolve().parents[1] / "gui" / "nocturne"
+GUI = Path(__file__).resolve().parents[1] / "gui"
 
 
 @pytest.fixture

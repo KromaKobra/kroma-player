@@ -16,7 +16,7 @@ from conftest import gui_engine
 
 @pytest.fixture(params=['list', 'grid'])
 def scrolling(qt_app, request):
-    directory = Path(__file__).resolve().parents[1] / 'gui/nocturne'
+    directory = Path(__file__).resolve().parents[1] / 'gui'
     grid = request.param == 'grid'
     view = 'LibraryGrid' if grid else 'LibraryList'
     native = 'GridView' if grid else 'ListView'
@@ -259,7 +259,7 @@ def test_wheel_stops_at_viewport_boundaries(scrolling, bottom):
 
 
 def test_lyrics_ctrl_wheel_zooms_while_plain_wheel_scrolls(qt_app):
-    directory = Path(__file__).resolve().parents[1] / 'gui/nocturne'
+    directory = Path(__file__).resolve().parents[1] / 'gui'
     engine = QQmlApplicationEngine()
     gui_engine(engine)
     warnings = []
@@ -493,7 +493,7 @@ def test_wheel_distance_doubles_platform_line_hint(qt_app, lines):
 @pytest.fixture
 def nested_surface(qt_app, monkeypatch):
     monkeypatch.setattr(ScrollGestureController, '_needs_release_flick', staticmethod(lambda: True))
-    directory = Path(__file__).resolve().parents[1] / 'gui/nocturne'
+    directory = Path(__file__).resolve().parents[1] / 'gui'
     engine = QQmlApplicationEngine()
     gui_engine(engine)
     warnings = []

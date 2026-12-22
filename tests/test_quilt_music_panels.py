@@ -1,4 +1,4 @@
-"""Queue, Lyrics and Artwork as dock panels, in a compiled bundle.
+"""Queue, Lyrics and Artwork as dock panels.
 
 Each panel borrows the one view there is or builds a stateless one, so what
 matters is what survives being moved, tabbed behind something, closed and
@@ -14,7 +14,6 @@ import shiboken6
 
 from app.gui.quilt import runtime_root
 from nocturne_shell import wait
-from test_gui_bundle import rcc  # noqa: F401
 from test_quilt_shell import MUSIC_PANELS, WORKSPACE, compiled, load_workspace  # noqa: F401
 from test_tile_size import backend  # noqa: F401
 

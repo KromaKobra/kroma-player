@@ -47,8 +47,8 @@ def test_the_old_search_is_gone(name):
 SEARCH_AND_SOURCES = (
     "app/search", "app/viewmodels/search_view_model.py",
     "app/viewmodels/track_source_view_model.py", "app/plugins/source_worker.py",
-    "gui/nocturne/views/search", "gui/nocturne/views/sources",
-    "gui/nocturne/components/search",
+    "gui/views/search", "gui/views/sources",
+    "gui/components/search",
 )
 
 

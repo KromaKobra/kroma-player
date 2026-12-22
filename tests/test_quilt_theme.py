@@ -1,6 +1,6 @@
 """Nocturne's Quilt theme: drawn right from the first frame, and followed live.
 
-Runs the compiled preview, which shows each of Quilt's standard controls in
+Runs the preview, which shows each of Quilt's standard controls in
 Nocturne's theme. Needs the native modules from scripts/fetch-quilt.
 """
 import importlib.machinery
@@ -18,7 +18,6 @@ import pytest
 import shiboken6
 
 from app.gui.quilt import runtime_root
-from test_gui_bundle import rcc  # noqa: F401
 
 ROOT = Path(__file__).resolve().parents[1]
 SCRIPT = ROOT / "scripts" / "preview-quilt"
@@ -58,11 +57,11 @@ class Preview:
 
 
 @pytest.fixture(scope="module")
-def preview(qt_app, rcc, tmp_path_factory):  # noqa: F811
+def preview(qt_app, tmp_path_factory):
     script = load_script()
     messages = []
     previous = qInstallMessageHandler(lambda kind, context, text: messages.append(text))
-    engine, window = script.build_engine(tmp_path_factory.mktemp("preview"))
+    engine, window = script.build_engine()
     shown = Preview(script, engine, window, messages)
     shown.first = window.property("themed")     # before any event is processed, so before any frame
     assert QTest.qWaitForWindowExposed(window)

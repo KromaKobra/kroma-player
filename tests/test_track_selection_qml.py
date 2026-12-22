@@ -54,7 +54,7 @@ def call(obj, name, *args):
 @pytest.fixture
 def table(qt_app, tmp_path):
     from app.bootstrap import create_service_registry
-    from app.gui.gui_paths import bundled_gui_root
+    from app.gui.nocturne import gui_root
     from app.main import CONTEXT_PROPERTIES, _register_qml_types
 
     registry = create_service_registry()
@@ -66,7 +66,7 @@ def table(qt_app, tmp_path):
     # Repeated track IDs deliberately exercise per-instance selection identity.
     model.set_ids([track_id] * 100, uids=list(range(1000, 1100)))
     engine = QQmlApplicationEngine()
-    directory = bundled_gui_root() / "nocturne"
+    directory = gui_root()
     gui_engine(engine)
     context = engine.rootContext()
     for qml_name, service in CONTEXT_PROPERTIES.items():

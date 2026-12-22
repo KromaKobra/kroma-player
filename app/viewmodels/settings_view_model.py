@@ -5,27 +5,31 @@ Replaces both the old ``settingsVM`` (a theme stub with no store behind it) and
 baked one GUI's layout into a versioned API, and which also carried the queue,
 so a GUI that skipped it silently stopped persisting unrelated state).
 
-Two pairs, because a GUI has two kinds of state to keep:
+Two pairs, because the GUI has two kinds of state to keep:
 
 - ``value`` / ``setValue`` — durable, into ``settings.json``. How you like it:
   the accent, the sort order, the column widths.
 - ``sessionValue`` / ``setSessionValue`` — disposable, into ``session.json``.
   Where you were: the window's size, which page was open.
 
-Everything written from QML lands under the running GUI package, so two GUIs
-never collide and neither can reach the backend's own scope. The backend does
-not interpret any of it: a value goes in as it came and comes back the same.
+Everything written from QML lands in Nocturne's scope, so it can never reach the
+backend's own. The backend does not interpret any of it: a value goes in as it
+came and comes back the same.
 """
 from __future__ import annotations
 
 from typing import Any, Optional
 
-from PySide6.QtCore import Property, QObject, QTimer, Signal, Slot
+from PySide6.QtCore import QObject, QTimer, Signal, Slot
 
 from app.settings.store import SettingsStore
 
 # A column drag emits a value per frame; none of them deserve a file write.
 FLUSH_DELAY_MS = 750
+
+# Where Nocturne's keys live in both documents: ``gui.nocturne``. It names data
+# already on users' disks, so it stays whatever the interface is called.
+_SCOPE = "nocturne"
 
 
 class SettingsViewModel(QObject):
@@ -36,12 +40,10 @@ class SettingsViewModel(QObject):
     def __init__(
         self,
         store: SettingsStore,
-        gui_package: str,
         parent: Optional[QObject] = None,
     ) -> None:
         super().__init__(parent)
         self._store = store
-        self._package = gui_package
 
         # One timer for both documents: the flush writes whichever is dirty, so
         # a second timer would only mean a second write of the same edit.
@@ -50,16 +52,11 @@ class SettingsViewModel(QObject):
         self._flush_timer.setInterval(FLUSH_DELAY_MS)
         self._flush_timer.timeout.connect(self._store.flush)
 
-    @Property(str, constant=True)
-    def guiPackage(self) -> str:  # noqa: N802
-        """The package whose scope these keys land in."""
-        return self._package
-
     @property
     def store(self) -> SettingsStore:
         """The store behind this view model.
 
-        Not exposed to QML — a GUI has no business with the other scopes. It is
+        Not exposed to QML — the GUI has no business with the other scopes. It is
         here for :func:`app.main.register_settings_singleton`, which builds a
         second view model over the same store for the QML singleton: Qt will not
         let one registered instance serve two engines, and the store is the part
@@ -73,18 +70,18 @@ class SettingsViewModel(QObject):
     @Slot(str, "QVariant", result="QVariant")
     def value(self, key: str, default: Any = None) -> Any:
         """Read a preference previously stored under *key*."""
-        return self._store.gui_get(self._package, key, default)
+        return self._store.gui_get(_SCOPE, key, default)
 
     @Slot(str, "QVariant")
     def setValue(self, key: str, value: Any) -> None:  # noqa: N802
         """Store *value* under *key*. Written to disk shortly afterwards."""
-        self._store.gui_set(self._package, key, value)
+        self._store.gui_set(_SCOPE, key, value)
         self.valueChanged.emit(key)
         self._flush_timer.start()
 
     @Slot(str)
     def remove(self, key: str) -> None:
-        self._store.gui_remove(self._package, key)
+        self._store.gui_remove(_SCOPE, key)
         self.valueChanged.emit(key)
         self._flush_timer.start()
 
@@ -94,18 +91,18 @@ class SettingsViewModel(QObject):
     @Slot(str, "QVariant", result="QVariant")
     def sessionValue(self, key: str, default: Any = None) -> Any:  # noqa: N802
         """Read session state previously stored under *key*."""
-        return self._store.session_gui_get(self._package, key, default)
+        return self._store.session_gui_get(_SCOPE, key, default)
 
     @Slot(str, "QVariant")
     def setSessionValue(self, key: str, value: Any) -> None:  # noqa: N802
         """Store *value* as session state — kept only until it is superseded."""
-        self._store.session_gui_set(self._package, key, value)
+        self._store.session_gui_set(_SCOPE, key, value)
         self.valueChanged.emit(key)
         self._flush_timer.start()
 
     @Slot(str)
     def removeSession(self, key: str) -> None:  # noqa: N802
-        self._store.session_gui_remove(self._package, key)
+        self._store.session_gui_remove(_SCOPE, key)
         self.valueChanged.emit(key)
         self._flush_timer.start()
 
@@ -117,7 +114,7 @@ class SettingsViewModel(QObject):
 
         Rarely needed — the debounce handles ordinary edits, and the backend
         flushes on shutdown. Worth calling before something that might not come
-        back, such as a restart to switch GUI.
+        back, such as a restart.
         """
         self._flush_timer.stop()
         self._store.flush()

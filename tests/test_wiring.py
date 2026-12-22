@@ -1062,7 +1062,6 @@ def test_the_settings_singleton_is_registered_over_the_same_store(qt_app, regist
     singleton = _build_settings_singleton(qt_app)
 
     assert singleton.store is registry.get_service("settings_store")
-    assert singleton.guiPackage == registry.get_service("settings_view_model").guiPackage
 
     singleton.setValue("accent", "ember")
     assert registry.get_service("settings_view_model").value("accent") == "ember"

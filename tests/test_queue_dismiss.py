@@ -2,7 +2,7 @@
 
 The grip reorders when dragged up and down and removes when dragged far enough
 sideways, and the whole of the difference between those is a curve and a
-boundary. Neither is visible to ``test_gui_packages`` — a wrong constant, an
+boundary. Neither is visible to ``test_nocturne_loads`` — a wrong constant, an
 inverted test or a Behavior on the wrong property all load perfectly clean and
 leave a gesture that feels broken.
 
@@ -49,7 +49,7 @@ def gui(qt_app, tmp_path_factory):
 
     from app.artwork.cover_provider import CoverImageProvider
     from app.artwork.local_art_provider import LocalArtImageProvider
-    from app.gui.gui_paths import bundled_gui_root
+    from app.gui.nocturne import gui_root
     from app.main import CONTEXT_PROPERTIES, _register_qml_types
     from app.models.track import Artist, Track
     from app.utils.library_paths import set_library_root
@@ -80,7 +80,7 @@ def gui(qt_app, tmp_path_factory):
 
     _register_qml_types(registry)
 
-    directory = bundled_gui_root() / "nocturne"
+    directory = gui_root()
     engine = QQmlApplicationEngine()
     engine.addImageProvider(
         "cover", CoverImageProvider(registry.get_service("cover_store"))
@@ -502,10 +502,10 @@ def test_the_grip_reads_the_direction_the_hand_went_first():
     """
     import re
 
-    from app.gui.gui_paths import bundled_gui_root
+    from app.gui.nocturne import gui_root
 
     source = (
-        bundled_gui_root() / "nocturne" / "components" / "tracks" / "TrackTable.qml"
+        gui_root() / "components" / "tracks" / "TrackTable.qml"
     ).read_text()
 
     match = re.search(
@@ -823,14 +823,14 @@ def test_the_queue_keeps_its_protected_row(table):
     """
     import re
 
-    from app.gui.gui_paths import bundled_gui_root
+    from app.gui.nocturne import gui_root
 
     tbl, _qt_app, _queue = table
     assert tbl.property("mode") == "queue"
     assert tbl.property("_minDropRow") == 0, "nothing is playing, so nothing is reserved"
 
     source = (
-        bundled_gui_root() / "nocturne" / "components" / "tracks" / "TrackTable.qml"
+        gui_root() / "components" / "tracks" / "TrackTable.qml"
     ).read_text()
     match = re.search(
         r'_minDropRow:\s*\n?\s*\(mode === "queue" && playerVM\.has_current_track\)'

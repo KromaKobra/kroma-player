@@ -16,26 +16,26 @@ blast radii:
 - ``settings.json`` — durable. How you like it: every preference in the Settings
   tab, every GUI look-and-feel choice. Written atomically.
 - ``session.json`` — disposable. Where you were: the queue, the history, the
-  window, which page was open, which GUI to load next.
+  window, which page was open.
 
 **Whose state it is** — the scope inside each document:
 
 - ``app``  — backend state. Written by the backend on its own schedule, never as
   a side effect of a GUI call.
-- ``gui.<package>`` — whatever a GUI wants to remember. Namespaced by package so
-  two GUIs cannot collide, and so an uninstalled GUI's state sits inert rather
-  than confusing its successor.
+- ``gui.<package>`` — whatever the GUI wants to remember. Nocturne's is
+  ``gui.nocturne``. Interfaces used to be interchangeable, so a vault may hold
+  another one's scope too: nothing reads it, and it is written back as it was.
 - ``plugins.<id>`` — whether a plugin is on, the consent it was given, and its
   own settings. Durable only, and written only by the plugin host: like
-  ``app``, no GUI can reach it, because nothing that takes a key from QML puts
-  it there. That is what keeps "nothing outside a plugin can grant that
+  ``app``, the GUI cannot reach it, because nothing that takes a key from QML
+  puts it there. That is what keeps "nothing outside a plugin can grant that
   plugin's consent" true by construction rather than by a check.
 
-The namespacing is **structural**, not a string prefix. A GUI hands over a leaf
-key and the store places it at ``doc["gui"][package][key]``; *package* comes from
-the resolved manifest and never from QML. A GUI cannot reach ``app`` because
-there is no code path that would put its key there — not because a prefix makes
-the resulting string fail to match.
+The namespacing is **structural**, not a string prefix. The GUI hands over a leaf
+key and the store places it at ``doc["gui"][package][key]``; *package* is a
+constant in the backend and never comes from QML. The GUI cannot reach ``app``
+because there is no code path that would put its key there — not because a
+prefix makes the resulting string fail to match.
 
 Writes are debounced: a column drag emits a value per frame, and none of them
 are worth a file write on their own.
@@ -55,11 +55,6 @@ logger = logging.getLogger(__name__)
 APP_SCOPE = "app"
 GUI_SCOPE = "gui"
 PLUGINS_SCOPE = "plugins"
-
-# The key under which session.json records which GUI package to load next. Top
-# level rather than inside ``app``: it is chosen before any scope exists, by the
-# resolver, which reads the raw document.
-SELECTED_GUI_KEY = "selected_gui"
 
 
 def _valid_key(key: Any) -> bool:
@@ -84,8 +79,7 @@ class SettingsStore:
         self, session: Optional[dict] = None, settings: Optional[dict] = None
     ) -> None:
         # Deep copies: the caller keeps its own document, and the nested scope
-        # dicts must not be shared with it. A shallow copy here is how the GUI
-        # selection used to be reverted by the next flush.
+        # dicts must not be shared with it.
         self._session: dict = (
             copy.deepcopy(session) if session is not None else load_session()
         )
@@ -247,27 +241,6 @@ class SettingsStore:
             return
         if self._delete(self._session, scope, key):
             self._session_dirty = True
-
-    # -- the chosen GUI ---------------------------------------------------
-
-    @property
-    def selected_gui(self) -> str:
-        """The GUI package to load next launch, or ``""``.
-
-        Session state rather than a preference for a practical reason: it names
-        a folder on *this* machine, and a settings file restored from a backup
-        onto a machine without that package would otherwise send the app to the
-        fallback GUI with no explanation.
-        """
-        value = self._session.get(SELECTED_GUI_KEY, "")
-        return value if isinstance(value, str) else ""
-
-    @selected_gui.setter
-    def selected_gui(self, name: str) -> None:
-        if self._session.get(SELECTED_GUI_KEY) == name:
-            return
-        self._session[SELECTED_GUI_KEY] = name
-        self._session_dirty = True
 
     # -- persistence ----------------------------------------------------
 

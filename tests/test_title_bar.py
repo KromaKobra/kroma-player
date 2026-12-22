@@ -10,7 +10,7 @@ from test_album_search_rows import backend, _load
 from test_tab_navigation import _call
 from conftest import gui_engine
 
-GUI = Path(__file__).resolve().parents[1] / "gui" / "nocturne"
+GUI = Path(__file__).resolve().parents[1] / "gui"
 
 
 def item(window, name):

@@ -14,7 +14,7 @@ from __future__ import annotations
 import pytest
 from PySide6.QtQml import QQmlApplicationEngine
 
-from app.gui.gui_paths import bundled_gui_root
+from app.gui.nocturne import gui_root
 from app.main import CONTEXT_PROPERTIES, _register_qml_types
 from app.models.track import Artist, Track
 from app.viewmodels.artists_view_model import ArtistRoles
@@ -61,7 +61,7 @@ def backend(tmp_path, monkeypatch):
 
 
 def _load(qt_app, backend):
-    directory = bundled_gui_root() / "nocturne"
+    directory = gui_root()
     engine = QQmlApplicationEngine()
 
     from app.artwork.cover_provider import CoverImageProvider

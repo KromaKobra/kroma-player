@@ -51,7 +51,7 @@ SURFACES = {
 
 @pytest.fixture
 def surface(qt_app, request):
-    directory = Path(__file__).resolve().parents[1] / "gui/nocturne"
+    directory = Path(__file__).resolve().parents[1] / "gui"
     body = SURFACES.get(request.param, "NavRail { anchors.fill: parent }")
     qml = """
 import QtQuick

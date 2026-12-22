@@ -21,7 +21,7 @@ from test_sidebar import _visual_item
 from test_album_search_rows import backend, _load  # noqa: F401
 from conftest import gui_engine
 
-GUI = Path(__file__).resolve().parents[1] / "gui" / "nocturne"
+GUI = Path(__file__).resolve().parents[1] / "gui"
 
 
 @pytest.fixture

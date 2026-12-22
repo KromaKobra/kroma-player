@@ -19,7 +19,7 @@ Deliberate omissions
 --------------------
 ``LoopStatus`` and ``Shuffle`` are absent. Kroma's queue has no such modes —
 shuffle is an action that builds a shuffled queue, not a state — and
-``gui/nocturne/README.md`` states the rule this follows: *a control that
+``gui/README.md`` states the rule this follows: *a control that
 silently does nothing is worse than no control*. Both properties are optional
 in the spec, and clients grey out the buttons when they are missing, which is
 the honest outcome. See "Adding LoopStatus / Shuffle later" on

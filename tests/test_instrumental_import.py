@@ -288,7 +288,7 @@ def test_the_edit_page_imports_one_and_says_so(qt_app, edit_vm, backing, tmp_pat
 def test_the_button_is_on_the_edit_page_and_follows_the_track(qt_app, tmp_path):
     """The feature's surface, on the real loaded GUI.
 
-    `test_gui_packages` loads this same window but cannot catch a mistake here:
+    `test_nocturne_loads` loads this same window but cannot catch a mistake here:
     a misspelt property is not a QML error, it is `undefined`, and the button
     would simply sit there in its default state forever. This drives the view
     model and watches the button answer.
@@ -298,7 +298,7 @@ def test_the_button_is_on_the_edit_page_and_follows_the_track(qt_app, tmp_path):
 
     from app.artwork.cover_provider import CoverImageProvider
     from app.artwork.local_art_provider import LocalArtImageProvider
-    from app.gui.gui_paths import bundled_gui_root
+    from app.gui.nocturne import gui_root
     from app.main import CONTEXT_PROPERTIES, _register_qml_types
     from app.models.track import Artist, Track
     from app.utils.library_paths import set_library_root
@@ -312,7 +312,7 @@ def test_the_button_is_on_the_edit_page_and_follows_the_track(qt_app, tmp_path):
     registry = create_service_registry()
     _register_qml_types(registry)
 
-    directory = bundled_gui_root() / "nocturne"
+    directory = gui_root()
     engine = QQmlApplicationEngine()
     engine.addImageProvider(
         "cover", CoverImageProvider(registry.get_service("cover_store"))
@@ -859,7 +859,7 @@ def _load_window(qt_app, tmp_path):
 
     from app.artwork.cover_provider import CoverImageProvider
     from app.artwork.local_art_provider import LocalArtImageProvider
-    from app.gui.gui_paths import bundled_gui_root
+    from app.gui.nocturne import gui_root
     from app.main import CONTEXT_PROPERTIES, _register_qml_types
     from app.utils.library_paths import set_library_root
 
@@ -872,7 +872,7 @@ def _load_window(qt_app, tmp_path):
     registry = create_service_registry()
     _register_qml_types(registry)
 
-    directory = bundled_gui_root() / "nocturne"
+    directory = gui_root()
     engine = QQmlApplicationEngine()
     engine.addImageProvider("cover", CoverImageProvider(registry.get_service("cover_store")))
     engine.addImageProvider("localart", LocalArtImageProvider())

@@ -104,7 +104,7 @@ jobs:
       - uses: ./.github/actions/quilt
 
       # The fast suite whole, then only the GUI tests that cover what a release
-      # ships: the compiled shell, interface packages, settings tabs and update
+      # ships: startup, the interface, its Quilt shell, settings tabs and update
       # dialog. The rest of the GUI suite includes geometry tests that fail
       # under the offscreen platform on a clean checkout, and a release is not
       # held hostage to them. No check-docs: docs/ is being rewritten outside
@@ -117,7 +117,7 @@ jobs:
         run: python -m pytest -q -m "not gui and not speed"
 
       # Each suite gets a fresh Qt application and QML type registry.
-      - name: pytest (compiled Quilt shell)
+      - name: pytest (the Quilt shell)
         run: |
           set -e
           for suite in browse_panels music_panels navigation shell windows workspaces; do
@@ -128,7 +128,8 @@ jobs:
       - name: pytest (the GUI a release depends on)
         run: |
           python -m pytest -q \
-            tests/test_gui_packages.py tests/test_settings_tabs.py tests/test_update_dialog.py
+            tests/test_nocturne_loads.py tests/test_startup.py \
+            tests/test_settings_tabs.py tests/test_update_dialog.py
 
       # Every copy of the app asks REPO for updates for the rest of its life. A
       # release published from any other repository would be one nobody's
@@ -213,12 +214,6 @@ jobs:
             tests/test_updates_view_model.py tests/test_vault_version.py `
             tests/test_vault_startup.py tests/test_schema_guard.py `
             tests/test_release_manifest.py
-
-      # Before PyInstaller, and not optional: kroma-player.spec ships
-      # gui/nocturne.kpi, not the QML source, and a frozen build never compiles
-      # anything. Without this the release starts with no interface at all.
-      - name: Compile the official GUI
-        run: python scripts/build-gui
 
       - uses: ./.github/actions/quilt
 
@@ -327,9 +322,6 @@ jobs:
 
       - uses: ./.github/actions/qt-runtime
       - uses: ./.github/actions/playback
-
-      - name: Compile the official GUI
-        run: python scripts/build-gui
 
       - uses: ./.github/actions/quilt
 

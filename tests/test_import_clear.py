@@ -590,7 +590,7 @@ def test_a_hand_edited_value_falls_back_to_the_default():
 #
 # QML will not complain about either of the things below. A misspelt property
 # evaluates to `undefined` rather than raising, and a signal handler under the
-# wrong name is simply never called — `test_gui_packages` loads this same window
+# wrong name is simply never called — `test_nocturne_loads` loads this same window
 # and passes in both cases. So the window is loaded and asked.
 # ======================================================================
 
@@ -603,7 +603,7 @@ def gui(qt_app, tmp_path_factory):
 
     from app.artwork.cover_provider import CoverImageProvider
     from app.artwork.local_art_provider import LocalArtImageProvider
-    from app.gui.gui_paths import bundled_gui_root
+    from app.gui.nocturne import gui_root
     from app.main import CONTEXT_PROPERTIES, _register_qml_types
     from app.utils.library_paths import set_library_root
 
@@ -616,7 +616,7 @@ def gui(qt_app, tmp_path_factory):
     registry = create_service_registry()
     _register_qml_types(registry)
 
-    directory = bundled_gui_root() / "nocturne"
+    directory = gui_root()
     engine = QQmlApplicationEngine()
     engine.addImageProvider(
         "cover", CoverImageProvider(registry.get_service("cover_store"))

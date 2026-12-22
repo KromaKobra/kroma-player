@@ -1,11 +1,11 @@
 """The Settings page's seven tabs, and the two things QML will not tell you about.
 
 Settings was one column of ten sections. It is seven tabs now, one file each under
-``gui/nocturne/views/settings/``, with the content gliding sideways as you move
+``gui/views/settings/``, with the content gliding sideways as you move
 between them. Splitting a page into tabs invites two mistakes, and neither of
 them is an error in QML — both leave a window that loads clean and behaves
 wrong, which is why they are asked about here rather than left to
-``test_gui_packages``.
+``test_nocturne_loads``.
 
 **The first is putting the tabs behind a Loader.** It is the obvious way to make
 a tab lazy, and it silently costs three things: a tab's scroll position, the
@@ -55,7 +55,7 @@ def gui(qt_app, tmp_path_factory):
     from nocturne_shell import load_window
     from app.artwork.cover_provider import CoverImageProvider
     from app.artwork.local_art_provider import LocalArtImageProvider
-    from app.gui.gui_paths import bundled_gui_root
+    from app.gui.nocturne import gui_root
     from app.main import CONTEXT_PROPERTIES, _register_qml_types
     from app.utils.library_paths import set_library_root
 
@@ -68,7 +68,7 @@ def gui(qt_app, tmp_path_factory):
     registry = create_service_registry()
     _register_qml_types(registry)
 
-    directory = bundled_gui_root() / "nocturne"
+    directory = gui_root()
     engine = QQmlApplicationEngine()
     engine.addImageProvider(
         "cover", CoverImageProvider(registry.get_service("cover_store"))
@@ -255,6 +255,18 @@ def test_search_matches_description_keywords_and_has_an_empty_state(gui):
     assert view.property("searchResults").toVariant() == []
     search.setProperty("text", "")
     assert view.property("searchResults").toVariant() == []
+
+
+@pytest.mark.parametrize("query", ["package", "rescan", "gui api", "interface api"])
+def test_search_offers_nothing_about_swapping_the_interface(gui, query):
+    from PySide6.QtCore import QObject
+
+    window, app = gui
+    search = window.findChild(QObject, "settingsSearch")
+    search.setProperty("text", query)
+    app.processEvents()
+    assert window.findChild(QObject, "settingsView").property("searchResults").toVariant() == []
+    search.setProperty("text", "")
 
 
 def test_narrow_settings_keep_every_category(gui):

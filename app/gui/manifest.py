@@ -142,16 +142,3 @@ def load_manifest(directory: Path) -> GuiManifest:
         raise GuiManifestError(f"{path}: cannot be read ({exc})") from exc
 
     return _parse(raw, str(path), lambda entry: (directory / entry).is_file())
-
-
-def version_tuple(version: str) -> tuple[int, ...]:
-    """Parse a dotted version into a comparable tuple.
-
-    Non-numeric segments sort as 0 so a nonsense version never compares greater
-    than a real one — the upgrade path treats "unknown" as "older".
-    """
-    parts: list[int] = []
-    for segment in version.split("."):
-        digits = "".join(c for c in segment if c.isdigit())
-        parts.append(int(digits) if digits else 0)
-    return tuple(parts) or (0,)

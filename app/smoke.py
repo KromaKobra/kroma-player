@@ -18,9 +18,9 @@ through every step a launch takes and writes down how each one went:
 ``registry``
     :func:`app.bootstrap.create_service_registry`.
 ``qml_types``
-    The types and the settings singleton a GUI imports.
+    The types and the settings singleton the GUI imports.
 ``gui``
-    The resolved GUI, loaded into the same engine a launch builds. Any warning
+    Nocturne, loaded into the same engine a launch builds. Any warning
     that a module "is not installed" or a name "is not a type" fails it — those
     are how a missing QML plugin shows itself, and the window may still appear.
 ``quilt``
@@ -217,9 +217,7 @@ def run_smoke_test(app, report: Path, linger: float = 0.0) -> int:
             engine = engine_box[0] if engine_box else None
             if getattr(sys, "frozen", False) or runtime_root().exists():
                 run.stage("quilt", lambda: _check_quilt(app, engine))
-                resolved = registry.get_service("resolved_gui")
-                if resolved is not None and resolved.manifest.name == "nocturne":
-                    run.stage("quilt_theme", lambda: _check_quilt_theme(app, engine, resolved))
+                run.stage("quilt_theme", lambda: _check_quilt_theme(app, engine))
     run.stage("updates", lambda: _update_facts(run))
 
     if engine is not None:
@@ -301,19 +299,15 @@ def _register_types(registry) -> str:
 
 
 def _load(app, registry, warnings: list[str], engine_box: list) -> dict:
-    from app.main import _build_engine, _load_gui
-
-    resolved = registry.get_service("resolved_gui")
-    if resolved is None:
-        raise RuntimeError("no GUI resolved")
+    from app.main import _build_engine, _load_nocturne
 
     engine = _build_engine(registry)
     engine_box.append(engine)
     engine.warnings.connect(
         lambda errors: warnings.extend(error.toString() for error in errors)
     )
-    if not _load_gui(engine, resolved):
-        raise RuntimeError(f"the GUI {resolved.manifest.name!r} did not load")
+    if not _load_nocturne(engine):
+        raise RuntimeError(f"Nocturne did not load: {warnings}")
 
     deadline = time.monotonic() + SETTLE_SECONDS
     while time.monotonic() < deadline:
@@ -323,8 +317,8 @@ def _load(app, registry, warnings: list[str], engine_box: list) -> dict:
     fatal = [w for w in warnings if any(marker in w for marker in FATAL_QML_WARNINGS)]
     if fatal:
         raise RuntimeError("; ".join(fatal[:5]))
-    detail = {"gui": resolved.manifest.name, "warnings": len(warnings)}
-    if "--quilt-shell" in app.arguments() and resolved.manifest.name == "nocturne":
+    detail = {"gui": "nocturne", "warnings": len(warnings)}
+    if "--quilt-shell" in app.arguments():
         from PySide6.QtQuick import QQuickItem
 
         window = engine.rootObjects()[0]
@@ -354,22 +348,17 @@ def _app_version() -> str:
 
 
 def _check_quilt(app, engine):
-    """Load the compiled probe with the same providers and import order as a GUI."""
+    """Load the probe with the same providers and import order as the GUI."""
     from PySide6.QtCore import QFile
-    from app.gui.quilt import runtime_root
-    from app.gui.resolver import ResolvedGui, inspect_bundle
-    from app.main import _load_gui
+    from app.gui.nocturne import application_root
+    from app.main import _load_qml
 
-    path = runtime_root() / "probe.kpi"
-    candidate = inspect_bundle(path)
-    if not candidate.manifest or candidate.error:
-        raise RuntimeError(f"Invalid Quilt probe at {path}: {candidate.error}")
-    resolved = ResolvedGui(candidate.manifest, path, candidate.build_id, "probe")
+    path = application_root() / "packaging" / "quilt" / "probe" / "main.qml"
     if engine is None:
         raise RuntimeError("Application engine unavailable")
     errors = []
     engine.warnings.connect(lambda messages: errors.extend(m.toString() for m in messages))
-    if not _load_gui(engine, resolved):
+    if not _load_qml(engine, path.parent, path):
         raise RuntimeError(f"Quilt import failed at {path}: {errors}")
     window = engine.rootObjects()[-1]
     try:
@@ -389,23 +378,24 @@ def _check_quilt(app, engine):
         window.close()
 
 
-def _check_quilt_theme(app, engine, resolved):
-    """Draw Nocturne's Quilt theme out of the same bundle the GUI came from."""
-    from app.gui.quilt import preview_of
-    from app.main import _load_gui
+def _check_quilt_theme(app, engine):
+    """Draw Nocturne's Quilt theme from the same files the GUI came from."""
+    from app.gui.nocturne import gui_root
+    from app.gui.quilt import PREVIEW_ENTRY
+    from app.main import _load_qml
 
     if engine is None:
         raise RuntimeError("Application engine unavailable")
     errors = []
     engine.warnings.connect(lambda messages: errors.extend(m.toString() for m in messages))
-    if not _load_gui(engine, preview_of(resolved)):
+    if not _load_qml(engine, gui_root(), gui_root() / PREVIEW_ENTRY):
         raise RuntimeError(f"The Quilt preview failed to load: {errors}")
     window = engine.rootObjects()[-1]
     try:
         _draw(app, window)
         if errors or not window.property("themed"):
             raise RuntimeError(f"Quilt is not drawing in Nocturne's theme: {errors}")
-        return {"entry": preview_of(resolved).manifest.entry}
+        return {"entry": PREVIEW_ENTRY}
     finally:
         window.close()
 

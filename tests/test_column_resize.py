@@ -4,7 +4,7 @@
 property of it that matters is a property of the *arithmetic*: the divider stays
 under the cursor, the row total never changes, and dragging out and back lands
 on the layout you started with. None of that is visible to a test that only
-proves the file parses, which is all `tests/test_gui_packages.py` does.
+proves the file parses, which is all `tests/test_nocturne_loads.py` does.
 
 So this drives the component itself. The harness has to be written into the
 package directory for the relative `import "TrackColumns.js"` inside
@@ -52,9 +52,9 @@ def make_layout(qt_app):
     """Build a budgeted layout for a profile, with nothing persisted."""
     from PySide6.QtCore import QUrl
 
-    from app.gui.gui_paths import bundled_gui_root
+    from app.gui.nocturne import gui_root
 
-    directory = bundled_gui_root() / "nocturne" / "components" / "tracks"
+    directory = gui_root() / "components" / "tracks"
     built = []
 
     def build(profile: str):

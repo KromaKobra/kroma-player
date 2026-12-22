@@ -32,7 +32,6 @@ import urllib.request
 from dataclasses import dataclass
 from typing import Any
 
-from app.gui.manifest import version_tuple
 from app.update.install_kind import InstallKind
 from app.versions import APP_VERSION
 
@@ -103,16 +102,28 @@ class Release:
         return next((asset for asset in self.assets if asset.kind == kind.value), None)
 
 
+def version_tuple(version: str) -> tuple[int, ...]:
+    """Parse a dotted version into a comparable tuple.
+
+    Non-numeric segments sort as 0 so a nonsense version never compares greater
+    than a real one — the upgrade path treats "unknown" as "older".
+    """
+    parts: list[int] = []
+    for segment in version.split("."):
+        digits = "".join(c for c in segment if c.isdigit())
+        parts.append(int(digits) if digits else 0)
+    return tuple(parts) or (0,)
+
+
 def normalise_tag(tag: str) -> str:
     """Return the bare dotted version in *tag*, or ``""`` if it is not one.
 
-    Strict on purpose. ``version_tuple()`` — the comparator this repository
-    already has — strips non-digits per segment, so it will happily turn
-    ``"BETA-v0.1.0"`` into ``(0, 1, 0)`` and ``"1.2.0-rc1"`` into
-    ``(1, 2, 0, 1)``, which sorts *above* the final ``1.2.0``. This repository
-    carries ``BETA-v0.0.0`` and ``BETA-v0.1.0`` tags today, so that is not a
+    Strict on purpose. ``version_tuple()`` strips non-digits per segment, so it
+    will happily turn ``"BETA-v0.1.0"`` into ``(0, 1, 0)`` and ``"1.2.0-rc1"``
+    into ``(1, 2, 0, 1)``, which sorts *above* the final ``1.2.0``. This
+    repository carries ``BETA-v0.0.0`` and ``BETA-v0.1.0`` tags today, so that is not a
     hypothetical. Refusing anything that is not plain digits and dots is what
-    makes the comparison below safe to leave in the existing comparator's hands.
+    makes the comparison below safe to leave to ``version_tuple()``.
     """
     match = TAG_PATTERN.match((tag or "").strip())
     return match.group(1) if match else ""
@@ -123,9 +134,8 @@ def _padded(version: str) -> tuple[int, ...]:
 
     ``version_tuple()`` pads nothing, so ``"1.2"`` becomes ``(1, 2)`` and sorts
     *below* ``(1, 2, 0)`` — the same release comparing as older than itself.
-    Padding here rather than changing ``version_tuple()`` keeps one comparator
-    in the codebase: that function is what orders GUI packages, and widening its
-    contract to suit tags would be changing the wrong thing.
+    Padded here rather than in ``version_tuple()``, which says only what a
+    version string holds.
     """
     parts = list(version_tuple(version))[:3]
     while len(parts) < 3:

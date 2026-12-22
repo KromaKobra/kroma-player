@@ -18,7 +18,7 @@ from app.artwork import THUMB_SIZE, LARGE_SIZE
 from app.artwork.cover_provider import CoverImageProvider
 from app.artwork.cover_store import CoverStore
 from app.bootstrap import create_service_registry, persist_app_state
-from app.gui.gui_paths import bundled_gui_root
+from app.gui.nocturne import gui_root
 from app.main import _build_engine, _register_qml_types
 from app.models.track import Album, Track
 from app.utils.library_paths import covers_db_path, track_path, tracks_db_path
@@ -82,7 +82,7 @@ def test_capture(qt_app, db, isolated_library_root, monkeypatch):
     settings.setSessionValue("navIndex", 4)
     settings.setValue("themeMode", "dark")
     engine = _build_engine(registry)
-    directory = bundled_gui_root() / "nocturne"
+    directory = gui_root()
     from nocturne_shell import load_window
     load_window(engine, directory)
     window = engine.rootObjects()[0]

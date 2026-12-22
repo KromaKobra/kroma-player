@@ -14,8 +14,8 @@ lifetime tests below are the ones that pin that; nothing else in the suite does.
 
 The other half is the boundary. It used to be a string prefix — a GUI's key was
 run through ``gui_key()`` and could not be made to *match* ``app.*``. It is
-structural now: a GUI hands over a leaf key and the store places it inside its
-own package's subtree, so there is no path that would put it anywhere else — not
+structural now: the GUI hands over a leaf key and the store places it inside
+Nocturne's subtree, so there is no path that would put it anywhere else — not
 ``app``, and not ``plugins``, where a plugin's consent lives. The tests here try
 to escape it rather than asserting the prefix is applied.
 """
@@ -39,6 +39,7 @@ from app.settings.file import (  # noqa: E402
     settings_path,
 )
 from app.settings.store import SettingsStore  # noqa: E402
+from conftest import GUI  # noqa: E402
 
 PACKAGE = "nocturne"
 PLUGIN = "kroma.fetch-audio"
@@ -96,12 +97,33 @@ def test_a_leaf_key_with_a_dot_in_it_stays_one_key(store):
     assert _read(settings_path())["gui"][PACKAGE]["columns.queue"] == '{"v":1}'
 
 
-def test_the_chosen_gui_is_session_state(store):
-    store.selected_gui = "someone-elses"
-    store.flush()
+@pytest.mark.parametrize("selected", ["someone-elses", "", 7, None, ["nocturne"], {"name": "x"}])
+def test_what_interchangeable_guis_left_behind_is_ignored_and_kept(qt_app, selected):
+    """Vaults hold a chosen GUI, and the state of GUIs that no longer load.
 
-    assert _read(session_path())["selected_gui"] == "someone-elses"
-    assert SettingsStore(None).selected_gui == "someone-elses"
+    None of it reaches Nocturne, and none of it is lost when a file is rewritten.
+    """
+    from app.viewmodels.settings_view_model import SettingsViewModel
+
+    session = {"version": SESSION_VERSION, "selected_gui": selected, "later": [1],
+               "gui": {"someone-elses": {"navIndex": 5}}}
+    settings = {"version": SETTINGS_VERSION, "later": {"a": 1}, "app": {"backup_guis": selected, "volume": 0.3},
+                "gui": {"someone-elses": {"accent": "bloom"}, PACKAGE: {"themeMode": "light"}}}
+    session_path().parent.mkdir(parents=True, exist_ok=True)
+    session_path().write_text(json.dumps(session), encoding="utf-8")
+    settings_path().write_text(json.dumps(settings), encoding="utf-8")
+
+    vm = SettingsViewModel(SettingsStore())
+    assert vm.value("accent", "aurora") == "aurora" and vm.sessionValue("navIndex", 0) == 0
+    assert vm.value("themeMode") == "light"
+    vm.setValue("accent", "ember")
+    vm.setSessionValue("navIndex", 2)
+    vm.sync()
+
+    settings["gui"][PACKAGE]["accent"] = "ember"
+    session["gui"][PACKAGE] = {"navIndex": 2}
+    assert _read(settings_path()) == settings
+    assert _read(session_path()) == session
 
 
 def test_a_clean_store_writes_nothing(store):
@@ -209,10 +231,10 @@ def test_a_long_queue_does_not_become_a_long_file(store):
 # -- the boundary --------------------------------------------------------
 
 
-def test_a_gui_write_lands_inside_its_own_package(qt_app, store):
+def test_a_gui_write_lands_in_nocturnes_scope(qt_app, store):
     from app.viewmodels.settings_view_model import SettingsViewModel
 
-    vm = SettingsViewModel(store, PACKAGE)
+    vm = SettingsViewModel(store)
     vm.setValue("accent", "ember")
     vm.setSessionValue("navIndex", 3)
     store.flush()
@@ -235,12 +257,12 @@ def test_no_key_a_gui_supplies_reaches_the_app_scope(qt_app, store, key):
     """There is no string that lands outside `gui.<package>`, by construction.
 
     Not because a prefix makes it fail to match — because the store descends
-    into the package's subtree and writes the key there, and the package comes
-    from the resolved manifest rather than from QML.
+    into the package's subtree and writes the key there, and the package is a
+    constant in the backend rather than something QML names.
     """
     from app.viewmodels.settings_view_model import SettingsViewModel
 
-    vm = SettingsViewModel(store, PACKAGE)
+    vm = SettingsViewModel(store)
     vm.setValue(key, True)
     vm.setSessionValue(key, True)
     store.flush()
@@ -278,84 +300,19 @@ def test_a_gui_scope_needs_a_package(store):
     assert store.gui_get("", "accent", "none") == "none"
 
 
-# -- the GUI selection ---------------------------------------------------
-
-
-def test_choosing_a_gui_is_not_undone_by_the_next_flush(qt_app, tmp_path):
-    """The regression: selecting a GUI and then dragging a column lost it.
-
-    `GuiViewModel.select()` used to mutate its own copy of the session dict and
-    save it, while the store held a different copy that knew nothing about the
-    change — so the store's next flush, 750 ms after any column drag, wrote the
-    boot-time value straight back over it.
-    """
-    from app.gui.installer import ensure_official_gui_installed
-    from app.gui.resolver import resolve_gui
-    from app.viewmodels.gui_view_model import GuiViewModel
-
-    ensure_official_gui_installed()
-    store = SettingsStore({}, {})
-    view_model = GuiViewModel(resolve_gui(store.selected_gui), store)
-
-    assert view_model.select(PACKAGE) is True
-    assert load_session()["selected_gui"] == PACKAGE
-
-    # Anything at all afterwards, and then the debounced write.
-    store.gui_set(PACKAGE, "columns.queue", '{"v":1}')
-    store.flush()
-
-    assert load_session()["selected_gui"] == PACKAGE
-    assert SettingsStore(None).selected_gui == PACKAGE
-
-
-def test_an_invalid_gui_name_writes_nothing(qt_app):
-    from app.gui.installer import ensure_official_gui_installed
-    from app.gui.resolver import resolve_gui
-    from app.viewmodels.gui_view_model import GuiViewModel
-
-    ensure_official_gui_installed()
-    store = SettingsStore({}, {})
-    view_model = GuiViewModel(resolve_gui(store.selected_gui), store)
-
-    assert view_model.select("../../etc") is False
-    assert view_model.select("not-installed") is False
-    assert store.selected_gui == ""
-    assert load_settings() == {}
-
-
 # -- the retired file ----------------------------------------------------
 
-# A QML `Settings` file the package used to write inside its own folder, holding
-# the accent, the theme and which tab was open. Those keys live in settings.json
-# and session.json now, where a read-only install can still write them and a
-# backup carries them.
+# A QML `Settings` file Nocturne used to write inside its own folder, holding the
+# accent, the theme and which tab was open. Those keys live in settings.json and
+# session.json now, where a read-only install can still write them and a backup
+# carries them.
 RETIRED_PACKAGE_FILE = "nocturne.ini"
-
-
-def test_an_installed_gui_cannot_accumulate_state(qt_app):
-    """The retired ini cannot come back, because a bundle is not writable.
-
-    This used to need sweeping: the installer carried across every file the
-    bundle did not ship, so a stale `nocturne.ini` survived each update forever.
-    A `.kpi` is a read-only Qt resource — there is no longer anywhere inside a
-    package for a GUI to write, so there is nothing to sweep.
-    """
-    from app.gui.gui_paths import gui_bundle_path
-    from app.gui.installer import ensure_official_gui_installed
-
-    installed = ensure_official_gui_installed()
-
-    assert installed == gui_bundle_path(PACKAGE)
-    assert installed.is_file(), "the package is one file"
-    assert not installed.is_dir()
 
 
 def test_the_source_tree_ships_no_ini_of_its_own():
     """A build cut from a dirty tree must not carry a developer's theme.
 
-    The compiler folds the source tree in verbatim, so a stray ini sitting in a
-    working copy would be compiled straight into the released bundle.
+    A build ships what is in `gui/`, so a stray ini in a working copy would go
+    out with the release.
     """
-    from app.gui.gui_paths import bundled_gui_source
-
-    assert not (bundled_gui_source(PACKAGE) / RETIRED_PACKAGE_FILE).exists()
+    assert not (GUI / RETIRED_PACKAGE_FILE).exists()

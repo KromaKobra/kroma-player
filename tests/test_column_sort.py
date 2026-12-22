@@ -27,7 +27,7 @@ from test_tile_size import _load, backend  # noqa: F401
 from conftest import gui_engine
 
 TRACKS_DIR = (Path(__file__).resolve().parents[1]
-              / "gui" / "nocturne" / "components" / "tracks")
+              / "gui" / "components" / "tracks")
 
 # What `sortDirections(libraryVM.fields)` gives the library: words first click
 # A to Z, measured values biggest or newest first.

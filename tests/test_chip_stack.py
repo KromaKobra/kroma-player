@@ -30,7 +30,7 @@ from PySide6.QtCore import QCoreApplication, QEvent, QPointF, Qt, QUrl
 from PySide6.QtGui import QHoverEvent, QMouseEvent
 from PySide6.QtQuick import QQuickItem, QQuickView
 
-from app.gui.gui_paths import bundled_gui_root
+from app.gui.nocturne import gui_root
 from conftest import gui_engine
 
 
@@ -77,7 +77,7 @@ def build(qt_app, tmp_path):
     at the end of the test, which matters: the delegates are read through the
     scene graph and a closed window takes them with it.
     """
-    directory = bundled_gui_root() / "nocturne"
+    directory = gui_root()
     source = tmp_path / "Harness.qml"
     source.write_text(HARNESS % QUrl.fromLocalFile(str(directory / "components" / "chips")).toString())
 

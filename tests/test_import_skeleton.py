@@ -73,9 +73,9 @@ def _build(qt_app, *, height=600, width=800, active=False, row_height=58,
     from PySide6.QtCore import QUrl
     from PySide6.QtQml import QQmlApplicationEngine, QQmlComponent
 
-    from app.gui.gui_paths import bundled_gui_root
+    from app.gui.nocturne import gui_root
 
-    nocturne = bundled_gui_root() / "nocturne"
+    nocturne = gui_root()
     engine = QQmlApplicationEngine()
     gui_engine(engine)
 

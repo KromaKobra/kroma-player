@@ -74,7 +74,6 @@ jobs:
       - run: python -m pip install -r requirements.txt pyinstaller==6.22.3
       - uses: ./.github/actions/qt-runtime
       - uses: ./.github/actions/playback
-      - run: python scripts/build-gui
       - uses: ./.github/actions/quilt
       - run: python -m PyInstaller --noconfirm kroma-player.spec
       - run: python scripts/smoke-quilt dist/kroma-player
