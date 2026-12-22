@@ -160,7 +160,7 @@ happen **once**, in small modules, rather than at every reader:
 
 | Module | Owns |
 |---|---|
-| `app/settings/playback.py` | Listened threshold, history cap, whether the queue is remembered, shuffle, repeat, volume, output device |
+| `app/settings/playback.py` | Listened threshold, history cap, whether the queue is remembered, shuffle, repeat, Autoplay, volume, output device |
 | `app/settings/backing_track.py` | Instrumental enabled, missing-track behaviour, gain, and the machine configuration for generation (interpreter, model, device) |
 | `app/settings/export.py` | Format and destination |
 | `app/settings/backup.py` | Destination and which parts of the vault a run covers |
@@ -253,11 +253,12 @@ silently discard the other.
 forms:
 
 - **`queue_state` is the whole queue**: the album or playlist, its order, what has
-  been heard and what was added by hand. `app/queue/snapshot.py` lays it out and
+  been heard, what was added by hand and what Autoplay found. `app/queue/snapshot.py` lays it out and
   refuses one that does not add up.
 - **The lists are for earlier versions**, which know nothing else. The queue's are
   capped by `PlaybackSettings.persisted_queue_limit` and the history's by
-  `max_history_size`.
+  `max_history_size`. Songs that Autoplay has lined up are left out, because an
+  earlier version would take them for part of the album.
 
 The lists also settle which is newer. An earlier version rewrites them and leaves
 `queue_state` alone, so when the two name different tracks the lists win. They are

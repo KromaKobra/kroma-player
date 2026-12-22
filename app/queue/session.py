@@ -8,6 +8,8 @@ queue. They also say when that has happened: such a version leaves
 are the newer of the two.
 
 History is only in the lists, because one version's history is any version's.
+The songs Autoplay has lined up are only in ``queue_state``. A version without
+Autoplay would take them for part of the album.
 """
 from __future__ import annotations
 
@@ -34,7 +36,7 @@ def save_queue(store: SettingsStore, manager: QueueManager, settings: PlaybackSe
     # History goes in either way: it is the back-stack the Previous button pops
     # from, so without it a session would come back unable to step backwards.
     for name, entries, limit in (
-        ("queue", manager.queue_entries(), settings.persisted_queue_limit),
+        ("queue", _asked_for(manager), settings.persisted_queue_limit),
         ("history", manager.history_entries(), settings.max_history_size),
     ):
         listed = saved_entries(entries, limit)
@@ -61,6 +63,7 @@ def restore_queue(
     # The switches as the settings have them. Usually the queue already agrees,
     # and then this changes nothing.
     manager.set_shuffle(settings.shuffle)
+    manager.set_autoplay(settings.autoplay)
     manager.set_repeat(settings.repeat_mode)
 
     known = manager.known_ids()
@@ -68,6 +71,13 @@ def restore_queue(
     if gone:
         manager.remove_tracks(gone)
         manager.set_history([e for e in manager.history_entries() if e["id"] not in gone])
+
+
+def _asked_for(manager: QueueManager) -> list[dict]:
+    """The queue without what Autoplay has lined up behind it."""
+    entries = manager.queue_entries()
+    lined_up = 0 if manager.plays_similar else manager.part_sizes()[2]
+    return entries[:len(entries) - lined_up]
 
 
 def _restore_state(store, manager, settings, queue: list[dict], history: list[dict]) -> bool:
@@ -79,7 +89,7 @@ def _restore_state(store, manager, settings, queue: list[dict], history: list[di
     except ValueError as problem:
         logger.warning("The saved queue is damaged, so the plain list is used: %s", problem)
         return False
-    shown = [e["id"] for e in manager.queue_entries()]
+    shown = [e["id"] for e in _asked_for(manager)]
     return shown[:settings.persisted_queue_limit] == [e["id"] for e in queue]
 
 

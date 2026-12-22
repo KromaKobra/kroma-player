@@ -512,6 +512,7 @@ and leaves its selected accent preset available as the fallback.
 | `can_go_next` | bool — `next()` has somewhere to go. Always true with repeat on |
 | `shuffle` | bool, **writable** — setting it reorders what is still to come and leaves the playing track alone |
 | `repeatMode` | string, **writable** — `"off"`, `"all"` or `"one"` |
+| `autoplay` | bool, **writable** — add similar songs when the queue runs low. Waits while repeat is on |
 | `can_go_previous` | bool — `previous()` does something (true whenever a track is loaded) |
 | `position` | real — seconds |
 | `duration` | real — seconds |
@@ -573,7 +574,7 @@ collection, and never the text of a search or a filter. Rows are placed in the
 order given, which for a selection means display order.
 
 Signals: `current_track_changed`, `can_go_next_changed`, `shuffle_changed`,
-`repeat_mode_changed`, `is_playing_changed`, `position_changed`,
+`repeat_mode_changed`, `autoplay_changed`, `is_playing_changed`, `position_changed`,
 `duration_changed`, `volume_changed`, `playback_settings_changed`,
 `backing_track_changed`, `audio_devices_changed`, `seeked(seconds)`,
 `playback_error(trackId, reason)`.
@@ -668,23 +669,29 @@ The backend owns these. No view reimplements them, or needs to.
 
 Both lists are restored on the next launch, along with the album or playlist the
 queue came from and how far it had got. `rememberQueue` turns that off for the
-queue. History, `shuffle` and `repeatMode` are kept either way.
+queue. History, `shuffle`, `repeatMode` and `autoplay` are kept either way.
 
 ### `queueVM` — the play queue
 
-List model. Row 0 is the current track. After it come the *up next* rows, and then
-what is left of the album or playlist being played.
+List model. Row 0 is the current track. After it come the *up next* rows, then what is
+left of the album or playlist being played, and then the similar tracks Autoplay found.
 
 | Property | Meaning |
 |---|---|
 | `count` | How many rows there are. |
 | `upNextCount` | How many of them are up next: rows `1` to `upNextCount`. |
-| `restCount` | How many follow those. |
+| `restCount` | How many follow those from the album or playlist. |
+| `similarCount` | How many Autoplay found. They are always the last rows, and stay counted here once they start playing. |
+| `partRows` | The first row of up next, of the album or playlist and of the similar tracks, such as `[1, 3, 0]`. 0 means that part needs no heading. |
 | `collectionName` | What the following rows are from, such as an album's name. It changes when the album is renamed. Empty if it has no name or was deleted. |
-| `ending` | What follows the last row: `"stop"`, `"repeat"` or `"reshuffle"`. |
+| `similarTo` | What the similar rows are similar to. The same name, or empty if there is nothing to call it. |
+| `ending` | What follows the last row: `"stop"`, `"repeat"`, `"reshuffle"` or `"similar"`. |
 
 All but `count` notify through `parts_changed`. A queue built by hand is one plain
-list, so there both counts are 0 and the name is empty.
+list, so there `upNextCount` and `restCount` are 0 and both names are empty.
+
+`ending` is `"similar"` for as long as Autoplay may still find something. When it has
+nothing left, it is `"stop"`.
 
 | Slot | Effect |
 |---|---|
@@ -695,7 +702,7 @@ list, so there both counts are 0 and the name is empty.
 | `clearAll()` | Empty the queue. One model reset, not a removal per row. |
 | `clearUpNext()` | Remove what was added by hand. The current track and the album or playlist stay. |
 | `moveRows(rows, to)` | Move a set of rows so they land contiguously at `to`, in their own order. |
-| `upNextAfterMove(rows, to)` | What `upNextCount` would be after `moveRows(rows, to)`. Changes nothing. |
+| `partRowsAfterMove(rows, to)` | What `partRows` would be after `moveRows(rows, to)`. Changes nothing. |
 | `setSelectedExclusive(uid)` · `setSelectedMultiple(uids)` · `clearSelection()` · `selectedUids()` · `selectedRows()` · `selectedTrackIds()` | Selection. |
 | `uidAt(row)` · `trackIdAt(row)` | Row identity. |
 | `trackIds()` | Every library id in the list, in display order. |
@@ -719,7 +726,7 @@ three rows above it have been lifted, whereas "fourth of what is left" does not
 move under you. So `moveRows([2, 5, 6], 3)` puts those three at rows 3, 4 and 5.
 
 A moved row takes on the part it lands in. Dropped exactly on the line between two
-parts, a block keeps the part its first row came from. Ask `upNextAfterMove` with
+parts, a block keeps the part its first row came from. Ask `partRowsAfterMove` with
 the same arguments to show where a drag would end up, rather than working the rule
 out again in a view.
 

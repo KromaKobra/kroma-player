@@ -43,33 +43,39 @@ def _uri(path):
     return Path(path).resolve().as_uri() + '?mode=ro'
 
 
+def _attach_history(conn, paths):
+    """Add the listening history. Returns what is wrong if it cannot be read."""
+    try:
+        conn.execute('ATTACH DATABASE ? AS history', (_uri(paths.activity),))
+        version = conn.execute('PRAGMA history.user_version').fetchone()[0]
+        if version != SCHEMA_VERSION:
+            raise ValueError('Unsupported activity schema')
+        conn.execute('SELECT value FROM history.meta LIMIT 1').fetchone()
+        for table, columns in (
+            ('items', 'item_id,kind,library_id'),
+            ('playback_failures', 'library_id,at'),
+            ('item_stats', 'item_id,play_count'),
+            ('daily_stats', 'local_day,play_count,listened_ms,open_ms,foreground_ms,launches'),
+            ('plays', 'item_id,context_id,started_at,local_day,intent,counted,skipped,finalized,listened_ms'),
+        ):
+            conn.execute(f'SELECT {columns} FROM history.{table} LIMIT 0')
+    except (sqlite3.Error, ValueError):
+        if any(r[1] == 'history' for r in conn.execute('PRAGMA database_list')):
+            conn.execute('DETACH DATABASE history')
+        return 'Listening history is unavailable. Your library is still ready to play.'
+    return ''
+
+
 @contextmanager
-def open_reader(paths, cancel=None):
+def open_reader(paths, cancel=None, history=True):
+    """The library, and the listening history unless *history* is false."""
     conn = sqlite3.connect(':memory:', timeout=1, uri=True)
     conn.row_factory = sqlite3.Row
     if cancel:
         conn.set_progress_handler(lambda: int(cancel()), 1000)
     try:
         conn.execute('ATTACH DATABASE ? AS library', (_uri(paths.library),))
-        reason = ''
-        try:
-            conn.execute('ATTACH DATABASE ? AS history', (_uri(paths.activity),))
-            version = conn.execute('PRAGMA history.user_version').fetchone()[0]
-            if version != SCHEMA_VERSION:
-                raise ValueError('Unsupported activity schema')
-            conn.execute('SELECT value FROM history.meta LIMIT 1').fetchone()
-            for table, columns in (
-                ('items', 'item_id,kind,library_id'),
-                ('playback_failures', 'library_id,at'),
-                ('item_stats', 'item_id,play_count'),
-                ('daily_stats', 'local_day,play_count,listened_ms,open_ms,foreground_ms,launches'),
-                ('plays', 'item_id,context_id,started_at,local_day,intent,counted,skipped,finalized,listened_ms'),
-            ):
-                conn.execute(f'SELECT {columns} FROM history.{table} LIMIT 0')
-        except (sqlite3.Error, ValueError):
-            if any(r[1] == 'history' for r in conn.execute('PRAGMA database_list')):
-                conn.execute('DETACH DATABASE history')
-            reason = 'Listening history is unavailable. Your library is still ready to play.'
+        reason = _attach_history(conn, paths) if history else ''
         conn.execute('PRAGMA query_only=ON')
         conn.execute('BEGIN')
         yield conn, reason

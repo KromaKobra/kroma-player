@@ -1,6 +1,7 @@
 """The persistable queue contract. No queries, labels, paths, or transient uids."""
 COLLECTIONS = frozenset(('album', 'artist', 'playlist'))
-SURFACES = frozenset(('search', 'library', 'queue', 'history', 'home'))
+AUTOPLAY = 'autoplay'  # nobody picked it: the app did, to follow a collection
+SURFACES = frozenset(('search', 'library', 'queue', 'history', 'home', AUTOPLAY))
 
 
 def saved_entry(value):

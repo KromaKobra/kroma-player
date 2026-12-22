@@ -246,13 +246,13 @@ a reorder moves no card sideways, so neither half ever has to be talked out of t
 other's territory, and `_slotOf` and `_cardShiftFor` each leave a row where it is in
 the mode that is not theirs.
 
-**The queue's headings are not rows.** *Up next* and *Next from Discovery* each lie
-in a gap between two rows, drawn by `RowDivider`. A heading row would break the
+**The queue's headings are not rows.** *Up next*, *Next from Discovery* and *Similar to
+Discovery* each lie in a gap between two rows, drawn by `RowDivider`. A heading row would break the
 drag, which multiplies row numbers by one row height, and that code is shared by
 every list. A `RowDivider` holds on to the row below it instead of working out its
 place from the row number, because a `ListView` moves its first row about without
 always saying so. During a drag, `TrackTable.pendingMove`
-says where the block would land and `queueVM.upNextAfterMove()` says which part
+says where the block would land and `queueVM.partRowsAfterMove()` says which part
 that is, so the heading is already in place when the hand lets go.
 
 **The list does not know about the gaps.** To the `ListView` every row is 58 pixels

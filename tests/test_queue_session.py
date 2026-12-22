@@ -255,3 +255,74 @@ def test_nonsense_switches_read_as_off():
     settings.repeat_mode = "sometimes"
     assert settings.repeat_mode == "off"
     assert (PlaybackSettings(None).shuffle, PlaybackSettings(None).repeat_mode) == (False, "off")
+
+
+# ---------------------------------------------------------------- autoplay
+
+
+def running_out(**chosen):
+    """The last two songs of an album, with similar ones lined up behind them."""
+    mgr = QueueManager(rng=Random(2))
+    mgr.set_autoplay(True)
+    mgr.play_collection([{"id": i, "via": "context", "sourceType": "album", "sourceId": 4}
+                         for i in range(1, 9)], start=6)
+    mgr.add_similar(mgr.similar_wanted(), [21, 22, 23, 24], more=True)
+    close(mgr, **{"autoplay": True, **chosen})
+    return mgr
+
+
+def test_similar_songs_come_back_with_the_album_they_follow():
+    mgr = running_out()
+    back = open_again()
+
+    assert back.autoplay and back.snapshot() == mgr.snapshot()
+    assert ids(back) == ids(mgr) and back.part_sizes() == (0, 1, 4)
+
+
+def test_similar_songs_that_were_playing_come_back_as_such():
+    mgr = running_out()
+    for _ in range(3):
+        mgr.advance()
+    close(mgr, autoplay=True)
+    back = open_again()
+
+    assert back.plays_similar and ids(back) == ids(mgr)
+    assert back.similar_wanted() == mgr.similar_wanted()
+
+
+@pytest.mark.parametrize("since", [{"autoplay": False}, {"repeat_mode": "all"}])
+def test_similar_songs_are_left_out_if_the_switches_say_so(since):
+    running_out(**since)
+    assert ids(open_again()) == [7, 8]
+
+
+def test_an_older_version_gets_the_album_without_the_songs_nobody_asked_for():
+    """It has no Autoplay, so to it they would be part of the album."""
+    running_out()
+    saved = json.loads(session_path().read_text(encoding="utf-8"))["app"]
+    assert saved["queue_track_ids"] == [7, 8]
+
+
+def test_similar_songs_do_not_outlive_a_change_made_by_an_older_version():
+    running_out()
+
+    def played_on(app):
+        app["queue_track_ids"] = [8]
+        app["queue_entries"] = app["queue_entries"][1:]
+    edit_session(played_on)
+    assert ids(open_again()) == [8]
+
+
+def test_a_similar_song_deleted_since_is_not_brought_back():
+    mgr = running_out()
+    back = open_again(set(LIBRARY) - {22, 8})
+    assert ids(back) == [i for i in ids(mgr) if i not in (22, 8)]
+
+
+@pytest.mark.parametrize("value, on", [(True, True), (False, False), ("yes", False), (None, False)])
+def test_autoplay_is_off_unless_it_was_turned_on(value, on):
+    store = SettingsStore()
+    assert PlaybackSettings(store).autoplay is False
+    store.app_set("autoplay", value)
+    assert PlaybackSettings(store).autoplay is on
+    assert PlaybackSettings(None).autoplay is False

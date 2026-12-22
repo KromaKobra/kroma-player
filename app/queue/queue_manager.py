@@ -21,13 +21,15 @@ Those sentences are implemented in exactly one place —
 through it.
 
 What everyone outside sees is one flat list, :meth:`QueueManager.queue_entries`,
-with the playing track at row 0. Inside, it has three parts:
+with the playing track at row 0. Inside, it has four parts:
 
 * **current**, row 0. Empty only when the whole queue is.
 * **up next**, the tracks added by hand, played once, in the order given. A
   track that was interrupted before it counted as heard waits here too.
 * **the rest** of the *collection*: the album, playlist or list that is being
   played from.
+* **similar**, what Autoplay found to follow the collection. When the first of
+  them plays, they become the collection themselves.
 
 The collection itself is remembered whole, which is what turning shuffle off
 and repeating both need: each of its songs keeps a fixed *position*, so a queue
@@ -51,10 +53,10 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 from random import Random
-from typing import Callable, Iterable, Iterator, Mapping, Optional
+from typing import Callable, Iterable, Iterator, Mapping, NamedTuple, Optional
 
 from app.queue import snapshot as snapshots
-from app.queue.entries import saved_entry, shared_source
+from app.queue.entries import AUTOPLAY, saved_entry, shared_source
 from app.queue.order import COPY_GAP, Traits, mix
 
 
@@ -65,6 +67,19 @@ REPEAT_MODES = ("off", "all", "one")
 
 # Given track ids, what the mix goes by for each. Tracks nobody knows are left out.
 ReadTraits = Callable[[Iterable[int]], Mapping[int, Traits]]
+
+# How many tracks are left when Autoplay starts to look for more. Two, so that
+# they are there to be seen, moved and removed before the last one ends.
+FEW_LEFT = 2
+
+# The parts of the queue after the current track, in order.
+UP_NEXT, REST, SIMILAR = range(3)
+
+
+class Wanted(NamedTuple):
+    """What Autoplay is asked for."""
+    like: frozenset[int]     #: the tracks the others should be similar to
+    without: frozenset[int]  #: the ones it must not come up with
 
 
 @dataclass
@@ -127,6 +142,7 @@ class QueueManager:
         self._current: Optional[dict] = None
         self._up_next: list[dict] = []
         self._rest: list[dict] = []
+        self._similar: list[dict] = []
 
         # The collection, whole. `_songs` maps a position to its entry; the two
         # orders hold positions. `_unshuffled` is where turning shuffle off goes
@@ -145,8 +161,16 @@ class QueueManager:
         # does not change which album is playing.
         self._source: tuple[str, int] = ("", -1)
 
+        # Which tracks this collection is similar to, when it is one Autoplay
+        # put together. The next ones are based on the same tracks and not on
+        # these, or the music would drift.
+        self._like: Optional[frozenset[int]] = None
+        self._refused: set[int] = set()     # taken out by hand, so not offered again
+        self._found_all: bool = False       # Autoplay has nothing more to add
+
         self._shuffle: bool = False
         self._repeat: str = "off"
+        self._autoplay: bool = False
         self._rng = rng if rng is not None else Random()
         # What the mix goes by, by track id. Read the first time a collection is
         # mixed and kept until it ends, so the button can be pressed repeatedly.
@@ -183,6 +207,10 @@ class QueueManager:
     @property
     def repeat(self) -> str:
         return self._repeat
+
+    @property
+    def autoplay(self) -> bool:
+        return self._autoplay
 
     def _selection_set(self, history: bool) -> set[int]:
         """Return the selection set for the requested view."""
@@ -224,7 +252,8 @@ class QueueManager:
     # ------------------------------------------------------------------
 
     def __len__(self) -> int:
-        return (self._current is not None) + len(self._up_next) + len(self._rest)
+        return ((self._current is not None) + len(self._up_next) + len(self._rest)
+                + len(self._similar))
 
     def current(self) -> Optional[dict]:
         return self._current
@@ -232,7 +261,7 @@ class QueueManager:
     def queue_entries(self) -> list[dict]:
         """The queue, in order. The list is the caller's; the entries are not."""
         front = [] if self._current is None else [self._current]
-        return front + self._up_next + self._rest
+        return front + self._up_next + self._rest + self._similar
 
     def history_entries(self) -> list[dict]:
         """History, newest first. Read-only view for models mirroring the list."""
@@ -240,11 +269,22 @@ class QueueManager:
 
     def has_next(self) -> bool:
         """Whether moving on leads to a track, rather than to the end."""
-        return bool(self._up_next or self._rest) or self.starts_again()
+        return bool(self._up_next or self._rest or self._similar) or self.starts_again()
 
     def starts_again(self) -> bool:
         """Whether the end of the queue leads back to its beginning."""
         return self._current is not None and self._repeat != "off" and bool(self._order)
+
+    @property
+    def goes_on(self) -> bool:
+        """Whether Autoplay has more to add after the last track, as far as it knows."""
+        return (self._autoplay and self._repeat == "off" and self._current is not None
+                and bool(self._like or self._songs) and not self._found_all)
+
+    @property
+    def plays_similar(self) -> bool:
+        """Whether the collection is one Autoplay put together."""
+        return self._like is not None
 
     @property
     def hand_built(self) -> bool:
@@ -253,12 +293,23 @@ class QueueManager:
 
     @property
     def source(self) -> tuple[str, int]:
-        """Where the collection came from, as ``shared_source()`` puts it."""
+        """Where the collection came from, as ``shared_source()`` puts it.
+
+        For one Autoplay put together, where the tracks it is similar to did.
+        """
         return self._source
 
-    def part_sizes(self) -> tuple[int, int]:
-        """How many tracks are in up next, and how many of the collection follow."""
-        return len(self._up_next), len(self._rest)
+    def part_sizes(self) -> tuple[int, int, int]:
+        """How many tracks are in up next, how many of the collection follow, and
+        how many similar ones after those.
+
+        Similar ones count as such for as long as they last, also when they are
+        the collection. To a listener that is one list, which has begun to play.
+        """
+        return self._as_shown(len(self._up_next), len(self._rest), len(self._similar))
+
+    def _as_shown(self, up_next: int, rest: int, similar: int) -> tuple[int, int, int]:
+        return (up_next, 0, rest + similar) if self.plays_similar else (up_next, rest, similar)
 
     def known_ids(self) -> set[int]:
         """Every track in here, whether or not anybody can see it."""
@@ -301,7 +352,7 @@ class QueueManager:
 
     def _begin(self, songs: list[dict], hand_built: bool) -> None:
         """Make *songs* the collection. Nothing is seated or queued yet."""
-        self._current, self._up_next, self._rest = None, [], []
+        self._current, self._up_next, self._rest, self._similar = None, [], [], []
         self._pass += 1
         self._songs = dict(enumerate(songs))
         for position, entry in self._songs.items():
@@ -314,6 +365,9 @@ class QueueManager:
         self._hand_built = hand_built
         self._source = shared_source(songs)
         self._traits = {}
+        self._like = None
+        self._refused = set()
+        self._found_all = False
 
     def _clear(self) -> None:
         self._begin([], hand_built=False)
@@ -339,7 +393,13 @@ class QueueManager:
         self._unshuffled.insert(unshuffled_at, position)
         if unshuffled_at < self._resume:
             self._resume += 1
+        if not self.plays_similar:
+            self._found_all = False     # there is something else to be similar to
         return entry
+
+    def _join_at_the_end(self, entries: Iterable[dict]) -> None:
+        for entry in entries:
+            self._rest.append(self._join(entry, len(self._order), len(self._unshuffled)))
 
     def _forget(self, positions: set[int]) -> None:
         """Take songs out of the collection, so repeat cannot bring them back."""
@@ -360,9 +420,25 @@ class QueueManager:
         elif self._rest:
             self._current = self._rest.pop(0)
             self._mark_taken(self._current)
+        elif self._similar:
+            self._go_on_to_similar()
+            return self._seat_next()
         else:
             return False
         return True
+
+    def _go_on_to_similar(self, first: Iterable[dict] = ()) -> None:
+        """The collection is over, so what Autoplay found takes its place.
+
+        *first* is what goes ahead of those. It does not seat anything.
+        """
+        songs = [*first, *self._similar]
+        like, refused, found_all = self._similar_to(), self._refused, self._found_all
+        source = ("", -1) if self._hand_built else self._source
+        self._begin(songs, hand_built=False)
+        self._rest = list(songs)
+        self._like, self._refused, self._found_all = like, refused, found_all
+        self._source = source
 
     def _move_on(self) -> bool:
         """Seat what comes next, going round again if repeat says so.
@@ -425,7 +501,8 @@ class QueueManager:
         # What every song of the collection has in common says nothing about
         # them, and would only hurry along the odd one dragged in from outside.
         # A queue built by hand is not an album, wherever its first song is from.
-        kind = "" if self._hand_built else self._source[0]
+        # Nor are similar ones, which are only based on it.
+        kind = "" if self._hand_built or self.plays_similar else self._source[0]
         for track_id in wanted:
             traits = found.get(track_id, Traits(track_id))
             if kind == "artist":
@@ -487,10 +564,8 @@ class QueueManager:
             part = self._up_next if self._up_next or not self._hand_built else self._rest
             part[0:0] = added
         elif self._hand_built:
-            first = len(self)
-            for entry in added:
-                self._rest.append(
-                    self._join(entry, len(self._order), len(self._unshuffled)))
+            first = len(self) - len(self._similar)
+            self._join_at_the_end(added)
         else:
             first = 1 + len(self._up_next)
             self._up_next.extend(added)
@@ -513,6 +588,7 @@ class QueueManager:
             self._current = None
         self._up_next = [e for e in self._up_next if id(e) not in gone]
         self._rest = [e for e in self._rest if id(e) not in gone]
+        self._similar = [e for e in self._similar if id(e) not in gone]
         return lifted
 
     def _editable(self, rows: Iterable[int]) -> list[int]:
@@ -563,6 +639,7 @@ class QueueManager:
     def _discard(self, rows: list[int]) -> None:
         lifted = self._lift(rows)
         self._queue_selected -= {e["uid"] for e in lifted}
+        self._refused |= {e["id"] for e in lifted}
         self._forget({e["position"] for e in lifted if self._is_ours(e)})
 
     def remove_at(self, index: int) -> Optional[dict]:
@@ -631,69 +708,89 @@ class QueueManager:
         if not self.loaded:
             head, self._current = self._current, None
             head.pop("interrupted", None)
-            part = self._up_next if self._heads_up_next(head) else self._rest
+            part = self._up_next if self._part_headed_by(head) == UP_NEXT else self._rest
             part.insert(0, head)
         self._drop_block([row - first for row in rows], to - first)
         if not self.loaded:
             self._seat_next()
         return steps
 
-    def up_next_after_move(self, rows: Iterable[int], to: int) -> int:
-        """How many tracks up next would hold if :meth:`move_rows` did this.
+    def parts_after_move(self, rows: Iterable[int], to: int) -> tuple[int, int, int]:
+        """What :meth:`part_sizes` would be if :meth:`move_rows` did this.
 
         So that a drag can show which part it would end in before it is let go.
         """
-        size = len(self._up_next)
         rows = self._editable(rows)
         if not rows:
-            return size
+            return self.part_sizes()
         first, to = self._landing(rows, to)
         if not self._walk(rows, to):
-            return size
+            return self.part_sizes()
 
+        sizes = [len(self._up_next), len(self._rest), len(self._similar)]
         if not self.loaded:
-            size += self._heads_up_next(self._current)
-        line = size - sum(row - first < size for row in rows)
-        joins = self._joins_up_next(to - first, line, rows[0] - first < size)
-        size = line + len(rows) if joins else line
+            sizes[self._part_headed_by(self._current)] += 1
+        parts = [self._part_at(row - first, sizes) for row in rows]
+        for part in parts:
+            sizes[part] -= 1
+        sizes[self._part_to_land_in(to - first, sizes, parts[0])] += len(rows)
         # And with nothing loaded, whatever ends up first is the current track.
-        return size if self.loaded else max(0, size - 1)
+        if not self.loaded:
+            sizes[self._part_at(0, sizes)] -= 1
+        return self._as_shown(*sizes)
 
     def _landing(self, rows: list[int], to: int) -> tuple[int, int]:
         """The first row a move may use, and *to* kept within reach."""
         first = 1 if self.loaded else 0
         return first, max(first, min(int(to), len(self) - len(rows)))
 
-    def _heads_up_next(self, current: dict) -> bool:
+    def _part_headed_by(self, current: dict) -> int:
         """Which part a current track that is not loaded is the first row of."""
-        return bool(self._up_next) or not self._is_ours(current)
+        return UP_NEXT if self._up_next or not self._is_ours(current) else REST
+
+    # In the next three, row numbers start below the current track.
 
     @staticmethod
-    def _joins_up_next(to: int, line: int, from_up_next: bool) -> bool:
-        """Which part a block dropped at *to* lands in. The rest begins at *line*.
+    def _part_at(row: int, sizes: Iterable[int]) -> int:
+        """Which part *row* is in, when they are of these sizes."""
+        for part, size in enumerate(sizes):
+            if row < size:
+                return part
+            row -= size
+        raise IndexError(row)
 
-        It takes on the part around it. Exactly on the line it could be either,
-        and it keeps the one its first row came from.
+    @staticmethod
+    def _part_to_land_in(to: int, sizes: Iterable[int], home: int) -> int:
+        """Which part a block dropped at *to* lands in, once it has been lifted out.
+
+        It takes on the part around it. On the line between two it could be
+        either, and it keeps the one its first row came from, or the nearer one
+        to that.
         """
-        return to < line or (to == line and from_up_next)
+        up_next, rest, _ = sizes
+        lowest = UP_NEXT if to <= up_next else REST if to <= up_next + rest else SIMILAR
+        highest = SIMILAR if to >= up_next + rest else REST if to >= up_next else UP_NEXT
+        return min(max(home, lowest), highest)
 
     def _drop_block(self, rows: list[int], to: int) -> None:
-        """Lift rows out of what is waiting and set them down at *to*.
-
-        Row numbers here start below the current track.
-        """
-        from_up_next = rows[0] < len(self._up_next)
+        """Lift rows out of what is waiting and set them down at *to*."""
+        parts = (self._up_next, self._rest, self._similar)
+        home = self._part_at(rows[0], map(len, parts))
         first = 0 if self._current is None else 1
         block = self._lift([row + first for row in rows])
         for entry in block:
             entry.pop("interrupted", None)
 
-        line = len(self._up_next)
-        if self._joins_up_next(to, line, from_up_next):
-            self._up_next[to:to] = block
+        sizes = [len(self._up_next), len(self._rest), len(self._similar)]
+        part = self._part_to_land_in(to, sizes, home)
+        slot = to - sum(sizes[:part])
+        if part == UP_NEXT:
+            self._up_next[slot:slot] = block
+            return
+        if part == SIMILAR:
+            self._similar[slot:slot] = block
             return
 
-        slot = to - line
         above = self._rest[slot - 1] if slot else self._current
         at = 0
         if above is not None and self._is_ours(above):
@@ -731,10 +828,15 @@ class QueueManager:
     # Shuffle and repeat
     # ------------------------------------------------------------------
 
-    def set_repeat(self, mode: str) -> None:
+    def set_repeat(self, mode: str) -> list[int]:
+        """Set what happens at the end. Returns the rows that went, ascending.
+
+        Repeat wins over Autoplay, so turning it on removes what that had found.
+        """
         if mode not in REPEAT_MODES:
             raise ValueError(f"unknown repeat mode: {mode!r}")
         self._repeat = mode
+        return [] if mode == "off" else self._drop_similar()
 
     def set_shuffle(self, on: bool) -> QueueMutation:
         """Turn shuffle on or off around whatever is playing.
@@ -773,13 +875,98 @@ class QueueManager:
             order = self._unshuffled[self._resume:]
 
         taken = self._heard | {
-            e["position"] for e in [self._current, *self._up_next] if self._is_ours(e)}
+            e["position"] for e in [self._current, *self._up_next, *self._similar]
+            if self._is_ours(e)}
         left = [p for p in order if p not in taken]
         if on:
             left = self._mix(left, self._current, *self._up_next)
         self._rest = [self._songs[p] for p in left]
         self._prune_selection()
         return QueueMutation(queue_reset=True)
+
+    # ------------------------------------------------------------------
+    # Autoplay
+    #
+    # The queue knows when it needs songs and what to do with them. Finding
+    # them takes a while and a database, so somebody else does that.
+    # ------------------------------------------------------------------
+
+    def set_autoplay(self, on: bool) -> list[int]:
+        """Turn Autoplay on or off. Returns the rows that went, ascending.
+
+        Songs of its choosing that are already being played from stay. By then
+        they are the collection, and it ends after the last of them.
+        """
+        self._autoplay = bool(on)
+        self._found_all = False
+        return [] if on else self._drop_similar()
+
+    def _similar_to(self) -> frozenset[int]:
+        """The tracks that whatever Autoplay adds should be similar to."""
+        if self._like is not None:
+            return self._like
+        return frozenset(e["id"] for e in self._songs.values())
+
+    def similar_wanted(self) -> Optional[Wanted]:
+        """What to look for now, or None while the queue can do without."""
+        if (not self._autoplay or self._repeat != "off" or self._current is None
+                or len(self) - 1 > FEW_LEFT):
+            return None
+        like = self._similar_to()
+        if not like:
+            return None
+        here = {e["id"] for part in (self.queue_entries(), self._songs.values()) for e in part}
+        return Wanted(like, like | here | self._refused)
+
+    def add_similar(self, wanted: Optional[Wanted], track_ids: Iterable[int],
+                    more: bool) -> Optional[tuple[int, int]]:
+        """Put the answer to *wanted* at the end of the queue, mixed.
+
+        ``more`` is whether there would have been others. Returns the
+        (first_row, last_row) range inserted, or None. That includes an answer
+        that comes too late: the queue may be about something else by now.
+        """
+        now = self.similar_wanted()
+        if wanted is None or now is None or wanted.like != now.like:
+            return None
+        self._found_all = not more
+        new = [i for i in dict.fromkeys(track_ids) if i not in now.without]
+        if not new:
+            return None
+
+        before = [*reversed(self._history[:COPY_GAP]), *self.queue_entries()][-COPY_GAP:]
+        # Not from the ones already read: what the album has in common was left
+        # out of those, and it is just what tells these apart.
+        known = self._read_traits({*new, *(e["id"] for e in before)})
+
+        def traits(track_id: int) -> Traits:
+            return known.get(track_id, Traits(track_id))
+
+        first = len(self)
+        entries = [self._tag({"id": i, "sourceType": AUTOPLAY, "via": "context"})
+                   for i in mix(new, self._rng, traits, [traits(e["id"]) for e in before])]
+        if self.plays_similar:
+            self._join_at_the_end(entries)
+        else:
+            self._similar.extend(entries)
+        return first, len(self) - 1
+
+    def _drop_similar(self) -> list[int]:
+        """Take back what Autoplay had lined up. Returns the rows that went.
+
+        A song somebody put among them by hand is not one of those. It goes on
+        the end of the collection, which is where it then is.
+        """
+        first = len(self) - len(self._similar)
+        gone = {row: e for row, e in enumerate(self._similar, first)
+                if e.get("sourceType") == AUTOPLAY}
+        kept = [e for e in self._similar if e.get("sourceType") != AUTOPLAY]
+        self._similar = []
+        self._queue_selected -= {e["uid"] for e in gone.values()}
+        # One can have been in the collection for a while, by being moved there.
+        self._forget({e["position"] for e in gone.values() if self._is_ours(e)})
+        self._join_at_the_end(kept)
+        return list(gone)
 
     # ------------------------------------------------------------------
     # The policy
@@ -846,7 +1033,9 @@ class QueueManager:
         leaving, history_inserted = self._displace_current(listened)
         front = ([] if leaving is None else [leaving]) + self._up_next
         kept = [e for e in front if not self._is_waiting(e) or self._was_asked_for(e)]
-        kept += [e for e in self._rest if self._was_asked_for(e)]
+        dragged = [e for e in self._similar if e.get("sourceType") != AUTOPLAY]
+        kept += [e for e in self._rest + dragged
+                 if self._was_asked_for(e) or not self._is_ours(e)]
         for entry in kept:
             self._release(entry)
 
@@ -911,7 +1100,8 @@ class QueueManager:
 
         # Pull the targets out first so the surviving rows keep their order,
         # then decide what happens to whatever was playing.
-        from_rest = rows[0] > len(self._up_next)
+        part = None if rows[0] == 0 else self._part_at(
+            rows[0] - 1, (len(self._up_next), len(self._rest), len(self._similar)))
         first, *others = targets = self._lift(rows)
         for entry in targets:
             entry.pop("interrupted", None)
@@ -924,11 +1114,14 @@ class QueueManager:
             dropped = 1 if displaced is None else 0
 
         self._current = first
-        if from_rest:
+        if part == REST:
             self._mark_taken(first)
         # Never really heard, so it drops in behind the new current track rather
         # than being thrown away.
         self._up_next[0:0] = others + ([] if displaced is None else [displaced])
+        if part == SIMILAR and not self._up_next and not self._rest:
+            self._go_on_to_similar([first])
+            self._seat_next()
 
         # Say what happened rather than that everything did. Nothing here is
         # created or destroyed except the track that was playing, and only when
@@ -977,7 +1170,7 @@ class QueueManager:
 
         # Nothing to go back to afterwards, so these are not an interruption of
         # anything. They are what is being played.
-        if (displaced is None and not self._up_next and not self._rest
+        if (displaced is None and not self._up_next and not self._rest and not self._similar
                 and (self._repeat != "all" or not self._order)):
             self._adopt(tagged)
         else:
@@ -1065,6 +1258,9 @@ class QueueManager:
             "upNext": [place(e) for e in self._up_next],
             "interrupted": [place(e) for e in self._up_next if self._is_waiting(e)],
             "rest": [place(e) for e in self._rest],
+            "similar": [place(e) for e in self._similar],
+            "like": None if self._like is None else sorted(self._like),
+            "refused": sorted(self._refused),
             "history": [place(e) if self._is_ours(e) else None for e in self._history],
         }
 
@@ -1090,6 +1286,8 @@ class QueueManager:
         self._current = None if saved["current"] is None else row(saved["current"])
         self._up_next = [row(value) for value in saved["upNext"]]
         self._rest = [row(value) for value in saved["rest"]]
+        self._similar = [row(value) for value in saved["similar"]]
+        self._like, self._refused = saved["like"], saved["refused"]
         for position in saved["interrupted"]:
             self._songs[position]["interrupted"] = True
         self._queue_selected.clear()

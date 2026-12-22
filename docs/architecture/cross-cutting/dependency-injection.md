@@ -108,7 +108,7 @@ starts deleting other people's album covers.
 
 The backend's own playback policy lives in the settings store. `PlaybackSettings`
 supplies the initial volume, the audio output device, the listened threshold, the
-history cap, shuffle and repeat; `BackingTrackSettings` supplies the
+history cap, shuffle, repeat and Autoplay; `BackingTrackSettings` supplies the
 instrumental gain. `PlayerViewModel` pushes all of those to the audio backend in
 its constructor, so that the **first** track to play comes out at the saved
 volume, through the chosen device, rather than at whatever the output defaults
@@ -116,8 +116,8 @@ to.
 
 ### 4. Queue and history restored before the view models
 
-`restore_queue()` fills `QueueManager` from the session, and sets its shuffle and
-repeat from the settings, *before* `QueueViewModel` and
+`restore_queue()` fills `QueueManager` from the session, and sets its shuffle,
+repeat and Autoplay from the settings, *before* `QueueViewModel` and
 `HistoryViewModel` exist, so they see populated lists on first render rather than
 an empty list that fills in a frame later.
 

@@ -318,6 +318,24 @@ def test_the_queue_is_remembered_or_not_with_one_switch(settings):
     assert toggle.property("checked") is True
 
 
+def test_autoplay_has_a_switch_here_too(settings):
+    from PySide6.QtCore import QObject
+    from PySide6.QtQml import QQmlEngine
+
+    window, app = settings
+    toggle = _search(window, app, "similar")["Autoplay"]
+    assert toggle is window.findChild(QObject, "autoplay") and not toggle.property("checked")
+    player = QQmlEngine.contextForObject(window).contextProperty("playerVM")
+    try:
+        toggle.toggled.emit(True)
+        app.processEvents()
+        assert player.autoplay is True and toggle.property("checked") is True
+    finally:
+        player.autoplay = False
+    app.processEvents()
+    assert toggle.property("checked") is False
+
+
 def test_a_search_marks_what_was_typed(settings):
     from PySide6.QtQuick import QQuickItem
 

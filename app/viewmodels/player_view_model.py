@@ -28,6 +28,7 @@ class PlayerViewModel(QObject):
     can_go_next_changed   = Signal()
     shuffle_changed       = Signal()
     repeat_mode_changed   = Signal()
+    autoplay_changed      = Signal()
     is_playing_changed    = Signal()
     position_changed      = Signal()
     duration_changed      = Signal()
@@ -224,9 +225,9 @@ class PlayerViewModel(QObject):
             self.can_go_next_changed.emit()
 
     # ------------------------------------------------------------------
-    # Shuffle and repeat
+    # Shuffle, repeat and Autoplay
     #
-    # The queue manager holds both while the app runs, because they are part of
+    # The queue manager holds them while the app runs, because they are part of
     # what the queue does. The settings are where they survive a restart.
     # ------------------------------------------------------------------
 
@@ -250,16 +251,36 @@ class PlayerViewModel(QObject):
     def _set_repeat_mode(self, value: str) -> None:
         if value not in REPEAT_MODES or value == self.queue_manager.repeat:
             return
-        self.queue_manager.set_repeat(value)
+        gone = self.queue_manager.set_repeat(value)
         self._settings.repeat_mode = value
         self.repeat_mode_changed.emit()
+        self._announce_dropped(gone)
+
+    def _get_autoplay(self) -> bool:
+        return self.queue_manager.autoplay
+
+    def _set_autoplay(self, value: bool) -> None:
+        """Whether similar songs follow when the queue ends.
+
+        Finding them is ``app/viewmodels/autoplay.py``'s part.
+        """
+        if bool(value) == self.queue_manager.autoplay:
+            return
+        gone = self.queue_manager.set_autoplay(bool(value))
+        self._settings.autoplay = bool(value)
+        self.autoplay_changed.emit()
+        self._announce_dropped(gone)
+
+    def _announce_dropped(self, rows: list[int]) -> None:
+        """A switch took these rows with it, and may have moved the end."""
         if self._queue_vm:
-            self._queue_vm.refresh_parts()
+            self._queue_vm.notify_dropped(rows)
         self._refresh_can_go_next()
 
     shuffle = Property(bool, _get_shuffle, _set_shuffle, notify=shuffle_changed)
     #: "off", "all" or "one".
     repeatMode = Property(str, _get_repeat_mode, _set_repeat_mode, notify=repeat_mode_changed)
+    autoplay = Property(bool, _get_autoplay, _set_autoplay, notify=autoplay_changed)
 
     @Slot()
     def toggleShuffle(self) -> None:  # noqa: N802  (Qt slot, camelCase for QML)
@@ -350,6 +371,15 @@ class PlayerViewModel(QObject):
         else:
             self.stop_player(self._pending_end)
 
+    def _skips_without_backing(self) -> bool:
+        return self._backing_enabled() and self._backing_settings.missing_behavior == BEHAVIOR_SKIP
+
+    def playable_ids(self) -> Optional[frozenset[int]]:
+        """The only tracks the queue would not skip, or None when it skips none."""
+        if not self._skips_without_backing():
+            return None
+        return frozenset(self._backing.available_ids())
+
     def _skip_tracks_without_backing(self) -> bool:
         """Advance past queued tracks that have no instrumental.
 
@@ -364,9 +394,7 @@ class PlayerViewModel(QObject):
         repeat on it never empties, so there it is looked at first: going round
         once to find nothing would put a whole album nobody heard in history.
         """
-        if not self._backing_enabled():
-            return True
-        if self._backing_settings.missing_behavior != BEHAVIOR_SKIP:
+        if not self._skips_without_backing():
             return True
         has = self._backing.has
 

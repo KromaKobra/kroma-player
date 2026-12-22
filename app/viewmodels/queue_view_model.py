@@ -20,7 +20,7 @@ from app.events.event_bus import EventBus
 from app.library.list_model import TrackListModel
 from app.library.row_cache import TrackRowCache
 from app.library.selection import QueueManagerSelection
-from app.queue.queue_manager import QueueManager
+from app.queue.queue_manager import QueueManager, Wanted
 
 logger = logging.getLogger(__name__)
 
@@ -45,8 +45,8 @@ class QueueViewModel(TrackListModel):
     # Emitted *before* the row goes, since `uidAt` cannot answer afterwards.
     advance_removed = Signal(int)  # uid
 
-    # One signal for the four properties below. They move together: a track that
-    # changes parts changes both counts, and a new album all of them.
+    # One signal for the properties below. They move together: a track that
+    # changes parts changes two counts, and a new album all of them.
     parts_changed = Signal()
 
     def __init__(
@@ -63,7 +63,7 @@ class QueueViewModel(TrackListModel):
         self._names = dict(names or {})
         self._source: Optional[tuple[str, int]] = None
         self._name = ""
-        self._parts = (0, 0, "", "")
+        self._parts = (0, 0, 0, "", "", "", [0, 0, 0])
         event_bus.subscribe("track.deleted", self._on_track_deleted)
         for kind in self._names:
             for action in ("updated", "deleted"):
@@ -94,35 +94,65 @@ class QueueViewModel(TrackListModel):
     @Property(str, notify=parts_changed)
     def collectionName(self) -> str:  # noqa: N802
         """What those rows are from. Empty when it has no name, or no longer exists."""
+        return self._parts[3]
+
+    @Property(int, notify=parts_changed)
+    def similarCount(self) -> int:  # noqa: N802
+        """How many rows after those Autoplay found. They are always the last."""
         return self._parts[2]
 
     @Property(str, notify=parts_changed)
-    def ending(self) -> str:
-        """What follows the last row: "stop", "repeat" or "reshuffle"."""
-        return self._parts[3]
+    def similarTo(self) -> str:  # noqa: N802
+        """What those are similar to. Empty when it has no name to go by."""
+        return self._parts[4]
 
-    @Slot("QVariantList", int, result=int)
-    def upNextAfterMove(self, rows: list, to: int) -> int:  # noqa: N802
-        """What ``upNextCount`` would be after ``moveRows(rows, to)``."""
-        if self._mgr.hand_built:
-            return 0
-        return self._mgr.up_next_after_move([int(row) for row in rows], int(to))
+    @Property(str, notify=parts_changed)
+    def ending(self) -> str:
+        """What follows the last row: "stop", "repeat", "reshuffle" or "similar"."""
+        return self._parts[5]
+
+    @Property("QVariantList", notify=parts_changed)
+    def partRows(self) -> list:  # noqa: N802
+        """The first row of up next, of the rest and of the similar ones.
+
+        0 for a part with nothing in it, or that is not shown as one.
+        """
+        return self._parts[6]
+
+    @Slot("QVariantList", int, result="QVariantList")
+    def partRowsAfterMove(self, rows: list, to: int) -> list:  # noqa: N802
+        """What ``partRows`` would be after ``moveRows(rows, to)``."""
+        return self._rows_of(self._mgr.parts_after_move([int(row) for row in rows], int(to)))
+
+    def _rows_of(self, sizes: tuple[int, int, int]) -> list[int]:
+        up_next, rest, similar = sizes
+        first = (1, 1 + up_next, 1 + up_next + rest)
+        shown = (0, 0, similar) if self._mgr.hand_built else sizes
+        return [row if size else 0 for row, size in zip(first, shown)]
 
     def refresh_parts(self, *_args) -> None:
         """Look again at where the parts are, and say so if they have moved.
 
         Follows every change to the rows by itself. It has to be called after
-        the changes no row shows: repeat, and a row that is played or picked
-        from where it already was.
+        the changes no row shows: repeat, Autoplay, and a row that is played or
+        picked from where it already was.
         """
         manager = self._mgr
-        up_next, rest = (0, 0) if manager.hand_built else manager.part_sizes()
+        sizes = manager.part_sizes()
+        up_next, rest, similar = sizes
         if self._source != manager.source:
             self._source = manager.source
             self._name = self._find_name(*manager.source)
-        ending = "stop" if not manager.starts_again() else (
-            "reshuffle" if manager.shuffle else "repeat")
-        parts = (up_next, rest, "" if manager.hand_built else self._name, ending)
+        name = self._name
+        if manager.hand_built:
+            up_next, rest, name = 0, 0, ""
+        if manager.starts_again():
+            ending = "reshuffle" if manager.shuffle else "repeat"
+        else:
+            ending = "similar" if manager.goes_on else "stop"
+        # Being on the Songs page is nothing to be similar to.
+        similar_to = "" if manager.source[0] == "library" else name
+        parts = (up_next, rest, similar, name, similar_to, ending, self._rows_of(sizes))
         if parts != self._parts:
             self._parts = parts
             self.parts_changed.emit()
@@ -274,6 +304,16 @@ class QueueViewModel(TrackListModel):
         self._replay_moves(moves)
         self.refresh_parts()
 
+    def add_similar(self, wanted: Optional[Wanted], track_ids: list[int], more: bool) -> None:
+        """Hand the queue what was found for it. See ``QueueManager.add_similar``."""
+        used = self._mgr.add_similar(wanted, track_ids, more)
+        if used is not None:
+            self.beginInsertRows(QModelIndex(), *used)
+            self._pull()
+            self.endInsertRows()
+        # Finding nothing changes what is said at the end.
+        self.refresh_parts()
+
     def drop_track(self, track_id: int) -> None:
         """Drop every queue row for a track that has left the library.
 
@@ -361,6 +401,11 @@ class QueueViewModel(TrackListModel):
 
         # The manager dropped the departing row's selection on the way past.
         self.refresh_selection()
+
+    def notify_dropped(self, rows: list[int]) -> None:
+        """Rows went because of a switch: repeat, or Autoplay."""
+        self._replay_removals(rows)
+        self.refresh_parts()
 
     def notify_inserted(self, index: int) -> None:
         self.beginInsertRows(QModelIndex(), index, index)

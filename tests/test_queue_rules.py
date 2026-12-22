@@ -347,7 +347,7 @@ def test_what_every_song_shares_does_not_push_the_others_forward(kind):
         mgr.play_collection([{"id": i, "sourceType": kind, "sourceId": 7} for i in range(1, 32)], start=0)
         mgr.insert_tracks(songs(99), None)
         mgr.move_rows([1], 5)
-        assert mgr.part_sizes() == (0, 31), "it did not join them"
+        assert mgr.part_sizes() == (0, 31, 0), "it did not join them"
         mgr.set_shuffle(True)
         places.append(ids(mgr).index(99))
 
@@ -528,7 +528,7 @@ def test_a_collection_remembers_where_it_came_from():
     mgr.loaded = True
     mgr.insert_tracks([{"id": 9, "sourceType": "search"}], None)
     mgr.move_rows([1], 3)
-    assert mgr.part_sizes() == (0, 3), "9 joined the album"
+    assert mgr.part_sizes() == (0, 3, 0), "9 joined the album"
     assert mgr.source == ("album", 7), "which is still the same album"
     assert reopened(mgr).source == ("album", 7)
 
@@ -669,6 +669,11 @@ def check(mgr: QueueManager) -> None:
     assert all(mgr._songs[e["position"]] is e for e in shown if mgr._is_ours(e))
     assert mgr.has_next() == (len(shown) > 1 or bool(shown and mgr.repeat != "off" and mgr._order))
     assert sorted(mgr._order) == sorted(mgr._unshuffled) == sorted(mgr._songs)
+    assert not mgr._similar or (mgr.repeat == "off" and mgr.autoplay and not mgr.plays_similar)
+    assert len(shown) - (len(shown) > 0) == sum(mgr.part_sizes())
+    wanted = mgr.similar_wanted()
+    assert wanted is None or len(shown) <= 3
+    assert wanted is None or set(ids(mgr)) | {e["id"] for e in mgr._songs.values()} <= wanted.without
     assert 0 <= mgr._resume <= len(mgr._unshuffled)
     assert mgr._heard <= set(mgr._songs)
 
@@ -701,9 +706,10 @@ def act(mgr: QueueManager, rng: Random) -> str:
     named = [was[r] for r in rows]
     others = [u for u in was if u not in named]
     first = 1 if mgr.loaded and was else 0
+    similar = [e["uid"] for e in mgr._similar]
     choices = ["add", "next", "advance", "advance", "advance", "play", "entries",
                "previous", "remove", "drag", "drag", "shuffle", "repeat", "delete",
-               "select", "load", "collection", "clear"]
+               "select", "load", "collection", "clear", "similar", "similar", "autoplay"]
     what = rng.choice(choices)
 
     if what in ("add", "next"):
@@ -720,6 +726,8 @@ def act(mgr: QueueManager, rng: Random) -> str:
         assert replay(was, mgr, mutation) == uids(mgr)
         if len(was) != 1:
             assert uids(mgr) == was[1:]
+            if similar and similar == was[1:]:
+                assert mgr.plays_similar and mgr._hand_built is False
         elif mgr.repeat == "off" or not order:
             assert uids(mgr) == []
         elif mgr.shuffle:
@@ -759,13 +767,13 @@ def act(mgr: QueueManager, rng: Random) -> str:
         to = rng.randint(first, len(lifted)) if len(lifted) >= first else first
         mirror = list(was)
         before = mgr.snapshot()
-        promised = mgr.up_next_after_move(rows, to)
+        promised = mgr.parts_after_move(rows, to)
         assert mgr.snapshot() == before, "asking is not moving"
         for src, dst in mgr.move_rows(rows, to):
             mirror.insert(dst, mirror.pop(src))
         assert uids(mgr) == lifted[:to] + [was[r] for r in block] + lifted[to:]
         assert mirror == uids(mgr)
-        assert mgr.part_sizes()[0] == promised, "it landed in the other part"
+        assert mgr.part_sizes() == promised, "it landed in another part"
 
     elif what == "clear":
         ours = [e["uid"] for e in mgr._up_next if mgr._is_ours(e)]
@@ -777,8 +785,8 @@ def act(mgr: QueueManager, rng: Random) -> str:
             mirror.insert(dst, mirror.pop(src))
         got = uids(mgr)
         assert got == mirror and got[:1] == was[:1]
-        assert mgr.part_sizes() == (0, len(got[1:]))
-        assert [u for u in got[1:] if u not in ours] == rest, "the album was reordered"
+        assert mgr.part_sizes()[0] == 0
+        assert [u for u in got[1:] if u not in ours] == rest + similar, "the album was reordered"
         assert set(ours) <= set(got) and mgr._order == album_was, "the album lost a song"
 
     elif what == "shuffle":
@@ -790,10 +798,28 @@ def act(mgr: QueueManager, rng: Random) -> str:
         assert uids(mgr)[:1 + len(picks)] == was[:1] + picks
         if mgr.shuffle and rng.random() < 0.5:
             mgr.set_shuffle(False)
-            assert uids(mgr) == was[:1] + picks + waiting + rest
+            assert uids(mgr) == was[:1] + picks + waiting + rest + similar
+        assert uids(mgr)[len(mgr) - len(similar):] == similar
 
-    elif what == "repeat":
-        mgr.set_repeat(rng.choice(["off", "all", "one"]))
+    elif what in ("repeat", "autoplay"):
+        dragged = [e["uid"] for e in mgr._similar if e.get("sourceType") != "autoplay"]
+        if what == "repeat":
+            gone = mgr.set_repeat(rng.choice(["off", "off", "all", "one"]))
+        else:
+            gone = mgr.set_autoplay(rng.random() < 0.8)
+        assert uids(mgr) == [u for i, u in enumerate(was) if i not in gone]
+        assert not gone or {was[i] for i in gone} == set(similar) - set(dragged)
+        assert heard(mgr) == past
+
+    elif what == "similar":
+        wanted, more = mgr.similar_wanted(), rng.random() < 0.7
+        answer = [rng.randrange(1, 40) for _ in range(rng.randrange(6))]
+        where = mgr.add_similar(wanted, answer, more)
+        fresh = set(answer) - (wanted.without if wanted else set(answer))
+        assert uids(mgr)[:len(was)] == was
+        assert Counter(ids(mgr)[len(was):]) == Counter(fresh)
+        assert where == ((len(was), len(mgr) - 1) if fresh else None)
+        assert wanted is None or mgr.goes_on == more
 
     elif what == "delete" and rng.random() < 0.4:
         gone = {rng.randrange(1, 15), rng.randrange(1, 15)}
@@ -817,6 +843,8 @@ def act(mgr: QueueManager, rng: Random) -> str:
         if mgr._hand_built:
             picks = [e["uid"] for e in mgr._up_next if not mgr._is_waiting(e) or e["via"] != "context"]
             picks += [e["uid"] for e in mgr._rest if e["via"] != "context"]
+        picks += [e["uid"] for e in mgr._similar if e.get("sourceType") != "autoplay"
+                  and not (mgr._is_ours(e) and (not mgr._hand_built or e["via"] == "context"))]
         start = rng.choice([None, rng.randrange(len(some))])
         shuffle = rng.choice([None, True, False])
         mgr.play_collection(some, start, shuffle, listened)
@@ -858,6 +886,7 @@ def reopened(mgr: QueueManager) -> QueueManager:
     history = [saved_entry(e) for e in mgr.history_entries()]
     back = QueueManager(max_history=mgr.max_history)
     back.restore(saved, history)
+    back.set_autoplay(mgr.autoplay)
     back.set_repeat(mgr.repeat)
     return back
 
@@ -1084,7 +1113,8 @@ def test_the_parts_follow_every_change_to_the_rows(named):
 
     vm.appendEntries(songs(11, 12))
     assert parts(vm) == (2, 4, "Discovery", "stop")
-    assert vm.upNextAfterMove([1], 3) == 1
+    assert vm.partRows == [1, 3, 0]
+    assert vm.partRowsAfterMove([1], 3) == [1, 2, 0]
     vm.moveRows([1], 3)
     assert parts(vm) == (1, 5, "Discovery", "stop"), "same rows, other part"
     vm.removeAtRows([1])
@@ -1166,9 +1196,92 @@ def test_a_hand_built_queue_has_no_parts(named):
     named.mgr.play_at([2], listened=False)
     vm.notify_reset()
 
-    assert named.mgr.part_sizes() == (1, 1), "whatever is kept apart inside it"
+    assert named.mgr.part_sizes() == (1, 1, 0), "whatever is kept apart inside it"
     assert parts(vm) == (0, 0, "", "stop")
-    assert vm.upNextAfterMove([1], 2) == 0
+    assert vm.partRows == vm.partRowsAfterMove([1], 2) == [0, 0, 0]
     named.mgr.set_repeat("all")
     vm.refresh_parts()
     assert vm.ending == "repeat"
+
+
+# ------------------------------------------------------------- similar songs
+
+
+def similar_parts(vm):
+    return vm.similarCount, vm.similarTo, vm.partRows, vm.ending
+
+
+def test_similar_songs_are_a_part_with_a_name_and_a_place(named):
+    vm, mgr = named.vm, named.mgr
+    view = Follower(vm)
+    mgr.set_autoplay(True)
+    vm.refresh_parts()
+    assert similar_parts(vm) == (0, "Discovery", [0, 1, 0], "similar")
+
+    vm.removeAtRows([1, 2, 3])
+    vm.add_similar(mgr.similar_wanted(), [11, 12, 13], True)
+    assert similar_parts(vm) == (3, "Discovery", [0, 1, 2], "similar")
+    assert parts(vm)[:3] == (0, 1, "Discovery")
+    assert vm.partRowsAfterMove([1], 3) == [0, 0, 1], "the last of the album, among them"
+    assert view.rows == uids(mgr)
+
+    vm.notify_dropped(mgr.set_repeat("all"))
+    assert similar_parts(vm) == (0, "Discovery", [0, 1, 0], "repeat")
+    assert view.rows == uids(mgr)
+
+
+def test_the_heading_stays_when_the_similar_songs_begin_to_play(named):
+    vm, mgr = named.vm, named.mgr
+    mgr.set_autoplay(True)
+    mgr.play_collection(
+        [{"id": i, "sourceType": "album", "sourceId": 7} for i in (1, 2)], start=1)
+    vm.notify_reset()
+    vm.add_similar(mgr.similar_wanted(), [11, 12, 13, 14], False)
+    assert similar_parts(vm) == (4, "Discovery", [0, 0, 1], "stop")
+    named.told.clear()
+    mgr.advance()
+    vm.notify_removed(0)
+
+    assert similar_parts(vm) == (3, "Discovery", [0, 0, 1], "stop")
+    assert parts(vm)[:2] == (0, 0), "they are not a second album"
+    assert len(named.told) == 1, "seen once, and as a whole"
+
+
+def test_a_song_put_among_them_shows_where_it_would_land(named):
+    vm, mgr = named.vm, named.mgr
+    mgr.set_autoplay(True)
+    mgr.play_collection(songs(1, 2, 3), start=1)
+    vm.notify_reset()
+    vm.add_similar(mgr.similar_wanted(), [11, 12], True)
+    vm.appendEntries(songs(21, 22))
+    assert vm.partRows == [1, 3, 4]
+    assert vm.partRowsAfterMove([1], 4) == [1, 2, 3]
+    assert vm.partRowsAfterMove([4, 5], 1) == [1, 5, 0]
+    assert vm.partRowsAfterMove([1, 2, 3], 3) == [0, 0, 1]
+
+
+@pytest.mark.parametrize("entry, name", [
+    ({"sourceType": "playlist", "sourceId": 7}, "Morning"),
+    ({"sourceType": "search"}, "your search"),
+    ({"sourceType": "library"}, ""),
+    ({}, ""),
+])
+def test_what_similar_songs_are_said_to_be_like(named, entry, name):
+    """Similar to Songs would be no help to anybody."""
+    named.mgr.play_collection([dict(entry, id=i) for i in (1, 2)], start=0)
+    named.vm.notify_reset()
+    assert named.vm.similarTo == name
+
+
+def test_songs_similar_to_a_hand_built_queue_have_a_heading_without_a_name(named):
+    vm, mgr = named.vm, named.mgr
+    vm.clearAll()
+    mgr.set_autoplay(True)
+    vm.appendEntries([{"id": i, "sourceType": "album", "sourceId": 7} for i in (1, 2, 3)])
+    vm.add_similar(mgr.similar_wanted(), [11, 12], True)
+    assert similar_parts(vm) == (2, "", [0, 0, 3], "similar")
+    assert parts(vm)[:3] == (0, 0, "")
+    for _ in range(3):
+        mgr.advance()
+    vm.notify_reset()
+    assert similar_parts(vm) == (1, "", [0, 0, 1], "similar")

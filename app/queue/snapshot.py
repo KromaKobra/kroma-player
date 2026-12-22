@@ -17,11 +17,16 @@ out where it stands:
     upNext        indexes and entries
     interrupted   the songs in ``upNext`` that are only there for that reason
     rest          indexes
+    similar       indexes and entries: what Autoplay found to follow the songs
+    like          the track ids it was found for, if ``songs`` is what it found;
+                  else null
+    refused       the track ids taken out by hand, for Autoplay not to offer again
     history       for each history row, newest first: its index, or null
 
 Repeat is not here, because nothing in the queue depends on it. ``source`` only
 names the collection, so one that is missing or damaged is worked out from the
-songs instead.
+songs instead. ``similar``, ``like`` and ``refused`` came with Autoplay, and a
+queue saved before it has none of them.
 """
 from __future__ import annotations
 
@@ -77,12 +82,22 @@ def checked(snapshot) -> dict:
     current = snapshot.get("current")
     up_next = [front(value) for value in snapshot["upNext"]]
     rest, heard = snapshot["rest"], set(snapshot["heard"])
+    similar, like = snapshot.get("similar", []), snapshot.get("like")
+    refused = snapshot.get("refused", [])
+    _need(isinstance(similar, list), "similar is not a list")
+    similar = [front(value) for value in similar]
+    for ids in (refused, [] if like is None else like):
+        _need(isinstance(ids, list) and all(type(v) is int for v in ids),
+              "that is not a list of tracks")
+    if like is not None:
+        _need(not similar, "similar songs are waiting behind similar songs")
     if current is None:
-        _need(not up_next and not rest, "tracks are waiting, but none is current")
+        _need(not up_next and not rest and not similar,
+              "tracks are waiting, but none is current")
     else:
         current = front(current)
 
-    shown = [v for v in (current, *up_next, *rest) if type(v) is int]
+    shown = [v for v in (current, *up_next, *rest, *similar) if type(v) is int]
     _need(len(set(shown)) == len(shown), "a song is in the queue twice")
     _need(not heard & set(shown), "a song is both finished and still to come")
     _need(set(snapshot["interrupted"]) <= {v for v in up_next if type(v) is int},
@@ -99,6 +114,8 @@ def checked(snapshot) -> dict:
         "heard": heard, "handBuilt": bool(snapshot.get("handBuilt")),
         "shuffle": bool(snapshot.get("shuffle")),
         "current": current, "upNext": up_next, "rest": rest,
+        "similar": similar, "like": None if like is None else frozenset(like),
+        "refused": set(refused),
         "interrupted": set(snapshot["interrupted"]),
         "history": snapshot["history"],
     }

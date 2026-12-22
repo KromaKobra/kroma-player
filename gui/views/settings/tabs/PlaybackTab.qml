@@ -45,6 +45,15 @@ SettingsPane {
             onCommitted: v => playerVM.maxHistorySize = v
         }
         ToggleSwitch {
+            objectName: "autoplay"
+            width: parent.width
+            label: "Autoplay"
+            info: "Plays similar songs from your library when an album or playlist ends. They share an artist, a genre or one of your playlists with it, and appear in the queue before the last song is over.\n\nWaits while repeat is on."
+            keywords: "similar continue endless radio end queue"
+            checked: playerVM.autoplay
+            onToggled: v => playerVM.autoplay = v
+        }
+        ToggleSwitch {
             objectName: "rememberQueue"
             width: parent.width
             label: "Remember the queue"

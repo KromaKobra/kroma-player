@@ -23,6 +23,7 @@ QUEUE_LIMIT_KEY = "persisted_queue_limit"
 VOLUME_KEY = "volume"
 SHUFFLE_KEY = "shuffle"
 REPEAT_MODE_KEY = "repeat_mode"
+AUTOPLAY_KEY = "autoplay"
 OUTPUT_DEVICE_KEY = "audio_output_device"
 OUTPUT_DEVICE_NAME_KEY = "audio_output_device_name"
 
@@ -141,7 +142,7 @@ class PlaybackSettings:
                 QUEUE_LIMIT_KEY, _as_int(value, DEFAULT_QUEUE_LIMIT, 0, 100_000)
             )
 
-    # -- shuffle and repeat ---------------------------------------------
+    # -- shuffle, repeat and autoplay -----------------------------------
     #
     # How you listen rather than where you were, so they are kept even when the
     # queue is not.
@@ -165,6 +166,15 @@ class PlaybackSettings:
     def repeat_mode(self, value: str) -> None:
         if self._store is not None and value in REPEAT_MODES:
             self._store.app_set(REPEAT_MODE_KEY, value)
+
+    @property
+    def autoplay(self) -> bool:
+        return self._store is not None and self._store.app_get(AUTOPLAY_KEY, False) is True
+
+    @autoplay.setter
+    def autoplay(self, value: bool) -> None:
+        if self._store is not None:
+            self._store.app_set(AUTOPLAY_KEY, bool(value))
 
     # -- output level ---------------------------------------------------
     #

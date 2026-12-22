@@ -195,6 +195,23 @@ No release build was run; PyInstaller is unavailable in this environment.
 No commit or release was made.
 
 
+## Autoplay
+
+`find_similar()` in `similar.py` chooses the songs that follow an album or playlist.
+`SimilarWorker` runs it through the same read-only connection Home uses.
+
+Songs are matched on artist, genre and playlist, which need only the library. Listening
+history does two smaller things: it leaves out what was played in the last day, for
+however short a time, and it settles close calls in favour of artists played more in
+the last sixty days.
+
+With a private session on, or listening history off, `open_reader(history=False)` does
+not open activity.db at all. A search that was running when either changed is thrown
+away and done again. If the file is missing or damaged, the match on tags still works.
+
+The songs it adds are recorded with context intent and the source type `autoplay`.
+
+
 ## Phase 4: personalized Home, usage and listening history
 
 The activity schema is 1. The numbers 2 and 3 in the review gates below and above

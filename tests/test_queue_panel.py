@@ -27,7 +27,7 @@ from test_tab_navigation import _call, app  # noqa: F401 (fixture)
 # A row, and the gap above one that has a heading.
 ROW, GAP = 58, 40
 QUEUE, SEARCH = 1, 2
-UP_NEXT, REST = "upNextDivider", "restDivider"
+UP_NEXT, REST, SIMILAR = HEADINGS = "upNextDivider", "restDivider", "similarDivider"
 
 
 class Queue:
@@ -47,6 +47,7 @@ class Queue:
         session.add_all(tracks)
         session.commit()
         self.album, self.songs = album.id, [t.id for t in tracks]
+        self.session, self.artist = session, artist
 
         self.table, = [i for i in window.findChildren(QQuickItem)
                        if i.property("mode") == "queue" and i.property("reorderable") is True]
@@ -62,6 +63,15 @@ class Queue:
     def add(self, count):
         if count:
             self.vm.appendEntries([{"id": 1 + i % 3} for i in range(count)])
+
+    def autoplay(self, others=40):
+        """Turn Autoplay on, in a library with *others* to find by the same artist."""
+        others = [Track(title=f"Other {i}", duration_seconds=200, artists=[self.artist])
+                  for i in range(others)]
+        self.session.add_all(others)
+        self.session.commit()
+        self.player.autoplay = True
+        return {t.id for t in others}
 
     def scroll(self, y):
         """To *y* below the first row, as far as there is anything there."""
@@ -86,20 +96,21 @@ class Queue:
 
     def endings(self):
         """The line below the last row, while there is one."""
-        return [i.parentItem() for i in self.window.findChildren(QQuickItem, "queueEnding")
-                if i.isVisible()]
+        return [i for i in self.window.findChildren(QQuickItem, "queueEnd") if i.isVisible()]
 
     def headings(self):
         """The middle of each heading that is showing, measured like the rows."""
         return {name: item.mapToItem(self.list, QPointF(0, item.height() / 2)).y()
-                for name in (UP_NEXT, REST) if (item := self.heading(name)).isVisible()}
+                for name in HEADINGS if (item := self.heading(name)).isVisible()}
 
     def settle(self):
-        """Wait until nothing on the page is on its way anywhere."""
+        """Wait until nothing on the page is on its way anywhere, or being looked for."""
         wait(40)
+        while self.registry.get_service("autoplay").busy:
+            wait(5)
         last, still = None, 0
         for _ in range(100):
-            fading = [self.heading(UP_NEXT), self.heading(REST), *self.endings()]
+            fading = [*map(self.heading, HEADINGS), *self.endings()]
             now = (self.rows(), self.headings(), [item.opacity() for item in fading])
             still = still + 1 if now == last else 0
             if still == 3:
@@ -119,10 +130,12 @@ class Queue:
         And no other two rows have one.
         """
         rows, shown = self.rows(), self.headings()
-        up_next, rest = (0, 0) if self.mgr.hand_built else self.mgr.part_sizes()
-        expected = ({UP_NEXT: 1} if up_next else {}) | ({REST: 1 + up_next} if rest else {})
+        up_next, rest, similar = self.mgr.part_sizes()
+        expected = {SIMILAR: 1 + up_next + rest} if similar else {}
+        if not self.mgr.hand_built:
+            expected |= ({UP_NEXT: 1} if up_next else {}) | ({REST: 1 + up_next} if rest else {})
         view = range(-ROW, int(self.list.height()) + ROW)
-        for name in (UP_NEXT, REST):
+        for name in HEADINGS:
             row = expected.get(name)
             if row is None:
                 assert name not in shown, f"{name} over nothing"
@@ -414,10 +427,13 @@ def test_a_heading_that_comes_or_goes_out_of_sight_moves_nothing(queue, y):
 
 # Three of forty that were tried, each for a fault it found: a heading that jumped as
 # the list scrolled itself, blank rows, and a heading that went missing.
-@pytest.mark.parametrize("seed", [10, 13, 31])
-def test_the_headings_survive_anything_the_queue_does(queue, seed):
+@pytest.mark.parametrize("seed, autoplay", [
+    (10, False), (13, False), (31, False), (1, True), (2, True), (3, True)])
+def test_the_headings_survive_anything_the_queue_does(queue, seed, autoplay):
     rng = random.Random(seed)
-    queue.play(rng.randrange(6), added=rng.randrange(1, 14))
+    if autoplay:
+        queue.autoplay(200)
+    queue.play(20 if autoplay else rng.randrange(6), added=rng.randrange(1, 14))
     done = set()
     for _ in range(16):
         if queue.vm.rowCount() < 3:
@@ -435,6 +451,9 @@ def test_the_headings_survive_anything_the_queue_does(queue, seed):
             ("clear", queue.vm.clearUpNext), ("shuffle", queue.player.toggleShuffle),
             ("shuffle", queue.player.toggleShuffle),
             ("play", lambda: queue.play(rng.randrange(20), added=rng.randrange(6))),
+            *[("ending", lambda: queue.play(rng.randrange(21, 24), added=rng.randrange(2))),
+              ("ending", lambda: queue.play(23)),
+              ("repeat", queue.player.cycleRepeatMode)] * autoplay,
         ])
         done.add(what)
         drawn = queue.frames(act)
@@ -725,7 +744,8 @@ def test_the_list_scrolls_to_the_end_of_its_last_line(queue, added):
     assert queue.rows()[queue.vm.rowCount() - 1] + ROW <= bottom - 40
     _run(queue.list, "flick(0, -3000)")
     wait(200)
-    assert queue.endings()[0].mapToItem(queue.list, QPointF(0, 44)).y() == pytest.approx(bottom, abs=1)
+    ending, = queue.endings()
+    assert ending.mapToItem(queue.list, QPointF(0, ending.height())).y() == pytest.approx(bottom, abs=1)
 
 
 # ------------------------------------------------------------ the end, and Clear
@@ -762,7 +782,121 @@ def test_the_last_line_says_what_happens_at_the_end(queue):
     last = queue.rows()[queue.vm.rowCount() - 1]
     top = ending.mapToItem(queue.list, QPointF(0, 0)).y()
     assert top > last + ROW
-    assert ending.parentItem().opacity() == 1
+    assert queue.endings()[0].opacity() == 1
+
+
+# ----------------------------------------------------------------- autoplay
+
+
+@pytest.mark.parametrize("start, added, says", [
+    (22, 0, {1: "Next from Discovery", 2: "Similar to Discovery"}),
+    (22, 1, {1: "Up next", 2: "Next from Discovery", 3: "Similar to Discovery"}),
+    (23, 2, {1: "Up next", 3: "Similar to Discovery"}),
+    (23, 0, {1: "Similar to Discovery"}),
+    (3, 0, {1: "Next from Discovery"}),
+])
+def test_similar_songs_have_a_heading_of_their_own(queue, start, added, says):
+    queue.autoplay()
+    queue.play(start, added=added)
+    assert queue.says() == says
+    queue.check()
+
+
+def test_songs_similar_to_a_queue_built_by_hand_are_just_similar(queue):
+    queue.autoplay()
+    queue.vm.clearAll()
+    queue.vm.appendEntries([{"id": i} for i in queue.songs[:2]])
+    queue.settle()
+    assert queue.says() == {2: "Similar songs"}
+    queue.check()
+
+
+def test_the_heading_stays_where_it_is_when_the_similar_songs_begin(queue):
+    queue.autoplay()
+    queue.play(23)
+    where = queue.headings()[SIMILAR]
+    drawn = queue.frames(queue.player.next)
+    assert queue.mgr.plays_similar
+    assert {round(shown.get(SIMILAR, -1)) for shown, _ in drawn} == {round(where)}
+    queue.check()
+
+
+def test_a_similar_song_dragged_up_joins_the_album(queue):
+    queue.autoplay()
+    queue.play(21)
+    queue.player.next()
+    queue.settle()
+    assert queue.says() == {1: "Next from Discovery", 2: "Similar to Discovery"}
+    queue.grab(3)
+    queue.pull(-2)
+    assert queue.says() == {1: "Next from Discovery", 3: "Similar to Discovery"}
+    queue.drop()
+    assert queue.mgr.part_sizes()[:2] == (0, 2)
+    queue.check()
+    queue.player.cycleRepeatMode()
+    queue.settle()
+    assert queue.says() == {1: "Next from Discovery"} and queue.vm.rowCount() == 3
+
+
+def test_autoplay_is_turned_on_where_the_queue_ends(queue):
+    others = queue.autoplay()
+    queue.player.autoplay = False
+    queue.play(22)
+    switch, ending = (_shown(queue.window, name) for name in ("queueAutoplay", "queueEnding"))
+    assert not switch.property("checked") and ending.property("text") == "Ends here"
+    _click(queue.window, switch)
+    queue.settle()
+
+    assert queue.player.autoplay
+    assert set(queue.vm.trackIds()[2:]) <= others and queue.vm.rowCount() == 22
+    assert queue.says() == {1: "Next from Discovery", 2: "Similar to Discovery"}
+    queue.check()
+    queue.scroll(9999)
+    switch, ending = (_shown(queue.window, name) for name in ("queueAutoplay", "queueEnding"))
+    assert switch.property("checked") and ending.property("text") == "Then more similar songs"
+
+    _click(queue.window, switch)
+    queue.settle()
+    assert not queue.player.autoplay and queue.vm.trackIds() == queue.songs[22:]
+    assert _shown(queue.window, "queueEnding").property("text") == "Ends here"
+    queue.check()
+
+
+def test_the_last_line_says_what_autoplay_will_do(queue):
+    """Whether or not it has found anything yet, and also when it cannot."""
+    def says():
+        return _shown(queue.window, "queueEnding").property("text")
+
+    queue.player.autoplay = True
+    queue.play(18)
+    assert says() == "Then similar songs"
+    queue.player.next(), queue.player.next(), queue.player.next()
+    queue.settle()
+    assert says() == "No more similar songs", "or it would seem to be broken"
+    assert _shown(queue.window, "queueAutoplay").property("checked")
+
+
+def test_there_is_no_switch_that_does_nothing(queue):
+    """Repeat wins, so while it is on there is nothing for Autoplay to do."""
+    queue.play(20)
+    assert _shown(queue.window, "queueAutoplay")
+    queue.player.cycleRepeatMode()
+    queue.settle()
+    assert not [i for i in queue.window.findChildren(QQuickItem, "queueAutoplay") if i.isVisible()]
+    ending = _shown(queue.window, "queueEnding")
+    middle = ending.mapToItem(queue.list, QPointF(ending.width() / 2, 0)).x()
+    assert middle == pytest.approx(queue.list.width() / 2, abs=1)
+
+
+def test_the_switch_can_be_reached_and_heard_without_a_mouse(queue):
+    queue.play(20)
+    switch = _shown(queue.window, "queueAutoplay")
+    assert switch.property("activeFocusOnTab")
+    assert _run(switch, "Accessible.name") == "Autoplay"
+    assert "similar" in _run(switch, "Accessible.description")
+    switch.forceActiveFocus(Qt.TabFocusReason)
+    QTest.keyClick(queue.window, Qt.Key_Space)
+    assert queue.player.autoplay
 
 
 def _confirm(queue):
@@ -816,6 +950,7 @@ def test_clear_offers_to_clear_only_up_next(queue):
 def test_the_headings_fit_a_narrow_panel(backend, compiled):  # noqa: F811
     shell = Shell(backend, compiled)
     queue = Queue(shell.window, backend)
+    queue.autoplay()
     session = backend.get_service("db_session")
     session.get(Album, queue.album).name = "Discovery (Deluxe Anniversary Edition) [Remastered]"
     session.commit()
@@ -843,5 +978,21 @@ def test_the_headings_fit_a_narrow_panel(backend, compiled):  # noqa: F811
     queue.vm.insertNextEntries([{"id": 1}])
     queue.settle()
     queue.check()
+
+    queue.vm.clearUpNext()
+    queue.play(21, added=1)
+    queue.player.next()
+    queue.settle()
+    queue.check()
+    assert set(queue.headings()) == {REST, SIMILAR}
+    queue.scroll(9999)
+    switch, ending = (_shown(queue.window, name) for name in ("queueAutoplay", "queueEnding"))
+    assert ending.property("text") == "Then more similar songs"
+    places = [i.mapRectToItem(panel, i.boundingRect()) for i in (switch, ending)]
+    assert not places[0].intersects(places[1])
+    assert all(p.left() > 0 and p.right() < panel.width() for p in places)
+    assert places[0].bottom() < panel.height()
+    label = next(i for i in _below(queue.heading(SIMILAR)) if i.property("text"))
+    assert label.width() <= queue.heading(SIMILAR).width() and label.property("truncated")
     shell.window.close()
     assert not shell.warnings

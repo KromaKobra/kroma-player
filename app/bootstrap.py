@@ -92,8 +92,9 @@ class ServiceRegistry:
         return name in self._services
 
 
-def _release_activity(home, activity, tracker):
+def _release_activity(autoplay, home, activity, tracker):
     """Release activity resources with their main-thread DI container."""
+    autoplay.shutdown()
     home.shutdown()
     activity.shutdown()
     tracker.shutdown()
@@ -338,6 +339,7 @@ def create_service_registry() -> ServiceRegistry:
 
     from app.activity.home import ActivityPaths
     from app.viewmodels.activity_view_model import ActivityViewModel
+    from app.viewmodels.autoplay import Autoplay
     from app.viewmodels.home_view_model import HomeViewModel
     activity_vm = ActivityViewModel(activity_settings, recorder, tracker, settings_store,
                                     paths=ActivityPaths(activity_db_path(), tracks_db_path()), player=player_vm)
@@ -345,9 +347,13 @@ def create_service_registry() -> ServiceRegistry:
     home_vm = HomeViewModel(ActivityPaths(activity_db_path(), tracks_db_path()), row_cache,
                             event_bus, activity_vm, search_vm, player_vm,
                             album_service, artist_service, playlist_service)
+    # Reads the listening history only while there is one being kept.
+    autoplay = Autoplay(ActivityPaths(activity_db_path(), tracks_db_path()), queue_manager,
+                        queue_vm, player_vm, lambda: activity_settings.enabled and not recorder.private)
+    registry.register('autoplay', autoplay)
     registry.register('activity_view_model', activity_vm)
     registry.register('home_view_model', home_vm)
-    weakref.finalize(registry, _release_activity, home_vm, activity_vm, tracker)
+    weakref.finalize(registry, _release_activity, autoplay, home_vm, activity_vm, tracker)
 
     def clear_navigation_history():
         queue_manager.set_history([])
@@ -542,6 +548,10 @@ def persist_app_state(registry: ServiceRegistry) -> None:
     playlist_service = registry.get_service('playlist_service')
     if playlist_service is not None:
         playlist_service.shutdown()
+
+    autoplay = registry.get_service('autoplay')
+    if autoplay is not None:
+        autoplay.shutdown()
 
     home_vm = registry.get_service('home_view_model')
     if home_vm is not None:

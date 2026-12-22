@@ -397,3 +397,8 @@ separate read-only connections. Page results carry generations; clears reject
 old results and queue one new read. Exports stream records on the worker rather
 than building a whole history document on the UI thread. Usage heartbeat work
 is in-memory until a five-minute batch or lifecycle boundary.
+
+Autoplay runs one SimilarWorker at a time, owned and cancellable in the same way. The
+queue is only read and changed on the main thread: the worker gets a copy of what is
+wanted, and QueueManager.add_similar() turns the answer down if the queue has moved on
+to something else since.

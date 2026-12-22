@@ -179,8 +179,11 @@ you whether you changed its cost.
 | `tests/test_queue_rules.py` | What sits under them: up next, the collection, passes, shuffle and repeat, including random actions on fixed seeds |
 | `tests/test_shuffle_mix.py` | The order a shuffle comes up with, compared with a plain random one over many fixed seeds |
 | `tests/test_shuffle_traits.py` | The tags a shuffle reads, in how many queries, and how long the button takes with 10,000 songs |
+| `tests/test_autoplay_queue.py` | When the queue asks for similar songs, where they go among its parts, and what removes them |
+| `tests/test_autoplay_search.py` | Which songs count as similar, in a library made for it, and that a private session never opens the history file |
+| `tests/test_autoplay.py` | The two together with the real services: answers that come too late, nothing found, a failed search, and closing during one |
 | `tests/test_player_bar.py` | The shuffle and repeat buttons, their keys, and Play and Shuffle on every page, in the real window |
-| `tests/test_queue_panel.py` | The queue page's headings and the gaps they lie in, frame by frame: while songs play, scroll, move and are dragged. A selection across a gap, the last line, and Clear |
+| `tests/test_queue_panel.py` | The queue page's headings and the gaps they lie in, frame by frame: while songs play, scroll, move and are dragged. A selection across a gap, the last line and its Autoplay switch, and Clear |
 | `tests/test_queue_removal.py`, `tests/test_queue_dismiss.py` | Removal paths and what happens to selection |
 | `tests/test_audio_device.py` | `resolve_output_device()` when the saved device is gone |
 | `tests/test_mpris.py` | Metadata conversion, the adaptors, and inertness without a bus |

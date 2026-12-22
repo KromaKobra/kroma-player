@@ -1,6 +1,6 @@
 # Build shuffle and repeat
 
-> **Status: phases 1 to 7 are done (2026-12-22).** Phases 1 to 6 can be released together, and phase 7 with them or after. Phase 8 is next. Update the table under [The phases](#the-phases) as each one lands.
+> **Status: all eight phases are done (2026-12-22).** Phases 1 to 6 have to be released together. Phases 7 and 8 can go with them or follow later.
 
 Read this if you are implementing shuffle, repeat or Autoplay in Kroma Player.
 
@@ -17,7 +17,7 @@ Read this if you are implementing shuffle, repeat or Autoplay in Kroma Player.
 | 5. Playing from lists | Double-clicking a song plays the album from there | Done |
 | 6. Desktop controls and documentation | Media widgets show both switches | Done |
 | 7. Better shuffle | Artists and albums are spread out | Done |
-| 8. Autoplay | Music can continue when the queue ends | |
+| 8. Autoplay | Music can continue when the queue ends | Done |
 
 **Release phases 1 to 6 together.** Phases 7 and 8 can each follow in their own release. Every phase leaves the app working, so commit after each one.
 
@@ -40,7 +40,7 @@ This section is the reference for every phase. `QueueManager` in `app/queue/queu
 | Current | The entry in row 0. Empty only when the whole queue is empty |
 | Up next | Added songs, songs picked for *Play 3 songs*, and barely heard songs that were interrupted |
 | Rest | What remains of the collection in this pass, in the exact order shown |
-| Similar | Autoplay's songs. Phase 8 adds this part |
+| Similar | Autoplay's songs, until the first of them plays |
 | Collection | Every song in its own order, each with a fixed position number, so a queue built by hand can hold a song twice |
 | Unshuffled order and resume point | The order to return to when shuffle turns off, and how far playback has got in it |
 | Heard | Positions finished in this pass |
@@ -262,6 +262,8 @@ With 10,000 songs, pressing the button again takes about 20 ms. Starting a list 
 
 ## 8. Autoplay
 
+**Done on 2026-12-22.** `QueueManager` says when it wants songs and where they go. `find_similar()` in `app/activity/similar.py` finds them, and `app/viewmodels/autoplay.py` runs that on a thread.
+
 1. Add an `autoplay` switch to `app/settings/playback.py`, off by default. Show it on the line at the end of the queue, and in Settings under Playback.
 2. When two songs or fewer are left, repeat is off and Autoplay is on, find about 20 similar songs on a background thread. Follow the worker pattern `HomeViewModel` uses, and discard the result if the queue has changed since.
 3. Choose library songs that share an artist, a genre or one of your playlists with the collection that is ending. Prefer songs that share more. Leave out anything already in the queue or played in the last day. Order them with the function from phase 7.
@@ -271,10 +273,26 @@ With 10,000 songs, pressing the button again takes about 20 ms. Starting a list 
 
 Personalized scores can replace the matching later without changing the queue.
 
+These points were left open, and were settled like this:
+
+- **At most 5 of the 20 songs are by one artist,** for as long as there are others. Otherwise an album by an artist you have a lot of is followed by that artist alone.
+- **Another release of a song already in the queue counts as that song,** and is left out.
+- **A song you remove is not offered again** until you play something else.
+- **A song you drag in among the similar ones stays** when repeat or Autoplay takes the rest away.
+- **Turning Autoplay off does not cut the music short.** Similar songs that are already playing go on to their end.
+- **The switch at the end of the queue is hidden while repeat is on,** because it would do nothing. The one in Settings stays.
+- **When nothing similar is left,** the last line says "No more similar songs".
+- **When songs without an instrumental are skipped,** only songs that have one are added.
+- **A version without Autoplay does not see the songs that are lined up.** It would take them for part of the album.
+
+With 10,000 songs, the similar ones are there about 40 ms after an album is started, and 56 ms after a list of 9,900. The search never held the window up for more than 27 ms.
+
+**Tests:** `tests/test_autoplay_queue.py` covers the queue, `tests/test_autoplay_search.py` the choice of songs, and `tests/test_autoplay.py` both with the real services. The random actions in `tests/test_queue_rules.py` now include Autoplay. The headings and the switch are in `tests/test_queue_panel.py`.
+
 **Done when**
-- [ ] With Autoplay off, playback stops exactly as before.
-- [ ] In a library with nothing similar, playback stops without an error.
-- [ ] A private session reads nothing from listening history.
+- [x] With Autoplay off, playback stops exactly as before.
+- [x] In a library with nothing similar, playback stops without an error.
+- [x] A private session reads nothing from listening history.
 
 ## Before release
 

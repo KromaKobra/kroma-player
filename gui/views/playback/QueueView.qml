@@ -29,13 +29,11 @@ Item {
 
     // The first row of each part that gets a heading, or 0 for one that does not.
     // *move* is a drag that has not been let go: where they would be if it were.
-    // Both at once, so that nothing sees the first change without the second.
+    // All at once, so that nothing sees one change without the others.
     function headingsFor(move) {
         if (showingHistory)
-            return { upNext: 0, rest: 0 }
-        var upNext = move ? queueVM.upNextAfterMove(move.rows, move.to) : queueVM.upNextCount
-        var rest = queueVM.upNextCount + queueVM.restCount - upNext
-        return { upNext: upNext > 0 ? 1 : 0, rest: rest > 0 ? 1 + upNext : 0 }
+            return [0, 0, 0]
+        return move ? queueVM.partRowsAfterMove(move.rows, move.to) : queueVM.partRows
     }
     readonly property var headings: headingsFor(table.pendingMove)
 
@@ -101,10 +99,7 @@ Item {
                    ? "Nothing played yet"
                    : "Your queue is empty — find something in Search or Library"
         listFooter: root.showingHistory || count === 0 ? null : ending
-        gapsFor: move => {
-            var found = root.headingsFor(move)
-            return [found.upNext, found.rest].filter(row => row > 0)
-        }
+        gapsFor: move => root.headingsFor(move).filter(row => row > 0)
         onGenerateBackingRequested: function (ids) { root.generateBackingRequested(ids) }
         onEditTrackRequested: function (id) { root.editTrackRequested(id) }
         onCopied: toast.show("Copied to clipboard", false)
@@ -115,22 +110,31 @@ Item {
         table: table
         row: 1
         text: "Up next"
-        shown: root.headings.upNext > 0
+        shown: root.headings[0] > 0
     }
 
     RowDivider {
         objectName: "restDivider"
         table: table
-        row: root.headings.rest
+        row: root.headings[1]
         text: queueVM.collectionName !== "" ? "Next from " + queueVM.collectionName : "Next"
-        shown: root.headings.rest > 0
+        shown: root.headings[1] > 0
+    }
+
+    RowDivider {
+        objectName: "similarDivider"
+        table: table
+        row: root.headings[2]
+        text: queueVM.similarTo !== "" ? "Similar to " + queueVM.similarTo : "Similar songs"
+        shown: root.headings[2] > 0
     }
 
     Component {
         id: ending
         Item {
+            objectName: "queueEnd"
             width: table.width
-            height: 44
+            height: Math.max(44, end.height + 2 * theme.metrics.spacingSmall)
             // The list moves this at once, and the rows take a moment to clear
             // the space it moves into.
             readonly property real place: table.footerY
@@ -144,12 +148,35 @@ Item {
                 easing.type: Easing.InCubic
             }
 
-            C.Label {
-                objectName: "queueEnding"
+            Grid {
+                id: end
                 anchors.centerIn: parent
-                text: ({ stop: "Ends here", repeat: "Then starts again",
-                         reshuffle: "Then reshuffles and starts again" })[queueVM.ending]
-                textStyle: "fine"
+                columns: root.compact || !autoplay.visible ? 1 : 2
+                columnSpacing: theme.metrics.spacingLarge
+                horizontalItemAlignment: Grid.AlignHCenter
+                verticalItemAlignment: Grid.AlignVCenter
+
+                C.Label {
+                    objectName: "queueEnding"
+                    text: ({ stop: playerVM.autoplay ? "No more similar songs" : "Ends here",
+                             repeat: "Then starts again",
+                             reshuffle: "Then reshuffles and starts again",
+                             similar: queueVM.similarCount > 0 ? "Then more similar songs"
+                                                               : "Then similar songs" })[queueVM.ending]
+                    textStyle: "fine"
+                }
+                // Here, because this is where the question comes up. Not while
+                // repeat is on: that wins, and the switch would do nothing.
+                C.Switch {
+                    id: autoplay
+                    objectName: "queueAutoplay"
+                    visible: playerVM.repeatMode === "off"
+                    text: "Autoplay"
+                    checked: playerVM.autoplay
+                    Accessible.name: text
+                    Accessible.description: "Plays similar songs from your library when the queue ends"
+                    onEdited: value => playerVM.autoplay = value
+                }
             }
         }
     }

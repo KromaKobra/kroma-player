@@ -111,13 +111,14 @@ return None, self._history_prepend(current)    # heard, so it is gone from the q
 `PlaybackSettings.listened_threshold_seconds`, and it is **irreversible per
 track** — seeking backwards does not un-listen it.
 
-### The queue has three parts
+### The queue has four parts
 
 A view sees one flat list with the playing track at row 0. Inside, `QueueManager`
 keeps the current track, *up next* (songs added by hand, and barely heard ones
-waiting to come back) and the rest of the *collection* being played from. The
-collection is also remembered whole, which is what turning shuffle off and
-repeating need. The module docstring defines the words.
+waiting to come back), the rest of the *collection* being played from, and the
+*similar* songs Autoplay found to follow it. The collection is also remembered whole,
+which is what turning shuffle off and repeating need. The module docstring defines
+the words.
 
 `mix()` in `order.py` puts a shuffled collection in order. It draws songs at random,
 but usually turns one down when its artist or album has just come up, and keeps two
@@ -126,17 +127,40 @@ order also fits what is playing. `TrackService.song_traits()` supplies the tags.
 are read once, the first time a collection is mixed, and never include listening
 history.
 
-`PlayerViewModel` exposes all of it as `playCollection()`, `shuffle` and
-`repeatMode`. `TrackTable.playAll()` and `playFrom()` hand over the whole list in its
+`PlayerViewModel` exposes all of it as `playCollection()`, `shuffle`, `repeatMode`
+and `autoplay`. `TrackTable.playAll()` and `playFrom()` hand over the whole list in its
 own order and say where to begin; nothing in QML shuffles. A queue built only by
 adding songs is a hand-built collection: one plain list, where adding goes to the
 end.
 
-`QueueViewModel` tells a view where the parts are: `upNextCount`, `restCount`,
-`collectionName` and `ending`. It looks again after every change to the rows. Two
-changes move no row, so `PlayerViewModel` calls `refresh_parts()` for those: a new
-repeat mode, and playing rows that were already at the front. The queue page draws
-its headings from these with `RowDivider`, in gaps that `TrackTable.gapsFor` opens.
+`QueueViewModel` tells a view where the parts are and what they are called:
+`partRows`, `collectionName`, `similarTo` and `ending`. It looks again after every
+change to the rows. Some changes move no row, so `PlayerViewModel` has it look for
+those too: a new repeat mode, Autoplay, and playing rows that were already at the
+front. The queue page draws its headings from these with `RowDivider`, in gaps that
+`TrackTable.gapsFor` opens.
+
+### When the queue runs low
+
+With Autoplay on and repeat off, the queue asks for more when two songs or fewer are
+left. Three places share the work:
+
+| Where | Does |
+|---|---|
+| `QueueManager.similar_wanted()` and `add_similar()` | Says what to look for and what to leave out. Mixes the answer in at the end, or turns it down if the queue is about something else by then |
+| `find_similar()` in `app/activity/similar.py` | Finds up to 20 songs that share an artist, a genre or a playlist with the collection |
+| `Autoplay` in `app/viewmodels/autoplay.py` | Runs one search at a time on its own thread, and hands the answer to `QueueViewModel` |
+
+When the first similar song plays, those songs become the collection. The queue keeps
+what they are similar *to*, so every later batch is based on the same album and the
+music does not drift. A song removed by hand is not offered again for that album.
+
+Turning on repeat, or turning off Autoplay, takes back what is lined up. A song
+somebody dragged in among them stays. So do similar songs that are already the
+collection: they play to their end, and repeat goes round them.
+
+[Activity](../03-components/activity.md#autoplay) says when the search reads listening
+history, and what for.
 
 ### History is the back-stack
 
@@ -284,7 +308,7 @@ tell a seek from progress by watching it.
 |---|---|---|
 | `QueueManager` — the queue, its collection and history | in memory | immediately |
 | `queue_state`, and flat lists of the queue and history for earlier versions | `session.json`, `app` scope | on shutdown, via `save_queue()` — see [persistence](../cross-cutting/persistence.md#who-saves-the-queue-and-why-it-is-not-the-gui) |
-| `volume`, `shuffle`, `repeat_mode` | `settings.json`, `app` scope | on change |
+| `volume`, `shuffle`, `repeat_mode`, `autoplay` | `settings.json`, `app` scope | on change |
 | `audio_output_device` / `_name` | `settings.json`, `app` scope | on change |
 | the session bus | `PropertiesChanged` | coalesced |
 
@@ -305,6 +329,7 @@ back — the editor is the only thing that sets it.
 | The audio file is missing | Qt reports an error; the deck does not start. The row stays at the front of the queue |
 | The saved output device is gone | `audioOutputDeviceMissing` is true; playback falls back to the system default and the settings list updates itself |
 | A device is unplugged mid-playback | `output_devices_changed` fires and the list refreshes — devices come and go while the app runs, and that is exactly when someone is plugging things in |
+| Autoplay finds nothing, or its search fails | The line under the queue says "No more similar songs", and playback stops after the last one. It looks again at every new track |
 | No session bus | MPRIS registration is skipped at startup. Playback is **identical** |
 | The playing track is edited | `track.updated` reaches `_on_track_updated()`, which emits `current_track_changed` so the title bar follows |
 | The playing track is deleted | `track.deleted` removes it from the queue and history models, and `PlayerViewModel._on_track_deleted()` moves on to the next row, or stops if there is none |
@@ -340,6 +365,12 @@ The gaps and the odds are constants at the top of `app/queue/order.py`. To go by
 something new, such as genre, add it to `Traits`, fill it in
 `TrackService.song_traits()` and use it in `_chance()`. `tests/test_shuffle_mix.py`
 compares the result with a plain random order.
+
+### Change what Autoplay picks
+
+`_scores()` in `app/activity/similar.py` says how alike two things are, and `_pick()`
+keeps one artist from taking most of the places. The amounts are constants at the top
+of the file. How early it looks is `FEW_LEFT` in `app/queue/queue_manager.py`.
 
 ### Change what "listened" means
 
@@ -379,10 +410,13 @@ reimplement the logic on the MPRIS side**; it is a mirror.
 | `tests/test_queue_rules.py` | Up next, the collection, passes, shuffle and repeat: one example per rule, then random actions checked against a plain list |
 | `tests/test_shuffle_mix.py`, `tests/test_shuffle_traits.py` | How a shuffle spreads songs out, counted over many seeds, and what it reads to do so |
 | `tests/test_queue_session.py` | What comes back after a restart |
+| `tests/test_autoplay_queue.py` | When the queue asks for similar songs, where they go, and what removes them |
+| `tests/test_autoplay_search.py` | Which songs count as similar, and what the search reads |
+| `tests/test_autoplay.py` | Both together, with the real services and thread |
 | `tests/test_play_from_lists.py` | What playing a song, a selection or a card on each page does to the queue, by mouse in the real window |
 | `tests/test_activity_playback.py` | Repeat, shuffle and `playCollection()` through the player, and what listening history records |
 | `tests/test_player_bar.py` | The shuffle and repeat buttons, their keys, and Play and Shuffle on every page, in the real window |
-| `tests/test_queue_panel.py` | The queue page's headings, the line at its end, and Clear, in the real window |
+| `tests/test_queue_panel.py` | The queue page's headings, the line and the Autoplay switch at its end, and Clear, in the real window |
 | `tests/test_queue_playback.py` | Loading, advancing, previous-as-back-stack |
 | `tests/test_queue_removal.py`, `tests/test_queue_dismiss.py` | Removal, and what happens to selection |
 | `tests/test_audio_device.py` | `resolve_output_device()` when the saved device has gone |
@@ -403,6 +437,7 @@ checkpoint recovery, and identity. Collection provenance and via travel on queue
 entries. Session restoration retains sourceType/sourceId and via, falling back to
 context intent for a legacy bare-id entry. A track that repeat brings round again
 plays with context intent, however it was first asked for.
-Search/library/Home/history surfaces can carry a sourceType without sourceId;
+Search/library/Home/history surfaces can carry a sourceType without sourceId, and so
+do songs that Autoplay added;
 queries and filter values are never provenance. Usage is separately metered by
 the same tracker heartbeat and does not affect credited audio listening time.
