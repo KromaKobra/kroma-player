@@ -72,8 +72,9 @@ use plays_day so grouping cannot make SQLite scan lifetime plays.
 Shelves follow the feature plan: collection contexts need three live tracks;
 Recently played needs three counted tracks in sixty days; On rotation needs
 three counted plays across two days in twenty-eight days and five eligible tracks.
-Its score gives passive plays half weight. Repeated passive skips temporarily
-suppress a rotation candidate until another counted play. Track shelves do not
+Its score gives plays that came with a collection half weight. Repeated skips of
+songs that were not picked temporarily suppress a rotation candidate until another
+counted play. Track shelves do not
 repeat ids shown higher. Recently added uses the existing stashedDate last 30d
 search filter. Weekly stats include partial listening time and label tracking age.
 No random shelves exist in v1, so the reserved seed does not affect results.
@@ -214,7 +215,7 @@ The songs it adds are recorded with context intent and the source type `autoplay
 
 ## Phase 4: personalized Home, usage and listening history
 
-The activity schema is 1. The numbers 2 and 3 in the review gates below and above
+v1.4.0 has activity schema 1. The numbers 2 and 3 in the review gates below and above
 were development steps that never shipped; they were folded into version 1 before
 v1.4.0, which is the first release with a history database.
 
@@ -235,10 +236,11 @@ Albums require four live/playable tracks and three distinct counted tracks in
 sixty days; an album already in Jump back in is not repeated. Existing passive-
 skip suppression and playback-failure exclusions apply to the new track pools.
 
-SHA-256-derived Random seeds include the local date, caller seed and shelf key.
+Each song's place in the draw comes from a SHA-256 of the local date, caller seed,
+shelf key and track id.
 Sampling is weighted without replacement over an explicitly sorted pool, so it
 is stable across processes and changes on the next local day. There is no
-impression state or hidden model. Lifetime pools are bounded by library size;
+hidden model. Lifetime pools are bounded by library size;
 play windows explicitly use time indexes.
 
 Weekly recap covers the last complete Monday–Sunday week only after a full
@@ -274,7 +276,8 @@ format_version=1. It neither exports diagnostic events nor touches managed data
 files. A failed/cancelled export leaves an existing destination unchanged.
 
 Queue session persistence is additive within session version 2. Rich entries
-carry only id, sourceType, sourceId for collections and via; transient uids and
+carry only id, sourceType, sourceId for collections, a known surface and via;
+transient uids and
 all arbitrary strings/queries/filter values are dropped. Legacy id vectors are
 also saved. If an older build changes those vectors, they take precedence over
 stale rich entries on the next launch. Missing library tracks are dropped in
@@ -284,6 +287,51 @@ collection origin, and labels otherwise bare entries as queue-originated.
 Optional history search-filter syntax remains deferred. Existing search grammar,
 matching and textual ranking are unchanged; search playback now records the
 search surface without storing its text.
+
+
+## Which widget, whether shuffled, and what was suggested
+
+Activity schema 2 is phase 1 of [Statistics, Home and what Kroma learns](../../plans/STATISTICS_AND_HOME_PLAN.md).
+Upgrading adds to the file and changes nothing in it. v1.4.0 cannot read it
+afterwards: it says so, records nothing, and leaves the file as it is.
+
+**How a play began and ended** has one definition, as SQL conditions in
+`semantics.py`. Use those and not `intent`, which says `direct` for all twenty of
+twenty selected songs.
+
+| Name | Holds when |
+| --- | --- |
+| `PICKED` | A direct play that was started by hand, went back to, or was started over |
+| `QUEUED` | Added by hand, or a direct play that followed another one |
+| `CAME_WITH` | It was part of an album, playlist or list, or Autoplay added it |
+| `SKIPPED_EARLY` | Next, before it counted as a play |
+| `LEFT_PARTWAY` | Next, after it counted and before it was finished |
+
+**Listening time goes to the first credited artist,** through `first_artist()` in
+`home.py`, so that shares add up. Suggestions still go by every credit.
+
+**`plays.surface`** is the Home widget a play was started from. `HomeViewModel` puts
+it on the queue entries, `saved_entry()` in `app/queue/entries.py` keeps it over a
+restart if it is in `HOME_WIDGETS`, and `PlaybackTracker` copies it. Every song of an
+album started from Home has it. A new widget that can play something has to be added
+to that set.
+
+**`plays.shuffled`** is whether shuffle was on, for plays with context intent. It is
+empty for others, where shuffle had no part in it, and both columns are empty for
+plays from before schema 2.
+
+**`suggestions`** is what the four suggestion shelves have offered, once per day,
+shelf and song, in the order it was offered, with the reason that was shown.
+`build_home()` puts the new ones in `HomeSnapshot.suggestions` and
+`ActivityViewModel.record_suggestions()` sends them to the writer. The next build
+reads that day's back and leaves them where they are, for as long as they still fit
+the shelf and have not been played. Only free places are drawn for. So playing one
+moves none of the others, today or after a restart. `seen_at` is not written yet.
+
+Like plays, nothing is written in a private session or with history off. Shelves
+then hold still because plays are not recorded either. While history is being
+cleared nothing is written, because the reasons on the way may say what was in it.
+Clearing a period and pruning go by when a suggestion was made. Exports include them.
 
 
 ## Phase 4 review gate — 2026-11-18

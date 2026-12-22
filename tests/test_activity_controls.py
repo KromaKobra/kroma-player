@@ -11,7 +11,7 @@ from app.activity.semantics import local_day
 from app.settings.activity import ActivitySettings
 from app.settings.store import SettingsStore
 from app.viewmodels.activity_view_model import ActivityViewModel
-from test_activity_store import play, assert_totals
+from test_activity_store import play, assert_totals, suggestion
 
 
 def wait_for(predicate):
@@ -62,6 +62,30 @@ def test_clear_ack_is_after_commit_and_counters_match(qt_app, tmp_path, monkeypa
         assert_totals(check)
         check.conn.close()
     finally:
+        recorder.shutdown()
+
+
+def test_suggestions_based_on_history_being_cleared_are_not_kept(qt_app, tmp_path):
+    """Their reasons would say what had been played, after it was cleared."""
+    settings_store = SettingsStore({}, {})
+    settings = ActivitySettings(settings_store)
+    recorder = create_recorder(tmp_path / 'activity.db', settings)
+    vm = ActivityViewModel(settings, recorder, SimpleNamespace(discard=lambda: None), settings_store)
+    def kept():
+        recorder.writer.queue.join()
+        with sqlite3.connect(tmp_path / 'activity.db') as conn:
+            return conn.execute('SELECT COUNT(*) FROM suggestions').fetchone()[0]
+    try:
+        vm.record_suggestions([suggestion()])
+        assert kept() == 1
+        vm.clearHistory('everything')
+        vm.record_suggestions([suggestion()])
+        wait_for(lambda: not vm.busy)
+        assert kept() == 0
+        vm.record_suggestions([suggestion()])
+        assert kept() == 1
+    finally:
+        vm.shutdown()
         recorder.shutdown()
 
 

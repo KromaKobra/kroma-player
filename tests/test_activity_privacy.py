@@ -1,9 +1,12 @@
 import ast
 from pathlib import Path
 import sqlite3
+
+import pytest
 from app.settings.activity import ActivitySettings
 from app.settings.store import SettingsStore
-from app.activity.recorder import create_recorder
+from app.activity.recorder import NullRecorder, create_recorder
+from test_activity_store import suggestion
 
 
 def test_disabled_session_records_no_items_or_plays(tmp_path):
@@ -16,6 +19,21 @@ def test_disabled_session_records_no_items_or_plays(tmp_path):
     with sqlite3.connect(path) as conn:
         assert conn.execute('SELECT COUNT(*) FROM items').fetchone()[0] == 0
         assert conn.execute('SELECT COUNT(*) FROM plays').fetchone()[0] == 0
+
+
+@pytest.mark.parametrize('enabled,private,kept', [(True, False, 1), (False, False, 0), (True, True, 0)])
+def test_suggestions_follow_the_history_switches(tmp_path, enabled, private, kept):
+    settings = ActivitySettings(SettingsStore({}, {}))
+    settings.enabled = enabled
+    path = tmp_path / 'activity.db'
+    recorder = create_recorder(path, settings)
+    recorder.private = private
+    assert recorder.suggest([suggestion()]) is bool(kept)
+    recorder.shutdown()
+    with sqlite3.connect(path) as conn:
+        assert conn.execute('SELECT COUNT(*) FROM suggestions').fetchone()[0] == kept
+        assert conn.execute('SELECT COUNT(*) FROM items').fetchone()[0] == kept
+    assert NullRecorder().suggest([suggestion()]) is False
 
 
 def test_activity_has_no_network_imports_and_search_is_independent():

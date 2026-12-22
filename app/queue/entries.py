@@ -2,6 +2,10 @@
 COLLECTIONS = frozenset(('album', 'artist', 'playlist'))
 AUTOPLAY = 'autoplay'  # nobody picked it: the app did, to follow a collection
 SURFACES = frozenset(('search', 'library', 'queue', 'history', 'home', AUTOPLAY))
+#: The parts of Home that can start something, as an entry's ``surface``.
+HOME_WIDGETS = frozenset((
+    'jump_back_in', 'recently_played', 'on_rotation', 'recently_added', 'rediscover', 'overlooked',
+    'more_from_artists', 'from_playlists', 'albums_on_rotation', 'weekly_recap'))
 
 
 def saved_entry(value):
@@ -27,6 +31,9 @@ def saved_entry(value):
             pass
     elif kind in SURFACES:
         result['sourceType'] = kind
+    surface = value.get('surface')
+    if isinstance(surface, str) and surface in HOME_WIDGETS:
+        result['surface'] = surface
     via = value.get('via', 'context')
     result['via'] = via if via in ('direct', 'queued', 'context') else 'context'
     return result

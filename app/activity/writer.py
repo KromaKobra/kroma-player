@@ -107,6 +107,8 @@ class ActivityWriter(threading.Thread):
                 events.append(('changed', None))
             elif op == 'usage':
                 store.record_usage(args[0])
+            elif op == 'suggest':
+                store.add_suggestions(*args)
             elif op == 'event':
                 cutoff = int((time.time() - self.retention_days*86400)*1000) if self.retention_days else None
                 if store.upsert_event(args[0], before=cutoff):

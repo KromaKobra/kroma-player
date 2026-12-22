@@ -123,7 +123,8 @@ class QueueManager:
              also the back-stack the Previous button pops from.
 
     Both store the same entry shape:
-        { "id": int, "uid": int, "via"?: str, "sourceType"?: str, "sourceId"?: int }
+        { "id": int, "uid": int, "via"?: str, "sourceType"?: str, "sourceId"?: int,
+          "surface"?: str }
 
     Where it came from and how it was asked for travel with the entry across
     both lists. A song of the collection also carries its ``position`` and the

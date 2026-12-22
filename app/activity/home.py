@@ -14,6 +14,7 @@ from pathlib import Path
 import sqlite3
 
 from .schema import SCHEMA_VERSION
+from .semantics import PICKED, PLAY_WEIGHT, SKIPPED_EARLY
 
 RECENT_MIN = 3
 ROTATION_MIN = 5
@@ -36,6 +37,8 @@ class HomeSnapshot:
     status: dict = field(default_factory=dict)
     buckets: dict = field(default_factory=dict)
     explanations: dict = field(default_factory=dict)
+    #: Songs suggested here for the first time today, for the recorder to keep.
+    suggestions: list = field(default_factory=list)
     recap: dict = field(default_factory=dict)
 
 
@@ -54,9 +57,10 @@ def _attach_history(conn, paths):
         for table, columns in (
             ('items', 'item_id,kind,library_id'),
             ('playback_failures', 'library_id,at'),
+            ('suggestions', 'local_day,surface,item_id,position,reason'),
             ('item_stats', 'item_id,play_count'),
             ('daily_stats', 'local_day,play_count,listened_ms,open_ms,foreground_ms,launches'),
-            ('plays', 'item_id,context_id,started_at,local_day,intent,counted,skipped,finalized,listened_ms'),
+            ('plays', 'item_id,context_id,started_at,local_day,intent,start_reason,counted,skipped,finalized,listened_ms'),
         ):
             conn.execute(f'SELECT {columns} FROM history.{table} LIMIT 0')
     except (sqlite3.Error, ValueError):
@@ -93,6 +97,15 @@ def _eligible(conn, alias='t'):
     if _has_history(conn):
         eligible += f' AND NOT EXISTS (SELECT 1 FROM history.playback_failures f WHERE f.library_id={alias}.id)'
     return eligible
+
+
+def first_artist(track):
+    """SQL for the artist a song is by, where *track* is SQL for its id.
+
+    Listening time goes to this one alone, so that shares of it add up.
+    """
+    return (f'(SELECT artist_id FROM library.track_artists WHERE track_id={track}'
+            ' ORDER BY position,artist_id LIMIT 1)')
 
 
 def play_buckets(conn):
@@ -182,14 +195,15 @@ def build_home(paths, today=None, seed=None, include_home=True, cancel=None):
 
             # A skip is never a dislike. Only repeated passive skips, with no
             # subsequent counted play, temporarily suppress recommendations.
-            suppressed = {r[0] for r in conn.execute('''SELECT item_id FROM history.plays INDEXED BY plays_time
+            passive_skip = f'({SKIPPED_EARLY} AND NOT {PICKED})'
+            suppressed = {r[0] for r in conn.execute(f'''SELECT item_id FROM history.plays INDEXED BY plays_time
                 WHERE started_at>=? AND finalized=1 GROUP BY item_id
-                HAVING SUM(CASE WHEN skipped=1 AND intent!='direct' THEN 1 ELSE 0 END)>=2
+                HAVING SUM({passive_skip})>=2
                 AND COALESCE(MAX(CASE WHEN counted=1 THEN started_at END),0)
-                    < MAX(CASE WHEN skipped=1 AND intent!='direct' THEN started_at ELSE 0 END)''',
+                    < MAX(CASE WHEN {passive_skip} THEN started_at ELSE 0 END)''',
                 (_midnight(today-timedelta(days=14)),))}
             rotation = conn.execute(f'''SELECT t.id,i.item_id,
-                3*COUNT(DISTINCT p.local_day)+SUM(CASE WHEN p.intent='context' THEN 0.5 ELSE 1 END) score
+                3*COUNT(DISTINCT p.local_day)+SUM({PLAY_WEIGHT}) score
                 FROM history.plays p INDEXED BY plays_time JOIN history.items i USING(item_id)
                 JOIN library.tracks t ON t.id=i.library_id
                 WHERE p.started_at>=? AND p.finalized=1 AND p.counted=1 AND i.kind='track' AND {eligible}
@@ -216,9 +230,8 @@ def build_home(paths, today=None, seed=None, include_home=True, cancel=None):
             stats.update(open_ms=usage[0], foreground_ms=usage[1], launches=usage[2])
             stats['distinct_tracks'] = conn.execute('''SELECT COUNT(DISTINCT item_id) FROM history.plays INDEXED BY plays_day
                 WHERE local_day BETWEEN ? AND ? AND finalized=1 AND counted=1''', (monday, _day(today))).fetchone()[0]
-            artist = conn.execute('''SELECT a.name,SUM(p.listened_ms) total FROM history.plays p INDEXED BY plays_day
-                JOIN history.items i USING(item_id) JOIN library.track_artists ta ON ta.track_id=i.library_id
-                JOIN library.artists a ON a.id=ta.artist_id
+            artist = conn.execute(f'''SELECT a.name,SUM(p.listened_ms) total FROM history.plays p INDEXED BY plays_day
+                JOIN history.items i USING(item_id) JOIN library.artists a ON a.id={first_artist('i.library_id')}
                 WHERE p.local_day BETWEEN ? AND ? AND p.finalized=1 AND i.kind='track'
                 GROUP BY a.id ORDER BY total DESC,a.id LIMIT 1''', (monday, _day(today))).fetchone()
             stats['top_artist'] = artist[0] if artist else ''

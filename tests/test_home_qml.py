@@ -82,6 +82,7 @@ def test_home_cold_start_and_card_play(home_gui):
     player = registry.get_service('player_view_model')
     assert player.current_track_id == ids[-1]
     assert player.currentSourceType == 'home'
+    assert player.current_entry()['surface'] == 'recently_added'
     assert not warnings, warnings
 
 

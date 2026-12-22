@@ -26,6 +26,7 @@ from typing import Callable, Iterable, NamedTuple, Optional
 from app.library.recording_match import Recording, recording_of, same_recording
 
 from .home import ActivityPaths, _eligible, _has_history, open_reader
+from .semantics import PLAY_WEIGHT
 
 LIMIT = 20
 #: How many of those may be by one artist, for as long as there are others.
@@ -137,12 +138,8 @@ def _played_since(conn, when: int) -> set[int]:
 
 
 def _liking(conn, since: int) -> dict[int, float]:
-    """How much each artist has been played, from 0 to 1 for the most played.
-
-    A song that came along with others says less than one that was picked.
-    """
-    plays = dict(conn.execute("""SELECT ta.artist_id,
-        SUM(CASE WHEN p.intent='context' THEN 0.5 ELSE 1 END)
+    """How much each artist has been played, from 0 to 1 for the most played."""
+    plays = dict(conn.execute(f"""SELECT ta.artist_id,SUM({PLAY_WEIGHT})
         FROM history.plays p INDEXED BY plays_time JOIN history.items i USING(item_id)
         JOIN library.track_artists ta ON ta.track_id=i.library_id
         WHERE p.started_at>=? AND p.finalized=1 AND p.counted=1 AND i.kind='track'

@@ -168,6 +168,8 @@ class HomeViewModel(QObject):
             self._reasons = {key: {str(i): text for i, text in reasons.items()}
                              for key, reasons in snapshot.explanations.items()}
             self._stale = False
+            if snapshot.suggestions:
+                self.activity.record_suggestions(snapshot.suggestions)
         self._state = 'ready'
         self.changed.emit()
 
@@ -205,19 +207,19 @@ class HomeViewModel(QObject):
             ids = self._playlists.get_track_ids(identifier)
         else:
             ids = self._artists.get_track_ids(identifier)
-        self.player.playCollection([dict(id=i, sourceType=kind, sourceId=identifier) for i in ids])
+        self.player.playCollection([dict(id=i, sourceType=kind, sourceId=identifier, surface=key) for i in ids])
 
     @Slot(str, int)
     def playTrack(self, key, row):
         model = self._models.get(key)
         if model and 0 <= row < len(model.track_ids()):
-            self.player.playEntries([dict(id=model.track_ids()[row], sourceType='home')])
+            self.player.playEntries([dict(id=model.track_ids()[row], sourceType='home', surface=key)])
 
     @Slot(int)
     def playRecapTrack(self, row):
         tracks = self._recap.get('tracks', [])
         if 0 <= row < len(tracks) and tracks[row]['id'] is not None:
-            self.player.playEntries([dict(id=tracks[row]['id'], sourceType='home')])
+            self.player.playEntries([dict(id=tracks[row]['id'], sourceType='home', surface='weekly_recap')])
 
     @Slot()
     def continueListening(self):

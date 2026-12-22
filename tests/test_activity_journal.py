@@ -48,12 +48,12 @@ def rows(recorder):
         return [dict(r, detail=json.loads(r['detail'])) for r in conn.execute('SELECT * FROM events ORDER BY event_id')]
 
 
-def test_a_new_history_is_version_1_and_reopening_changes_nothing(tmp_path):
+def test_a_new_history_is_version_2_and_reopening_changes_nothing(tmp_path):
     path = tmp_path/'activity.db'
     shapes = []
     for _ in range(2):
         conn = open_database(path)
-        assert conn.execute('PRAGMA user_version').fetchone()[0] == SCHEMA_VERSION == 1
+        assert conn.execute('PRAGMA user_version').fetchone()[0] == SCHEMA_VERSION == 2
         conn.execute("INSERT OR IGNORE INTO meta VALUES('tracking_since','1234')")
         conn.commit()
         shapes.append([tuple(r) for r in conn.execute('SELECT type,name,sql FROM sqlite_master ORDER BY name')])

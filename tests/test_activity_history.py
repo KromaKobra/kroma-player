@@ -11,7 +11,7 @@ from app.settings.activity import ActivitySettings
 from app.settings.store import SettingsStore
 from app.viewmodels.activity_view_model import ActivityViewModel
 from test_home_queries import home_library  # noqa: F401
-from test_activity_store import play
+from test_activity_store import play, suggestion
 from test_activity_controls import wait_for
 
 
@@ -53,12 +53,17 @@ def test_removed_item_never_inherits_reused_id_and_live_metadata_follows_rename(
 def test_json_export_is_complete_and_cancel_preserves_existing_destination(home_library, tmp_path):
     f = home_library
     with f['store'].conn:
-        f['store'].finalize_play(play(f['store']))
+        f['store'].finalize_play(dict(play(f['store']), surface='overlooked', shuffled=0))
+        f['store'].add_suggestions([suggestion(2)], at=100)
     output = tmp_path/'history.json'
     export_history(f['paths'], output)
     data = json.loads(output.read_text())
     assert data['format_version'] == 1
     assert len(data['plays']) == 1
+    assert (data['plays'][0]['surface'], data['plays'][0]['shuffled']) == ('overlooked', 0)
+    offered, = data['suggestions']
+    assert (offered['surface'], offered['reason']) == ('overlooked', 'First reason')
+    assert {i['item_id']: i['title'] for i in data['items']}[offered['item_id']] == 'Song 2', 'never played, but named'
     assert data['item_stats'][0]['play_count'] == 1
     assert data['tracking_since']
     previous = output.read_bytes()

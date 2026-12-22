@@ -2,6 +2,7 @@
 import time
 from uuid import uuid4
 from PySide6.QtCore import QObject, QTimer
+from app.queue.entries import saved_entry
 from .semantics import CHECKPOINT_SECONDS, PlayMeter, local_day
 from .usage import UsageMeter
 from PySide6.QtCore import QCoreApplication, Qt
@@ -67,10 +68,13 @@ class PlaybackTracker(QObject):
             return
         started = int(self.wall()*1000)
         day, offset = local_day(started)
+        intent = entry.get('via', 'context')
         self.play = dict(play_key=key, context_kind=kind, started_at=started, ended_at=started,
                          local_day=day, utc_offset_min=offset, listened_ms=0,
                          duration_ms=int((track.duration_seconds or 0)*1000), furthest_ms=0,
-                         start_reason=reason, end_reason='interrupted', intent=entry.get('via', 'context'), finalized=0)
+                         start_reason=reason, end_reason='interrupted', intent=intent, finalized=0,
+                         surface=saved_entry(entry).get('surface'),
+                         shuffled=int(self.player.shuffle) if intent == 'context' else None)
         self.meter = PlayMeter()
         self._reset()
 

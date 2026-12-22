@@ -61,14 +61,39 @@ CREATE TABLE IF NOT EXISTS playback_failures(
 '''
 
 
-def _initial(conn):
+# Version 2. `surface` is the Home widget a play was started from. `shuffled` is
+# whether shuffle was on, for songs that came with a collection. Both are NULL
+# where they do not apply, and for every play from before version 2.
+#
+# `suggestions` is what Home offered on a day, in the order it was offered.
+# `seen_at` is for when Home can tell that a card was on screen.
+SUGGESTIONS = '''
+ALTER TABLE plays ADD COLUMN surface TEXT;
+ALTER TABLE plays ADD COLUMN shuffled INTEGER;
+CREATE TABLE suggestions(
+ local_day INTEGER NOT NULL, surface TEXT NOT NULL,
+ item_id INTEGER NOT NULL REFERENCES items(item_id),
+ position INTEGER NOT NULL, reason TEXT NOT NULL, made_at INTEGER NOT NULL, seen_at INTEGER,
+ PRIMARY KEY(local_day,surface,item_id));
+'''
+
+
+def _run(conn, script):
     # Do not use executescript: it commits before executing, breaking atomic migrations.
-    for statement in DDL.split(';'):
+    for statement in script.split(';'):
         if statement.strip():
             conn.execute(statement)
 
 
-MIGRATIONS = (_initial,)
+def _initial(conn):
+    _run(conn, DDL)
+
+
+def _suggestions(conn):
+    _run(conn, SUGGESTIONS)
+
+
+MIGRATIONS = (_initial, _suggestions)
 SCHEMA_VERSION = len(MIGRATIONS)
 
 

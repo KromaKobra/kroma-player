@@ -72,12 +72,14 @@ def export_history(paths, destination, cancel=None):
                     'items': '''SELECT * FROM history.items WHERE item_id IN (
                         SELECT item_id FROM history.plays WHERE finalized=1 UNION SELECT context_id FROM history.plays WHERE finalized=1
                         UNION SELECT item_id FROM history.item_stats
+                        UNION SELECT item_id FROM history.suggestions
                         UNION SELECT item_id FROM history.events WHERE category='history' AND finalized=1
                         UNION SELECT context_id FROM history.events WHERE category='history' AND finalized=1)''',
                     'plays': 'SELECT * FROM history.plays WHERE finalized=1 ORDER BY started_at,play_key',
                     'daily_stats': 'SELECT * FROM history.daily_stats ORDER BY local_day',
                     'usage_intervals': 'SELECT * FROM history.usage_intervals ORDER BY started_at,usage_key',
                     'item_stats': 'SELECT * FROM history.item_stats ORDER BY item_id',
+                    'suggestions': 'SELECT * FROM history.suggestions ORDER BY local_day,surface,position',
                     'events': "SELECT * FROM history.events WHERE category='history' AND finalized=1 ORDER BY at,event_id",
                 }
                 for name, sql in queries.items():

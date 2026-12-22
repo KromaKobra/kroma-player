@@ -94,6 +94,14 @@ class ActivityStore:
         if p['counted'] and sign > 0:
             self.conn.execute('UPDATE item_stats SET first_played_at=MIN(COALESCE(first_played_at,?),?),last_played_at=MAX(COALESCE(last_played_at,?),?) WHERE item_id=?', (p['started_at'],p['started_at'],p['started_at'],p['started_at'],p['item_id']))
 
+    def add_suggestions(self, rows, at):
+        """Keep what Home offered. A song already offered there that day stays as it was."""
+        for row in rows:
+            day, surface = row['local_day'], row['surface']
+            self.conn.execute('''INSERT OR IGNORE INTO suggestions(local_day,surface,item_id,position,reason,made_at)
+                SELECT ?,?,?,COALESCE(MAX(position)+1,0),?,? FROM suggestions WHERE local_day=? AND surface=?''',
+                (day, surface, self.resolve_item(**row['item']), row['reason'], at, day, surface))
+
     def recover_open_plays(self):
         for row in self.conn.execute('SELECT * FROM plays WHERE finalized=0 ORDER BY started_at').fetchall():
             self.finalize_play(dict(row, end_reason='interrupted'))
@@ -181,6 +189,7 @@ class ActivityStore:
 
     def prune(self, before):
         self.conn.execute('DELETE FROM usage_intervals WHERE ended_at<?', (before,))
+        self.conn.execute('DELETE FROM suggestions WHERE made_at<?', (before,))
         self.prune_events(before)
         self.conn.execute('''INSERT INTO pruned_dates(item_id,first_played_at,last_played_at)
             SELECT item_id,MIN(started_at),MAX(started_at) FROM plays
@@ -207,7 +216,7 @@ class ActivityStore:
 
     def _clear(self, since):
         if since is None:
-            for table in ('plays', 'item_stats', 'daily_stats', 'pruned_dates', 'usage_intervals'):
+            for table in ('plays', 'suggestions', 'item_stats', 'daily_stats', 'pruned_dates', 'usage_intervals'):
                 self.conn.execute(f'DELETE FROM {table}')
             self.conn.execute("DELETE FROM events WHERE category='history'")
             self.conn.execute('UPDATE events SET item_id=NULL,context_id=NULL')
@@ -219,6 +228,7 @@ class ActivityStore:
         if cutoff and since < int(cutoff[0]):
             raise ValueError('Range includes pruned detail; clear everything instead')
         self._clear_usage(since)
+        self.conn.execute('DELETE FROM suggestions WHERE made_at>=?', (since,))
         self.conn.execute("DELETE FROM events WHERE category='history' AND at>=?", (since,))
         affected = set()
         for row in self.conn.execute('SELECT * FROM plays WHERE started_at>=?', (since,)).fetchall():

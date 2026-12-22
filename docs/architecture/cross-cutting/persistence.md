@@ -383,8 +383,8 @@ Two things deliberately are **not** stored, and both are decisions:
 ## Activity history
 
 The sixth store is `.data/activity.db`, owned by ActivityWriter on its own thread.
-It stores stable items, timestamped plays, lifetime item and daily totals. It is
-local, independently clearable, versioned, and included in SQLite backup snapshots.
+It stores stable items, timestamped plays, lifetime item and daily totals, and what
+Home suggested. It is local, independently clearable, versioned, and included in SQLite backup snapshots.
 See [activity](../03-components/activity.md).
 
 

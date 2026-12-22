@@ -43,7 +43,8 @@ def home_library(tmp_path):
     manager.engine.dispose()
 
 
-def record(fixture, track, days_ago=0, listened=40000, intent='direct', context=None, serial=0):
+def record(fixture, track, days_ago=0, listened=40000, intent='direct', context=None, serial=0,
+           start_reason='selected'):
     store = fixture['store']
     day = TODAY - timedelta(days=days_ago)
     start = int(datetime.combine(day, time(12)).astimezone().timestamp()*1000) + serial*200000
@@ -53,7 +54,7 @@ def record(fixture, track, days_ago=0, listened=40000, intent='direct', context=
              context_kind=context[0] if context else None, context_id=ctx,
              started_at=start, ended_at=start+listened, local_day=int(day.strftime('%Y%m%d')),
              utc_offset_min=0, listened_ms=listened, duration_ms=180000, furthest_ms=listened,
-             start_reason='selected', end_reason='next', intent=intent, finalized=1)
+             start_reason=start_reason, end_reason='next', intent=intent, finalized=1)
     with store.conn:
         store.finalize_play(p)
     return item
@@ -115,6 +116,22 @@ def test_rotation_gates_score_and_cross_shelf_deduplication(home_library):
     assert ids[1] in build_home(f['paths'], TODAY).tracks['recently_played']
 
 
+def test_skipping_songs_that_followed_a_picked_one_suppresses_them(home_library):
+    """Twenty selected songs are all direct, but only the first was picked."""
+    f = home_library
+    picked, followed, *others = f['ids'][:7]
+    for identifier in (picked, followed, *others):
+        for day in (2, 3, 4):
+            record(f, identifier, days_ago=day)
+    for identifier in f['ids'][10:30]:
+        record(f, identifier, serial=identifier)
+    for serial in (20, 21):
+        record(f, picked, listened=5000, serial=serial)
+        record(f, followed, listened=5000, serial=serial, start_reason='next')
+    rotation = build_home(f['paths'], TODAY).tracks['on_rotation']
+    assert picked in rotation and followed not in rotation
+
+
 def test_single_day_loop_does_not_qualify_for_rotation(home_library):
     f = home_library
     for identifier in f['ids'][:30]:
@@ -142,6 +159,22 @@ def test_week_stats_include_partials_and_deleted_listening(home_library):
     record(f, f['ids'][2], days_ago=2)  # Sunday, previous week
     snapshot = build_home(f['paths'], TODAY)
     assert snapshot.stats == dict(today_ms=5000, week_ms=45000, plays=1, distinct_tracks=1, top_artist='Artist', open_ms=0, foreground_ms=0, launches=0)
+
+
+def test_top_artist_is_the_first_one_credited_as_in_the_weekly_recap(home_library):
+    f = home_library
+    names = {}
+    for name in ('First', 'Guest', 'Other'):
+        names[name] = Artist(name=name)
+        f['session'].add(names[name])
+    for identifier, credited in zip(f['ids'], (('First', 'Guest'), ('Other', 'Guest'), ('First',))):
+        f['session'].get(Track, identifier).artists = [names[name] for name in credited]
+    f['session'].commit()
+    record(f, f['ids'][0])
+    record(f, f['ids'][1])
+    record(f, f['ids'][2], listened=5000)
+    # Guest is on 80 seconds of it, and First on 45. Only First's was theirs.
+    assert build_home(f['paths'], TODAY).stats['top_artist'] == 'First'
 
 
 def test_buckets_exclude_tombstones_and_missing_library_rows(home_library):

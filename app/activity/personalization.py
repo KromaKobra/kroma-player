@@ -2,29 +2,29 @@
 from datetime import datetime, timedelta
 import hashlib
 import math
-import random
 
-from .home import _day, _midnight
+from .home import _day, _midnight, first_artist
+from .semantics import PLAY_WEIGHT
 
 RECOMMEND_MIN = 4
 
 
-def _rng(today, seed, key):
-    digest = hashlib.sha256(f'{today.isoformat()}:{seed}:{key}'.encode()).digest()
-    return random.Random(int.from_bytes(digest[:16], 'big'))
+def _sample(pool, today, seed, key, weights=None, limit=12, per_artist=2, held=()):
+    """Weighted sampling without replacement, after the songs *held* already.
 
+    Each song has a number of its own for the day, so one that leaves the pool
+    does not change where the others come.
+    """
+    def rank(row):
+        digest = hashlib.sha256(f"{today.isoformat()}:{seed}:{key}:{row['id']}".encode()).digest()
+        number = (int.from_bytes(digest[:8], 'big')+1) / 2**64
+        return -math.log(number) / max(.01, weights(row) if weights else 1), row['id']
 
-def _sample(pool, today, seed, key, weights=None, limit=12, per_artist=2):
-    """Stable input order and weighted sampling without replacement."""
-    rng = _rng(today, seed, key)
-    ranked = []
-    for row in sorted(pool, key=lambda r: r['id']):
-        weight = max(.01, weights(row) if weights else 1)
-        ranked.append((-math.log(max(rng.random(), 1e-15))/weight, row['id'], row))
     counts, chosen = {}, []
-    for _, _, row in sorted(ranked):
+    taken = {row['id'] for row in held}
+    for row in (*held, *sorted((r for r in pool if r['id'] not in taken), key=rank)):
         artists = row.get('quota_artists') or [row['artist_id'] if row['artist_id'] is not None else ('unknown', row['id'])]
-        if all(counts.get(artist, 0) < per_artist for artist in artists):
+        if row['id'] in taken or all(counts.get(artist, 0) < per_artist for artist in artists):
             chosen.append(row)
             for artist in artists:
                 counts[artist] = counts.get(artist, 0) + 1
@@ -39,13 +39,11 @@ def add_personalization(conn, snapshot, today, seed, used, suppressed, shelf, el
         return
     tracking_date = datetime.fromtimestamp(tracking/1000).date()
     age = (today-tracking_date).days
-    cutoff = _midnight(today-timedelta(days=60))
+    cutoff, midnight = _midnight(today-timedelta(days=60)), _midnight(today)
     # Lifetime counters are bounded by library size, including when detail was pruned.
-    rows = [dict(r) for r in conn.execute(f'''SELECT t.id,t.title,t.created_at,
+    rows = [dict(r) for r in conn.execute(f'''SELECT t.id,t.title,t.duration_seconds,t.created_at,
         i.item_id,COALESCE(s.play_count,0) plays,COALESCE(s.complete_count,0) completes,
-        s.last_played_at last_at,
-        (SELECT artist_id FROM library.track_artists WHERE track_id=t.id
-         ORDER BY position,artist_id LIMIT 1) artist_id
+        s.last_played_at last_at,{first_artist('t.id')} artist_id
         FROM library.tracks t LEFT JOIN history.items i ON i.kind='track' AND i.library_id=t.id
         LEFT JOIN history.item_stats s USING(item_id) WHERE {eligible} ORDER BY t.id''')]
     by_id = {r['id']: r for r in rows}
@@ -55,23 +53,46 @@ def add_personalization(conn, snapshot, today, seed, used, suppressed, shelf, el
     for row in rows:
         row['quota_artists'] = credits.get(row['id'], [])
     artists = {r[0]: r[1] for r in conn.execute('SELECT id,name FROM library.artists')}
-    artist_plays = {r['id']: dict(r) for r in conn.execute('''SELECT a.id,
-        COUNT(*) plays,SUM(CASE WHEN p.intent='context' THEN 0.5 ELSE 1 END) weight
+    artist_plays = {r['id']: dict(r) for r in conn.execute(f'''SELECT a.id,
+        COUNT(*) plays,SUM({PLAY_WEIGHT}) weight
         FROM history.plays p INDEXED BY plays_time JOIN history.items i USING(item_id)
         JOIN library.track_artists ta ON ta.track_id=i.library_id
         JOIN library.artists a ON a.id=ta.artist_id
         WHERE p.started_at>=? AND p.finalized=1 AND p.counted=1 AND i.kind='track'
         GROUP BY a.id ORDER BY weight DESC,a.id''', (cutoff,))}
-    explanations = snapshot.explanations
+    # What has been suggested today already, and why.
+    offered = {}
+    for surface, track_id, reason in conn.execute('''SELECT s.surface,i.library_id,s.reason
+            FROM history.suggestions s JOIN history.items i USING(item_id)
+            WHERE s.local_day=? AND i.library_id IS NOT NULL ORDER BY s.position''', (_day(today),)):
+        offered.setdefault(surface, {})[track_id] = reason
 
     def available():
-        return [r for r in rows if r['id'] not in used and r['item_id'] not in suppressed]
+        """The songs free to suggest. One that was played today has had its turn."""
+        return [r for r in rows if r['id'] not in used and r['item_id'] not in suppressed
+                and (r['last_at'] or 0) < midnight]
 
-    def recommend(key, title, pool, explain, weights=None, **kwargs):
-        chosen = _sample(pool, today, seed, key, weights, **kwargs)
+    def recommend(key, title, pool, explain, weights=None, still=None, **kwargs):
+        """Fill a shelf, keeping what is on it since earlier today where it was.
+
+        *still* is what may stay, where that is more than *pool*. A ranking that
+        shifts with every play decides which songs come in, not which have to go.
+        """
+        earlier = offered.get(key, {})
+        fits = {r['id']: r for r in (pool if still is None else still)}
+        elsewhere = {i for other, songs in offered.items() if other != key for i in songs}
+        chosen = _sample([r for r in pool if r['id'] not in elsewhere], today, seed, key, weights,
+                         held=[fits[i] for i in earlier if i in fits], **kwargs)
         shelf(key, title, [r['id'] for r in chosen], RECOMMEND_MIN)
         if key in snapshot.tracks:
-            explanations[key] = {r['id']: explain(r) for r in chosen}
+            reasons = {r['id']: earlier.get(r['id']) or explain(r) for r in chosen}
+            snapshot.explanations[key] = reasons
+            snapshot.suggestions += [
+                dict(local_day=_day(today), surface=key, reason=reasons[r['id']],
+                     item=dict(kind='track', library_id=r['id'], title=r['title'] or '',
+                               subtitle=', '.join(artists[a] for a in r['quota_artists'] if a in artists),
+                               duration_s=r['duration_seconds'] or 0))
+                for r in chosen if r['id'] not in earlier]
 
     if age >= 60:
         pool = []
@@ -82,7 +103,8 @@ def add_personalization(conn, snapshot, today, seed, used, suppressed, shelf, el
                     pool.append((r['plays']*min(days/45, 4), r))
         pool.sort(key=lambda pair: (-pair[0], pair[1]['id']))
         recommend('rediscover', 'Rediscover', [r for _, r in pool[:60]],
-                  lambda r: f"Played {r['plays']} times, last in {datetime.fromtimestamp(r['last_at']/1000):%B}")
+                  lambda r: f"Played {r['plays']} times, last in {datetime.fromtimestamp(r['last_at']/1000):%B}",
+                  still=[r for _, r in pool])
     if age >= 21:
         recommend('overlooked', 'Overlooked',
                   [r for r in available() if not r['plays'] and r['created_at'] and r['created_at'] <= _day(today-timedelta(days=21))],
@@ -96,7 +118,7 @@ def add_personalization(conn, snapshot, today, seed, used, suppressed, shelf, el
             more.append(dict(row, artist_id=chosen_artist))
     recommend('more_from_artists', 'More from artists you play', more,
               lambda r: f"Because you played {artists[r['artist_id']]} {artist_plays[r['artist_id']]['plays']} times in the last 60 days",
-              per_artist=3)
+              still=available(), per_artist=3)
     curated = {r[0] for r in conn.execute('''SELECT DISTINCT pt.track_id FROM library.playlist_tracks pt
         JOIN library.playlists pl ON pl.id=pt.playlist_id''')}
     recommend('from_playlists', 'From your playlists',
@@ -148,12 +170,10 @@ def weekly_recap(conn, today, status):
         LEFT JOIN library.tracks t ON t.id=i.library_id
         WHERE p.local_day BETWEEN ? AND ? AND p.finalized=1 AND p.counted=1
         GROUP BY i.item_id ORDER BY plays DESC,listened_ms DESC,i.item_id LIMIT 5''', (first, last))]
-    artists = [dict(r) for r in conn.execute('''SELECT COALESCE(a.name,NULLIF(i.subtitle,''),'Unknown artist') name,
+    artists = [dict(r) for r in conn.execute(f'''SELECT COALESCE(a.name,NULLIF(i.subtitle,''),'Unknown artist') name,
         SUM(p.listened_ms) listened_ms FROM history.plays p INDEXED BY plays_day
         JOIN history.items i USING(item_id)
-        LEFT JOIN library.track_artists ta ON ta.track_id=i.library_id AND ta.artist_id=(
-            SELECT artist_id FROM library.track_artists WHERE track_id=i.library_id ORDER BY position,artist_id LIMIT 1)
-        LEFT JOIN library.artists a ON a.id=ta.artist_id
+        LEFT JOIN library.artists a ON a.id={first_artist('i.library_id')}
         WHERE p.local_day BETWEEN ? AND ? AND p.finalized=1
         GROUP BY name ORDER BY listened_ms DESC,name LIMIT 3''', (first, last))]
     busiest = conn.execute('''SELECT local_day FROM history.daily_stats WHERE local_day BETWEEN ? AND ?

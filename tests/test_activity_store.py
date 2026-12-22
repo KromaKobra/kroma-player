@@ -40,6 +40,43 @@ def test_checkpoints_recovery_duplicates(store):
     assert_totals(store)
 
 
+def suggestion(track=1, surface='overlooked', day=20261117, reason='First reason'):
+    return dict(local_day=day, surface=surface, reason=reason,
+                item=dict(kind='track', library_id=track, title=f'Song {track}', subtitle='Artist', duration_s=180))
+
+
+def suggested(store):
+    return [tuple(r) for r in store.conn.execute("""SELECT local_day,surface,library_id,reason,made_at
+        FROM suggestions JOIN items USING(item_id) ORDER BY local_day,surface,position""")]
+
+
+def test_a_song_is_suggested_once_a_day_in_each_place(store):
+    with store.conn:
+        store.add_suggestions([suggestion(3), suggestion(1)], at=100)
+        store.add_suggestions([suggestion(1, reason='Another reason'), suggestion(2)], at=200)
+        store.add_suggestions([suggestion(1, surface='rediscover'), suggestion(1, day=20261118)], at=300)
+    assert suggested(store) == [
+        (20261117, 'overlooked', 3, 'First reason', 100),
+        (20261117, 'overlooked', 1, 'First reason', 100),
+        (20261117, 'overlooked', 2, 'First reason', 200),
+        (20261117, 'rediscover', 1, 'First reason', 300),
+        (20261118, 'overlooked', 1, 'First reason', 300)]
+
+
+def test_clearing_and_pruning_take_suggestions_along(store):
+    with store.conn:
+        for track, at in ((1, 100), (2, 500), (3, 900)):
+            store.add_suggestions([suggestion(track)], at=at)
+    store.clear(900)
+    assert [r[2] for r in suggested(store)] == [1, 2]
+    with store.conn:
+        store.prune(500)
+    assert [r[2] for r in suggested(store)] == [2]
+    store.clear()
+    assert suggested(store) == []
+    assert store.conn.execute('SELECT COUNT(*) FROM items').fetchone()[0] == 0
+
+
 def test_random_finalizations_clears_and_rebuilds(store):
     rng = random.Random(26)
     for n in range(200):
@@ -133,6 +170,43 @@ def test_migration_failure_rolls_back_and_retries(tmp_path, monkeypatch):
     conn = schema.open_database(path)
     assert conn.execute('PRAGMA user_version').fetchone()[0] == version + 1
     conn.close()
+
+
+def test_a_history_from_v1_4_0_keeps_everything(tmp_path, monkeypatch):
+    from app.activity import schema
+    from app.activity.inspect import main
+    path = tmp_path / '.data' / 'activity.db'
+    monkeypatch.setattr(schema, 'MIGRATIONS', schema.MIGRATIONS[:1])
+    monkeypatch.setattr(schema, 'SCHEMA_VERSION', 1)
+    old = ActivityStore(path)
+    with old.conn:
+        old.finalize_play(play(old))
+        old.finalize_play(play(old, key='skipped', start=900000, listened=5000))
+        old.upsert_play(play(old, key='open', start=1900000, finalized=0))
+    def contents(conn):
+        """Every row as it was, by the columns there were."""
+        return {table: [tuple(r) for r in conn.execute(f"SELECT {','.join(columns)} FROM {table} ORDER BY 1,2")]
+                for table, columns in tables.items()}
+    tables = {r[0]: [c[1] for c in old.conn.execute(f'PRAGMA table_info({r[0]})')]
+              for r in old.conn.execute("SELECT name FROM sqlite_master WHERE type='table' AND name NOT LIKE 'sqlite_%'").fetchall()}
+    before = contents(old.conn)
+    old.conn.close()
+    monkeypatch.undo()
+
+    store = ActivityStore(path)
+    try:
+        assert store.conn.execute('PRAGMA user_version').fetchone()[0] == schema.SCHEMA_VERSION == 2
+        assert contents(store.conn) == before
+        assert {tuple(r) for r in store.conn.execute('SELECT surface,shuffled FROM plays')} == {(None, None)}
+        assert store.conn.execute('SELECT COUNT(*) FROM suggestions').fetchone()[0] == 0
+        with store.conn:
+            store.recover_open_plays()
+            store.finalize_play(dict(play(store, key='new', start=2900000), surface='overlooked', shuffled=1))
+        assert_totals(store)
+        monkeypatch.setattr('sys.argv', ['inspect', 'verify', '--vault', str(tmp_path)])
+        assert main() == 0
+    finally:
+        store.conn.close()
 
 
 def test_inspect_verify_is_read_only_and_honest_after_pruning(tmp_path, monkeypatch, capsys):

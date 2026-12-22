@@ -16,6 +16,46 @@ def test_entry_contract_strips_queries_filters_and_transient_values():
     assert saved_entries([1], 0) == []
 
 
+def test_only_known_home_widgets_are_kept():
+    entries = saved_entries([
+        dict(id=1, sourceType='home', surface='overlooked', via='direct'),
+        dict(id=2, sourceType='album', sourceId=7, surface='jump_back_in'),
+        dict(id=3, sourceType='home', surface='from a newer version'),
+        dict(id=4, sourceType='home', surface=['malformed']),
+    ], 20)
+    assert [e.get('surface') for e in entries] == ['overlooked', 'jump_back_in', None, None]
+
+
+def test_a_play_names_the_home_widget_it_came_from(rig):
+    p = rig.player
+    p.playEntries([dict(id=1, sourceType='home', surface='overlooked')])
+    rig.hear(5)
+    p.playCollection([dict(id=i, sourceType='album', sourceId=7, surface='jump_back_in') for i in (2, 3)], 0, False)
+    rig.hear(5)
+    p.next()
+    rig.hear(5)
+    p.playCollection([dict(id=4, sourceType='album', sourceId=7)])
+    rig.hear(5)
+    p.playEntries([dict(id=0, sourceType='home', surface='not a widget')])
+    rig.hear(5)
+    assert [r['surface'] for r in rows(rig)] == ['overlooked', 'jump_back_in', 'jump_back_in', None, None]
+
+
+def test_shuffle_is_recorded_for_songs_that_came_with_a_collection(rig):
+    p = rig.player
+    songs = [dict(id=i, sourceType='album', sourceId=7) for i in range(5)]
+    p.playCollection(songs, 0, True)        # picked by hand, whatever the switch says
+    rig.hear(5)
+    p.next()
+    rig.hear(5)
+    p.playCollection(songs, -1, False)
+    rig.hear(5)
+    p.playEntries([dict(id=1, sourceType='search')])
+    rig.hear(5)
+    assert [(r['intent'], r['shuffled']) for r in rows(rig)] == [
+        ('direct', None), ('context', 1), ('context', 0), ('direct', None)]
+
+
 def test_search_play_has_context_kind_without_query_or_collection_id(rig):
     rig.player.playEntries([dict(id=1, sourceType='search')])
     rig.hear(40)
@@ -37,7 +77,7 @@ def test_queue_session_provenance_survives_restart(qt_app, tmp_path):
     track = make_track(session, title='Session track', duration_seconds=180)
     session.add(track)
     session.commit()
-    entries = [dict(id=int(track.id), sourceType='search', via='direct'),
+    entries = [dict(id=int(track.id), sourceType='home', surface='overlooked', via='direct'),
                dict(id=int(track.id), sourceType='playlist', sourceId=42, via='queued')]
     queue = reg.get_service('queue_manager')
     queue.set_queue(entries)
@@ -48,6 +88,9 @@ def test_queue_session_provenance_survives_restart(qt_app, tmp_path):
         restored_queue = restored.get_service('queue_manager')
         assert saved_entries(restored_queue.queue_entries(), 10) == entries
         assert saved_entries(restored_queue.history_entries(), 10) == entries[::-1]
+        player = restored.get_service('player_view_model')
+        player.play()
+        assert player.current_entry()['surface'] == 'overlooked'
     finally:
         persist_app_state(restored)
 

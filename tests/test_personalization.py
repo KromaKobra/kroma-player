@@ -1,12 +1,14 @@
 """Age gates, stable sampling, curation, diversity and full-week recap rules."""
 from collections import Counter
 from datetime import date, datetime, time as day_time, timedelta
+import random
 import time
 
 import pytest
 from sqlalchemy import text
 from app.activity.home import build_home
 from app.models.track import Artist, Album
+from conftest import make_track
 from test_home_queries import home_library, record, TODAY  # noqa: F401
 
 
@@ -49,6 +51,20 @@ def test_overlooked_gate_diversity_and_daily_seed(personal):
     f['session'].execute(text('UPDATE tracks SET created_at=:d WHERE id=:i'), dict(d=int(TODAY.strftime('%Y%m%d')), i=picked[0]))
     f['session'].commit()
     assert picked[0] not in build_home(f['paths'], TODAY, seed=7).tracks['overlooked']
+
+
+@pytest.mark.parametrize('leaves', [0, 5, 11])
+def test_a_song_leaving_a_shelf_moves_none_of_the_others(personal, leaves):
+    f = personal
+    tracking(f, 21)
+    before = build_home(f['paths'], TODAY).tracks['overlooked']
+    f['session'].execute(text('UPDATE tracks SET created_at=:d WHERE id=:i'),
+                         dict(d=int(TODAY.strftime('%Y%m%d')), i=before[leaves]))
+    f['session'].commit()
+    after = build_home(f['paths'], TODAY).tracks['overlooked']
+    others = [i for i in before if i != before[leaves]]
+    assert [i for i in after if i in others] == others
+    assert len(after) == 12, 'and another takes the free place'
 
 
 def test_rediscover_gate_completion_rule_and_passive_skip_suppression(personal):
@@ -158,3 +174,96 @@ def test_more_from_artists_includes_secondary_credits(personal):
     snapshot = build_home(f['paths'], TODAY)
     assert set(f['ids'][1:4]) <= set(snapshot.tracks['more_from_artists'])
     assert all('Artist 0' in snapshot.explanations['more_from_artists'][i] for i in f['ids'][1:4])
+
+
+SUGGESTED = ('rediscover', 'overlooked', 'more_from_artists', 'from_playlists')
+
+
+def offer(f):
+    """Build Home the way the app does, which keeps what it has suggested."""
+    snapshot = build_home(f['paths'], TODAY)
+    with f['store'].conn:
+        f['store'].add_suggestions(snapshot.suggestions, at=1)
+    return snapshot
+
+
+@pytest.fixture
+def lived_in(personal):
+    """A library that fills every shelf: 260 songs, some by two artists."""
+    f = personal
+    session, artists = f['session'], sorted(set(f['artist_ids'].values()))
+    tracks = [make_track(session, title=f'More {n}', duration_seconds=180, created_at=20200101) for n in range(200)]
+    session.add_all(tracks)
+    session.flush()
+    for n, track in enumerate(tracks):
+        for position, artist in enumerate({artists[n % 15], artists[n % 7]}):
+            session.execute(text('INSERT INTO track_artists(track_id,artist_id,position) VALUES(:t,:a,:p)'),
+                            dict(t=track.id, a=artist, p=position))
+        if n >= 170:
+            session.execute(text('INSERT INTO playlist_tracks(track_id,playlist_id,position) VALUES(:t,:p,:n)'),
+                            dict(t=track.id, p=f['playlist_id'], n=n))
+    session.commit()
+    ids = [int(t.id) for t in tracks]
+    tracking(f, 100)
+    for n, identifier in enumerate(ids[:16]):               # often, but not lately
+        for serial in range(4):
+            record(f, identifier, days_ago=62+n, listened=180000, serial=serial)
+    for n, identifier in enumerate(ids[16:60]):             # once each, most by artists played often
+        record(f, identifier, days_ago=1+n)
+    return f
+
+
+def test_a_day_of_playing_suggestions_moves_none_of_the_others(lived_in):
+    f, rng, played = lived_in, random.Random(5), set()
+    shown = offer(f).tracks
+    assert all(len(shown[key]) == 12 for key in SUGGESTED)
+    for serial in range(60):
+        song = rng.choice([i for key in SUGGESTED for i in shown.get(key, [])])
+        record(f, song, serial=serial, intent=rng.choice(['direct', 'context']))
+        played.add(song)
+        after = offer(f).tracks
+        for key in SUGGESTED:
+            others = [i for i in shown.get(key, []) if i != song]
+            assert after.get(key, [])[:len(others)] == others or len(others) < 4, (serial, key)
+        assert not played & {i for key in SUGGESTED for i in after.get(key, [])}, 'nor does a played one come back'
+        shown = after
+    assert len(shown['overlooked']) == 12, 'the free places were taken'
+
+
+def test_suggestions_are_offered_once_and_only_for_that_day(lived_in):
+    f = lived_in
+    first = offer(f)
+    assert {(s['surface'], s['item']['library_id']) for s in first.suggestions} == {
+        (key, i) for key in SUGGESTED for i in first.tracks[key]}
+    one = first.suggestions[0]
+    assert one['local_day'] == 20261117
+    assert one['reason'] == first.explanations[one['surface']][one['item']['library_id']]
+    artist, = f['session'].execute(text('''SELECT group_concat(name,', ') FROM (SELECT a.name FROM track_artists ta
+        JOIN artists a ON a.id=ta.artist_id WHERE ta.track_id=:t ORDER BY ta.position)'''), dict(t=one['item']['library_id'])).one()
+    assert (one['item']['kind'], one['item']['subtitle'], one['item']['duration_s']) == ('track', artist, 180)
+    again = offer(f)
+    assert again.suggestions == [] and again.tracks == first.tracks and again.explanations == first.explanations
+    tomorrow = build_home(f['paths'], TODAY+timedelta(days=1))
+    assert tomorrow.tracks['overlooked'] != first.tracks['overlooked']
+
+
+def test_a_credit_for_an_artist_who_is_gone_does_not_break_home(lived_in):
+    f = lived_in
+    f['session'].execute(text('PRAGMA foreign_keys=OFF'))
+    f['session'].execute(text('DELETE FROM artists WHERE id=(SELECT MAX(artist_id) FROM track_artists)'))
+    f['session'].commit()
+    f['session'].execute(text('PRAGMA foreign_keys=ON'))
+    assert len(offer(f).tracks['overlooked']) == 12
+
+
+def test_a_suggestion_goes_when_it_no_longer_fits(lived_in):
+    f = lived_in
+    before = offer(f).tracks
+    deleted, unlisted = before['overlooked'][3], before['from_playlists'][3]
+    f['session'].execute(text('DELETE FROM track_artists WHERE track_id=:t'), dict(t=deleted))
+    f['session'].execute(text('DELETE FROM tracks WHERE id=:t'), dict(t=deleted))
+    f['session'].execute(text('DELETE FROM playlist_tracks WHERE track_id=:t'), dict(t=unlisted))
+    f['session'].commit()
+    after = offer(f).tracks
+    assert after['overlooked'][:11] == [i for i in before['overlooked'] if i != deleted]
+    assert after['from_playlists'][:11] == [i for i in before['from_playlists'] if i != unlisted]

@@ -11,6 +11,22 @@ END_REASONS = frozenset(('finished', 'next', 'previous', 'restart', 'replaced',
                          'queue_replaced', 'stopped', 'app_quit', 'interrupted'))
 INTENTS = frozenset(('direct', 'queued', 'context'))
 
+# How a play began, as SQL conditions on a row of `plays`. Exactly one holds.
+#
+# `direct` alone does not mean somebody chose the song: playing twenty selected
+# songs marks all twenty. Only the one that was started by hand was picked.
+PICKED = "(intent='direct' AND start_reason IN ('selected','restart','previous'))"
+CAME_WITH = "(intent='context')"
+QUEUED = f"(NOT {PICKED} AND NOT {CAME_WITH})"
+
+# How it was left, if Next was pressed before the end: before it counted as a
+# play, or after.
+SKIPPED_EARLY = "(skipped=1)"
+LEFT_PARTWAY = "(end_reason='next' AND counted=1 AND completed=0)"
+
+# A song that came along with others says less about taste than one asked for.
+PLAY_WEIGHT = f"(CASE WHEN {CAME_WITH} THEN 0.5 ELSE 1 END)"
+
 
 def local_day(timestamp_ms):
     dt = datetime.fromtimestamp(timestamp_ms / 1000).astimezone()

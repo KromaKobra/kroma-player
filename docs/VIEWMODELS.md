@@ -570,7 +570,7 @@ queue entries through reordering, history, Next and Previous. It describes the
 loaded track even if its queue row is removed; playing an entry without a source
 clears it.
 Pausing retains it. The saved queue keeps `sourceType`, and `sourceId` for a
-collection, and never the text of a search or a filter. Rows are placed in the
+collection, and the Home widget it was started from, and never the text of a search or a filter. Rows are placed in the
 order given, which for a selection means display order.
 
 Signals: `current_track_changed`, `can_go_next_changed`, `shuffle_changed`,

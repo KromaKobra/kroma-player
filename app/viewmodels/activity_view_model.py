@@ -325,6 +325,11 @@ class ActivityViewModel(QObject):
     def error(self):
         return self._error
 
+    def record_suggestions(self, rows):
+        """Keep what Home offers, unless the history it is based on is just being cleared."""
+        if not self.busy:
+            self.recorder.suggest(rows)
+
     def update_status(self, status):
         self._status = dict(status)
         self.changed.emit()

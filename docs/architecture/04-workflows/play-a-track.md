@@ -434,7 +434,8 @@ Playback still leaves tracks.db unchanged. It now records listening in the separ
 activity.db through PlaybackTracker and a bounded writer queue. See
 [Activity](../03-components/activity.md) for thresholds, transition reasons,
 checkpoint recovery, and identity. Collection provenance and via travel on queue
-entries. Session restoration retains sourceType/sourceId and via, falling back to
+entries, and so does the Home widget an entry was started from. Session restoration
+retains all of these, falling back to
 context intent for a legacy bare-id entry. A track that repeat brings round again
 plays with context intent, however it was first asked for.
 Search/library/Home/history surfaces can carry a sourceType without sourceId, and so
