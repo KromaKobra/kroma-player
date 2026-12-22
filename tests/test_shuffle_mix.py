@@ -15,7 +15,7 @@ from time import perf_counter
 import pytest
 
 from app.library.recording_match import recording_of
-from app.queue.order import Traits, mix
+from app.queue.order import Pull, Traits, mix
 from tests.speed import SLOWER_MACHINE
 
 SEEDS = range(400)
@@ -226,6 +226,75 @@ def test_with_no_way_round_a_repeat_it_is_the_one_heard_longest_ago():
     assert all(order[0].song == 1 for order in mixes(songs, before=[Traits(1), Traits(2)]))
 
 
+# ------------------------------------------------------ leaning toward some
+
+
+def leaning(songs, pull):
+    """Mixes in which ``pull(number)`` says how much each song is liked."""
+    return [list(mix(songs, Random(seed), lambda song: song, pull=lambda song: pull(song.song)))
+            for seed in SEEDS]
+
+
+def test_with_nothing_to_lean_on_every_order_is_the_one_it_was():
+    """Off means off: one seed gives what it gave before there was any leaning."""
+    songs = [Traits(i, frozenset([i % 4]), frozenset([i % 3])) for i in range(12)]
+
+    assert [s.song for s in mix(songs, Random(7), lambda song: song)] == [5, 2, 6, 0, 1, 4, 10, 9, 3, 8, 7, 11]
+
+
+@pytest.mark.parametrize("songs", [
+    [], playlist(1), playlist(1, 6), playlist(20, *[1] * 80), [Traits(i) for i in (1, 1, 1, 2, 2, 3)],
+], ids=["none", "one", "seven", "a hundred", "some twice"])
+def test_leaning_leaves_no_song_out(songs):
+    for order in leaning(songs, lambda i: Pull(0.05 + i % 7, i % 3 == 0)):
+        assert Counter(order) == Counter(songs)
+
+
+def test_a_song_comes_first_as_often_as_it_is_liked():
+    songs = [Traits(i) for i in range(20)]
+    first = Counter()
+    for seed in range(4000):
+        first[next(mix(songs, Random(seed), lambda s: s, pull=lambda s: Pull(3.0 if s.song < 10 else 1.0))).song < 10] += 1
+
+    assert 0.72 < first[True] / 4000 < 0.78, "three to one"
+
+
+def test_songs_that_are_liked_alike_get_an_even_chance():
+    count = Counter()
+    for seed in range(4000):
+        for place, song in enumerate(mix([Traits(i) for i in range(5)], Random(seed), lambda s: s,
+                                         pull=lambda s: Pull(0.35, True))):
+            count[song.song, place] += 1
+
+    assert all(640 < times < 960 for times in count.values()), "800 is even"
+
+
+def test_there_is_always_something_new_among_the_first_fifty():
+    """However much the rest is liked. After that, new songs come up by their weight alone."""
+    songs = [Traits(i) for i in range(240)]
+    orders = leaning(songs, lambda i: Pull(0.5, True) if i < 40 else Pull(5.0))
+
+    def share(first, last):
+        return mean(sum(s.song < 40 for s in order[first:last]) / (last - first) for order in orders)
+    assert 0.14 < share(0, 50) < 0.20, "15% and the few that come up anyway"
+    assert share(50, 100) < 0.06
+
+
+def test_an_artist_who_is_liked_does_not_play_in_one_run():
+    """Leaning brings songs forward, and they are spread out all the same."""
+    songs = playlist(15, *[1] * 45)
+
+    def weight(song):
+        return 7.0 if song < 15 else 1.0
+    leaned = leaning(songs, lambda i: Pull(weight(i)))
+    only_leaned = [sorted(songs, key=lambda s, rng=Random(seed): rng.expovariate(weight(s.song))) for seed in SEEDS]
+
+    assert mean(sum(0 in s.artists for s in order[:15]) for order in leaned) > 6, "of the 3.75 that are even"
+    # They have about half of the first places, and this is what is asked for half of a list.
+    assert close(leaned, "artists") < close(only_leaned, "artists") * 0.80
+    assert mean(map(longest_run, leaned)) < mean(map(longest_run, only_leaned)) * 0.80
+
+
 # ------------------------------------------------------------------ quick
 
 
@@ -234,11 +303,13 @@ def test_with_no_way_round_a_repeat_it_is_the_one_heard_longest_ago():
     playlist(*[7] * 1429, albums=lambda song: song // 12),
     playlist(5000, *[1] * 5000),
 ], ids=["a library", "half by one artist"])
-def test_ten_thousand_songs_are_mixed_while_a_finger_is_still_on_the_button(songs):
+@pytest.mark.parametrize("pull", [None, lambda song: Pull(1 + song.song % 5, song.song % 4 == 0)],
+                         ids=["alike", "leaning"])
+def test_ten_thousand_songs_are_mixed_while_a_finger_is_still_on_the_button(songs, pull):
     times = []
     for seed in range(3):
         start = perf_counter()
-        list(mix(songs, Random(seed), lambda song: song))
+        list(mix(songs, Random(seed), lambda song: song, pull=pull))
         times.append(perf_counter() - start)
 
     assert min(times) < 0.1 * SLOWER_MACHINE

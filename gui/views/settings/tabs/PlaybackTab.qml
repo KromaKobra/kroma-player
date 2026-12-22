@@ -54,6 +54,17 @@ SettingsPane {
             onToggled: v => playerVM.autoplay = v
         }
         ToggleSwitch {
+            objectName: "adaptive"
+            width: parent.width
+            label: "Lean toward music you like"
+            info: "Shuffle brings the songs you like up sooner, and Autoplay prefers them among songs that are about as similar. Kroma goes by what you finish and skip, your favorites and Suggest less.\n\n"
+                  + "Shuffle still plays every song once. It keeps some of the first places for songs you have hardly heard, and what you have just heard comes later.\n\n"
+                  + "Waits during a private session and while listening history is off."
+            keywords: "shuffle autoplay adapt personalize personalise taste learn favorites random"
+            checked: playerVM.adaptive
+            onToggled: v => playerVM.adaptive = v
+        }
+        ToggleSwitch {
             objectName: "rememberQueue"
             width: parent.width
             label: "Remember the queue"

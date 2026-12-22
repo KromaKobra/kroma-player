@@ -160,7 +160,7 @@ happen **once**, in small modules, rather than at every reader:
 
 | Module | Owns |
 |---|---|
-| `app/settings/playback.py` | Listened threshold, history cap, whether the queue is remembered, shuffle, repeat, Autoplay, volume, output device |
+| `app/settings/playback.py` | Listened threshold, history cap, whether the queue is remembered, shuffle, repeat, Autoplay, whether those lean toward what is liked, volume, output device |
 | `app/settings/backing_track.py` | Instrumental enabled, missing-track behaviour, gain, and the machine configuration for generation (interpreter, model, device) |
 | `app/settings/export.py` | Format and destination |
 | `app/settings/backup.py` | Destination and which parts of the vault a run covers |

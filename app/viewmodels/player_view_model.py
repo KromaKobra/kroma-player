@@ -29,6 +29,7 @@ class PlayerViewModel(QObject):
     shuffle_changed       = Signal()
     repeat_mode_changed   = Signal()
     autoplay_changed      = Signal()
+    adaptive_changed      = Signal()
     is_playing_changed    = Signal()
     position_changed      = Signal()
     duration_changed      = Signal()
@@ -271,6 +272,19 @@ class PlayerViewModel(QObject):
         self.autoplay_changed.emit()
         self._announce_dropped(gone)
 
+    def _get_adaptive(self) -> bool:
+        return self._settings.adaptive
+
+    def _set_adaptive(self, value: bool) -> None:
+        """Whether shuffle and Autoplay lean toward what the listener likes.
+
+        What is in the queue stays as it is. ``app/viewmodels/shuffle_leaning.py``
+        and ``autoplay.py`` go by this from the next time on.
+        """
+        if bool(value) != self._settings.adaptive:
+            self._settings.adaptive = bool(value)
+            self.adaptive_changed.emit()
+
     def _announce_dropped(self, rows: list[int]) -> None:
         """A switch took these rows with it, and may have moved the end."""
         if self._queue_vm:
@@ -281,6 +295,7 @@ class PlayerViewModel(QObject):
     #: "off", "all" or "one".
     repeatMode = Property(str, _get_repeat_mode, _set_repeat_mode, notify=repeat_mode_changed)
     autoplay = Property(bool, _get_autoplay, _set_autoplay, notify=autoplay_changed)
+    adaptive = Property(bool, _get_adaptive, _set_adaptive, notify=adaptive_changed)
 
     @Slot()
     def toggleShuffle(self) -> None:  # noqa: N802  (Qt slot, camelCase for QML)

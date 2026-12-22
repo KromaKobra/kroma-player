@@ -8,7 +8,7 @@ from PySide6.QtQuick import QQuickItem
 from PySide6.QtQml import QQmlApplicationEngine
 from PySide6.QtTest import QTest
 from conftest import make_track
-from nocturne_shell import load_window
+from nocturne_shell import load_window, wait
 
 
 @pytest.fixture
@@ -57,9 +57,10 @@ def home_gui(qt_app, tmp_path):
 
 
 def wait_for(predicate, timeout=5):
+    """Not with `QTest.qWait`: Home is read on another thread, which gets nowhere during it."""
     deadline = time.monotonic() + timeout
     while time.monotonic() < deadline and not predicate():
-        QTest.qWait(20)
+        wait(20)
     assert predicate()
 
 

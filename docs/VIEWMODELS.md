@@ -615,6 +615,7 @@ and leaves its selected accent preset available as the fallback.
 | `shuffle` | bool, **writable** — setting it reorders what is still to come and leaves the playing track alone |
 | `repeatMode` | string, **writable** — `"off"`, `"all"` or `"one"` |
 | `autoplay` | bool, **writable** — add similar songs when the queue runs low. Waits while repeat is on |
+| `adaptive` | bool, **writable** — whether shuffle and Autoplay lean toward music the listener likes. Changes nothing that is in the queue already |
 | `can_go_previous` | bool — `previous()` does something (true whenever a track is loaded) |
 | `position` | real — seconds |
 | `duration` | real — seconds |
@@ -676,7 +677,7 @@ collection, and the Home widget it was started from, and never the text of a sea
 order given, which for a selection means display order.
 
 Signals: `current_track_changed`, `can_go_next_changed`, `shuffle_changed`,
-`repeat_mode_changed`, `autoplay_changed`, `is_playing_changed`, `position_changed`,
+`repeat_mode_changed`, `autoplay_changed`, `adaptive_changed`, `is_playing_changed`, `position_changed`,
 `duration_changed`, `volume_changed`, `playback_settings_changed`,
 `backing_track_changed`, `audio_devices_changed`, `seeked(seconds)`,
 `playback_error(trackId, reason)`.

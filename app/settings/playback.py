@@ -24,6 +24,7 @@ VOLUME_KEY = "volume"
 SHUFFLE_KEY = "shuffle"
 REPEAT_MODE_KEY = "repeat_mode"
 AUTOPLAY_KEY = "autoplay"
+ADAPTIVE_KEY = "adaptive"
 OUTPUT_DEVICE_KEY = "audio_output_device"
 OUTPUT_DEVICE_NAME_KEY = "audio_output_device_name"
 
@@ -175,6 +176,16 @@ class PlaybackSettings:
     def autoplay(self, value: bool) -> None:
         if self._store is not None:
             self._store.app_set(AUTOPLAY_KEY, bool(value))
+
+    @property
+    def adaptive(self) -> bool:
+        """Whether shuffle and Autoplay lean toward what is liked. Only a no is a no."""
+        return self._store is None or self._store.app_get(ADAPTIVE_KEY, True) is not False
+
+    @adaptive.setter
+    def adaptive(self, value: bool) -> None:
+        if self._store is not None:
+            self._store.app_set(ADAPTIVE_KEY, bool(value))
 
     # -- output level ---------------------------------------------------
     #

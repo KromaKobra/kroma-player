@@ -92,8 +92,9 @@ class ServiceRegistry:
         return name in self._services
 
 
-def _release_activity(autoplay, home, stats, activity, tracker):
+def _release_activity(leaning, autoplay, home, stats, activity, tracker):
     """Release activity resources with their main-thread DI container."""
+    leaning.shutdown()
     autoplay.shutdown()
     home.shutdown()
     stats.shutdown()
@@ -343,6 +344,7 @@ def create_service_registry() -> ServiceRegistry:
     from app.viewmodels.autoplay import Autoplay
     from app.viewmodels.feedback_view_model import FeedbackViewModel
     from app.viewmodels.home_view_model import HomeViewModel
+    from app.viewmodels.shuffle_leaning import ShuffleLeaning
     from app.viewmodels.stats_view_model import StatsViewModel
     activity_vm = ActivityViewModel(activity_settings, recorder, tracker, settings_store,
                                     paths=ActivityPaths(activity_db_path(), tracks_db_path()), player=player_vm)
@@ -355,11 +357,14 @@ def create_service_registry() -> ServiceRegistry:
     autoplay = Autoplay(ActivityPaths(activity_db_path(), tracks_db_path()), queue_manager,
                         queue_vm, player_vm, lambda: activity_settings.enabled and not recorder.private)
     registry.register('autoplay', autoplay)
+    leaning = ShuffleLeaning(ActivityPaths(activity_db_path(), tracks_db_path()), event_bus, activity_vm, player_vm)
+    queue_manager.leaning = leaning.current
+    registry.register('shuffle_leaning', leaning)
     registry.register('activity_view_model', activity_vm)
     registry.register('home_view_model', home_vm)
     registry.register('stats_view_model', stats_vm)
     registry.register('feedback_view_model', FeedbackViewModel(track_service, player_vm, event_bus))
-    weakref.finalize(registry, _release_activity, autoplay, home_vm, stats_vm, activity_vm, tracker)
+    weakref.finalize(registry, _release_activity, leaning, autoplay, home_vm, stats_vm, activity_vm, tracker)
 
     def clear_navigation_history():
         queue_manager.set_history([])
@@ -555,9 +560,10 @@ def persist_app_state(registry: ServiceRegistry) -> None:
     if playlist_service is not None:
         playlist_service.shutdown()
 
-    autoplay = registry.get_service('autoplay')
-    if autoplay is not None:
-        autoplay.shutdown()
+    for name in ('shuffle_leaning', 'autoplay'):
+        service = registry.get_service(name)
+        if service is not None:
+            service.shutdown()
 
     home_vm = registry.get_service('home_view_model')
     if home_vm is not None:

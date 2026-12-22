@@ -13,13 +13,17 @@ A song that is turned down comes up again a little later. It does not simply go
 back among all the others: an artist with half of the playlist would be turned
 down so often that most of their songs were left over, and played in one long
 run at the end.
+
+The draw can lean toward the songs somebody likes. They come up sooner, and that
+is all: every song still comes out once. How much each is liked is worked out
+elsewhere and passed in, because nothing here knows what anybody has listened to.
 """
 from __future__ import annotations
 
 from collections import Counter, deque
 from itertools import chain
 from random import Random
-from typing import Callable, Hashable, Iterable, Iterator, NamedTuple, TypeVar
+from typing import Callable, Hashable, Iterable, Iterator, NamedTuple, Optional, TypeVar
 
 from app.library.recording_match import Recording, same_recording
 
@@ -39,6 +43,10 @@ COPY_GAP = 5
 # that is nearly all one song, which would otherwise take minutes to mix.
 MOST_TURNED_DOWN = 30
 
+# When the draw leans, this share of the first songs is drawn from the new ones
+# alone, or somebody would hear little but what they already play.
+NEW_SHARE, NEW_WITHIN = 0.15, 50
+
 
 class Traits(NamedTuple):
     """What tells the mix that two songs are alike."""
@@ -50,20 +58,32 @@ class Traits(NamedTuple):
     recording: Recording = Recording("", 0, frozenset())
 
 
+class Pull(NamedTuple):
+    """How much a shuffle leans toward a song."""
+    weight: float = 1.0  #: with twice as much, it is twice as likely to be the next one
+    new: bool = False    #: whether it is one of those that some places are kept for
+
+
 def mix(
     songs: Iterable[T],
     rng: Random,
     traits: Callable[[T], Traits] = Traits,
     before: Iterable[Traits] = (),
+    pull: Optional[Callable[[T], Pull]] = None,
 ) -> Iterator[T]:
     """Yield *songs* in a random order that spreads out the ones that are alike.
 
     ``before`` is what will have played by the time the first of them does,
     oldest first. It counts like the songs of the mix itself, so a new pass does
     not open with the song that ended the last one.
+
+    ``pull`` is how much to lean toward each song. Without it all are alike.
     """
     line = list(songs)
-    rng.shuffle(line)
+    if pull is None:
+        rng.shuffle(line)
+    else:
+        line = _leaning(line, rng, [pull(song) for song in line])
     known = [traits(song) for song in line]
     artist_gaps = _gaps([song.artists for song in known], ARTIST_GAP)
     album_gaps = _gaps([song.albums for song in known], ALBUM_GAP)
@@ -91,6 +111,26 @@ def mix(
         for _, waiting in turned_down:
             wait = rng.randint(0, min(len(line), max(3, len(line) // 8)))
             line.insert(len(line) - wait, waiting)
+
+
+def _leaning(songs: list[T], rng: Random, pulls: list[Pull]) -> list[T]:
+    """Draw *songs* by how much each one pulls. The last of the list is the first drawn."""
+    # Sorting by these is the same as drawing one after another, each time by the
+    # weights of the ones that are left.
+    waits = [rng.expovariate(1.0) / weight for weight, _new in pulls]
+    left = sorted(range(len(songs)), key=waits.__getitem__, reverse=True)
+    new = [i for i, (_weight, is_new) in enumerate(pulls) if is_new]
+    rng.shuffle(new)
+
+    first: list[int] = []
+    drawn = set()
+    while left and len(first) < NEW_WITHIN:
+        source = new if new and rng.random() < NEW_SHARE else left
+        song = source.pop()
+        if song not in drawn:       # it can be in both
+            drawn.add(song)
+            first.append(song)
+    return [songs[i] for i in chain((i for i in left if i not in drawn), reversed(first))]
 
 
 def _gaps(groups: list[frozenset[int]], most: int) -> dict[int, int]:

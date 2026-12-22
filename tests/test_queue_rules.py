@@ -20,7 +20,7 @@ import pytest
 
 from app.events.event_bus import EventBus
 from app.queue.entries import saved_entry
-from app.queue.order import Traits
+from app.queue.order import Pull, Traits
 from app.queue.queue_manager import QueueManager
 from app.viewmodels.queue_view_model import QueueViewModel
 
@@ -307,6 +307,45 @@ def test_pressing_shuffle_again_starts_with_another_song(listened):
         mgr.play_collection(songs(1, 2, 3, 4), shuffle=True, listened=listened)
 
         assert mgr.current()["id"] != playing
+
+
+def test_a_shuffle_leans_toward_what_is_liked_when_it_is_told_what_that_is():
+    """Asked every time, because what was just heard is part of it."""
+    asked, favorite = [], {1: Pull(1e9)}
+
+    def leaning():
+        asked.append(dict(favorite))
+        return lambda track_id: favorite.get(track_id, Pull())
+    mgr = QueueManager(rng=Random(0))
+    mgr.leaning = leaning
+    mgr.play_collection(songs(*range(1, 21)), start=4, shuffle=False)
+    assert asked == [], "nothing has been mixed"
+
+    mgr.set_shuffle(True)
+    assert ids(mgr)[:2] == [5, 1]
+    mgr.set_shuffle(False)
+    favorite.clear()
+    favorite[9] = Pull(1e9)
+    mgr.set_shuffle(True)
+    assert ids(mgr)[:2] == [5, 9]
+    assert sorted(ids(mgr)) == list(range(1, 21))
+
+    mgr.play_collection(songs(*range(1, 21)), shuffle=True)
+    assert ids(mgr)[0] == 9, "what it opens with is drawn the same way"
+    mgr.set_repeat("all")
+    for _ in range(20):
+        mgr.advance()
+    assert 9 in ids(mgr)[:2], "and so is the next pass, which does not open with what was just heard"
+
+
+def test_a_shuffle_with_nothing_to_lean_on_is_the_one_it_was():
+    for leaning in (None, lambda: None):
+        mgr = QueueManager(rng=Random(7), read_traits=library(artist=lambda i: i % 4))
+        if leaning:
+            mgr.leaning = leaning
+        mgr.play_collection(songs(*range(1, 13)), shuffle=True)
+
+        assert ids(mgr) == [6, 4, 1, 2, 8, 11, 10, 7, 12, 5, 3, 9]
 
 
 def test_the_mix_follows_on_from_the_last_song_added_by_hand():

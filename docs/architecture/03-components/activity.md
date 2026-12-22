@@ -200,16 +200,43 @@ No commit or release was made.
 `find_similar()` in `similar.py` chooses the songs that follow an album or playlist.
 `SimilarWorker` runs it through the same read-only connection Home uses.
 
-Songs are matched on artist, genre and playlist, which need only the library. Listening
-history does two smaller things: it leaves out what was played in the last day, for
-however short a time, and it settles close calls in favour of artists played more in
-the last sixty days.
+Songs are matched on artist, genre and playlist, which need only the library. Two smaller
+things need more:
+
+* **What was played in the last day is left out,** for however short a time. This is all
+  that listening history does when *Lean toward music you like* is off.
+* **The score of a song settles close calls,** see [Suggestions that learn](#suggestions-that-learn).
+  It moves a match by a tenth at most. Songs to suggest less are left out.
 
 With a private session on, or listening history off, `open_reader(history=False)` does
-not open activity.db at all. A search that was running when either changed is thrown
-away and done again. If the file is missing or damaged, the match on tags still works.
+not open activity.db at all, and no opinion or score counts. A search that was running
+when one of these or the setting changed is thrown away and done again. If the file is
+missing or damaged, the match on tags still works.
 
 The songs it adds are recorded with context intent and the source type `autoplay`.
+
+
+## What a shuffle leans toward
+
+| Part | File | Does |
+| --- | --- | --- |
+| How much each song pulls | `app/activity/leaning.py`, no Qt | `read_leaning()` reads both databases. The `Leaning` it returns answers from memory |
+| Keeping it ready | `app/viewmodels/shuffle_leaning.py` | `ShuffleLeaning` reads it again when a play, an opinion or the library changes |
+| The order | `mix()` in `app/queue/order.py` | Draws by it, and spreads artists and albums out as always |
+
+**A song pulls by `exp(2 * score)`,** with the score from `taste.py`. Every song still plays
+once per pass. What was finished in the last hour or day, or skipped early in the last six
+hours, pulls less for that long. 15% of the first 50 places are drawn evenly from *new*
+songs: played once at most, not scored below -0.10, and not marked *Suggest less*.
+
+**Fewer than four songs with something to say** is too little to go by. Then only
+favorites and *Suggest less* count.
+
+**`QueueManager.leaning` is asked each time a collection is mixed.** It returns nothing in
+a private session, with history off, while history is being cleared, or with *Lean toward
+music you like* off (`playerVM.adaptive`). Every one of those also throws away what was
+read. `mix()` then gives the same order for the same seed as it did before it could lean.
+The queue on screen is never reordered by any of this.
 
 
 ## Phase 4: personalized Home, usage and listening history

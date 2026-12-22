@@ -57,7 +57,7 @@ from typing import Callable, Iterable, Iterator, Mapping, NamedTuple, Optional
 
 from app.queue import snapshot as snapshots
 from app.queue.entries import AUTOPLAY, saved_entry, shared_source
-from app.queue.order import COPY_GAP, Traits, mix
+from app.queue.order import COPY_GAP, Pull, Traits, mix
 
 
 # Default cap for history. Overridable per-instance so a setting can drive it.
@@ -67,6 +67,9 @@ REPEAT_MODES = ("off", "all", "one")
 
 # Given track ids, what the mix goes by for each. Tracks nobody knows are left out.
 ReadTraits = Callable[[Iterable[int]], Mapping[int, Traits]]
+
+# How much a shuffle should lean toward a track, by its id. None is not at all.
+Leaning = Optional[Callable[[int], Pull]]
 
 # How many tracks are left when Autoplay starts to look for more. Two, so that
 # they are there to be seen, moved and removed before the last one ends.
@@ -177,6 +180,9 @@ class QueueManager:
         # mixed and kept until it ends, so the button can be pressed repeatedly.
         self._read_traits: ReadTraits = read_traits or (lambda _ids: {})
         self._traits: dict[int, Traits] = {}
+        # What it leans toward. Asked each time, because what somebody has just
+        # heard is part of it, so it has to answer from memory.
+        self.leaning: Callable[[], Leaning] = lambda: None
 
         # Whether row 0 is the track the player has open. Not so after a
         # restart, when the queue is back and nothing is loaded. The player says.
@@ -489,9 +495,11 @@ class QueueManager:
         """
         before = [*reversed(self._history[:COPY_GAP]), *coming][-COPY_GAP:]
         self._learn({e["id"] for part in (self._songs.values(), before) for e in part})
+        leaning = self.leaning()
         return mix(positions, self._rng,
                    lambda position: self._traits[self._songs[position]["id"]],
-                   [self._traits[e["id"]] for e in before])
+                   [self._traits[e["id"]] for e in before],
+                   leaning and (lambda position: leaning(self._songs[position]["id"])))
 
     def _learn(self, track_ids: set[int]) -> None:
         """Read what the mix goes by, for the tracks it has not been read for."""
@@ -943,6 +951,7 @@ class QueueManager:
         def traits(track_id: int) -> Traits:
             return known.get(track_id, Traits(track_id))
 
+        # Without leaning: what somebody likes had its say in which songs these are.
         first = len(self)
         entries = [self._tag({"id": i, "sourceType": AUTOPLAY, "via": "context"})
                    for i in mix(new, self._rng, traits, [traits(e["id"]) for e in before])]

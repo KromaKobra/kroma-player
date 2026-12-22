@@ -3,7 +3,8 @@
 Songs from the library that share an artist, a genre or a playlist with the
 songs that have just been played. They are matched on tags, so a quiet album is
 followed by quiet songs whatever else was played this week. Listening history
-only keeps out what was heard in the last day, and settles close calls.
+only keeps out what was heard in the last day, and what somebody likes only
+settles close calls. A song they want suggested less is not among them at all.
 
 How alike two things are is worked out from 0 to 1 for each of the three, and
 added up:
@@ -21,25 +22,25 @@ import math
 import random
 import time
 from collections import Counter, defaultdict
+from datetime import date
 from typing import Callable, Iterable, NamedTuple, Optional
 
 from app.library.recording_match import Recording, recording_of, same_recording
 
 from .home import ActivityPaths, _eligible, _has_history, open_reader
-from .semantics import PLAY_WEIGHT
+from .taste import Taste, read_credits, read_taste
 
 LIMIT = 20
 #: How many of those may be by one artist, for as long as there are others.
 PER_ARTIST = 5
 
-#: How much chance and a liking for the artist can add to a match. Enough to
-#: decide between songs that are about as similar, so that the same album is not
-#: always followed by the same songs, and too little to decide anything else.
+#: How much chance and a liking for the song can add to a match, and not liking
+#: it take away. Enough to decide between songs that are about as similar, so that
+#: the same album is not always followed by the same songs, and too little to
+#: decide anything else.
 CHANCE, LIKING = 0.2, 0.1
 
 DAY_MS = 24 * 60 * 60 * 1000
-#: How far back a liking for an artist goes. The same as on Home.
-LIKING_DAYS = 60
 
 
 class Similar(NamedTuple):
@@ -53,6 +54,7 @@ def find_similar(
     without: frozenset[int],
     *,
     use_history: bool,
+    adapt: bool,
     only: Optional[frozenset[int]] = None,
     limit: int = LIMIT,
     rng: Optional[random.Random] = None,
@@ -63,27 +65,27 @@ def find_similar(
 
     *without* is what not to come up with, in this release or another. *only*
     limits it to certain songs. Without *use_history* the file with the
-    listening history is not opened at all.
+    listening history is not opened at all. Without that or without *adapt*,
+    nothing depends on what anybody likes.
     """
     rng = rng or random.Random()
+    now = time.time() if now is None else now
     with open_reader(paths, cancel, history=use_history) as (conn, _reason):
-        artists = _groups(conn, "SELECT track_id,artist_id FROM library.track_artists")
+        artists = read_credits(conn)
         scores = _scores(conn, like, artists)
         allowed = {row[0] for row in conn.execute(
             f"SELECT t.id FROM library.tracks t WHERE {_eligible(conn)}")}
         allowed -= without
         if only is not None:
             allowed &= only
-        liking: dict[int, float] = {}
         if _has_history(conn):
-            today = int((time.time() if now is None else now) * 1000)
-            allowed -= _played_since(conn, today - DAY_MS)
-            liking = _liking(conn, today - LIKING_DAYS * DAY_MS)
+            allowed -= _played_since(conn, int(now * 1000) - DAY_MS)
+        taste = read_taste(conn, date.fromtimestamp(now), artists) if use_history and adapt else Taste({})
+        allowed -= {track_id for track_id, opinion in taste.opinions.items() if opinion == "less"}
 
         ranked = []
         for track_id in sorted(allowed & scores.keys()):
-            liked = max((liking.get(a, 0.0) for a in artists.get(track_id, ())), default=0.0)
-            extra = 1 + CHANCE * rng.random() + LIKING * liked
+            extra = 1 + CHANCE * rng.random() + LIKING * taste.song(track_id)
             ranked.append((-scores[track_id] * extra, track_id))
         ranked.sort()
         return _pick([track_id for _, track_id in ranked], artists, _Recordings(conn, without), limit)
@@ -135,17 +137,6 @@ def _played_since(conn, when: int) -> set[int]:
     return {row[0] for row in conn.execute("""SELECT DISTINCT i.library_id
         FROM history.plays p INDEXED BY plays_time JOIN history.items i USING(item_id)
         WHERE p.started_at>=? AND i.kind='track' AND i.library_id IS NOT NULL""", (when,))}
-
-
-def _liking(conn, since: int) -> dict[int, float]:
-    """How much each artist has been played, from 0 to 1 for the most played."""
-    plays = dict(conn.execute(f"""SELECT ta.artist_id,SUM({PLAY_WEIGHT})
-        FROM history.plays p INDEXED BY plays_time JOIN history.items i USING(item_id)
-        JOIN library.track_artists ta ON ta.track_id=i.library_id
-        WHERE p.started_at>=? AND p.finalized=1 AND p.counted=1 AND i.kind='track'
-        GROUP BY ta.artist_id""", (since,)))
-    most = math.log1p(max(plays.values(), default=0))
-    return {artist: math.log1p(count) / most for artist, count in plays.items()}
 
 
 class _Recordings:

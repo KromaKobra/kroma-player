@@ -93,6 +93,7 @@ have to have kept a reference to a deleted row.
 | `TrackEditViewModel._on_track_deleted()` | deleted | Clears the editor if it was holding that track |
 | `FeedbackViewModel._on_changed()` | opinion changed, deleted | Updates the opinions it holds, for the heart and the menus |
 | `HomeViewModel._on_opinion()` | opinion changed | Builds Home again at once if it is showing. The listener asked for it, so it does not wait for the pointer to leave |
+| `ShuffleLeaning.invalidate()` | all of these, and the `artist.*` pair | Reads what a shuffle leans toward again, a second after the last of them |
 
 ### `artist.*`
 

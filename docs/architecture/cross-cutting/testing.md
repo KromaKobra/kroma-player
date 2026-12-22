@@ -194,6 +194,8 @@ you whether you changed its cost.
 | `tests/test_autoplay_queue.py` | When the queue asks for similar songs, where they go among its parts, and what removes them |
 | `tests/test_autoplay_search.py` | Which songs count as similar, in a library made for it, and that a private session never opens the history file |
 | `tests/test_autoplay.py` | The two together with the real services: answers that come too late, nothing found, a failed search, and closing during one |
+| `tests/test_leaning.py` | How much each song pulls on a shuffle, and how long that takes to read from a long history |
+| `tests/test_adaptive_playback.py` | Shuffle and Autoplay leaning with the real services, and everything that makes them stop |
 | `tests/test_player_bar.py` | The shuffle and repeat buttons, their keys, and Play and Shuffle on every page, in the real window |
 | `tests/test_queue_panel.py` | The queue page's headings and the gaps they lie in, frame by frame: while songs play, scroll, move and are dragged. A selection across a gap, the last line and its Autoplay switch, and Clear |
 | `tests/test_queue_removal.py`, `tests/test_queue_dismiss.py` | Removal paths and what happens to selection |

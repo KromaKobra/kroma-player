@@ -30,7 +30,7 @@ class _Worker(QObject):
                 self.finished.emit()
         except Exception as exc:
             if not self._stop.is_set():
-                log.warning('A page could not be read (%s)', type(exc).__name__)
+                log.warning('A reading failed (%s)', type(exc).__name__)
                 self.failed.emit()
         finally:
             self.done.emit()

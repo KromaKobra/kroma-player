@@ -127,6 +127,11 @@ order also fits what is playing. `TrackService.song_traits()` supplies the tags.
 are read once, the first time a collection is mixed, and never include listening
 history.
 
+It can also lean toward songs the listener likes, which then come up sooner. Every song
+still plays once. `QueueManager.leaning` supplies that from memory, and says nothing when
+the listener has turned it off or nothing may be read. See
+[Activity](../03-components/activity.md#what-a-shuffle-leans-toward).
+
 `PlayerViewModel` exposes all of it as `playCollection()`, `shuffle`, `repeatMode`
 and `autoplay`. `TrackTable.playAll()` and `playFrom()` hand over the whole list in its
 own order and say where to begin; nothing in QML shuffles. A queue built only by
@@ -308,7 +313,7 @@ tell a seek from progress by watching it.
 |---|---|---|
 | `QueueManager` — the queue, its collection and history | in memory | immediately |
 | `queue_state`, and flat lists of the queue and history for earlier versions | `session.json`, `app` scope | on shutdown, via `save_queue()` — see [persistence](../cross-cutting/persistence.md#who-saves-the-queue-and-why-it-is-not-the-gui) |
-| `volume`, `shuffle`, `repeat_mode`, `autoplay` | `settings.json`, `app` scope | on change |
+| `volume`, `shuffle`, `repeat_mode`, `autoplay`, `adaptive` | `settings.json`, `app` scope | on change |
 | `audio_output_device` / `_name` | `settings.json`, `app` scope | on change |
 | the session bus | `PropertiesChanged` | coalesced |
 
@@ -366,6 +371,13 @@ something new, such as genre, add it to `Traits`, fill it in
 `TrackService.song_traits()` and use it in `_chance()`. `tests/test_shuffle_mix.py`
 compares the result with a plain random order.
 
+### Change what a shuffle leans toward
+
+How much a score, a recent play or a new song counts is at the top of
+`app/activity/leaning.py`, and how many places new songs get is at the top of
+`app/queue/order.py`. What a song scores is `app/activity/taste.py`, which Home and
+Autoplay go by as well.
+
 ### Change what Autoplay picks
 
 `_scores()` in `app/activity/similar.py` says how alike two things are, and `_pick()`
@@ -409,6 +421,8 @@ reimplement the logic on the MPRIS side**; it is a mirror.
 | `tests/test_queue_policy.py` | The three rules, including that a passed-over track stays |
 | `tests/test_queue_rules.py` | Up next, the collection, passes, shuffle and repeat: one example per rule, then random actions checked against a plain list |
 | `tests/test_shuffle_mix.py`, `tests/test_shuffle_traits.py` | How a shuffle spreads songs out, counted over many seeds, and what it reads to do so |
+| `tests/test_leaning.py` | How much each song pulls, what was just heard, and what counts as new |
+| `tests/test_adaptive_playback.py` | When shuffle and Autoplay lean and when they do not, with the real services and thread |
 | `tests/test_queue_session.py` | What comes back after a restart |
 | `tests/test_autoplay_queue.py` | When the queue asks for similar songs, where they go, and what removes them |
 | `tests/test_autoplay_search.py` | Which songs count as similar, and what the search reads |

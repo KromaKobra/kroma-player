@@ -53,7 +53,7 @@ flowchart TB
 | `app/session.py` | `session.json` — the disposable half, and `SESSION_VERSION` |
 | `app/settings/file.py` | `settings.json` — the durable half, and `SETTINGS_VERSION` |
 | `app/settings/store.py` | `SettingsStore` — the router across both documents and all three scopes, dirty tracking, `flush()` |
-| `app/settings/playback.py` | Listened threshold, history cap, whether the queue is remembered, shuffle, repeat, Autoplay, volume, output device |
+| `app/settings/playback.py` | Listened threshold, history cap, whether the queue is remembered, shuffle, repeat, Autoplay, whether those lean toward what is liked, volume, output device |
 | `app/settings/backing_track.py` | Instrumental policy, and the machine configuration for generating one |
 | `app/settings/export.py` | Format and destination |
 | `app/settings/backup.py` | Destination and scope |

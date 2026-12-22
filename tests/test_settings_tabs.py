@@ -345,6 +345,26 @@ def test_autoplay_has_a_switch_here_too(settings):
     assert toggle.property("checked") is False
 
 
+def test_leaning_toward_what_is_liked_can_be_turned_off(settings):
+    from PySide6.QtCore import QObject
+    from PySide6.QtQml import QQmlEngine
+
+    window, app = settings
+    toggle = _search(window, app, "shuffle")["Lean toward music you like"]
+    assert toggle is window.findChild(QObject, "adaptive") and toggle.property("checked")
+    for part in ("Autoplay", "every song once", "private session", "listening history is off"):
+        assert part in toggle.property("info"), part
+    player = QQmlEngine.contextForObject(window).contextProperty("playerVM")
+    try:
+        toggle.toggled.emit(False)
+        app.processEvents()
+        assert player.adaptive is False and toggle.property("checked") is False
+    finally:
+        player.adaptive = True
+    app.processEvents()
+    assert toggle.property("checked") is True
+
+
 def test_a_search_marks_what_was_typed(settings):
     from PySide6.QtQuick import QQuickItem
 

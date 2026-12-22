@@ -52,10 +52,10 @@ class SimilarWorker(QObject):
     failed = Signal()
     done = Signal()
 
-    def __init__(self, paths, wanted, use_history, only=None):
+    def __init__(self, paths, wanted, use_history, adapt, only=None):
         super().__init__()
         self.paths, self.wanted = paths, wanted
-        self.use_history, self.only = use_history, only
+        self.use_history, self.adapt, self.only = use_history, adapt, only
         self.found = None
         self._stop = threading.Event()
 
@@ -66,7 +66,7 @@ class SimilarWorker(QObject):
     def run(self):
         try:
             self.found = find_similar(self.paths, self.wanted.like, self.wanted.without,
-                                      use_history=self.use_history, only=self.only,
+                                      use_history=self.use_history, adapt=self.adapt, only=self.only,
                                       rng=random.Random(), cancel=self._stop.is_set)
             if not self._stop.is_set():
                 self.finished.emit()

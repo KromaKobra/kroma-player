@@ -16,6 +16,7 @@ from app.activity.store import ActivityStore
 from app.database.connection import DatabaseManager
 from app.models.playlist import Playlist, PlaylistTrack
 from app.models.track import Artist, Genre, Track
+from app.models.track_feedback import TrackFeedback
 from tests.speed import SLOWER_MACHINE
 
 HOUR = 60 * 60
@@ -71,9 +72,14 @@ class Vault:
                 furthest_ms=int(listened * 1000), start_reason="selected", end_reason="next",
                 intent="direct", finalized=1))
 
-    def find(self, like, without=(), use_history=True, seed=0, **more):
+    def say(self, songs, opinion):
+        self.session.execute(TrackFeedback.__table__.insert(), [
+            dict(track_id=song, opinion=opinion, changed_at=1) for song in songs])
+        self.session.commit()
+
+    def find(self, like, without=(), use_history=True, adapt=True, seed=0, **more):
         return find_similar(self.paths, frozenset(like), frozenset({*like, *without}),
-                            use_history=use_history, rng=Random(seed), now=NOW, **more)
+                            use_history=use_history, adapt=adapt, rng=Random(seed), now=NOW, **more)
 
 
 @pytest.fixture
@@ -216,27 +222,83 @@ def test_only_some_songs_can_be_asked_for(vault):
 # --------------------------------------------------- what history is used for
 
 
-def test_recent_favourites_settle_close_calls_and_no_others(vault):
-    album = vault.add(3, artist="Daft Punk", genre="House,Disco")
-    liked = [vault.add(artist=f"Liked {i}", genre="House")[0] for i in range(30)]
-    others = [vault.add(artist=f"Other {i}", genre="House")[0] for i in range(30)]
-    closer = {vault.add(artist=f"Closer {i}", genre="House,Disco")[0] for i in range(5)}
-    for i, track in enumerate(vault.add(artist=f"Liked {n}")[0] for n in range(30)):
-        vault.played(track, hours_ago=48 + i)
-    picked = Counter()
-    for seed in range(40):
-        found = set(vault.find(album, seed=seed).ids)
-        assert closer <= found, "liking the artist is no reason to prefer a song less alike"
-        picked["liked"] += len(found & set(liked))
-        picked["others"] += len(found & set(others))
+@pytest.fixture
+def close_calls(vault):
+    """An album, five songs like it, and thirty pairs a little less so that differ in who they are by."""
+    vault.album = vault.add(3, artist="Daft Punk", genre="House,Disco")
+    vault.closer = {vault.add(artist=f"Closer {i}", genre="House,Disco")[0] for i in range(5)}
+    vault.ones = [vault.add(artist=f"One {i}", genre="House")[0] for i in range(30)]
+    vault.others = [vault.add(artist=f"Other {i}", genre="House")[0] for i in range(30)]
 
-    assert picked["liked"] > 1.5 * picked["others"] > 0
+    def heard(how, times, artists="One"):
+        """Something else by those artists, days ago."""
+        for n in range(30):
+            for song in vault.add(3, artist=f"{artists} {n}"):
+                for again in range(times):
+                    vault.played(song, hours_ago=48 + 24 * again + n / 10, listened=how)
+
+    def found(**options):
+        """How often one of each kind came up, over many searches."""
+        came = Counter()
+        for seed in range(40):
+            ids = set(vault.find(vault.album, seed=seed, **options).ids)
+            assert vault.closer <= ids, "no liking makes up for being less alike"
+            came["ones"] += len(ids & set(vault.ones))
+            came["others"] += len(ids & set(vault.others))
+        return came
+    vault.heard, vault.found = heard, found
+    return vault
+
+
+def test_liking_the_artist_settles_close_calls_and_no_others(close_calls):
+    close_calls.heard(200, times=3)
+    came = close_calls.found()
+
+    assert came["ones"] > 1.5 * came["others"] > 0
+
+
+def test_so_does_not_liking_the_artist(close_calls):
+    """Skipping three of their songs, on two days. One day is not enough, see test_taste.py."""
+    close_calls.heard(3, times=3)
+    with close_calls.store.conn:
+        close_calls.store.conn.execute("UPDATE plays SET local_day=20270102 WHERE CAST(play_key AS INT)%2")
+    came = close_calls.found()
+
+    assert came["others"] > 1.1 * came["ones"] > 0
+
+
+def test_a_favorite_settles_them_too(close_calls):
+    close_calls.say(close_calls.ones, "favorite")
+    came = close_calls.found()
+
+    assert came["ones"] > 2 * came["others"] > 0
+
+
+def test_songs_to_suggest_less_are_left_out(vault):
+    album = vault.add(3, genre="House")
+    less, more = vault.add(2, genre="House"), vault.add(2, genre="House")
+    vault.say(less, "less")
+
+    assert sorted(vault.find(album).ids) == more
+    assert sorted(vault.find(album, adapt=False).ids) == less + more
+
+
+def test_when_it_does_not_adapt_only_tags_and_the_last_day_count(close_calls):
+    close_calls.heard(200, times=3)
+    close_calls.say(close_calls.ones[:10], "favorite")
+    today = close_calls.others[0]
+    close_calls.played(today, hours_ago=2)
+    came = close_calls.found(adapt=False)
+
+    assert 0.8 < came["ones"] / came["others"] < 1.25
+    assert all(today not in close_calls.find(close_calls.album, seed=seed, adapt=False).ids for seed in range(40))
 
 
 def test_a_private_session_does_not_so_much_as_open_the_history(vault, monkeypatch):
     album = vault.add(3, genre="House")
-    today, = vault.add(1, genre="House")
+    today, less = vault.add(2, genre="House")
     vault.played(today, hours_ago=1)
+    vault.say([less], "less")
     opened, original = [], similar.open_reader
 
     @contextmanager
@@ -246,7 +308,7 @@ def test_a_private_session_does_not_so_much_as_open_the_history(vault, monkeypat
             yield conn, reason
     monkeypatch.setattr(similar, "open_reader", watched)
 
-    assert vault.find(album, use_history=False).ids == [today]
+    assert sorted(vault.find(album, use_history=False).ids) == [today, less], "nor does it go by what was said"
     assert vault.find(album).ids == []
     assert opened == [{"main", "library"}, {"main", "library", "history"}]
 

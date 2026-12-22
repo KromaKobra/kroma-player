@@ -1,6 +1,6 @@
 # Statistics, Home and what Kroma learns
 
-> **Status: phases 1 to 4 are done (2026-12-22).** Phase 5 is approved and not built.
+> **Status: all five phases are done (2026-12-22).**
 
 Read this if you are deciding what Kroma records about listening, how it shows it, or how it should adapt, or if you are building any of that.
 
@@ -228,7 +228,7 @@ A heart in the player bar and the song menu marks a favorite. *Suggest less* is 
 ### 1. Fix and record
 
 1. Replace the sequential draw in `_sample()` with one derived from the day, the seed, the shelf and the song.
-2. Put "picked", "queued", "came with", "skipped early" and "left partway" in `app/activity/semantics.py`, and use them wherever plays are weighted: `build_home()` and `_liking()` in `app/activity/similar.py`.
+2. Put "picked", "queued", "came with", "skipped early" and "left partway" in `app/activity/semantics.py`, and use them wherever plays are weighted: `build_home()` and `_liking` in `app/activity/similar.py`.
 3. Append one step to `MIGRATIONS` in `app/activity/schema.py` with both columns and the `suggestions` table. Never edit the first step.
 4. Carry `surface` through `saved_entry()` in `app/queue/entries.py`, accepting only names on the fixed list, so it survives a restart. `PlaybackTracker` copies it to the play, with shuffle's state for songs that came with a collection.
 5. Have `HomeViewModel` name the widget in `playTrack` and `playCard`.
@@ -317,13 +317,31 @@ Some things were decided while building it:
 
 ### 5. Autoplay and shuffle
 
-1. Replace `_liking()` in `app/activity/similar.py` with the scores, keeping its small weight. Similarity still decides.
+1. Replace `_liking` in `app/activity/similar.py` with the scores, keeping its small weight. Similarity still decides.
 2. Give `mix()` in `app/queue/order.py` weights as described in [Music personalization](../../design/music-personalization.md). Every song still plays once per pass.
 3. Add one setting to turn adapting off. Shuffle then treats every song alike.
 
+Some things were decided while building it:
+
+- **The setting is *Lean toward music you like*,** in Settings under Playback, and it is on. It covers shuffle and Autoplay. Home has its own controls.
+- **With it off, Autoplay goes by tags alone.** Before this phase it settled close calls by who you had played most, and `_liking` is gone. It still leaves out what was played in the last day. A private session is exactly as it was.
+- **Autoplay leaves out songs marked *Suggest less*.** The small weight of the scores alone would still let them through.
+- **Songs you have hardly played keep some places.** 15% of the first 50 are drawn from songs with at most one play, so shuffle does not narrow to what you already know.
+- **What you have just heard comes later:** songs finished in the last hour or day, and songs skipped early in the last six hours. The design ties the last one to the current session. Six hours is its limit for a session, and simpler to explain.
+- **Shuffle leans only after four songs have said something.** Until then only favorites and *Suggest less* count.
+- **There is no profile of the current session.** The scores of phase 4 have none either.
+- **The leaning is kept ready in memory** and read again after each song, so the button never waits for a database.
+
+| 10,000 songs | Every song alike | Leaning |
+| --- | --- | --- |
+| Starting them shuffled | 85 ms | 95 ms |
+| Pressing shuffle again, on and off | 23 ms | 27 ms |
+
+Reading what to lean toward takes about 11 ms beside the music with 2,000 plays, and 0.5 s with 300,000.
+
 **Done when**
-- [ ] With the setting off, or in a private session, both behave as they do today.
-- [ ] Starting shuffle on 10,000 songs is no slower to the ear.
+- [x] With the setting off, or in a private session, both behave as they do today. Autoplay with the setting off differs in the one way described above.
+- [x] Starting shuffle on 10,000 songs is no slower to the ear.
 
 ## What I considered and left out
 

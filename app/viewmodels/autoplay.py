@@ -70,7 +70,8 @@ class Autoplay(QObject):
         if wanted is None or wanted.like == self._nothing_like:
             return
         worker = SimilarWorker(
-            self._paths, wanted, self._may_read_history(), self._player.playable_ids())
+            self._paths, wanted, self._may_read_history(), self._player.adaptive,
+            self._player.playable_ids())
         thread = QThread(self)
         worker.moveToThread(thread)
         thread.started.connect(worker.run)
@@ -86,6 +87,7 @@ class Autoplay(QObject):
         if self._closing or worker is None:
             return
         if (worker.use_history != self._may_read_history()
+                or worker.adapt != self._player.adaptive
                 or worker.only != self._player.playable_ids()):
             return      # found by rules that no longer hold
         self._answer(worker, *worker.found)
