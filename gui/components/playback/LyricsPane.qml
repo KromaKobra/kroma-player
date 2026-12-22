@@ -2,6 +2,7 @@ import QtQuick
 import Quilt.Style as S
 import Quilt.Controls as C
 import QtQuick.Controls
+import QtQuick.Dialogs
 import App
 import "../controls"
 
@@ -88,6 +89,26 @@ Item {
         lyricVM.saveLyricsFor(root.draftTrackId, root.draftTimes(), root.draftWords())
         if (!root.editRefused)
             root.editing = false
+    }
+
+    // Everything about the track is settled as the dialog opens, because
+    // playback can move on to another one while it is up.
+    function beginExport() {
+        exportPicker.trackId = playerVM.current_track_id
+        exportPicker.nameFilters = lyricVM.is_synced ? ["Synced lyrics (*.lrc)"]
+                                                     : ["Text files (*.txt)"]
+        exportPicker.defaultSuffix = lyricVM.is_synced ? "lrc" : "txt"
+        exportPicker.selectedFile = lyricVM.suggestedExportFile()
+        exportPicker.open()
+    }
+
+    FileDialog {
+        id: exportPicker
+        objectName: "lyricsExportPicker"
+        property int trackId: -1
+        title: "Export lyrics"
+        fileMode: FileDialog.SaveFile
+        onAccepted: lyricVM.exportLyricsFor(trackId, selectedFile.toString())
     }
 
     // ---------------------------------------------------------- the draft
@@ -443,6 +464,17 @@ Item {
                         enabled: playerVM.has_current_track
                         tip: "Retime: play the track and tap space on each line"
                         onClicked: lyricVM.beginRetime()
+                    }
+                    C.IconButton {
+                        objectName: "lyricsExportButton"
+                        visible: !root.editing && !root.retiming
+                        iconName: "download"
+                        implicitWidth: 28
+                        implicitHeight: implicitWidth
+                        enabled: root.hasLyrics
+                        tip: lyricVM.is_synced ? "Export lyrics as a synced .lrc file"
+                                               : "Export lyrics as a .txt file"
+                        onClicked: root.beginExport()
                     }
 
                     // -- editing a timeline
@@ -1021,6 +1053,10 @@ Item {
     Connections {
         target: lyricVM
         function onFetch_failed(message) { toast.show(message, false) }
+        function onLyrics_exported(path) {
+            toast.show("Exported " + path.split(/[\\/]/).pop(), false)
+        }
+        function onExport_failed(message) { toast.show(message, true) }
 
         // A refused save *is* an error — the user typed something that cannot
         // be stored, and the editor stays open on top of it rather than

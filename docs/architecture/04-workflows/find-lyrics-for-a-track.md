@@ -305,7 +305,8 @@ files are never the thing that goes missing — see
 | Delete a track's lyrics | `LyricsService.delete()` exists and announces itself; it clears the file's tag too, and has no caller yet |
 | Rebuild the table from the files | Drop the `lyrics` rows and clear `app.lyrics_tag_sweep_done`. The walk is idempotent and read-only, and only ever looks at tracks with no row |
 | Show progress while the walk runs | `LyricsTagSweepWorker` already emits per batch; add a signal on the view model and bind it |
-| Export lyrics to a sidecar `.lrc` file | `app/exporter/export.py`, beside `_tag_opus()`. `ExportItem.lyrics` is already on the snapshot |
+| Change the export button in the lyrics header | `suggestedExportFile()` and `exportLyricsFor()` on `LyricsViewModel`, and `beginExport()` in `gui/components/playback/LyricsPane.qml` |
+| Export a sidecar `.lrc` file with each exported track | `app/exporter/export.py`, beside `_tag_opus()`. `ExportItem.lyrics` is already on the snapshot |
 
 ---
 
@@ -318,6 +319,7 @@ files are never the thing that goes missing — see
 | `tests/test_lyrics_edit.py` | A refused timecode leaving the document alone, an emptied editor deleting, the highlight staying off until the first line is sung, and the retime session end to end: arming paused at zero, the opening press stamping nothing, an undo rewinding, finishing early keeping the old timings, and an unsynced retime refusing to finish early |
 | `tests/test_lyrics_editing.py` | The insertion rule at both ends of a document and between two lines, a re-timed line moving and nothing else moving with it, and a pasted block breaking on every newline flavour |
 | `tests/test_lyrics_editor_qml.py` | The editor's rows, through the real QML: a paste becoming rows, insert and remove, a drag re-timing only what moved, a cancelled drag reverting, and a half-typed timecode not moving anything |
+| `tests/test_lyrics_export.py` | The export button: the suggested name and type, the document written as stored, the track staying the one the dialog was opened on, and a failed write being reported |
 | `tests/test_lyrics_backfill.py` | A tagged library swept in, a second sweep skipped, an interrupted sweep keeping what it wrote, and the lazy per-track fallback |
 | `tests/test_lyrics_fetch.py` | Found / not-found / raising, and that a raising lookup surfaces as `fetch_failed` rather than escaping |
 | `tests/test_export.py` | Lyrics reaching both the Opus copy and the MP3 copy |

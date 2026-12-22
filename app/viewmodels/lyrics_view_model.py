@@ -48,10 +48,20 @@ the editor needs is *added* alongside it.
 from __future__ import annotations
 
 import logging
+from pathlib import Path
 from typing import TYPE_CHECKING, Optional
 
-from PySide6.QtCore import Property, QObject, QThread, Signal, Slot
+from PySide6.QtCore import (
+    Property,
+    QObject,
+    QStandardPaths,
+    QThread,
+    QUrl,
+    Signal,
+    Slot,
+)
 
+from app.exporter.naming import track_filename
 from app.lyrics.editing import sorted_index, split_pasted, times_for_insert
 from app.lyrics.parse import (
     format_lrc,
@@ -118,6 +128,10 @@ class LyricsViewModel(QObject):
     # free to route both to the same toast, but it should not have to guess.
     edit_failed = Signal(str)
 
+    # How an export ended: the path that was written, or why it was not.
+    lyrics_exported = Signal(str)
+    export_failed = Signal(str)
+
     def __init__(
         self,
         player_vm: PlayerViewModel,
@@ -159,6 +173,9 @@ class LyricsViewModel(QObject):
         self._retime_original: list[Optional[float]] = []
         self._retime_index = -1
         self._retime_started = False
+
+        # Where the last export went, so the next one starts there.
+        self._export_folder: Optional[Path] = None
 
         # The mic button's search.
         self._fetch_thread: Optional[QThread] = None
@@ -361,6 +378,65 @@ class LyricsViewModel(QObject):
         self._fetch_thread = None
         self._fetch_worker = None
         self.fetching_changed.emit()
+
+    # ------------------------------------------------------------------
+    # Exporting — the download button
+    # ------------------------------------------------------------------
+
+    @Slot(result=str)
+    def suggestedExportFile(self) -> str:  # noqa: N802 — a QML slot
+        """Where a save dialog should start for the playing track, as a URL.
+
+        ``Artist - Title``, ending in ``.lrc`` for synced lyrics and ``.txt``
+        for plain ones. Empty when there is nothing to export.
+        """
+        track = self._current_track()
+        if track is None or not self._has_lyrics:
+            return ""
+        folder = self._export_folder
+        if folder is None or not folder.is_dir():
+            folder = Path(QStandardPaths.writableLocation(
+                QStandardPaths.StandardLocation.DocumentsLocation))
+        if not folder.is_dir():
+            folder = Path.home()
+        name = track_filename(
+            track.title, track.artist, ".lrc" if self._is_synced else ".txt",
+        )
+        # Encoded, or a "#" or "%" in a title would be read as part of the URL.
+        return bytes(QUrl.fromLocalFile(str(folder / name)).toEncoded().data()).decode("ascii")
+
+    @Slot(int, str)
+    def exportLyricsFor(self, track_id: int, destination: str) -> None:  # noqa: N802 — a QML slot
+        """Write a track's stored lyrics to *destination*, a path or a file URL.
+
+        The document goes out as it is stored, so synced lyrics keep their
+        timecodes and their ``[ar:]``/``[ti:]`` block.
+
+        *track_id* is the track the save dialog was opened on. The queue can
+        move on while it is open, and the file is already named after that one.
+        """
+        text = str(destination or "")
+        path = QUrl(text).toLocalFile() if text.startswith("file:") else text
+        if not path or self._service is None:
+            return
+
+        content = self._service.get(int(track_id))
+        if not content or not content.strip():
+            self.export_failed.emit("There are no lyrics to export")
+            return
+
+        target = Path(path)
+        try:
+            # Bytes, so the document's own line endings survive on Windows.
+            target.write_bytes((content.rstrip() + "\n").encode("utf-8"))
+        except OSError as exc:
+            logger.warning("Exporting lyrics to %s failed: %s", target, exc)
+            self.export_failed.emit(
+                f"Could not export the lyrics: {exc.strerror or exc}"
+            )
+            return
+        self._export_folder = target.parent
+        self.lyrics_exported.emit(str(target))
 
     # ------------------------------------------------------------------
     # Editing — the pencil button

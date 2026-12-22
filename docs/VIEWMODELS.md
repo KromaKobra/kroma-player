@@ -1042,9 +1042,11 @@ check `mode` and `selectionCount`. Signals: `info_changed`, `active_changed`.
 `fetchLyrics()`, `saveLyricsFor(trackId, times, lines)`,
 `insertionTimes(times, index, count)`, `sortedIndex(times, index)`,
 `splitPastedLines(text)`, `parseTimes(times)`, `beginRetime()`, `markLine()`, `undoMark()`,
-`finishRetime()`, `cancelRetime()`. Signals: `lyrics_changed`, `current_line_changed`,
+`finishRetime()`, `cancelRetime()`, `suggestedExportFile()`,
+`exportLyricsFor(trackId, destination)`. Signals: `lyrics_changed`, `current_line_changed`,
 `active_changed`, `fetching_changed`, `fetch_failed(message)`,
-`retime_changed`, `edit_failed(message)`.
+`retime_changed`, `edit_failed(message)`, `lyrics_exported(path)`,
+`export_failed(message)`.
 
 `synced_lines` is a list of plain strings — one line of lyrics each, with the
 timestamps already stripped. `synced_timestamps` runs parallel to it and holds
@@ -1099,6 +1101,17 @@ Connections {
     function onFetch_failed(message) { toast.show(message) }
 }
 ```
+
+#### Exporting lyrics
+
+`exportLyricsFor(trackId, destination)` writes a track's lyrics to a file as they
+are stored, timecodes included. `destination` is a path or the `file:` URL a save
+dialog returns. It ends in `lyrics_exported(path)` or `export_failed(message)`.
+
+`suggestedExportFile()` is the URL to open the dialog on: `Artist - Title.lrc` for
+synced lyrics, `.txt` for plain ones, in the folder of the last export. Note the
+track id when you open the dialog, since another track may be playing by the time
+it is accepted.
 
 #### Editing lyrics
 
