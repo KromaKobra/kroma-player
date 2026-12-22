@@ -177,14 +177,6 @@ class BackupViewModel(QObject):
         self._set_option("backing", bool(value))
 
     @Property(bool, notify=settings_changed)
-    def includeGuis(self) -> bool:
-        return self._settings.guis
-
-    @includeGuis.setter
-    def includeGuis(self, value: bool) -> None:
-        self._set_option("guis", bool(value))
-
-    @Property(bool, notify=settings_changed)
     def includeHistory(self) -> bool:
         return self._settings.history
 
@@ -229,8 +221,7 @@ class BackupViewModel(QObject):
         return (
             self._phase in (PHASE_IDLE, PHASE_DONE)
             and self.destinationValid
-            and (self._settings.tracks or self._settings.backing
-                 or self._settings.guis or self._settings.history)
+            and (self._settings.tracks or self._settings.backing or self._settings.history)
         )
 
     # ==================================================================
@@ -465,7 +456,6 @@ class BackupViewModel(QObject):
         return BackupOptions(
             tracks=self._settings.tracks,
             backing=self._settings.backing,
-            guis=self._settings.guis,
             history=self._settings.history,
             delete_extras=self._delete_extras,
             override_mismatch=self._override_mismatch,

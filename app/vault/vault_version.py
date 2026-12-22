@@ -1,13 +1,12 @@
 """The vault's layout version — what this build can open, and what it cannot.
 
 A vault is a folder, and its shape is a contract: ``.data/tracks.db``,
-``.data/gui/*.kpi``, ``mix/<shard>/<id>.opus``, and the handful of JSON
-documents beside them. Every one of those pieces used to carry its own version
-except the arrangement itself, and that gap had a real consequence: a build
-opening a vault written by a newer build found a database whose
-``PRAGMA user_version`` was ahead of its own ``SCHEMA_VERSION``, applied no
-migrations — there were none to apply, they were in the future — and then ran
-against columns and files it knew nothing about.
+``mix/<shard>/<id>.opus``, and the handful of JSON documents beside them. Every
+one of those pieces used to carry its own version except the arrangement itself,
+and that gap had a real consequence: a build opening a vault written by a newer
+build found a database whose ``PRAGMA user_version`` was ahead of its own
+``SCHEMA_VERSION``, applied no migrations — there were none to apply, they were
+in the future — and then ran against columns and files it knew nothing about.
 
 So the vault says which layout it is, in ``vault.json`` beside the vault id:
 
@@ -17,6 +16,11 @@ Read before anything is opened, because that is the only moment the answer is
 still useful. Too old is migrated. **Too new is refused**, and the user is
 returned to the vault picker: an older build cannot be taught what a newer
 layout means, and guessing would write into it.
+
+A vault may also hold a ``.data/gui/``, where older versions installed their
+interfaces. It is no longer part of the layout. Nothing reads, changes or removes
+it, and an older version still finds it as it was, so retiring it raised no
+version and needs no migration.
 
 Deliberately shaped like :mod:`app.database.schema`, down to restamping after
 each step so an interrupted run lands on the last version that fully applied.

@@ -53,7 +53,7 @@ from app.utils.library_paths import set_library_root  # noqa: E402
 from app.vault.vault_locator import is_vault  # noqa: E402
 
 
-ALL = BackupOptions(tracks=True, backing=True, guis=True)
+ALL = BackupOptions(tracks=True, backing=True)
 
 
 # ============================================================== fixtures
@@ -323,8 +323,7 @@ def test_a_deleted_track_becomes_an_extra_and_is_left_alone(synced, vault):
 def test_an_extra_goes_only_when_the_user_opts_in(synced, vault):
     (vault / "mix" / "0001-0100" / "0002.opus").unlink()
 
-    opts = BackupOptions(tracks=True, backing=True, guis=True,
-                         delete_extras=True)
+    opts = BackupOptions(tracks=True, backing=True, delete_extras=True)
     result = apply_plan(build_plan(vault, synced, opts))
 
     assert result.deleted == 1
@@ -342,8 +341,7 @@ def test_a_missing_manifest_falls_back_to_hashing_everything(synced, vault):
 
 
 def test_turning_an_option_off_takes_its_files_out_of_scope(vault, backup):
-    plan = build_plan(vault, backup, BackupOptions(tracks=True, backing=False,
-                                                   guis=False))
+    plan = build_plan(vault, backup, BackupOptions(tracks=True, backing=False))
 
     assert all(a.relpath.startswith("mix/") for a in plan.added)
 
@@ -370,35 +368,14 @@ def test_both_persistence_documents_are_copied(vault):
 def test_scratch_and_sidecar_files_are_never_in_a_plan(vault, backup):
     (vault / ".data" / "mpris-art").mkdir(parents=True, exist_ok=True)
     (vault / ".data" / "mpris-art" / "now.jpg").write_bytes(b"art")
-    (vault / ".data" / "gui").mkdir(parents=True, exist_ok=True)
-    (vault / ".data" / "gui" / "nocturne.kpi").write_bytes(b"bundle")
-    (vault / ".data" / "gui" / "stray.part").write_bytes(b"junk")
+    (vault / "mix" / "0001-0100" / "0009.opus.part").write_bytes(b"junk")
 
     paths = _relpaths(build_plan(vault, backup, ALL).actions)
 
-    assert ".data/gui/nocturne.kpi" in paths
+    assert "mix/0001-0100/0001.opus" in paths
     assert not any("mpris-art" in p for p in paths)
     assert not any(p.endswith(".part") for p in paths)
     assert not any(p.endswith(("-wal", "-shm")) for p in paths)
-
-
-def test_the_compiled_qml_cache_is_never_backed_up(vault, backup):
-    """A cache of a cache, and a large churny one.
-
-    It is hundreds of small files keyed by a GUI's build id, regenerated on the
-    first launch that needs them and invalidated outright by a Qt upgrade — so
-    copying it would replicate the whole thing again after every rebuild and
-    restore nothing.
-    """
-    cache = vault / ".data" / "gui" / ".cache" / "abc123"
-    cache.mkdir(parents=True)
-    (cache / "3f9c1a7e.qmlc").write_bytes(b"bytecode")
-    (vault / ".data" / "gui" / "nocturne.kpi").write_bytes(b"bundle")
-
-    paths = _relpaths(build_plan(vault, backup, ALL).actions)
-
-    assert ".data/gui/nocturne.kpi" in paths, "the bundle itself is content"
-    assert not any(".cache" in p for p in paths)
 
 
 @pytest.mark.skipif(os.name == "nt", reason="symlinks need privileges on Windows")
@@ -412,6 +389,78 @@ def test_a_symlinked_folder_is_not_descended_into(vault, backup, tmp_path):
     paths = _relpaths(build_plan(vault, backup, ALL).actions)
 
     assert not any("linked" in p for p in paths)
+
+
+# ============================================================== old interfaces
+#
+# Kroma used to install interfaces into .data/gui/ and back them up. It does
+# neither now, and what is there, in a vault or in a backup, is somebody's.
+
+
+def _seed_old_interfaces(root: Path, *names: str) -> dict[str, bytes]:
+    """Files as older versions left them in ``.data/gui/``, and what they hold."""
+    for name in names:
+        path = root / ".data" / "gui" / name
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_bytes(f"{name} in {root.name}".encode())
+    return _old_interfaces(root)
+
+
+def _old_interfaces(root: Path) -> dict[str, bytes]:
+    folder = root / ".data" / "gui"
+    return {p.relative_to(folder).as_posix(): p.read_bytes() for p in folder.rglob("*") if p.is_file()}
+
+
+def test_old_interfaces_are_left_out_of_a_new_backup(vault, backup):
+    before = _seed_old_interfaces(
+        vault, "nocturne.kpi", "index.json", "someone-elses/main.qml", ".cache/abc123/main.qmlc")
+    options = BackupOptions(delete_extras=True)      # the rest are on by default
+
+    plan = build_plan(vault, backup, options)
+    apply_plan(plan)
+
+    assert len(plan.actions) == 5, "4 mix + 1 bt"
+    assert not (backup / ".data" / "gui").exists()
+    assert _old_interfaces(vault) == before
+
+
+@pytest.mark.parametrize("delete_extras", [False, True])
+def test_a_backup_holding_old_interfaces_still_syncs_and_keeps_them(vault, synced, delete_extras):
+    """A backup made when interfaces were an option: its index says so and lists them.
+
+    One differs from the vault's, one is in the backup only and one in the vault
+    only: what would have been an update, a deletion and an addition.
+    """
+    in_vault = _seed_old_interfaces(vault, "nocturne.kpi", "new.kpi")
+    in_backup = _seed_old_interfaces(synced, "nocturne.kpi", "gone.kpi", "index.json")
+    index = Manifest.load(synced)
+    index.options = {"tracks": True, "backing": True, "guis": True, "models": False, "history": True}
+    for name, content in in_backup.items():
+        index.record(f".data/gui/{name}", len(content), 1.0, 1.0, "0" * 64)
+    index.save(synced)
+    (synced / "notes.txt").write_text("mine", encoding="utf-8")
+    (vault / "mix" / "0001-0100" / "0002.opus").unlink()
+    (vault / "mix" / "0001-0100" / "0009.opus").write_bytes(b"brand new")
+
+    plan = build_plan(vault, synced, BackupOptions(delete_extras=delete_extras))
+    assert plan.identity is Identity.MATCH and not plan.full_verify
+    assert _relpaths(plan.added) == {"mix/0001-0100/0009.opus"} and not plan.updated
+    assert _relpaths(plan.extras) == {"mix/0001-0100/0002.opus"}, "an ordinary extra still is one"
+    result = apply_plan(plan)
+
+    assert result.deleted == int(delete_extras) and not result.warnings
+    assert (synced / "mix" / "0001-0100" / "0002.opus").exists() is not delete_extras
+    assert _old_interfaces(synced) == in_backup and _old_interfaces(vault) == in_vault
+    assert (synced / "notes.txt").read_text(encoding="utf-8") == "mine"
+    assert Manifest.load(synced).options == {"tracks": True, "backing": True, "history": True}
+    again = build_plan(vault, synced, BackupOptions())
+    assert not again.added and not again.updated and again.unchanged == 5
+
+
+def test_the_option_that_deletes_cannot_be_set_by_position():
+    """It used to come fourth. Three positional options must not turn it on."""
+    with pytest.raises(TypeError):
+        BackupOptions(True, True, True)
 
 
 # ============================================================== identity
@@ -446,8 +495,7 @@ def test_a_mismatch_runs_only_with_an_explicit_override(synced, vault, tmp_path)
     manifest.source_vault_id = vault_id(stranger)
     manifest.save(synced)
 
-    opts = BackupOptions(tracks=True, backing=True, guis=True,
-                         override_mismatch=True)
+    opts = BackupOptions(tracks=True, backing=True, override_mismatch=True)
     plan = build_plan(vault, synced, opts)
 
     assert plan.identity is Identity.MISMATCH
@@ -934,7 +982,7 @@ def vm(qt_app, vault, backup):
     model.shutdown()
 
 
-@pytest.mark.parametrize("name", ["includeTracks", "includeBacking", "includeGuis", "includeHistory"])
+@pytest.mark.parametrize("name", ["includeTracks", "includeBacking", "includeHistory"])
 def test_every_include_toggle_actually_toggles(qt_app, vm, name):
     """Each one is written from QML as a plain property assignment.
 
@@ -953,10 +1001,27 @@ def test_every_include_toggle_actually_toggles(qt_app, vm, name):
 
 
 def test_toggling_an_option_persists_it(qt_app, vm):
-    vm.includeGuis = False
+    vm.includeBacking = False
 
-    assert not vm.includeGuis
-    assert not vm._settings.guis, "written through to the settings store"
+    assert not vm.includeBacking
+    assert not vm._settings.backing, "written through to the settings store"
+
+
+@pytest.mark.parametrize("old", [True, False, "yes", None])
+def test_any_one_option_is_enough_to_back_up_and_none_is_not(qt_app, vm, old):
+    """``backup_guis`` is what the interface option was stored as. It counts for nothing."""
+    vm._settings._store.app_set("backup_guis", old)
+    options = ("includeTracks", "includeBacking", "includeHistory")
+    assert all(getattr(vm, name) for name in options) and vm.canScan
+
+    for name in options:
+        setattr(vm, name, False)
+    assert not vm.canScan
+    for name in options:
+        setattr(vm, name, True)
+        assert vm.canScan, name
+        setattr(vm, name, False)
+    assert vm._settings._store.app_get("backup_guis", "unset") == old
 
 
 def test_toggling_an_option_drops_a_stale_plan(qt_app, vm):

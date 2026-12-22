@@ -122,14 +122,23 @@ gui_datas = [
     for path in sorted(Path("gui").rglob("*"))
     if path.is_file() and in_the_interface(path)
 ]
-if not Path("gui/main.qml").is_file():
-    raise SystemExit("gui/main.qml is missing")
+
+# What app/smoke.py checks the shipped Quilt with, without the interface.
+QUILT_PROBE = Path("packaging/quilt/probe/main.qml")
+for entry in (Path("gui/main.qml"), QUILT_PROBE):
+    if not entry.is_file():
+        raise SystemExit(f"{entry} is missing")
 
 # certifi's CA bundle is required for HTTPS requests in frozen apps.
 certifi_datas = collect_data_files("certifi")
 
-if not Path("build/quilt-runtime/probe.kpi").is_file():
-    raise SystemExit("Run python scripts/fetch-quilt before packaging")
+# The Quilt modules the interface and the probe import. Without them the build
+# would succeed and then not start.
+QUILT_RUNTIME = Path("build/quilt-runtime")
+for module in ("Quilt", "Quilt/Style", "Quilt/Controls", "Quilt/Params"):
+    if not (QUILT_RUNTIME / module / "qmldir").is_file():
+        raise SystemExit(f"{QUILT_RUNTIME / module} is missing: "
+                         "run python scripts/fetch-quilt before packaging")
 
 playback_plugin = "kroma_playback.dll" if sys.platform == "win32" else "kroma_playback.so"
 if not (Path("build/playback-runtime") / playback_plugin).is_file():
@@ -144,8 +153,7 @@ a = Analysis(
         ("assets",    "assets"),
         # The first-run vault picker. It draws with the Barlow in gui_datas.
         ("app/vault/VaultSetup.qml", "app/vault"),
-        # What app/smoke.py checks the shipped Quilt with.
-        ("packaging/quilt/probe/main.qml", "packaging/quilt/probe"),
+        (str(QUILT_PROBE), str(QUILT_PROBE.parent)),
         *certifi_datas,
     ],
     hiddenimports=[
@@ -364,7 +372,8 @@ coll = COLLECT(
     a.datas,
     # Already deployed by CMake with sibling libraries and embedded resources.
     # Keep Analysis from collecting the SDK Qt or duplicating backing libraries.
-    Tree("build/quilt-runtime", prefix="quilt-runtime"),
+    # A runtime staged by an older checkout still has the probe as a bundle.
+    Tree(str(QUILT_RUNTIME), prefix="quilt-runtime", excludes=["probe.kpi", "probe.kpi.json"]),
     Tree("build/playback-runtime", prefix="playback-runtime"),
     # The plugin host, in the same folder: `default_command` in
     # app/plugins/host.py looks for it beside sys.executable. Shared binaries —

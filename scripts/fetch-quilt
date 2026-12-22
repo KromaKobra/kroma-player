@@ -10,8 +10,8 @@ the commit it names, and for each Qt version and platform the zip's file name an
 SHA-256. This picks the zip for this machine and for the Qt inside PySide6, checks
 it against that hash, checks its quilt-build.json names the same Qt and platform,
 unpacks its qml/ folder, the part Kroma loads (the rest is for C++ applications),
-and its licence, adds the probe bundle, and swaps it in for build/quilt-runtime. It
-does nothing when that build is installed already (--force reinstalls).
+and its licence, and swaps them in for build/quilt-runtime. It does nothing when
+that build is installed already (--force reinstalls).
 
 --update reads the release's SHA256SUMS and the commit its tag names from GitHub
 and writes them into the lock. Review that diff: every later download is checked
@@ -40,7 +40,6 @@ from pathlib import Path, PurePosixPath
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 LOCK = ROOT / "packaging" / "quilt" / "quilt.lock.json"
-PROBE = ROOT / "packaging" / "quilt" / "probe"
 MANIFEST = "quilt-build.json"
 ASSET = re.compile(r"^quilt-(?P<version>.+)-qt(?P<qt>\d+\.\d+\.\d+)-(?P<platform>[a-z]+-[a-z0-9_]+)\.zip$")
 USER_AGENT = "kroma-player-fetch-quilt"
@@ -159,7 +158,6 @@ def install(archive: Path | None, *, lock: dict, qt: str, key: str, dest: Path,
     entry = None if unpinned else pinned(lock, qt, key)
     if entry and not force and (installed(dest) or {}).get("sha256") == entry["sha256"]:
         return f"Quilt {lock['tag']} for Qt {qt} on {key} is installed already"
-    from app.gui.compiler import build_bundle
 
     dest.parent.mkdir(parents=True, exist_ok=True)
     # Windows can't delete the DLLs a running Kroma has loaded, only move them:
@@ -185,7 +183,6 @@ def install(archive: Path | None, *, lock: dict, qt: str, key: str, dest: Path,
         stage = work / top / "qml"
         manifest["sha256"] = digest
         (stage / MANIFEST).write_text(json.dumps(manifest, indent=2) + "\n", encoding="utf-8")
-        build_bundle(PROBE, stage / "probe.kpi")
         swap_in(stage, dest, work)
     pin = "unpinned" if unpinned else lock["tag"]
     return f"Installed Quilt {manifest['quilt']} ({pin}) for Qt {qt} on {key} at {dest}"

@@ -197,13 +197,6 @@ Popup {
                 onToggled: function (value) { backupVM.includeBacking = value }
             }
             ToggleSwitch {
-                width: parent.width
-                label: "Interfaces"
-                description: "Installed GUI packages"
-                checked: backupVM.includeGuis
-                onToggled: function (value) { backupVM.includeGuis = value }
-            }
-            ToggleSwitch {
                 objectName: "backupIncludeHistory"
                 width: parent.width
                 label: "Listening history and diagnostics"

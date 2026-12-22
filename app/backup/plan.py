@@ -46,7 +46,7 @@ class Identity(str, Enum):
     NEW = "new"            # the folder is not a backup yet
 
 
-@dataclass(frozen=True)
+@dataclass(frozen=True, kw_only=True)
 class BackupOptions:
     """Which parts of the vault this run covers.
 
@@ -56,12 +56,12 @@ class BackupOptions:
 
     ``delete_extras`` is deliberately not persisted anywhere. It is the only
     irreversible thing this feature does, so it is chosen per run rather than
-    inherited from a previous session.
+    inherited from a previous session. The fields are keyword-only for its sake:
+    no caller can turn it on by counting the ones before it wrong.
     """
 
     tracks: bool = True
     backing: bool = True
-    guis: bool = True
     delete_extras: bool = False
     # Set only by an explicit, separate act in the dialog. Without it a
     # mismatched vault id refuses to run.

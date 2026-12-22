@@ -55,12 +55,16 @@ class Machine:
         self.elsewhere = folder / "elsewhere"
         for path in (self.home, self.data, self.elsewhere):
             path.mkdir(parents=True)
-        for config in (self.home / "config", self.home / "Library" / "Application Support"):
-            (config / "kord").mkdir(parents=True)
-            (config / "kord" / "kord-config.json").write_text(
-                json.dumps({"version": 1, "vault_path": str(self.vault)}), encoding="utf-8")
+        self.use(self.vault)
         # No update check: a test does not go online.
         self.write("settings.json", {"version": 1, "app": {"updates_check_on_launch": False}})
+
+    def use(self, vault):
+        """Make *vault* the one Kroma opens, as the vault picker does."""
+        for config in (self.home / "config", self.home / "Library" / "Application Support"):
+            (config / "kord").mkdir(parents=True, exist_ok=True)
+            (config / "kord" / "kord-config.json").write_text(
+                json.dumps({"version": 1, "vault_path": str(vault)}), encoding="utf-8")
 
     def write(self, name, document):
         (self.data / name).write_text(json.dumps(document), encoding="utf-8")
@@ -140,6 +144,42 @@ def test_what_older_versions_left_changes_nothing_and_is_left_alone(machine):
     assert session["selected_gui"] == "someone-elses" and session["gui"]["someone-elses"] == {"navIndex": 5}
     assert settings["app"]["backup_guis"] is True and settings["gui"]["someone-elses"] == {"accent": "bloom"}
     assert settings["gui"]["nocturne"]["accent"] == "ember"
+
+
+def test_old_interfaces_survive_a_backup_and_restoring_it(machine, tmp_path):
+    """The rest of an upgrade: sync an old backup, deletions on, then open it as the vault."""
+    from app.backup.apply import apply_plan
+    from app.backup.manifest import Manifest
+    from app.backup.plan import BackupOptions
+    from app.backup.scan import build_plan
+    from app.utils.library_paths import set_library_root
+
+    def leave_interfaces(root):
+        (root / ".data" / "gui").mkdir()
+        (root / ".data" / "gui" / "nocturne.kpi").write_bytes(f"a bundle in {root.name}".encode())
+        (root / ".data" / "gui" / "index.json").write_text('{"version": 1, "guis": {}}', encoding="utf-8")
+        return digests(root / ".data" / "gui")
+
+    in_vault = leave_interfaces(machine.vault)
+    loaded(machine.launch())
+
+    set_library_root(machine.vault)
+    backup = tmp_path / "venombackup_old"
+    apply_plan(build_plan(machine.vault, backup, BackupOptions()))
+    in_backup = leave_interfaces(backup)
+    index = Manifest.load(backup)
+    index.options["guis"] = True
+    index.save(backup)
+    track = backup / "mix" / "0001-0100" / "0001.opus"
+    track.parent.mkdir(parents=True)
+    track.write_bytes(b"deleted from the vault since")
+    result = apply_plan(build_plan(machine.vault, backup, BackupOptions(delete_extras=True)))
+    assert result.deleted == 1 and not track.exists()
+
+    machine.use(backup)
+    source, _, visible = loaded(machine.launch())
+    assert Path(source) == GUI / "main.qml" and visible
+    assert digests(backup / ".data" / "gui") == in_backup and digests(machine.data / "gui") == in_vault
 
 
 @pytest.fixture

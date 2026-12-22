@@ -24,7 +24,6 @@ from PySide6.QtCore import qVersion
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 from app.gui.quilt import runtime_root
-from app.gui.compiler import build_bundle
 
 LOCK = ROOT / "packaging" / "quilt" / "quilt.lock.json"
 
@@ -62,7 +61,6 @@ def build(work, source):
     stage = prefix / "qml"
     for name in ("quilt-build.json", "LICENSE"):
         shutil.copy2(prefix / name, stage)
-    build_bundle(ROOT / "packaging" / "quilt" / "probe", stage / "probe.kpi")
     dest = runtime_root()
     previous = work / "previous"
     if dest.exists():

@@ -13,11 +13,15 @@ and in the README:
     <vault>/.data/activity.db          local listening history
     <vault>/.data/covers.db            cover thumbnail cache
     <vault>/.data/session.json         queue, history, window state
-    <vault>/.data/settings.json        preferences, app and per-GUI
+    <vault>/.data/settings.json        preferences, the app's and Nocturne's
     <vault>/.data/vault.json           the vault's identity and layout version
-    <vault>/.data/gui/<name>.kpi       installed interfaces
+    <vault>/.data/gui/                 interfaces older versions installed there;
+                                       nothing reads them — never backed up
     <vault>/.data/upgrade-snapshots/   database copies taken before a migration
                                        (app.vault.startup) — never backed up
+
+A backup an older version made may hold a ``.data/gui/`` too. It is out of scope
+on that side as well, so a sync neither updates it nor offers to remove it.
 """
 from __future__ import annotations
 
@@ -47,11 +51,7 @@ DATA_FILES = ("session.json", "settings.json", "vault.json")
 # ``mpris-art`` is scratch JPEGs handed to the desktop's media widget, rewritten
 # on every track change.
 #
-# ``.cache`` is the compiled-QML bytecode under ``.data/gui/`` — hundreds of
-# small files, keyed by a GUI's build id, regenerated on the first launch that
-# needs them and invalidated outright by a Qt upgrade. Without this the GUI
-# backup option would replicate the whole of it and then replicate it again the
-# next time an interface was rebuilt.
+# ``.cache`` is by its name something that can be made again.
 EXCLUDED_DIRS = frozenset({"mpris-art", ".cache"})
 
 # -wal and -shm are SQLite's sidecars. Copying them is worse than useless: a
@@ -82,8 +82,6 @@ def selected_roots(options: BackupOptions) -> tuple[str, ...]:
         roots.append(DEFAULT_CATEGORY)
     if options.backing:
         roots.append(BACKING_CATEGORY)
-    if options.guis:
-        roots.append(f"{DATA_DIR}/gui")
     return tuple(roots)
 
 

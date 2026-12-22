@@ -12,6 +12,9 @@ through every step a launch takes and writes down how each one went:
 ``imports``
     The modules a frozen build is known to lose: QtMultimedia, the AVIF codec,
     the SQLite dialect, certifi's CA bundle.
+``quilt``
+    Quilt's native modules without Nocturne, in an engine of their own: the
+    probe in ``packaging/quilt/probe`` draws, closes a panel and restores it.
 ``vault``
     :func:`app.vault.startup.open_problem` on a vault whose database is one
     version behind, so the snapshot and the migration both run for real.
@@ -23,9 +26,8 @@ through every step a launch takes and writes down how each one went:
     Nocturne, loaded into the same engine a launch builds. Any warning
     that a module "is not installed" or a name "is not a type" fails it — those
     are how a missing QML plugin shows itself, and the window may still appear.
-``quilt``
-    Load the native modules and restore the probe layout in packaged builds
-    and source checkouts with a staged runtime.
+``quilt_theme``
+    A preview of Quilt's controls, drawn in Nocturne's theme.
 ``updates``
     What :mod:`app.update.install_kind` makes of this copy: the CI install test
     reads ``install_kind`` and ``installer_scope`` out of the report.
@@ -54,9 +56,10 @@ import sys
 import tempfile
 import time
 import traceback
+from contextlib import contextmanager
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Callable
+from typing import Callable, Iterator
 
 logger = logging.getLogger(__name__)
 
@@ -194,7 +197,6 @@ def run_smoke_test(app, report: Path, linger: float = 0.0) -> int:
     fails is a line in the report and a non-zero exit, which is what CI needs.
     """
     from PySide6.QtCore import QTimer
-    from app.gui.quilt import runtime_root
 
     run = _Run()
     vault = Path(tempfile.mkdtemp(prefix="kroma-smoke-")) / "venomvault"
@@ -209,15 +211,16 @@ def run_smoke_test(app, report: Path, linger: float = 0.0) -> int:
     engine_box: list = []
 
     run.stage("imports", _check_imports)
+    # Before there is a window: Quilt has one current theme in a process, so a
+    # second engine takes it from Nocturne's and leaves none when it goes.
+    run.stage("quilt", lambda: _check_quilt(app))
     if run.stage("vault", lambda: _open_vault(vault)):
         if run.stage("registry", lambda: _build_registry(registry_box)):
             registry = registry_box[0]
             run.stage("qml_types", lambda: _register_types(registry))
             run.stage("gui", lambda: _load(app, registry, warnings, engine_box))
             engine = engine_box[0] if engine_box else None
-            if getattr(sys, "frozen", False) or runtime_root().exists():
-                run.stage("quilt", lambda: _check_quilt(app, engine))
-                run.stage("quilt_theme", lambda: _check_quilt_theme(app, engine))
+            run.stage("quilt_theme", lambda: _check_quilt_theme(app, engine))
     run.stage("updates", lambda: _update_facts(run))
 
     if engine is not None:
@@ -347,35 +350,49 @@ def _app_version() -> str:
     return APP_VERSION
 
 
-def _check_quilt(app, engine):
-    """Load the probe with the same providers and import order as the GUI."""
+@contextmanager
+def _warnings_from(engine) -> Iterator[list[str]]:
+    """Collect the QML warnings *engine* gives during the block."""
+    found: list[str] = []
+
+    def collect(messages):
+        found.extend(message.toString() for message in messages)
+
+    engine.warnings.connect(collect)
+    try:
+        yield found
+    finally:
+        engine.warnings.disconnect(collect)
+
+
+def _check_quilt(app):
+    """Load the probe the way the GUI is loaded, but without the GUI."""
     from PySide6.QtCore import QFile
+    from PySide6.QtQml import QQmlApplicationEngine
     from app.gui.nocturne import application_root
     from app.main import _load_qml
 
     path = application_root() / "packaging" / "quilt" / "probe" / "main.qml"
-    if engine is None:
-        raise RuntimeError("Application engine unavailable")
-    errors = []
-    engine.warnings.connect(lambda messages: errors.extend(m.toString() for m in messages))
-    if not _load_qml(engine, path.parent, path):
-        raise RuntimeError(f"Quilt import failed at {path}: {errors}")
-    window = engine.rootObjects()[-1]
-    try:
-        _draw(app, window)
-        if not QFile.exists(":/qt/qml/Quilt/Style/native/shaders/box.frag.qsb"):
-            raise RuntimeError("Missing Quilt.Style shader resource")
-        window.check()
-        app.processEvents()
-        saved = window.property("result")
-        if errors or not saved:
-            raise RuntimeError(f"Quilt theme, close or restore failed: {errors}")
-        layout = json.loads(saved)
-        if [stack["tabs"] for stack in layout["main"]["row"]] != [["nav"], ["main"], ["details"]]:
-            raise RuntimeError(f"Unexpected Quilt layout: {layout}")
-        return layout
-    finally:
-        window.close()
+    engine = QQmlApplicationEngine()
+    with _warnings_from(engine) as errors:
+        if not _load_qml(engine, path.parent, path):
+            raise RuntimeError(f"Quilt import failed at {path}: {errors}")
+        window = engine.rootObjects()[0]
+        try:
+            _draw(app, window)
+            if not QFile.exists(":/qt/qml/Quilt/Style/native/shaders/box.frag.qsb"):
+                raise RuntimeError("Missing Quilt.Style shader resource")
+            window.check()
+            app.processEvents()
+            saved = window.property("result")
+            if errors or not saved:
+                raise RuntimeError(f"Quilt theme, close or restore failed: {errors}")
+            layout = json.loads(saved)
+            if [stack["tabs"] for stack in layout["main"]["row"]] != [["nav"], ["main"], ["details"]]:
+                raise RuntimeError(f"Unexpected Quilt layout: {layout}")
+            return layout
+        finally:
+            window.close()
 
 
 def _check_quilt_theme(app, engine):
@@ -386,18 +403,17 @@ def _check_quilt_theme(app, engine):
 
     if engine is None:
         raise RuntimeError("Application engine unavailable")
-    errors = []
-    engine.warnings.connect(lambda messages: errors.extend(m.toString() for m in messages))
-    if not _load_qml(engine, gui_root(), gui_root() / PREVIEW_ENTRY):
-        raise RuntimeError(f"The Quilt preview failed to load: {errors}")
-    window = engine.rootObjects()[-1]
-    try:
-        _draw(app, window)
-        if errors or not window.property("themed"):
-            raise RuntimeError(f"Quilt is not drawing in Nocturne's theme: {errors}")
-        return {"entry": PREVIEW_ENTRY}
-    finally:
-        window.close()
+    with _warnings_from(engine) as errors:
+        if not _load_qml(engine, gui_root(), gui_root() / PREVIEW_ENTRY):
+            raise RuntimeError(f"The Quilt preview failed to load: {errors}")
+        window = engine.rootObjects()[-1]
+        try:
+            _draw(app, window)
+            if errors or not window.property("themed"):
+                raise RuntimeError(f"Quilt is not drawing in Nocturne's theme: {errors}")
+            return {"entry": PREVIEW_ENTRY}
+        finally:
+            window.close()
 
 
 def _draw(app, window):

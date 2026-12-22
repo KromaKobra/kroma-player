@@ -8,6 +8,9 @@ Window {
     width: 900
     height: 480
     visible: true
+    // The probe's own theme, set the way an application sets one: check() looks
+    // for its accent on the button.
+    Component.onCompleted: S.Theme.spec = spec
 
     P.Parameter { id: caption; name: "Probe" }
     S.ThemeSpec {
@@ -23,8 +26,6 @@ Window {
 
     DockArea {
         id: dock
-        // This probe shares an engine with the active GUI. Keep its theme local.
-        S.ThemeScope.spec: spec
         anchors.fill: parent
         DockPanel {
             panelId: "main"

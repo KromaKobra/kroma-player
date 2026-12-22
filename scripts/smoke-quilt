@@ -20,6 +20,10 @@ if package:
     copies = {file.resolve() for file in package.rglob(core)}
     if len(copies) != 1 or "PySide6" not in next(iter(copies)).parts:
         sys.exit(f"Expected one PySide6 Qt runtime, found {copies}")
+    # Bundles older checkouts left in gui/ and build/quilt-runtime.
+    stale = [str(file) for file in package.rglob("*") if file.name.endswith((".kpi", ".kpi.json"))]
+    if stale:
+        sys.exit(f"The package has interface bundles in it: {stale}")
     command = [package / ("kroma-player.exe" if windows else "kroma-player")]
 else:
     command = [sys.executable, Path(__file__).resolve().parents[1] / "run.py"]

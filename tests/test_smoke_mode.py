@@ -88,13 +88,12 @@ def test_the_whole_application_starts_and_reports(qt_app, tmp_path):
     assert not failures, "\n\n".join(failures)
     assert code == 0
     assert document["ok"] is True
-    from app.gui.quilt import runtime_root
-    quilt = ["quilt", "quilt_theme"] if runtime_root().exists() else []
     assert [stage["name"] for stage in document["stages"]] == [
-        "imports", "vault", "registry", "qml_types", "gui", *quilt, "updates", "shutdown",
+        "imports", "quilt", "vault", "registry", "qml_types", "gui", "quilt_theme", "updates", "shutdown",
     ]
+    assert document["qml_warnings"] == []
 
-    vault_stage = document["stages"][1]["detail"]
+    vault_stage = document["stages"][2]["detail"]
     assert vault_stage["snapshots"], "the upgrade path really ran"
 
     assert document["install_kind"] == "source"
@@ -104,6 +103,18 @@ def test_the_whole_application_starts_and_reports(qt_app, tmp_path):
 
     assert get_vault_path() == configured_before, "the user's vault setting is untouched"
     assert not Path(document["vault"]).exists(), "the throwaway vault is cleaned up"
+
+
+def test_the_quilt_probe_stands_apart_from_the_interface(qt_app, tmp_path, monkeypatch):
+    """So a report tells a broken Quilt from a broken Nocturne."""
+    from app.gui import nocturne
+
+    monkeypatch.setattr(nocturne, "gui_root", lambda: tmp_path / "no interface")
+    assert smoke._check_quilt(qt_app)["main"]
+
+    monkeypatch.setattr(nocturne, "application_root", lambda: tmp_path)
+    with pytest.raises(RuntimeError, match="probe.*main.qml"):
+        smoke._check_quilt(qt_app)
 
 
 def test_a_failing_stage_fails_the_run_and_says_which(qt_app, tmp_path, monkeypatch):

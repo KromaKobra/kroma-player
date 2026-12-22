@@ -1,5 +1,5 @@
 name: Install and check Quilt
-description: Install the pinned Quilt release's prebuilt modules and load the compiled probe with the PySide6 runtime
+description: Install the pinned Quilt release's prebuilt modules and load the application and the Quilt probe with them
 runs:
   using: composite
   steps:

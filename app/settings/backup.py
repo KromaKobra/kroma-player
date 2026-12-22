@@ -2,9 +2,8 @@
 
 Same reasoning as :mod:`app.settings.export`: where you last backed up to, and
 which parts of the vault you include, are machine configuration rather than
-presentation, and a GUI that stored them would lose them the moment the user
-switched interfaces. Re-picking an external drive on every sync would be a
-small, permanent irritation.
+presentation. Re-picking an external drive on every sync would be a small,
+permanent irritation.
 
 One thing is deliberately *not* here: whether to delete files the library no
 longer has. That is the only irreversible action in the feature, so it is
@@ -19,14 +18,11 @@ from app.settings.store import SettingsStore
 DIRECTORY_KEY = "backup_directory"
 TRACKS_KEY = "backup_tracks"
 BACKING_KEY = "backup_backing"
-GUIS_KEY = "backup_guis"
 
 DEFAULT_DIRECTORY = ""
 
-# Tracks and the interfaces are on by default: they are the library and the way
-# it looks, and both are small trouble to copy.
+# Tracks are on by default: they are the library.
 DEFAULT_TRACKS = True
-DEFAULT_GUIS = True
 
 # Instrumentals are on because getting one back means finding, fetching or
 # making it all over again, and the user who has any has already decided they
@@ -87,14 +83,6 @@ class BackupSettings:
     @backing.setter
     def backing(self, value: bool) -> None:
         self._set_flag(BACKING_KEY, value, DEFAULT_BACKING)
-
-    @property
-    def guis(self) -> bool:
-        return self._flag(GUIS_KEY, DEFAULT_GUIS)
-
-    @guis.setter
-    def guis(self, value: bool) -> None:
-        self._set_flag(GUIS_KEY, value, DEFAULT_GUIS)
 
     @property
     def history(self) -> bool:

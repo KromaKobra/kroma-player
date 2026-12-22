@@ -1,7 +1,0 @@
-{
-  "name": "probe",
-  "title": "Quilt integration probe",
-  "version": "1.0.0",
-  "api_version": 18,
-  "entry": "main.qml"
-}

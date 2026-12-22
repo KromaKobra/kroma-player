@@ -97,7 +97,6 @@ def apply_plan(
     manifest.options = {
         "tracks": plan.options.tracks,
         "backing": plan.options.backing,
-        "guis": plan.options.guis,
         "history": plan.options.history,
     }
 
