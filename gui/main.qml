@@ -9,6 +9,7 @@ import "components/controls"
 import "components/dialogs"
 import "components/playback"
 import "components/shell"
+import "components/tracks"
 
 // Nocturne — the official interface for Kroma Player.
 //
@@ -281,6 +282,8 @@ C.ApplicationWindow {
         property: "active"
         value: nav.moving || shell.moving
     }
+
+    CarriedTracks { }
 
     // ---------------------------------------------------------------- player
 

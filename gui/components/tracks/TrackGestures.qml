@@ -1,16 +1,20 @@
 import QtQuick
+import App
 
-// What dragging on the rows of a TrackTable does. One handler for the whole table: the
-// list can scroll any distance during a drag, and a handler in a row would go with its row.
+// What dragging on the tracks of a TrackTable does. One handler for the whole table: the
+// view can scroll any distance during a drag, and a handler in a row would go with its row.
 //
-// The way the hand goes first decides, once. Up or down sweeps over tracks to select them,
-// sideways does not. A row's number has a drag of its own, and a finger scrolls.
+// The way the hand goes first decides, once. Up or down sweeps over rows to select them.
+// Sideways picks a track up, and a track that is selected is picked up any way, with the
+// others that are. So is a tile. A row's number has a drag of its own, and a finger scrolls.
 Item {
     id: root
     required property var table
-    required property ListView list         // which this lies over exactly
+    required property Flickable view        // which this lies over exactly
+    readonly property bool tiles: table.gridMode
 
-    // "" | "sweep" | "none". The last is a drag that does nothing more until it is let go.
+    // "" | "sweep" | "carry" | "none". The last is a drag that does nothing more until it is
+    // let go.
     property string mode: ""
     property real handY: 0
     // The edge the drag began near, -1 above and 1 below, until it has left it or gone
@@ -18,50 +22,72 @@ Item {
     property int startEdge: 0
 
     property int _pressed: -1               // the row, or the last one from below it
+    property bool _onTrack: false
     property real _pressY: 0
 
-    // Escape. The button is still down.
+    // Escape, and whatever else ends it before the hand does. The button is still down.
     function cancel() {
+        if (mode === "carry") TrackDrag.cancel()
         if (mode !== "") mode = "none"
         table.sweep = null
     }
     // The rows are about to change. What was swept is about the tracks that are there now.
+    // What is carried is known by more than its row, and stays in the hand.
     function settle() {
         if (mode !== "sweep") return
         table.finishSweep()
         mode = "none"
     }
+    onVisibleChanged: if (!visible) cancel()
+    Component.onDestruction: if (mode === "carry") TrackDrag.cancel()
 
-    // Only the rows, and the space below them. Whatever else is in the list keeps its own.
+    // Only the tracks, and the space below them. Whatever else is in the view keeps its own.
     containmentMask: QtObject {
-        function contains(point: point): bool { return root._startsAt(point.y) >= 0 }
+        function contains(point: point): bool { return root._startsAt(point.x, point.y) >= 0 }
     }
-    function _startsAt(y) {
-        if (y < 0 || y >= height || y < table.rowsTop) return -1
-        const row = table.rowAt(y)
-        if (row >= 0) return row
-        const at = y + list.contentY
-        const end = list.count * table.rowHeight + table.gapSpace
-        const footer = list.footerItem ? table.footerY - table.gapSpace + list.footerItem.height : end
-        return at >= Math.max(end, footer) ? list.count - 1 : -1
+    function _trackAt(x, y) {
+        return tiles ? view.indexAt(x + view.contentX, y + view.contentY) : table.rowAt(y)
+    }
+    function _startsAt(x, y) {
+        if (y < 0 || y >= height || y < table.rowsTop && !tiles) return -1
+        const row = _trackAt(x, y)
+        if (row >= 0 || tiles) return row
+        const at = y + view.contentY
+        const end = view.count * table.rowHeight + table.gapSpace
+        const footer = view.footerItem ? table.footerY - table.gapSpace + view.footerItem.height : end
+        return at >= Math.max(end, footer) ? view.count - 1 : -1
     }
 
-    function _press(y) {
-        list.cancelFlick()                  // or the row that was pressed is gone by now
-        _pressed = _startsAt(y)
-        _pressY = y
-        startEdge = y < table.rowHeight ? -1 : y > height - table.rowHeight ? 1 : 0
+    function _press(at) {
+        view.cancelFlick()                  // or the row that was pressed is gone by now
+        _pressed = _startsAt(at.x, at.y)
+        _onTrack = _trackAt(at.x, at.y) >= 0
+        _pressY = at.y
+        startEdge = at.y < table.rowHeight ? -1 : at.y > height - table.rowHeight ? 1 : 0
     }
     function _begin() {
         const from = hand.centroid.scenePressPosition, to = hand.centroid.scenePosition
         const sideways = Math.abs(to.x - from.x) >= Math.abs(to.y - from.y)
-        mode = sideways || _pressed < 0 ? "none" : "sweep"
-        if (mode !== "sweep") return
-        table.startSweep(_pressed, hand.centroid.modifiers & Qt.ControlModifier)
-        handY = hand.centroid.position.y
+        const adds = hand.centroid.modifiers & Qt.ControlModifier
+        const carries = _onTrack && (tiles || sideways || !adds && table.isSelected(_pressed))
+        const what = carries ? table.carryFrom(_pressed) : null
+        mode = what ? "carry" : tiles || sideways || _pressed < 0 ? "none" : "sweep"
+        if (mode === "none") return
+        table.takeHold()
+        if (mode === "carry") {
+            TrackDrag.pickUp(what, from)
+        } else {
+            table.startSweep(_pressed, adds)
+        }
         _follow()
     }
     function _follow() {
+        if (mode === "carry") TrackDrag.point = hand.centroid.scenePosition
+        if (mode !== "sweep") return
+        handY = hand.centroid.position.y
+        _sweep()
+    }
+    function _sweep() {
         if (mode !== "sweep") return
         if (startEdge < 0 && (handY < _pressY || handY >= table.rowHeight)
                 || startEdge > 0 && (handY > _pressY || handY <= height - table.rowHeight))
@@ -74,30 +100,35 @@ Item {
         target: null
         acceptedDevices: PointerDevice.Mouse | PointerDevice.TouchPad
         acceptedButtons: Qt.LeftButton
-        onGrabChanged: (transition, point) => {
-            if (transition === PointerDevice.GrabPassive)
-                root._press(root.mapFromItem(null, point.scenePosition).y)
-        }
         onActiveChanged: {
             if (active) {
-                root._begin()
-                return
+                // It can end early, for another button, and begin again before this one is up.
+                if (root.mode === "") root._begin()
+            } else if (root.mode === "sweep") {
+                root.settle()
             }
-            if (root.mode === "sweep") root.table.finishSweep()
-            root.mode = ""
         }
-        onCentroidChanged: if (active) {
-            root.handY = centroid.position.y
-            root._follow()
+        onGrabChanged: (transition, point) => {
+            // It is over. Only a hand that lets go puts tracks down.
+            if (!active && root.mode === "carry") {
+                if (transition === PointerDevice.UngrabExclusive) TrackDrag.letGo()
+                else root.cancel()
+            }
+            if (transition === PointerDevice.GrabPassive)
+                root._press(root.mapFromItem(null, point.scenePosition))
+            else if (transition === PointerDevice.UngrabPassive && point.state === EventPoint.Released)
+                root.mode = ""
         }
+        onCanceled: root.cancel()
+        onCentroidChanged: if (active) root._follow()
     }
     Connections {
-        target: root.list
-        function onContentYChanged() { root._follow() }
+        target: root.view
+        function onContentYChanged() { root._sweep() }
     }
     Shortcut {
         sequence: "Escape"
-        enabled: root.mode === "sweep"
+        enabled: root.mode === "sweep" || root.mode === "carry"
         onActivated: root.cancel()
     }
 }

@@ -6,6 +6,7 @@ singleton Session 1.0 Session.qml
 
 singleton Fmt   1.0 Fmt.qml
 singleton TrackSelection 1.0 TrackSelection.qml
+singleton TrackDrag 1.0 TrackDrag.qml
 singleton BrowsePanels 1.0 BrowsePanels.qml
 singleton Clipboard 1.0 Clipboard.qml
 singleton LiveResize 1.0 LiveResize.qml

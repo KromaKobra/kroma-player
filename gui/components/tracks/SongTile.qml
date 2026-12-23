@@ -22,6 +22,11 @@ LibraryCard {
     artworkHash: String(coverHash || "")
     playable: Number(trackId) > 0
     playing: Number(trackId) > 0 && Number(trackId) === playerVM.current_track_id
+    opacity: table.presence(uid)
+    Behavior on opacity {
+        enabled: !cell.pooled
+        NumberAnimation { duration: cell.theme.motion.duration }
+    }
     onActivated: table.activateRow(uid, index, Number(trackId))
     onPlayRequested: table.playRow(index, Number(trackId))
     onContextRequested: table.openTrackMenu(uid, Number(trackId), index, String(title || ""))

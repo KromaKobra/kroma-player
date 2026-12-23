@@ -119,7 +119,7 @@ FocusScope {
             focused: root.activeFocus && !root.mouseFocus
         }
     }
-    HoverHandler { id: entryHover }
+    HoverHandler { id: entryHover; enabled: !TrackDrag.carried }
     MouseArea {
         id: mouse
         anchors.fill: parent

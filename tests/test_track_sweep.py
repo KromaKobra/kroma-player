@@ -188,7 +188,8 @@ def test_the_model_is_told_once(swept, table):  # noqa: F811
     hand.move(hand.middle(4))
     hand.scroll(4000 * ROW)
     hand.move(hand.at + QPointF(0, 3))
-    assert (writes, model.uid_reads, model.selected_rows_reads) == ([], 0, 0)
+    # Asked once, whether the track the drag began on is selected. That one is carried.
+    assert (writes, model.uid_reads, model.selected_rows_reads) == ([], 1, 0)
     hand.release()
     assert len(writes) == 1 and writes[0] > 3990
 
@@ -394,6 +395,8 @@ def test_sweeping_past_a_heading(lined_up):
 
     hand.drag(hand.middle(0), hand.middle(4))
     assert queue.vm.selectedRows() == [0, 1, 2, 3, 4]
+    # From a track that is selected they would be picked up.
+    queue.vm.clearSelection()
     heading = hand.middle(3) - QPointF(0, ROW / 2 + GAP / 2)
     hand.drag(hand.middle(1), heading)
     assert queue.vm.selectedRows() == [1, 2], "on a heading, from above"

@@ -1,6 +1,6 @@
 # Drag to select tracks, and to carry them
 
-> **Status: phases 1 and 2 are built (2026-12-22), on the branch `track-dragging`.** Phase 6 comes after the [windows plan](WINDOWS_PLAN.md) and uses parts that one makes. [What was tried](#what-was-tried) lists what throwaway tests showed.
+> **Status: phases 1 to 3 are built (2026-12-23), on the branch `track-dragging`.** Tracks can be picked up, but nothing takes them yet. Phase 6 comes after the [windows plan](WINDOWS_PLAN.md) and uses parts that one makes. [What was tried](#what-was-tried) lists what throwaway tests showed.
 
 Read this if you are changing what the mouse does on a track list, or how tracks get into the queue or a playlist.
 
@@ -36,7 +36,8 @@ Dragging on a track list scrolls it, which the wheel does already. Several track
 - **A drag is what it started as.** It is decided once, after 10 px. It counts as sideways when it has gone at least as far across as up or down.
 - Going back over rows deselects them again. Escape brings back the selection from before.
 - The wheel, the touchpad and the scroll bar scroll as before. So does a finger on a touch screen, which never selects or picks up.
-- Only tracks in the library can be picked up. Dragging a result of a source or an import candidate sideways does nothing. Sweeping over them works.
+- Only tracks in the library can be picked up. Dragging a result of a source or an import candidate sideways does nothing. Sweeping over them works, also from one that is selected.
+- Another mouse button ends a drag, as Escape does.
 
 ## Carrying
 
@@ -49,7 +50,7 @@ Dragging on a track list scrolls it, which the wheel does already. Several track
 ```
 
 - A tilted cover follows the pointer, as large as a row is high. Several tracks are a loose stack of up to three covers with the number of tracks on it.
-- The tracks picked up are dimmed where they came from.
+- The tracks picked up are dimmed where they came from. Nothing under the pointer lights up as it does without them.
 - Over a place that takes them, that place shows it: a line between two rows, or an outline around a pin, a card or an empty list. Anywhere else the cover fades to 60%, so it is clear that letting go does nothing.
 - The list under the pointer scrolls near its top and bottom, and with the wheel.
 - Escape, or letting go where nothing takes them, sends the cover back. Nothing has changed.
@@ -179,7 +180,7 @@ This plan was written before the windows plan was built.
 
 **Produces**
 
-- `TrackGestures { table; list }`, with `mode`: `""`, `"sweep"`, `"carry"` or `"none"`, and `cancel()`. A drag in `"none"` does nothing until release.
+- `TrackGestures { table; view }`, with `mode`: `""`, `"sweep"`, `"carry"` or `"none"`, and `cancel()`. A drag in `"none"` does nothing until release.
 - `TrackTable.rowAt(y)`: the row drawn at a `y` of the list, with the gaps of the queue counted in. -1 on a heading, above the first row and below the last.
 - `TrackTable.sweep`: `{ from, to, kept }` in rows, or null. `kept` has the rows that were selected before, with Ctrl.
 - `LibrarySelection.selectRows(from, to, adds)`: one write. `from` becomes the anchor for a later Shift-click.
@@ -207,7 +208,7 @@ This plan was written before the windows plan was built.
   - `test_wheel_and_finger_scroll`: a finger moves the list and selects nothing.
   - Review focus 1 and 2: `test_the_queue_moves_on_during_a_sweep` keeps the tracks and not the rows, and `test_a_drag_right_after_the_wheel`.
 - [x] See them fail, implement, and run them with `tests/test_track_selection_qml.py tests/test_queue_dismiss.py tests/test_queue_panel.py tests/test_native_scrolling.py tests/test_scrollbar_priority.py tests/test_delegate_reuse.py tests/test_column_resize.py tests/test_quilt_browse_panels.py`.
-- [ ] **You try it** in Songs and in the queue.
+- [x] **You try it** in Songs and in the queue.
 
 ## Phase 2: Adding at a row
 
@@ -242,14 +243,14 @@ Nothing to see. No QML changes.
 
 ## Phase 3: Pick up
 
-**Files:** create `CarriedTracks.qml`. Change `TrackGestures.qml`, `TrackDrag.qml`, `gui/components/tracks/TrackTable.qml`, `gui/components/library/LibraryCard.qml`, `gui/components/tracks/SongTile.qml`, `gui/main.qml` and `PanelWindow` from the windows plan. Tests in a new `test_track_carry.py`, with the `live` fixture of `tests/test_panels.py`.
+**Files:** create `CarriedTracks.qml` and `TrackDrag.qml`. Change `TrackGestures.qml`, `gui/components/tracks/TrackTable.qml`, `gui/components/library/LibraryCard.qml`, `gui/components/tracks/SongTile.qml` and `gui/main.qml`. Tests in a new `test_track_carry.py`, with the `live` fixture of `tests/test_panels.py`.
 
 **Produces**
 
-- `TrackDrag.carried`: null, or `{ table, uids, trackIds, entries, covers }`. `trackIds` and `entries` are in the order of the list, and `entries` come from `TrackTable.entriesFor`. `covers` has up to three hashes, the track under the hand first. A row without an object gives an empty one.
-- `TrackDrag.point`: the pointer, in the window it started in. `TrackDrag` also gets a function `letGo`, which drops and returns whether a place took them.
+- `TrackDrag.carried`: null, or `{ table, uids, trackIds, entries, covers }`. `trackIds` and `entries` are in the order of the list, and `entries` come from `TrackTable.entriesFor`. `covers` has up to three of `{ hash, title }`, the track under the hand first and then those nearest to it. A row without an object gives an empty one.
+- `TrackDrag.point`: the pointer, in the window it started in. `pickUp(what, at)` begins, `cancel()` ends without dropping, and `letGo()` drops and returns whether a place took them. `TrackDrag.covers` is the `CarriedTracks` of that window, which has the drop.
 - `TrackTable.carryFrom(row)`: what a drag from that row would carry, or null when none of it is in the library.
-- `CarriedTracks`, a child of the window's `contentItem` with `z: 1000`. It has the `Drag` attached, with `Qt.CopyAction`.
+- `CarriedTracks`, a child of the window's `contentItem` with `z: 1000`. It has the `Drag` attached, with `Qt.CopyAction`. It needs nothing set, so that phase 6 can put one in every window.
 
 | Look | Value |
 | --- | --- |
@@ -262,7 +263,13 @@ Nothing to see. No QML changes.
 | Dropped | Shrinks into the place, `motion.durationFast` |
 | Sent back | Glides to where it was picked up, `motion.duration` |
 
-- [ ] Write the failing tests:
+**How**
+
+- Letting go and losing the pointer both make the `DragHandler` inactive. Only `UngrabExclusive` after that is a hand letting go. Another button ends a drag without it, and a handler that is hidden says nothing at all.
+- After such an end the button can still be down, and Qt would begin again. Nothing starts until it is up.
+- The covers are one layer, or they would be seen through each other while they are faint.
+
+- [x] Write the failing tests:
   - `test_sideways_picks_up_one_track`, to the left and to the right. The selection stays.
   - `test_a_selected_track_brings_the_others`, in every direction, in the order of the list.
   - `test_ctrl_up_and_down_selects_from_a_selected_track_too`.
@@ -273,8 +280,8 @@ Nothing to see. No QML changes.
   - `test_a_tile_is_picked_up_in_every_direction`, and a click and a double click on a tile are as before.
   - `test_escape_and_letting_go_change_nothing`: queue, playlist and selection are the same, and no row is dim.
   - Review focus 3: `test_the_list_goes_away_during_a_drag`, for a closed panel, another page and a deleted track.
-- [ ] See them fail, implement, and run them with the tests of phase 1, `tests/test_grid_selection_qml.py` and `tests/test_grid_reflow.py`.
-- [ ] Look at it: one track, two and forty, light and dark.
+- [x] See them fail, implement, and run them with the tests of phase 1, `tests/test_grid_selection_qml.py` and `tests/test_grid_reflow.py`.
+- [x] Look at it: one track, two and twelve, light and dark, with artwork and without.
 - [ ] **You try it.** Is it easy to pick up when you mean to, and to select when you mean to?
 
 ## Phase 4: Drop in the queue or a playlist
@@ -292,6 +299,7 @@ Nothing to see. No QML changes.
 
 **How**
 
+- `queueVM.insertEntriesAt` leaves out tracks that have gone from the library while they were carried. The playlist's does already.
 - Same list means both are the queue, or both have the same playlist as `sourceId`, so a playlist open twice counts too. Then it is `moveRows`, with rows looked up from the uids at that moment and `to` less the moved rows above it. Otherwise it is `insertEntriesAt`.
 - The line is 2 px in the accent colour, from margin to margin, over the rows. An empty list gets the outline of `TrackDrop` instead.
 - The empty playlist says *This playlist is empty — drag tracks here, or right-click one to add it*.

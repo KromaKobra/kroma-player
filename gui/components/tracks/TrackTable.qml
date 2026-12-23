@@ -584,8 +584,6 @@ Item {
     }
 
     function startSweep(row, adds) {
-        revealScroll.stop()
-        deselectTimer.stop()
         sweep = { from: row, to: row, kept: adds ? new Set(selectedRows()) : null }
     }
     // Off the rows it is the nearest one, and on a heading the last one before it.
@@ -610,7 +608,40 @@ Item {
         return has(index) ? 1 | (has(index - 1) ? 2 : 0) | (has(index + 1) ? 4 : 0) : 0
     }
 
-    // The rows a drag starting on `row` carries: the whole selection when `row`
+    // -------------------------------------------------------------- carrying
+    //
+    // Dragging sideways picks tracks up, to be put down in the queue or a playlist. The
+    // list itself does nothing but dim them. See TrackDrag, which has them.
+
+    // A hand has begun to sweep or to carry. What was about to happen here no longer is.
+    function takeHold() {
+        revealScroll.stop()
+        deselectTimer.stop()
+    }
+    function isSelected(row) { return selectedIds.has(listVM.uidAt(row)) }
+
+    // What a drag from *row* picks up, in the order of the list: the selection if that row
+    // is in it. Only what is in the library, and null when nothing is.
+    function carryFrom(row) {
+        const rows = (isSelected(row) ? selectedRows() : [row]).filter(at => listVM.trackIdAt(at) > 0)
+        if (rows.length === 0) return null
+        const ids = rows.map(at => listVM.trackIdAt(at))
+        // The one in the hand and those nearest to it, which are likely to be on screen. A
+        // row that is not has nothing to read these from.
+        const near = rows.slice().sort((a, b) => Math.abs(a - row) - Math.abs(b - row)).slice(0, 3)
+        return {
+            table: root, uids: rows.map(at => listVM.uidAt(at)), trackIds: ids, entries: entriesFor(ids),
+            covers: near.map(at => {
+                const drawn = (gridMode ? songGrid : list).itemAtIndex(at)
+                return { hash: String(drawn?.coverHash || ""), title: String(drawn?.title || "") }
+            })
+        }
+    }
+    readonly property var _carried: TrackDrag.carried?.table === root ? new Set(TrackDrag.carried.uids) : null
+    // How faint a track is drawn while it is in the hand.
+    function presence(uid) { return _carried?.has(uid) ? 0.45 : 1 }
+
+    // The rows a drag by the number of `row` moves: the whole selection when `row`
     // is part of a multi-row one, otherwise just `row`. The playing track is
     // filtered out, so selecting everything and dragging moves what it can
     // rather than refusing.
@@ -2218,10 +2249,17 @@ Item {
                 // race — see `_springX`.
                 transform: Translate { x: rowItem.cardShift }
 
+                opacity: root.presence(rowItem.uid)
+                Behavior on opacity {
+                    enabled: !rowItem._settling
+                    NumberAnimation { duration: theme.motion.duration }
+                }
+
                 // Hover is tracked by a handler on the card itself, not by rowMouse:
                 // it has to stay true while the pointer is over one of the row's
                 // buttons, and a sibling MouseArea would report a leave there.
-                HoverHandler { id: rowHover }
+                // Not while tracks are carried over it: they do not go to a row.
+                HoverHandler { id: rowHover; enabled: !TrackDrag.carried }
 
                 // ------------------------------------------------------ backdrop
 
@@ -2917,6 +2955,7 @@ Item {
 
             // Left accent bar on the playing row.
             Rectangle {
+                opacity: rowCard.opacity
                 anchors.left: rowCard.left
                 anchors.verticalCenter: parent.verticalCenter
                 width: 3
@@ -2944,6 +2983,8 @@ Item {
             tileSize: root.tileSize
             model: root.gridMode ? root.listVM : null
             visible: root.gridMode
+            // As in the list. A tile is picked up any way it is dragged.
+            acceptedButtons: Qt.NoButton
             onViewportChanged: if (root.gridMode && root.songGrid) root._pushVisibleRange()
         }
     }
@@ -2951,11 +2992,10 @@ Item {
     TrackGestures {
         id: gestures
         table: root
-        list: list
-        anchors.fill: list
+        view: root.gridMode && root.songGrid ? root.songGrid : list
+        anchors.fill: root.gridMode ? songGridLoader : list
         // Under the rows, which take their clicks first. Over them it would lose them.
         z: -1
-        visible: !root.gridMode
     }
 
     // ---------------------------------------------------------- column header
