@@ -8,6 +8,7 @@ import "PlayerLayout.js" as PlayerLayout
 // The player panel: what is playing, the seek bar and the buttons under it, and
 // the volume. PlayerLayout.js says where each of them goes in the layout chosen
 // in settings, so a layout is a set of positions and nothing here is drawn twice.
+// It also makes a change of layout a move from one set of positions to another.
 S.Part {
     id: root
     objectName: "playerPanel"
@@ -15,6 +16,7 @@ S.Part {
     kind: S.Part.Panel
     S.ThemeScope.spec: Appearance.player
     theme: S.ThemeScope.instance
+    showFace: false         // It has a part of its own, below.
 
     signal artworkClicked()
 
@@ -25,21 +27,57 @@ S.Part {
 
     property string layout: Appearance.playerLayout
     property bool compact: Appearance.playerCompact
-    readonly property var spot: PlayerLayout.place(layout, compact, width, _arc, spilled)
+    // By the setting. By what this song has, the panel would change with the songs.
+    readonly property bool slim: Appearance.playerSeekBar === "straight"
 
     // In the colours of the cover, which then fills the left end of the panel too.
     readonly property bool coloured: Appearance.playerIsColoured
     readonly property bool spilled: coloured && PlayerLayout.spills(layout, width)
 
-    implicitHeight: spot.height
+    // Where everything is: on its way from where it was when one of these changed. The
+    // window's width is not one of them, so nothing lags behind when it is resized.
+    readonly property var spot: PlayerLayout.between(_trip.from ?? _goal, _goal, (_way - _trip.start) / (_trip.end - _trip.start))
+    readonly property var _choice: ({ layout: layout, compact: compact, spilled: spilled, slim: slim })
+    readonly property var _goal: PlayerLayout.place(_trip.to.layout, _trip.to.compact, width, _arc, _trip.to.spilled, _trip.to.slim)
 
-    // The arc moves to its new height. The panel itself changes at once, so the pages
-    // above it are laid out one time and not on every frame.
+    // The way to `to` is `_way` between `start` and `end`. One value for all of it, so
+    // that nothing is ever drawn with half of a change.
+    property var _trip: ({ from: null, to: _choice, start: -1, end: 0 })
+    property real _way: 0
+    property bool _ready: false
+    on_ChoiceChanged: {
+        if (!_ready)
+            return
+        move.stop()
+        _trip = { from: spot, to: _choice, start: _way, end: _way + 1 }
+        move.to = _trip.end
+        move.start()
+    }
+    NumberAnimation {
+        id: move
+        target: root
+        property: "_way"
+        duration: root.theme.motion.durationSlow
+        easing.type: root.theme.motion.easing
+    }
+    Component.onCompleted: {
+        _trip = _trip       // Until here it follows _choice.
+        _ready = true
+    }
+
+    implicitHeight: spot.height
+    // Without the way there, for what should change once.
+    readonly property real restingHeight: _goal.height
+
+    // The arc has a way of its own, because its slider can be dragged.
     property real _arc: Appearance.playerArc ? Appearance.playerArcAmount / 100 : 0
     Behavior on _arc {
         enabled: root.layout === "deck"
         NumberAnimation { duration: theme.motion.durationLayout; easing.type: theme.motion.easing }
     }
+
+    // How large the icon on a flat or raised button is.
+    function _glyph(size: real): real { return Math.min(18, 1 + size / 2) }
 
     // A drag on the seek bar belongs to the song it began in. A song that starts over
     // is another one here, and one whose details are saved is not.
@@ -66,6 +104,15 @@ S.Part {
         acceptedButtons: Qt.LeftButton | Qt.RightButton | Qt.MiddleButton
     }
 
+    // The panel's face, always in the window's colours: the cover's fade in over it.
+    S.Part {
+        anchors.fill: parent
+        name: "playerFace"
+        kind: S.Part.Panel
+        S.ThemeScope.spec: Appearance.shell
+        theme: S.ThemeScope.instance
+    }
+
     PlayerBackdrop {
         objectName: "playerBackdrop"
         anchors.fill: parent
@@ -85,7 +132,9 @@ S.Part {
 
     CoverArt {
         objectName: "playerCover"
-        visible: !root.spilled
+        opacity: root.spilled ? 0 : 1
+        visible: opacity > 0
+        Behavior on opacity { NumberAnimation { duration: theme.motion.durationSlow } }
         x: root.spot.cover[0]
         y: root.spot.cover[1]
         width: root.spot.cover[2]
@@ -134,7 +183,8 @@ S.Part {
 
     Item {
         objectName: "playerText"
-        visible: width > 0
+        opacity: root.spot.text[4]
+        visible: opacity > 0
         x: root.spot.text[0]
         y: root.spot.text[1]
         width: root.spot.text[2]
@@ -188,7 +238,7 @@ S.Part {
         rise: root.spot.seek.rise
         amp: root.spot.seek.amp
         hang: root.spot.seek.hang
-        walled: root.layout === "edge"
+        wall: root.spot.seek.wall
         look: Appearance.playerSeekBar
         playing: playerVM.is_playing
         levels: loudnessVM.levels
@@ -198,13 +248,15 @@ S.Part {
         onSeeked: function (seconds) { playerVM.seek(seconds) }
     }
 
+    // At the left end of its box, or the right end, or on its way from one to the other.
     component Time: C.Label {
         required property var box
-        x: box[0]
+        required property real across
+        x: box[0] + Math.floor((box[2] - width) * across)
         y: box[1]
-        width: box[2]
         height: box[3]
-        visible: width > 0
+        opacity: box[4]
+        visible: opacity > 0
         verticalAlignment: Text.AlignVCenter
         textStyle: "fine"
         font.features: ({ "tnum": 1 })
@@ -214,14 +266,14 @@ S.Part {
     Time {
         objectName: "elapsedTime"
         box: root.spot.elapsed
-        horizontalAlignment: root.spot.seek.beside ? Text.AlignRight : Text.AlignLeft
+        across: root.spot.seek.beside
         text: Fmt.duration(seekBar.shownPosition)
         color: theme.palette.textSecondary
     }
     Time {
         objectName: "songLength"
         box: root.spot.length
-        horizontalAlignment: root.spot.seek.beside ? Text.AlignLeft : Text.AlignRight
+        across: 1 - root.spot.seek.beside
         text: Fmt.duration(playerVM.duration)
         color: theme.palette.textTertiary
     }
@@ -239,7 +291,8 @@ S.Part {
         y: box[1]
         width: box[2]
         height: box[3]
-        visible: width > 0
+        opacity: (enabled ? 1 : 0.5) * box[4]
+        visible: box[4] > 0
         styleName: "transportButton"
         focusPolicy: Qt.TabFocus
         contentItem: Item {
@@ -247,7 +300,7 @@ S.Part {
             S.Icon {
                 theme: button.theme
                 anchors.centerIn: parent
-                size: root.compact ? 16 : 18
+                size: root._glyph(button.width)
                 name: button.iconName
                 color: button.background.ink
             }
@@ -278,7 +331,7 @@ S.Part {
             visible: mode.checked
             anchors.horizontalCenter: parent.horizontalCenter
             anchors.bottom: parent.bottom
-            anchors.bottomMargin: root.compact ? 1 : 2
+            anchors.bottomMargin: root._glyph(mode.width) / 2 - 7
             width: 4
             height: 4
             radius: 2
@@ -345,7 +398,7 @@ S.Part {
     TransportButton {
         objectName: "favoriteButton"
         box: root.spot.heart
-        visible: width > 0 && playerVM.has_current_track
+        visible: box[4] > 0 && playerVM.has_current_track
         checked: feedbackVM.currentFavorite
         iconName: checked ? "heart-filled" : "heart"
         tip: checked ? "Remove from favorites" : "Add to favorites"
@@ -392,13 +445,15 @@ S.Part {
     VolumeControl {
         readonly property var mute: root.spot.mute
         readonly property var slider: root.spot.volume
-        visible: mute[2] > 0
+        opacity: mute[4]
+        visible: opacity > 0
         x: mute[0]
         y: mute[1]
         height: mute[3]
         buttonSize: mute[2]
         spacing: slider[0] - mute[0] - mute[2]
         sliderWidth: slider[2]
+        sliderOpacity: slider[4]
         volume: playerVM.volume
         onVolumeRequested: function (v) { playerVM.set_volume(v) }
     }

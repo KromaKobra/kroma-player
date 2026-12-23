@@ -4,8 +4,8 @@ import QtQuick.Shapes
 import Quilt.Style as S
 
 // The player's background in the colours of a cover, with the cover itself at the
-// left end, fading out under the title. Colours and cover change to the next
-// song's over a moment.
+// left end, fading out under the title. It fades in and out, and its colours and
+// cover change to the next song's over a moment.
 Item {
     id: root
     readonly property S.ThemeInstance theme: S.ThemeScope.instance
@@ -14,13 +14,10 @@ Item {
     property string hash: ""        // the cover's
     readonly property bool shown: !!colors.mid
 
-    visible: shown
+    visible: opacity > 0
     clip: true
     opacity: shown ? 1 : 0
-    Behavior on opacity {
-        enabled: root.shown
-        NumberAnimation { duration: root.theme.motion.durationSlow }
-    }
+    Behavior on opacity { NumberAnimation { duration: root.theme.motion.durationSlow } }
 
     // The last colours there were. Without any, nothing here is seen.
     property color deep: "transparent"

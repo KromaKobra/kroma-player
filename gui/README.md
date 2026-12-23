@@ -163,15 +163,17 @@ The desktop's media widget shows and sets the same two switches, so either can
 change without a click in the window. Bind to them and keep no copy.
 
 **The player is laid out by a function.** `PlayerLayout.place()` takes a layout,
-whether it is compact, a width and how far the arc curves, and says where the
-buttons, the seek bar, the times and the song's name go. `PlayerBar` reads its
-places from there and anchors nothing, so the arc can change its height while
-everything follows. The seek bar is the same: all that is drawn along the line, and
-where the pointer is on it, comes from `SeekLine.js`. In a window narrower than 940
-px, which the main one never is, the least important buttons leave first. What has
-no room has no width, and `PlayerBar` hides it. Deck also gets a flatter arc there,
-and in cover colours its cover stays a small picture: the time is at the panel's
-left end, and a cover can be white.
+whether it is compact, a width, how far the arc curves and whether the line is
+straight, which needs less height. It says where the buttons, the seek bar, the
+times and the song's name go. `PlayerBar` reads its places from there and anchors
+nothing, so a change of a setting is a move from one set of places to another, which
+`PlayerLayout.between()` works out on every frame. Bind a new thing in the panel to
+`root.spot` and it moves with the rest. The seek bar is the same: all that is drawn
+along the line, and where the pointer is on it, comes from `SeekLine.js`. In a
+window narrower than 940 px, which the main one never is, the least important
+buttons leave first. What has no room has no width, and `PlayerBar` hides it. Deck
+also gets a flatter arc there, and in cover colours its cover stays a small picture:
+the time is at the panel's left end, and a cover can be white.
 
 **What moves in the player is drawn once.** Working out the wave's curves again for
 every frame took up to 12 % of a processor core. So the seek bar draws the whole line, and a song that

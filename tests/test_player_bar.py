@@ -94,6 +94,9 @@ def appearance(bar):
         made.setProperty(name, value)
 
 
+# In seconds, a little longer than a change of a setting takes to be all there.
+MOVED = 0.42
+
 # The layout, and whether it is compact.
 LAYOUTS = [(name, compact) for name in ("deck", "edge", "inline") for compact in (False, True)]
 
@@ -111,7 +114,7 @@ def _choose(bar, appearance, layout, compact=False, arc=60):
     appearance.setProperty("playerArc", arc > 0)
     if arc:
         appearance.setProperty("playerArcAmount", arc)
-    _settle(bar.qt_app, 0.3)
+    _settle(bar.qt_app, MOVED)
 
 
 def _rect(item):
@@ -288,7 +291,7 @@ def test_a_player_in_a_narrow_window(bar, layout, panel_colours, appearance):
     before = 0
     for width in (320, 440, 600, 800, 960):
         player.setWidth(width)
-        _settle(bar.qt_app, 0.05)
+        bar.qt_app.processEvents()      # A window that is made wider does not leave its player behind.
         shown = {name: player.findChild(QQuickItem, name) for name in CONTROLS}
         shown = {name: _rect(item) for name, item in shown.items() if item.isVisible()}
         _assert_clear(_rect(player), shown)
@@ -306,7 +309,7 @@ def test_no_words_lie_on_the_cover(bar, layout, panel_colours, appearance):
     backdrop, cover = (player.findChild(QQuickItem, name) for name in ("playerBackdrop", "playerCover"))
     for width in (320, 440, 600, 800, 938, 940, 1280):
         player.setWidth(width)
-        _settle(bar.qt_app, 0.05)
+        _settle(bar.qt_app, MOVED)
         spills = backdrop.property("hash") == COVER
         assert spills == (layout != "deck" or width >= 940) and spills != cover.isVisible()
         assert _run(backdrop, "mid").name() == panel_colours.panel["mid"].lower(), "the colours are there either way"
@@ -417,19 +420,116 @@ def test_a_press_at_the_very_edge_of_a_button_counts(bar, play):
 # --------------------------------------------------------------- the layouts
 
 
+def _watch(bar, read, seconds=MOVED):
+    """What *read* gives until a change is all there, again and again."""
+    found = [read()]
+    for _ in range(round(seconds / 0.015)):
+        _settle(bar.qt_app, 0.015)
+        found.append(read())
+    return found
+
+
 def test_the_layout_setting(bar, appearance):
-    """Chosen in settings, and there at once, with the page above given the room that is left."""
+    """Chosen in settings. The panel ends at the bottom of the window all the way."""
     assert (appearance.property("playerLayout"), appearance.property("playerCompact")) == ("deck", False)
     panel, seek = _panel(bar), _shown(bar.window, "seekBar")
-    heights = {("deck", False): 104, ("deck", True): 72, ("edge", False): 84, ("edge", True): 58,
-               ("inline", False): 76, ("inline", True): 54}
-    for (name, compact), height in heights.items():
+    assert panel.height() == 92
+    heights = {("deck", False): (92, 104), ("deck", True): (66, 72), ("edge", False): (78, 84), ("edge", True): (54, 58),
+               ("inline", False): (68, 76), ("inline", True): (50, 54)}
+
+    def height():
+        assert _rect(panel).bottom() == pytest.approx(bar.window.height())
+        return panel.height()
+
+    for (name, compact), (straight, wavy) in heights.items():
         appearance.setProperty("playerLayout", name)
         appearance.setProperty("playerCompact", compact)
-        bar.qt_app.processEvents()
-        assert panel.height() == height, "in one step, so pages are laid out once"
-        assert _rect(panel).bottom() == bar.window.height()
+        for look, end in (("straight", straight), ("wave", wavy), ("straight", straight), ("bars", wavy)):
+            appearance.setProperty("playerSeekBar", look)
+            assert _run(panel, "restingHeight") == end, "known from the start, for the window's smallest size"
+            before = panel.height()
+            seen = _watch(bar, height)
+            assert seen[-1] == end, "whether this song has bars yet or not"
+            assert end == before or any(min(before, end) < value < max(before, end) for value in seen)
         assert (seek.property("rise") > 0) == (name == "deck")
+
+
+CHANGES = {"edge": ("playerLayout", "edge"), "inline": ("playerLayout", "inline"),
+           "compact": ("playerCompact", True), "wave": ("playerSeekBar", "wave")}
+
+
+@pytest.mark.parametrize("change", [*CHANGES, "compact edge", "compact inline"])
+def test_everything_moves_to_where_it_belongs(bar, appearance, change):
+    """And back. All of it is there on the way, and nothing jumps."""
+    *first, last = change.split()
+    key, value = CHANGES[last]
+    for name in first:
+        appearance.setProperty(*CHANGES[name])
+    _settle(bar.qt_app, MOVED)
+    seek = _shown(bar.window, "seekBar")
+
+    def places():
+        found = {name: [*rect.getRect()] for name, rect in _controls(bar).items()}
+        line = _on_line(bar, 0), _on_line(bar, 1)
+        return found | {"line": [line[0].x(), line[0].y(), line[1].x(), seek.property("amp")]}
+
+    plain = appearance.property(key)
+    for end in (value, plain):
+        before = places()
+        appearance.setProperty(key, end)
+        seen = _watch(bar, places)
+        after = seen[-1]
+        assert before != after
+        for name in before:
+            for start, *way, stop in zip(before[name], *(at[name] for at in seen)):
+                low, high = min(start, stop), max(start, stop)
+                assert all(low - 1.5 <= value <= high + 1.5 for value in way), (name, "straight there")
+                assert abs(way[0] - start) <= max(3, abs(stop - start) / 3), (name, "it starts where it was")
+                assert high - low < 12 or any(low + 1 < value < high - 1 for value in way), (name, "it is seen moving")
+        _settle(bar.qt_app, 0.05)
+        assert places() == after, "it has arrived"
+
+
+def test_a_change_of_mind_starts_where_things_are(bar, appearance):
+    """Two clicks, one after the other, while everything still moves."""
+    play = _shown(bar.window, "playButton")
+    at = lambda: _rect(play).x()  # noqa: E731
+    centre = at()
+    appearance.setProperty("playerLayout", "inline")
+    _settle(bar.qt_app, 0.1)
+    middle = at()
+    assert middle < centre - 20
+    appearance.setProperty("playerLayout", "deck")
+    appearance.setProperty("playerCompact", True)
+    assert at() == pytest.approx(middle, abs=1), "not back at the start, nor at the end"
+    _settle(bar.qt_app, MOVED)
+    assert at() == pytest.approx(bar.window.width() / 2 - 19)
+
+
+@pytest.mark.parametrize("change", CHANGES)
+def test_a_change_is_there_at_once_with_reduced_motion(bar, appearance, change):
+    appearance.setProperty("reducedMotion", True)
+    appearance.setProperty(*CHANGES[change])
+    bar.qt_app.processEvents()
+    at_once = _controls(bar), _panel(bar).height()
+    _settle(bar.qt_app, MOVED)
+    assert at_once == (_controls(bar), _panel(bar).height())
+    assert at_once[1] == {"edge": 78, "inline": 68, "compact": 66, "wave": 104}[change]
+
+
+def test_a_window_has_one_player(bar):
+    """Tests of windows with a player each find it by its part's name."""
+    assert [item.objectName() for item in _below(bar.window.contentItem().parentItem() or bar.window.contentItem())
+            if item.property("name") == "playerBar"] == ["playerPanel"]
+
+
+def test_a_new_player_starts_where_it_belongs(bar, appearance):
+    """Nothing flies in with the window."""
+    _choose(bar, appearance, "inline", True)
+    other = _another_player(bar, 1000)
+    seen = _watch(bar, lambda: (other.height(), other.findChild(QQuickItem, "playButton").x()), 0.2)
+    assert len(set(seen)) == 1 and seen[0][0] == 50
+    _close(bar, other)
 
 
 def test_a_line_that_gets_shorter_says_nothing_in_the_log(bar, appearance):
@@ -442,7 +542,7 @@ def test_a_line_that_gets_shorter_says_nothing_in_the_log(bar, appearance):
             seek.setProperty("dragFraction", part)
             for name in ("edge", "inline", "edge", "deck"):
                 appearance.setProperty("playerLayout", name)
-                _settle(bar.qt_app, 0.05)
+                _settle(bar.qt_app, 0.2)
     finally:
         qInstallMessageHandler(before)
         seek.setProperty("dragging", False)
@@ -459,7 +559,7 @@ def test_the_arc_moves_to_what_is_set(bar, appearance):
         for _ in range(25):
             _settle(bar.qt_app, 0.02)
             found.append(rise())
-            assert panel.height() == 104
+            assert panel.height() == 92
         return found
 
     other = _another_player(bar, 1000)
@@ -513,7 +613,7 @@ def test_clicking_the_line_seeks_there(bar, layout):
     length = bar.player.duration
     assert length > 0
     for part in (0.1, 0.5, 0.9):
-        for off in (0, -6, 3, -12 if layout == "edge" else 12):
+        for off in (0, -6, 3, -8 if layout == "edge" else 10):
             QTest.mouseClick(bar.window, Qt.LeftButton, Qt.NoModifier, _on_line(bar, part, off))
             assert asked.pop() == pytest.approx(part * length, abs=0.01 * length), (part, off)
     assert not asked
@@ -728,6 +828,68 @@ def test_bars_are_asked_for_and_there_when_the_song_is_measured(bar, appearance,
     assert not loudness.wanted and not seek.property("barred")
 
 
+def _tallest(seek):
+    found = _run(seek, "bars.reduce((most, bar) => Math.max(most, Math.hypot(bar[2] - bar[0], bar[3] - bar[1])), -1)")
+    return float(found)
+
+
+@pytest.mark.parametrize("name", ["deck", "edge", "inline"])
+def test_the_bars_sink_into_the_line_before_it_takes_over(bar, appearance, seek, loudness, name):
+    """The song's loudness is let go of at once. The bars have to be there still."""
+    _choose(bar, appearance, name)
+    line, handle, mark = (seek.findChild(QQuickItem, part) for part in ("seekLine", "seekHandle", "seekMark"))
+    assert line.isVisible() and line.opacity() == 1 and handle.isVisible() and not mark.isVisible()
+    appearance.setProperty("playerSeekBar", "bars")
+    bar.qt_app.processEvents()
+    _measured(bar, loudness)
+    _settle(bar.qt_app, MOVED)
+    full = _tallest(seek)
+    assert full > 5 and not line.isVisible() and not handle.isVisible() and mark.isVisible()
+
+    appearance.setProperty("playerSeekBar", "straight")
+    seen = _watch(bar, lambda: (_tallest(seek), line.opacity() if line.isVisible() else 0, handle.scale()))
+    assert loudness.levels == []
+    assert seen[0][0] == pytest.approx(full, abs=2) and seen[0][1] < 0.2, "not gone with one click"
+    heights = [height for height, _, _ in seen]
+    assert heights == sorted(heights, reverse=True) and any(1 < height < full - 2 for height in heights)
+    assert all(b[1] >= a[1] and b[2] >= a[2] for a, b in zip(seen, seen[1:])), "the line and its handle come in for them"
+    assert seen[-1] == (-1, 1, 1) and handle.isVisible() and not mark.isVisible()
+
+    appearance.setProperty("reducedMotion", True)
+    for look, bars in (("bars", True), ("wave", False)):
+        appearance.setProperty("playerSeekBar", look)
+        bar.qt_app.processEvents()
+        _measured(bar, loudness)
+        assert (seek.property("growth"), line.isVisible(), mark.isVisible()) == (bars, not bars, bars)
+
+
+def test_the_wave_rises_as_the_bars_sink(bar, appearance, seek, loudness):
+    """Or a row of dots, all that is left of them, lies across it."""
+    _playback(bar, True)
+    layer = seek.findChild(QQuickItem, "seekBars")
+    appearance.setProperty("playerSeekBar", "bars")
+    bar.qt_app.processEvents()
+    _measured(bar, loudness)
+    _settle(bar.qt_app, MOVED)
+    assert (seek.property("swing"), layer.opacity()) == (0, 1)
+    appearance.setProperty("playerSeekBar", "wave")
+    seen = _watch(bar, lambda: (seek.property("growth"), seek.property("swing"), layer.opacity() if layer.isVisible() else 0))
+    assert all(swing <= 1 - growth and dots <= growth * 4 for growth, swing, dots in seen)
+    assert any(0 < swing < 1 for _, swing, _ in seen) and seen[-1] == (0, 1, 0)
+
+
+def test_bars_move_with_the_layout(bar, appearance, seek, loudness):
+    """They stand on the line in Deck and hang from it on the edge, and turn over on the way."""
+    appearance.setProperty("playerSeekBar", "bars")
+    bar.qt_app.processEvents()
+    _measured(bar, loudness)
+    _settle(bar.qt_app, MOVED)
+    appearance.setProperty("playerLayout", "edge")
+    seen = _watch(bar, lambda: (seek.property("hang"), seek.property("growth"), len(_run(seek, "bars.map(bar => bar[0])").toVariant())))
+    assert any(0.1 < hang < 0.9 for hang, _, _ in seen) and seen[-1][0] == 1
+    assert all(growth == 1 and count > 50 for _, growth, count in seen)
+
+
 def test_a_second_player_that_closes_does_not_switch_the_bars_off(bar, appearance, seek, loudness):
     """As a window with a player of its own does."""
     appearance.setProperty("playerSeekBar", "bars")
@@ -840,6 +1002,41 @@ def test_cover_colours_do_not_need_follow_the_artwork(bar, appearance, panel_col
     assert _palette(panel, "accent") == chosen and panel_colours.panel == {}
 
 
+def test_cover_colours_fade_in_and_out(bar, appearance, panel_colours):
+    """The cover changes from a picture to the end of the panel, and the name moves over for it."""
+    panel = _panel(bar)
+    backdrop, cover, text = (panel.findChild(QQuickItem, name) for name in ("playerBackdrop", "playerCover", "playerText"))
+    seen = lambda item: item.opacity() if item.isVisible() else 0  # noqa: E731
+    def red():
+        """The red in the panel's own colour, where nothing is on it. There is little in the plain panel."""
+        at, picture = _rect(panel), bar.window.grabWindow()
+        scale = picture.devicePixelRatio()
+        return picture.pixelColor(int((at.left() + at.width() * 0.62) * scale), int((at.bottom() - 4) * scale)).red()
+
+    look = lambda: (seen(backdrop), seen(cover), text.x(), red())  # noqa: E731
+    plain = look()
+    assert plain[:3] == (0, 1, 96) and plain[3] < 20
+    for on in (True, False):
+        before = look()
+        if on:
+            _colour_the_panel(bar, appearance, panel_colours)
+        else:
+            appearance.setProperty("playerCoverColours", False)
+        way = _watch(bar, look, 0.5)
+        after = way[-1]
+        assert after == plain if not on else after[:3] == (1, 0, 118) and after[3] > 60
+        for part, (a, b) in enumerate(zip(before, after)):
+            assert any(0.05 < (value[part] - a) / (b - a) < 0.85 for value in way), (on, part)
+        assert backdrop.property("hash") == (COVER if on else "")
+
+    appearance.setProperty("reducedMotion", True)
+    _colour_the_panel(bar, appearance, panel_colours)
+    assert look()[:3] == (1, 0, 118)
+    appearance.setProperty("playerCoverColours", False)
+    bar.qt_app.processEvents()
+    assert look() == plain
+
+
 def test_a_song_without_a_cover_uses_the_normal_panel(bar, appearance, panel_colours):
     panel, rail = _panel(bar), _shown(bar.window, "navRail")
     _colour_the_panel(bar, appearance, panel_colours)
@@ -850,6 +1047,7 @@ def test_a_song_without_a_cover_uses_the_normal_panel(bar, appearance, panel_col
         QThreadPool.globalInstance().waitForDone()
         bar.qt_app.processEvents()
         assert _palette(panel, "accent") == (warm if coloured else _palette(rail, "accent"))
+        _settle(bar.qt_app, MOVED)
         cover = panel.findChild(QQuickItem, "playerCover")
         backdrop = panel.findChild(QQuickItem, "playerBackdrop")
         assert (cover.isVisible(), backdrop.isVisible()) == (not coloured, coloured)

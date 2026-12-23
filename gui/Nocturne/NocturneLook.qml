@@ -56,6 +56,7 @@ S.Look {
     Parts.DangerButtonStyle { name: "dangerButton"; look: themeLook }
     Parts.DangerMenuItemStyle { name: "dangerMenuItem"; look: themeLook }
     Parts.PlayerBarStyle { name: "playerBar"; look: themeLook }
+    Parts.PlayerBarStyle { name: "playerFace"; look: themeLook }
     Parts.PlayButtonStyle { name: "playButton"; look: themeLook }
     Parts.DomeStyle {
         name: "playerKey"

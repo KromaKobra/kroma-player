@@ -3,20 +3,23 @@ import Quilt.Style as S
 import Quilt.Controls as C
 
 // Mute toggle plus a slider. Clicking the icon mutes and remembers the previous
-// level so unmuting restores it.
-Row {
+// level so unmuting restores it. Not a Row: that puts things in their places a frame
+// later than the rest of a player that is on the move.
+Item {
     id: root
     readonly property S.ThemeInstance theme: S.ThemeScope.instance
 
     property real volume: 0.5
-    property int sliderWidth: 84    // 0 for the button alone
-    property int buttonSize: 30
+    property real sliderWidth: 84
+    property real sliderOpacity: 1  // 0 for the button alone
+    property real buttonSize: 30
+    property real spacing: 2
     property real _restore: 0.5
 
     signal volumeRequested(real value)
 
-    spacing: 2
-    height: Math.max(32, buttonSize)
+    implicitWidth: buttonSize + spacing + sliderWidth
+    implicitHeight: Math.max(32, buttonSize)
 
     readonly property string glyph: volume <= 0.001 ? "volume-mute"
                                   : (volume < 0.5 ? "volume-low" : "volume-high")
@@ -25,8 +28,8 @@ Row {
         objectName: "muteButton"
         anchors.verticalCenter: parent.verticalCenter
         iconName: root.glyph
-        implicitWidth: root.buttonSize
-        implicitHeight: implicitWidth
+        width: root.buttonSize
+        height: root.buttonSize
         focusPolicy: Qt.TabFocus    // As in PlayerBar: a click leaves the keyboard alone
         tip: root.volume <= 0.001 ? "Unmute" : "Mute"
         onClicked: {
@@ -41,10 +44,11 @@ Row {
 
     Item {
         objectName: "volumeSlider"
-        visible: width > 0
+        opacity: root.sliderOpacity
+        visible: opacity > 0
+        x: root.buttonSize + root.spacing
         width: root.sliderWidth
         height: root.height
-        anchors.verticalCenter: parent.verticalCenter
 
         S.Part {
             name: "seekTrack"

@@ -144,7 +144,7 @@ SettingsPane {
             objectName: "playerSeekBarSetting"
             width: parent.width
             label: "Seek bar"
-            info: "How the song is drawn. Bars show how loud it is along its length."
+            info: "How the song is drawn. Bars show how loud it is along its length. The player is a little lower with a straight line."
             keywords: "player panel progress line wave straight waveform loudness volume"
             segmented: true
             options: Appearance.playerSeekBarLabels

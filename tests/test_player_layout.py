@@ -16,6 +16,9 @@ LAYOUTS = ("deck", "edge", "inline")
 FORMS = [(layout, compact) for layout in LAYOUTS for compact in (False, True)]
 HEIGHTS = {("deck", False): 104, ("deck", True): 72, ("edge", False): 84, ("edge", True): 58,
            ("inline", False): 76, ("inline", True): 54}
+# With a straight line, which needs no room for bars or a wave.
+SLIM = {("deck", False): 92, ("deck", True): 66, ("edge", False): 78, ("edge", True): 54,
+        ("inline", False): 68, ("inline", True): 50}
 ARCS = (0, 0.2, 0.6, 1)
 RISES = (0, 21, 42)
 WIDTHS = range(940, 3841, 10)
@@ -40,9 +43,9 @@ def js():
     return run
 
 
-def _places(js, widths, arc=0.6, spilled=False):
-    return {form: js("(form, widths, arc, spilled) => widths.map(w => PlayerLayout.place(...form, w, arc, spilled))",
-                     list(form), list(widths), arc, spilled) for form in FORMS}
+def _places(js, widths, arc=0.6, spilled=False, slim=False):
+    return {form: js("(form, widths, ...rest) => widths.map(w => PlayerLayout.place(...form, w, ...rest))",
+                     list(form), list(widths), arc, spilled, slim) for form in FORMS}
 
 
 @pytest.fixture(scope="module")
@@ -127,12 +130,62 @@ def test_the_heights(places, narrow):
         assert HEIGHTS[layout, True] < HEIGHTS[layout, False] <= HEIGHTS["deck", False]
 
 
+@pytest.mark.parametrize("form", FORMS)
+def test_a_straight_line_makes_the_panel_lower_and_nothing_else(js, places, narrow, form):
+    """Everything keeps its size and stays under itself, so little moves when the seek bar is changed."""
+    for widths, full in ((WIDTHS, places), (NARROW, narrow)):
+        for width, was, now in zip(widths, full[form], _places(js, widths, slim=True)[form]):
+            assert now["height"] == SLIM[form] < was["height"]
+            assert_clear(now, width, form[0])
+            assert set(boxes(now)) == set(boxes(was)), width
+            for name, (x, y, w, h) in boxes(now).items():
+                assert [x, w, h] == [was[name][0], *was[name][2:]], (width, name)
+                assert 0 < was[name][1] - y <= was["height"] - now["height"], (width, name)
+            line, before = now["seek"], was["seek"]
+            assert {**line, "y": 0, "amp": 0} == {**before, "y": 0, "amp": 0}
+            # The handle, a quarter larger during a drag. On the edge it may reach over the page.
+            assert form[0] == "edge" or line["y"] - line["rise"] >= 7.5 * 1.25, width
+
+
+def test_a_player_in_between_two_places(js):
+    """What both have moves. What only one has room for stays where it is, and is gone by the middle
+    or comes after it. The fifth number of a box is how much of it there is."""
+    here, there, *found = js("""() => {
+        const here = PlayerLayout.place("deck", false, 1280, 0.6, false, false)
+        const there = Object.assign(PlayerLayout.place("inline", true, 1280, 0, false, true), { repeat: [0, 0, 0, 0] })
+        return [here, there, ...[0, 0.25, 0.5, 1].map(part => PlayerLayout.between(here, there, part)),
+                PlayerLayout.between(there, here, 0.75), PlayerLayout.between(there, there, 1)] }""")
+    start, early, middle, end, back, still = found
+    names = set(boxes(here))
+    assert all(start[name] == [*here[name], 1] for name in names) and start["height"] == here["height"]
+    assert all(end[name] == [*there[name], name != "repeat"] for name in names) and end == still
+    assert (end["height"], end["seek"], start["seek"]) == (there["height"], there["seek"], here["seek"])
+    for name in names - {"repeat"}:
+        assert middle[name] == pytest.approx([(a + b) / 2 for a, b in zip(here[name], there[name])] + [1]), name
+    assert middle["height"] == (here["height"] + there["height"]) / 2
+    assert middle["seek"] == pytest.approx({key: (value + there["seek"][key]) / 2 for key, value in here["seek"].items()})
+    assert [place["repeat"] for place in (early, middle, back)] == [[*here["repeat"], shown] for shown in (0.5, 0, 0.5)]
+
+
+def test_a_change_of_mind_on_the_way_does_not_make_anything_jump(js):
+    """The way back starts where things are, faded as they are."""
+    for name, part in (("repeat", 0.2), ("repeat", 0.8), ("play", 0.4)):
+        at, back, home = js("""(name, part) => {
+            const here = PlayerLayout.place("deck", false, 1280, 0.6, false, false)
+            const there = Object.assign(PlayerLayout.place("inline", true, 1280, 0, false, true), { repeat: [0, 0, 0, 0] })
+            const at = PlayerLayout.between(here, there, part)
+            return [at, PlayerLayout.between(at, here, 0), PlayerLayout.between(at, here, 1)].map(place => place[name]) }""",
+                            name, part)
+        assert at == back and home[4] == 1, name
+
+
+@pytest.mark.parametrize("slim", [False, True])
 @pytest.mark.parametrize("arc", ARCS)
 @pytest.mark.parametrize("compact", [False, True])
-def test_the_arc_clears_the_buttons(js, compact, arc):
+def test_the_arc_clears_the_buttons(js, compact, arc, slim):
     """The line runs over them. 8 px is what the pointer may be off by below it."""
     for widths in (WIDTHS, NARROW):
-        for width, place in zip(widths, _places(js, widths, arc)["deck", compact]):
+        for width, place in zip(widths, _places(js, widths, arc, slim=slim)["deck", compact]):
             seek = place["seek"]
             assert_clear(place, width, "deck")
             assert (seek["rise"] > 0) == (arc > 0)

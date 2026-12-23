@@ -23,7 +23,7 @@ Item {
     property real rise: 0               // how far the middle is above the ends
     property real amp: 21               // how tall a bar may be
     property real hang: 0               // how much of a bar is below the line: 0 stands on it, 1 hangs from it
-    property bool walled: false         // the line runs into the window's sides, and the handle stays inside
+    property real wall: 0               // 1 where the line runs into the window's sides, and the handle stays inside
     // "wave" drifts while `playing`. "bars" show `levels`, how loud the song is
     // along its length, from 0 to 1. Without any it is "straight".
     property string look: "straight"
@@ -56,7 +56,9 @@ Item {
         enabled: !S.Theme.reduceMotion
         NumberAnimation { duration: 250 }
     }
-    function outAt(s: real): real { return strength * SeekLine.wave(s, reached, slide) }
+    // As much as the bars let it: they sink into a line that is still flat there.
+    readonly property real swing: strength * (1 - growth)
+    function outAt(s: real): real { return swing * SeekLine.wave(s, reached, slide) }
 
     readonly property bool moving: look === "wave" && playing && usable && visible && !S.Theme.reduceMotion
                                    && Window.visibility !== Window.Hidden && Window.visibility !== Window.Minimized
@@ -75,26 +77,23 @@ Item {
         }
     }
 
-    // The bars, which grow out of the line when the song's loudness arrives.
+    // The bars, which grow out of the line when the song's loudness arrives, and sink
+    // back into it when they are not wanted any more. The loudness is gone by then, so
+    // they are drawn from the last there was.
     readonly property bool barred: look === "bars" && levels.length > 0
-    property real growth: 0
-    readonly property var bars: barred ? SeekLine.bars(line, levels, 5, amp * growth, hang) : []
+    property real growth: barred ? 1 : 0
+    Behavior on growth {
+        NumberAnimation { duration: root.theme.motion.durationSlow; easing.type: root.theme.motion.easing }
+    }
+    property var _heights: []
+    onLevelsChanged: _keep()
+    Component.onCompleted: _keep()
+    function _keep() {
+        if (levels.length > 0)
+            _heights = levels
+    }
+    readonly property var bars: growth > 0 ? SeekLine.bars(line, _heights, 5, amp * growth, hang) : []
     readonly property int _playedBars: Math.round(shownFraction * bars.length)
-    NumberAnimation {
-        id: grow
-        target: root
-        property: "growth"
-        from: 0
-        to: 1
-        duration: S.Theme.reduceMotion ? 0 : 250
-        easing.type: root.theme.motion.easing
-    }
-    onBarredChanged: {
-        grow.stop()
-        growth = 0
-        if (barred)
-            grow.start()
-    }
 
     // Let go of a drag without seeking: the song it was in is over.
     function cancel() {
@@ -157,31 +156,31 @@ Item {
 
     // The wave rises from the line over its first 16 px and returns to it over its
     // last 20. Those two ends are drawn anew as it drifts.
-    readonly property bool _wavy: strength > 0 && look !== "bars"
+    readonly property bool _wavy: swing > 0
     readonly property real _risen: Math.min(16, reached * 16 / 36)
     readonly property real _falling: Math.max(_risen, reached - 20)
 
+    // The line, which is there as much as the bars are not.
     Item {
+        objectName: "seekLine"
         y: root.lineY
+        opacity: 1 - root.growth
+        visible: opacity > 0
 
         Strip {
-            from: root.barred ? -10 : handle.spot.x
+            from: handle.spot.x
             to: root.width + 10
-            Stroke {
-                color: groove.fill
-                thickness: root.barred ? 3 : 2.5
-                path: root.barred ? SeekLine.marks(root.bars.slice(root._playedBars)) : root._whole
-            }
+            Stroke { color: groove.fill; thickness: 2.5 }
         }
 
         Strip {
             visible: root.reached > 0.5
             from: -10
-            to: root.barred ? root.width + 10 : handle.spot.x
+            to: handle.spot.x
 
             // The glow: wider and wider, and fainter and fainter.
             Repeater {
-                model: root.barred ? [] : [[15, 0.035], [12, 0.045], [9, 0.06], [6.5, 0.09]]
+                model: [[15, 0.035], [12, 0.045], [9, 0.06], [6.5, 0.09]]
                 Stroke {
                     required property var modelData
                     thickness: modelData[0]
@@ -199,22 +198,16 @@ Item {
                         id: piece
                         required property int index
                         readonly property real start: index * root._piece
-                        // Bars have a strip's colour each and are not cut off anywhere.
-                        readonly property bool first: index === 0 || root.barred
-                        readonly property bool last: index === root._pieces - 1 || root.barred
-                        readonly property var own: root.bars.slice(
-                            Math.round(index / root._pieces * root.bars.length),
-                            Math.min(root._playedBars, Math.round((index + 1) / root._pieces * root.bars.length)))
-                        from: first ? -10 : root._edge(start)
-                        to: last ? root.width + 10 : root._edge(start + root._piece)
+                        from: index === 0 ? -10 : root._edge(start)
+                        to: index === root._pieces - 1 ? root.width + 10 : root._edge(start + root._piece)
                         visible: root._edge(start) < handle.spot.x
 
                         Stroke {
                             color: root._colorAt((piece.index + 0.5) / root._pieces)
-                            thickness: root.barred ? 3 : 3.5
-                            path: !piece.visible ? "" : root.barred ? SeekLine.marks(piece.own)
-                                : !root._wavy ? root._whole : SeekLine.path(root.line, piece.start - SeekLine.WAVE - 8, piece.start + root._piece + 8,
-                                                s => root.strength * SeekLine.swell(s), 4.8)
+                            thickness: 3.5
+                            path: !piece.visible ? "" : !root._wavy ? root._whole
+                                : SeekLine.path(root.line, piece.start - SeekLine.WAVE - 8, piece.start + root._piece + 8,
+                                                s => root.swing * SeekLine.swell(s), 4.8)
                             // Along the line: round the middle of the circle, or sideways.
                             transform: [
                                 Translate { x: root._wavy && !root.line.radius ? root.slide : 0 },
@@ -254,6 +247,32 @@ Item {
         }
     }
 
+    // The bars: those to come, and those played in a strip's colour each. Sunk, they are
+    // a row of dots on the line, and go.
+    Item {
+        objectName: "seekBars"
+        y: root.lineY
+        opacity: Math.min(1, root.growth * 4)
+        visible: opacity > 0
+
+        Stroke {
+            color: groove.fill
+            thickness: 3
+            path: SeekLine.marks(root.bars.slice(root._playedBars))
+        }
+        Repeater {
+            model: root._pieces
+            Stroke {
+                required property int index
+                color: root._colorAt((index + 0.5) / root._pieces)
+                thickness: 3
+                path: SeekLine.marks(root.bars.slice(
+                    Math.round(index / root._pieces * root.bars.length),
+                    Math.min(root._playedBars, Math.round((index + 1) / root._pieces * root.bars.length))))
+            }
+        }
+    }
+
     S.Part {
         id: handle
         objectName: "seekHandle"
@@ -262,13 +281,15 @@ Item {
         theme: S.ThemeScope.instance
 
         readonly property var spot: root.line.at(root.reached)
-        visible: root.usable && !root.barred
+        visible: root.usable && root.growth < 1
         width: 15
         height: 15
-        x: root.walled ? Math.max(0, Math.min(root.width - width, spot.x - width / 2)) : spot.x - width / 2
-        y: root.lineY + spot.y - height / 2
-        scale: root.dragging ? 1.25 : root.hot ? 1.12 : 1
-        Behavior on scale { NumberAnimation { duration: theme.motion.durationFast; easing.type: theme.motion.easing } }
+        x: Math.max(-half * (1 - root.wall), Math.min(root.width - half * (1 + root.wall), spot.x - half))
+        y: root.lineY + spot.y - half
+        readonly property real half: width / 2
+        property real swell: root.dragging ? 1.25 : root.hot ? 1.12 : 1
+        Behavior on swell { NumberAnimation { duration: theme.motion.durationFast; easing.type: theme.motion.easing } }
+        scale: swell * (1 - root.growth)
     }
 
     // In bars, a mark across them.
@@ -276,17 +297,20 @@ Item {
         id: mark
         objectName: "seekMark"
         readonly property real reach: 2 + (height - 4) * (1 - root.hang)    // above the line
-        visible: root.usable && root.barred
+        visible: root.usable && root.growth > 0
         width: root.hot ? 3 : 2
-        height: root.amp + (root.hang === 0.5 ? 3 : 5)
+        height: root.amp + 3 + 2 * Math.abs(2 * root.hang - 1)
         radius: width / 2
         color: root.theme.palette.text
         x: handle.spot.x - width / 2
         y: root.lineY + handle.spot.y - reach
-        transform: Rotation {
-            origin { x: root.hot ? 1.5 : 1; y: mark.reach }
-            angle: Math.atan2(handle.spot.nx, -handle.spot.ny) * 180 / Math.PI
-        }
+        transform: [
+            Scale { origin.y: mark.reach; yScale: root.growth },
+            Rotation {
+                origin { x: root.hot ? 1.5 : 1; y: mark.reach }
+                angle: Math.atan2(handle.spot.nx, -handle.spot.ny) * 180 / Math.PI
+            }
+        ]
     }
 
     // The time under the pointer, over the line there.

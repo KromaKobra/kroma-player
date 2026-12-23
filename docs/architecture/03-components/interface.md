@@ -151,7 +151,7 @@ All main thread.
 | I want to… | Do this |
 |---|---|
 | Add a QML file | Put it under `gui/`. A type in the `App` or `Nocturne` module also needs a line in that folder's `qmldir`. Track it in git, or the release check fails |
-| Change where things are in the player | `place()` in `gui/components/playback/PlayerLayout.js`. It has every size and place, for all three layouts in both sizes |
+| Change where things are in the player | `place()` in `gui/components/playback/PlayerLayout.js`. It has every size and place, for all three layouts in both sizes. `between()` is how they move when a setting changes |
 | Change what the seek bar draws | `gui/components/playback/SeekLine.js` for the line, the wave and the bars, and `SeekBar.qml` for their strokes and colours |
 | Change the player in cover colours | `extract_panel()` in `app/artwork/palette.py` for the colours, and `gui/Nocturne/NocturneCover.qml` for where they go |
 | Give QML something new to call | A property or slot on a view model — see [viewmodels](viewmodels.md) |

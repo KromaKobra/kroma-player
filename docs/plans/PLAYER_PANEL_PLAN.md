@@ -29,11 +29,13 @@ Any seek bar and Compact work with any layout. An unknown stored value counts as
 
 | Layout | The seek bar | Height | Compact |
 | --- | --- | --- | --- |
-| **Deck** | Over a centred row of Shuffle, Previous, Play, Next and Repeat. Flat, or in an arc of up to 42 px, or 25 px in Compact | 104 px | 72 px |
-| **Edge** | On the panel's top edge, from side to side. The times are at both ends of the centred row | 84 px | 58 px |
-| **Inline** | In one row with everything else, after Previous, Play and Next | 76 px | 54 px |
+| **Deck** | Over a centred row of Shuffle, Previous, Play, Next and Repeat. Flat, or in an arc of up to 42 px, or 25 px in Compact | 92 px, or 104 with a wave or bars | 66 px, or 72 |
+| **Edge** | On the panel's top edge, from side to side. The times are at both ends of the centred row | 78 px, or 84 | 54 px, or 58 |
+| **Inline** | In one row with everything else, after Previous, Play and Next | 68 px, or 76 | 50 px, or 54 |
 
 - The panel before this plan was 86 px.
+- Straight needs no room for bars, so the panel is lower with it.
+- A change of any of these settings is animated, unless **Reduce motion** is on.
 - Everything in it stays: cover, title, artist, private session, favorite, shuffle, repeat, backing track, times and volume. **The heart moves** from beside the title to the right-hand group, because the title is narrower now.
 
 ### The buttons
@@ -360,7 +362,7 @@ Say so if you want any of these otherwise.
 2. **The heart sits with the buttons on the right.**
 3. **Only the panel's buttons become domes.** Play buttons on albums and pages stay as they are. The user may want the same look on other buttons later: `DomeStyle` takes its colours as properties, so that is a new named kind and not a new style.
 4. **No dragging and no automatic Compact.** You choose both in settings.
-5. **Changing the layout or Compact is instant**, and changing the arc is animated.
+5. ~~Changing the layout or Compact is instant.~~ The user wanted every change animated: see [Lower with Straight, and everything moves](#lower-with-straight-and-everything-moves).
 
 ## What turned out differently
 
@@ -424,10 +426,24 @@ The user looked at the result and asked for three layouts, an arc that can be se
 - `SliderSetting` has `fineStep` for this. Quilt's slider has no such thing: it is told of a smaller step while Ctrl is held.
 - The four old values of `playerLayout` were never in a release, so nothing converts them. They count as unknown, which gives Deck.
 
+### Lower with Straight, and everything moves
+
+Asked for after the three layouts: a lower panel while the seek bar is Straight, and an animation for every change of the player's settings.
+
+- `place()` has a sixth value, `slim`. It only takes height off. Everything keeps its size and its place across, so changing the seek bar moves little.
+- The height goes by the setting and not by what the song has. A song without bars would make the panel jump otherwise.
+- `PlayerLayout.between(from, to, part)` is a place part of the way from one to another. `PlayerBar` keeps the place it was at when a setting changed, and moves from there to the new one in `durationSlow`, 0.34 s. A second change on the way starts from where things are.
+- What only one of the two places has room for fades, which happens only in windows narrower than the main one gets.
+- The window's width is not animated, so nothing lags behind while a window is resized.
+- Bars sink into the line before it takes over. The loudness is let go of at once, so the seek bar keeps the last heights for it. A wave rises only as far as the bars have gone down.
+- The panel's own colour no longer changes with the theme in cover colours. The cover's colours fade in over it, and out again. The colours of the buttons and the text still change in one step.
+- The panel's real height moves, so the page above is laid out on every frame. Measured in the real window on a virtual desktop, 1600 and 2690 px wide, on three pages and with ten changes: 60 frames a second and none late. The dearest, Deck to Edge with bars, takes 11 ms of processor time a frame, or 16 in the wide window.
+- The smallest height a window can have goes by the height the panel will have (`restingHeight`), so it changes once.
+
 ### The changelog
 
 - No changelog is open for the version after 1.4.0, and its number is not decided here. This is for whoever writes it:
 
   > ### New player
   >
-  > The panel at the bottom has been redrawn. The seek bar arches over raised buttons, and play turns into pause. Settings → Appearance → Player has three layouts: **Deck**, with an arc you can set, **Edge**, with the seek bar along the top of the panel, and **Inline**, with everything in one row. **Compact** makes any of them smaller. The seek bar can be a straight line, a wave that drifts while music plays, or bars that show how loud the song is along its length. **Cover colours** fills the player with the colours of what is playing.
+  > The panel at the bottom has been redrawn. The seek bar arches over raised buttons, and play turns into pause. Settings → Appearance → Player has three layouts: **Deck**, with an arc you can set, **Edge**, with the seek bar along the top of the panel, and **Inline**, with everything in one row. **Compact** makes any of them smaller, and everything moves to its new place when you change them. The seek bar can be a straight line, a wave that drifts while music plays, or bars that show how loud the song is along its length. **Cover colours** fills the player with the colours of what is playing.
