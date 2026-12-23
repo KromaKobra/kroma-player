@@ -233,6 +233,9 @@ C.ApplicationWindow {
             else if (kind === "album") mainWindow.openAlbum(id)
             else if (kind === "playlist") mainWindow.openPlaylist(id)
         }
+        // The sidebar is in this window, and so is what it says.
+        onTracksDropped: (id, name, carried) =>
+            mainWindow.bring(navigationToast, "main").show(TrackDrag.addTo(id, name, carried), false)
         drawSurface: false
         headerHost: titleBar
         headerHovered: tools.sidebarHovered

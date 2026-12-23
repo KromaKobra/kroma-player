@@ -36,6 +36,14 @@ Item {
         return move ? queueVM.partRowsAfterMove(move.rows, move.to) : queueVM.partRows
     }
     readonly property var headings: headingsFor(table.pendingMove)
+    // Whether tracks that are put down at a heading are under it then, and not the last ones
+    // of the part above.
+    function landsUnder(what) {
+        const after = what.rows ? queueVM.partRowsAfterMove(what.rows, what.to)
+                                : queueVM.partRowsAfterInsert(what.count, what.to)
+        const first = after[headings.indexOf(what.row)]
+        return first > 0 && first <= what.to
+    }
 
     ViewHeader {
         id: header
@@ -98,6 +106,8 @@ Item {
                    : "Your queue is empty — find something in Search or Library"
         listFooter: root.showingHistory || count === 0 ? null : ending
         gapsFor: move => root.headingsFor(move).filter(row => row > 0)
+        takesTracks: !root.showingHistory
+        landsUnderGap: what => root.landsUnder(what)
         onGenerateBackingRequested: function (ids) { root.generateBackingRequested(ids) }
         onEditTrackRequested: function (id) { root.editTrackRequested(id) }
         onCopied: toast.show("Copied to clipboard", false)

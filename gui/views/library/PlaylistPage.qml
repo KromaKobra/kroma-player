@@ -1,5 +1,6 @@
 import QtQuick
 import Quilt.Style as S
+import App
 import "../../components/controls"
 import "../../components/library"
 import "../../components/tracks"
@@ -78,7 +79,11 @@ Item {
         // grab handles the same way the queue's do — drag to rearrange,
         // drag right to take a track out.
         reorderable: true
-        emptyText: "This playlist is empty — add tracks from Browse or the Queue"
+        takesTracks: true
+        // The list shows the ones that were added, but not why there are not more of them.
+        onTracksSkipped: (added, asked) =>
+            toast.show(Fmt.tracksAdded(added, asked, root.tracks.playlistName), false)
+        emptyText: "This playlist is empty — drag tracks here, or right-click one to add it"
         onGenerateBackingRequested: function (ids) { root.generateBackingRequested(ids) }
         onEditTrackRequested: function (id) { root.editTrackRequested(id) }
         onCopied: toast.show("Copied to clipboard", false)

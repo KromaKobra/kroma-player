@@ -801,7 +801,7 @@ nothing left, it is `"stop"`.
 |---|---|
 | `appendEntries(entries)` | Add after the other *up next* rows. In a queue built by hand, add to the end. |
 | `insertNextEntries(entries)` | Insert at position 1, in order — plays after the current track. |
-| `insertEntriesAt(entries, to)` | Insert as one block at row `to`. Returns how many were added. |
+| `insertEntriesAt(entries, to)` | Insert as one block at row `to`. Returns how many were added. A track that has left the library is not. |
 | `removeSelected()` | |
 | `removeAtRows(rows)` | Remove a named set of rows, whatever is selected. |
 | `clearAll()` | Empty the queue. One model reset, not a removal per row. |

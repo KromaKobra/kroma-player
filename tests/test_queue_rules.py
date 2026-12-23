@@ -1148,6 +1148,17 @@ def test_adding_at_a_row_is_one_insert(qt_app, cache, library):
     assert vm.insertEntriesAt([], 2) == 0 and len(said) == 1
 
 
+def test_a_track_that_has_left_the_library_is_not_added(qt_app, cache, library):
+    """It can be deleted while a hand is carrying it."""
+    mgr = album(6)
+    mgr.loaded = True
+    vm = QueueViewModel(mgr, EventBus(), cache, existing=lambda wanted: {21} & set(wanted))
+    assert vm.insertEntriesAt([{"id": 21}, {"id": 22}], 2) == 1
+    assert ids(mgr) == [1, 2, 21, 3, 4, 5, 6]
+    assert vm.insertEntriesAt([{"id": 22}], 2) == 0
+    assert vm.rowCount() == 7
+
+
 def test_a_drag_does_not_add_the_playing_time_up_again(qt_app, cache, library, monkeypatch):
     """The songs are the same ones, and a long queue has thousands of them to add up."""
     vm = QueueViewModel(album(12), EventBus(), cache)

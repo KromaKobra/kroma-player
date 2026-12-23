@@ -279,7 +279,7 @@ def create_service_registry() -> ServiceRegistry:
         'album': name_from(album_service.get),
         'artist': name_from(artist_service.get),
         'playlist': name_from(playlist_service.get_playlist),
-    })
+    }, existing=track_service.existing_ids)
     registry.register('queue_view_model', queue_vm)
 
     history_vm = HistoryViewModel(queue_manager, event_bus, row_cache)

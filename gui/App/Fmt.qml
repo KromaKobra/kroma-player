@@ -85,6 +85,15 @@ QtObject {
         return v + " " + (v === 1 ? singular : (plural || singular + "s"))
     }
 
+    // What became of *asked* tracks for a playlist, *added* of which were not in it yet.
+    function tracksAdded(added, asked, name) {
+        if (added === 0)
+            return "Already in " + name
+        var there = asked - added
+        return "Added " + count(added, "track") + " to " + name
+             + (there > 0 ? ". " + there + (there === 1 ? " was" : " were") + " already there" : "")
+    }
+
     function mb(value) {
         var v = Number(value) || 0
         if (v >= 1024)

@@ -57,11 +57,11 @@ class Carried:
         return self.stack.findChild(QQuickItem, "carriedPile")
 
     def cover(self, n):
-        return next(i for i in self.pile.childItems() if i.objectName() == f"carriedCover{n}")
+        return next(i for i in below(self.pile) if i.objectName() == f"carriedCover{n}")
 
     @property
     def covers(self):
-        return sum(i.isVisible() for i in self.pile.childItems() if "Cover" in i.objectName())
+        return sum(i.isVisible() for i in below(self.pile) if "carriedCover" in i.objectName())
 
     @property
     def number(self):
@@ -413,7 +413,9 @@ def test_escape_and_letting_go_change_nothing(lists):  # noqa: F811
     selected = js(_run(lists.table, "selectedTrackIds()"))
     for escape in (True, False):
         hand.press(hand.middle(2))
-        hand.move(hand.at + QPointF(200, 100))
+        # Above the list, where nothing takes them. The playlist itself would move them.
+        hand.move(QPointF(hand.at.x() + 200, hand.at.y()))
+        hand.move(QPointF(hand.at.x(), -80))
         assert carried.what["trackIds"] == songs[1:3]
         if escape:
             hand.escape()

@@ -6,6 +6,9 @@ import "../artwork"
 
 // The tracks being carried, as covers under the pointer. One in each window, over
 // everything but its popups. See TrackDrag.
+//
+// Outside its window the desktop goes on with them, and as soon as there is another window,
+// which may be in front of this one. As for a panel: see PlaceDrag.
 Item {
     id: root
     readonly property S.ThemeInstance theme: S.ThemeScope.instance
@@ -13,12 +16,19 @@ Item {
     readonly property int size: 58          // as high as a row
     readonly property int hold: 14          // how far inside its corner the pointer is
 
-    // Whether the ones being carried were picked up in this window.
-    readonly property bool live: !!TrackDrag.carried
+    // Whether the ones being carried were picked up in this window, and are still its own.
+    readonly property bool live: !!TrackDrag.carried && !TrackDrag.away
                                  && TrackDrag.carried.table.Window.window === Window.window
     property var _shown: null               // what they are, until the covers have gone too
     property point _from                    // where they were picked up
     property bool _taken: false
+    // What the desktop shows. Qt drops a picture that nothing holds.
+    property var _shot: null
+    readonly property url picture: _shot?.url ?? ""
+    signal handedOver()
+
+    Component.onCompleted: TrackDrag.windows++
+    Component.onDestruction: TrackDrag.windows--
 
     parent: Window.contentItem
     anchors.fill: parent
@@ -42,6 +52,13 @@ Item {
             _taken = false
             _follow()
             TrackDrag.covers = root
+            _shot = null
+            whole.grabToImage(shot => {
+                _shot = shot
+                _leave()
+            })
+        } else if (TrackDrag.away) {
+            _shown = null
         } else {
             leaving.restart()
         }
@@ -51,7 +68,40 @@ Item {
     Connections {
         target: TrackDrag
         enabled: root.live
-        function onPointChanged() { root._follow() }
+        function onPointChanged() {
+            root._follow()
+            root._leave()
+        }
+        // Qt only looks when they are moved.
+        function onPlacesMoved() {
+            stack.Drag.active = false
+            stack.Drag.active = true
+        }
+    }
+
+    // Gives them to the desktop if it is time, and comes back when that is done with them.
+    function _leave() {
+        const at = TrackDrag.point
+        const within = at.x >= 0 && at.y >= 0 && at.x < width && at.y < height
+        if (!live || !_shot || within && TrackDrag.windows < 2) return
+        TrackDrag.away = true
+        outside.Drag.active = true
+    }
+    Item {
+        id: outside
+        Drag.dragType: Drag.Automatic
+        Drag.supportedActions: Qt.CopyAction
+        Drag.proposedAction: Qt.CopyAction
+        Drag.mimeData: ({ "application/x-kroma-tracks": "" })
+        Drag.imageSource: root.picture
+        Drag.hotSpot: Qt.point(pile.margin + root.hold, pile.margin + root.hold)
+        Drag.onDragStarted: root.handedOver()
+        // Not at once: on Wayland the place they are dropped on can hear of it later.
+        Drag.onDragFinished: Qt.callLater(root._landed)
+    }
+    function _landed() {
+        TrackDrag.carried = null
+        TrackDrag.away = false
     }
 
     // Into the place that took them, or back to where they came from.
@@ -87,8 +137,6 @@ Item {
         Drag.proposedAction: Qt.CopyAction
         Drag.hotSpot: Qt.point(root.hold, root.hold)
 
-        // A layer, so that they fade as one and are not seen through each other. It cuts off
-        // what is outside, and a tilted cover is wider than it is.
         Item {
             id: pile
             objectName: "carriedPile"
@@ -96,58 +144,69 @@ Item {
             anchors.fill: parent
             anchors.margins: -margin
             anchors.rightMargin: -margin - 10; anchors.bottomMargin: -margin - 10
-            layer.enabled: true
-            layer.smooth: true
-            layer.samples: 4                // tilted edges are jagged without
 
             // Letting go here would do nothing, and it looks like it.
-            opacity: stack.Drag.target || root._taken ? 1 : 0.6
+            readonly property bool wanted: !!stack.Drag.target && !stack.Drag.target.passing
+            opacity: wanted || root._taken ? 1 : 0.6
             Behavior on opacity { NumberAnimation { duration: theme.motion.durationFast } }
 
-            Repeater {
-                model: 3
-                // The one in the hand is on top, and is the first.
+            // What the picture is of, which does not fade.
+            Item {
+                id: whole
+                anchors.fill: parent
+                // A layer, so that they fade as one and are not seen through each other. It cuts
+                // off what is outside, and a tilted cover is wider than it is.
                 Item {
-                    required property int index
-                    readonly property var cover: root._shown?.covers[index]
-                    objectName: "carriedCover" + index
-                    x: pile.margin + 5 * index; y: x
-                    z: -index
-                    width: root.size; height: root.size
-                    rotation: [6, -4, 1][index]
-                    visible: !!cover
+                    anchors.fill: parent
+                    layer.enabled: true
+                    layer.smooth: true
+                    layer.samples: 4            // tilted edges are jagged without
+                    Repeater {
+                        model: 3
+                        // The one in the hand is on top, and is the first.
+                        Item {
+                            required property int index
+                            readonly property var cover: root._shown?.covers[index]
+                            objectName: "carriedCover" + index
+                            x: pile.margin + 5 * index; y: x
+                            z: -index
+                            width: root.size; height: root.size
+                            rotation: [6, -4, 1][index]
+                            visible: !!cover
 
-                    // A track without artwork has a cover that can be seen through.
+                            // A track without artwork has a cover that can be seen through.
+                            Rectangle {
+                                anchors.fill: parent
+                                radius: art.radius
+                                antialiasing: true
+                                color: theme.palette.raised
+                            }
+                            CoverArt {
+                                id: art
+                                anchors.fill: parent
+                                radius: 7
+                                hash: parent.cover?.hash ?? ""
+                                placeholderText: parent.cover?.title ?? ""
+                            }
+                        }
+                    }
                     Rectangle {
-                        anchors.fill: parent
-                        radius: art.radius
-                        antialiasing: true
-                        color: theme.palette.raised
+                        readonly property int count: root._shown?.uids.length ?? 0
+                        objectName: "carriedNumber"
+                        visible: count > 1
+                        x: pile.margin + root.size - width / 2; y: pile.margin - height / 2
+                        width: Math.max(height, number.implicitWidth + 12); height: 22
+                        radius: height / 2
+                        color: theme.palette.accent
+                        C.Label {
+                            id: number
+                            anchors.centerIn: parent
+                            text: parent.count
+                            color: theme.palette.accentInk
+                            textStyle: "fine"
+                            font.weight: Font.DemiBold; font.features: ({ "tnum": 1 })
+                        }
                     }
-                    CoverArt {
-                        id: art
-                        anchors.fill: parent
-                        radius: 7
-                        hash: parent.cover?.hash ?? ""
-                        placeholderText: parent.cover?.title ?? ""
-                    }
-                }
-            }
-            Rectangle {
-                readonly property int count: root._shown?.uids.length ?? 0
-                objectName: "carriedNumber"
-                visible: count > 1
-                x: pile.margin + root.size - width / 2; y: pile.margin - height / 2
-                width: Math.max(height, number.implicitWidth + 12); height: 22
-                radius: height / 2
-                color: theme.palette.accent
-                C.Label {
-                    id: number
-                    anchors.centerIn: parent
-                    text: parent.count
-                    color: theme.palette.accentInk
-                    textStyle: "fine"
-                    font.weight: Font.DemiBold; font.features: ({ "tnum": 1 })
                 }
             }
         }

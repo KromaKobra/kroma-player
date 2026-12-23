@@ -50,7 +50,8 @@ Offscreen there is no desktop to drag anything from one window to another.
 `tests/test_window_drag.py` sends the events one would, and `scripts/check-window-drag`
 drags with a real pointer on two desktops of its own, which nobody sees: X11 and KWin on
 Wayland. They report the end of a drag differently, so run both after a change to
-`PlaceDrag`, `WindowDrag`, `PanelDrop` or `Pointer`. It needs Xvfb, xdotool and KWin.
+`PlaceDrag`, `WindowDrag`, `PanelDrop`, `CarriedTracks`, `TrackDrop` or `Pointer`. It needs
+Xvfb, xdotool and KWin.
 
 `KROMA_TESTING=1` is the more interesting one. `library_root()` normally falls
 back to the configured vault when nothing has pinned a root, which under test

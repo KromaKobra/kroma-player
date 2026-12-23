@@ -1,6 +1,6 @@
 # Every panel can have a window of its own
 
-> **Status: built (2026-12-22).** Still to do by hand: a try on Windows. [What differs](#what-differs-from-the-plan) from the plan is at the end. [What was tried](#what-was-tried) lists what a throwaway prototype showed before.
+> **Status: built (2026-12-22).** Still to do by hand: a try on the desktop and one on Windows, and pinning the Quilt release. [What differs](#what-differs-from-the-plan) from the plan is at the end. [What was tried](#what-was-tried) lists what a throwaway prototype showed before.
 
 Read this if you are changing separate windows, where a page opens, or how panels are dragged.
 
@@ -315,8 +315,11 @@ Needs only phase 3.
 **Files:** `gui/components/playback/PlayerBar.qml`, `gui/App/Appearance.qml`, `gui/views/settings/tabs/AppearanceTab.qml`, `PanelWindow.qml`. Tests in a new `test_window_player.py`.
 
 - [x] Write the failing tests:
+- [x] Write the failing tests:
   - `test_off_by_default`, and `test_the_setting_changes_open_windows_at_once` and lasts over a restart.
   - `test_all_players_show_the_same`: play, seek and volume in one are seen in the other.
+  - `test_the_cover_opens_lyrics_by_the_rules_of_its_window`.
+- [x] See them fail, implement, and look at it.
   - `test_the_cover_opens_lyrics_by_the_rules_of_its_window`.
 - [x] See them fail, implement, and look at it.
 

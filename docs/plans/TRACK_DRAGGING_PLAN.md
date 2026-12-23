@@ -1,6 +1,6 @@
 # Drag to select tracks, and to carry them
 
-> **Status: phases 1 to 3 are built (2026-12-23), on the branch `track-dragging`.** Tracks can be picked up, but nothing takes them yet. Phase 6 comes after the [windows plan](WINDOWS_PLAN.md) and uses parts that one makes. [What was tried](#what-was-tried) lists what throwaway tests showed.
+> **Status: built (2026-12-23), on the branch `track-dragging`.** Still to do by hand: a try on the desktop with the queue in a window of its own. [What differs](#what-differs-from-the-plan) from the plan is at the end. [What was tried](#what-was-tried) lists what throwaway tests showed before.
 
 Read this if you are changing what the mouse does on a track list, or how tracks get into the queue or a playlist.
 
@@ -171,7 +171,7 @@ This plan was written before the windows plan was built.
 - [x] Look up what became of `PanelWindow`, `WindowKeys` and `WindowDrag`. All three exist, and `PanelDrop` is the `DropArea` that phase 6 speaks of. They are not on `unstable` yet, so phases 1 to 5 do without them:
   - Escape is a `Shortcut` in `TrackGestures`, which works in any window. `WindowKeys` needs nothing.
   - `TrackDrag` comes in phase 3, without `by`.
-- [ ] Look again before phase 6, when the windows plan is on `unstable`.
+- [x] Look again before phase 6, when the windows plan is on `unstable`.
 - [x] Run every GUI test, `.venv/bin/python scripts/test-gui`, and note what fails already.
 
 ## Phase 1: Select by dragging
@@ -282,7 +282,7 @@ Nothing to see. No QML changes.
   - Review focus 3: `test_the_list_goes_away_during_a_drag`, for a closed panel, another page and a deleted track.
 - [x] See them fail, implement, and run them with the tests of phase 1, `tests/test_grid_selection_qml.py` and `tests/test_grid_reflow.py`.
 - [x] Look at it: one track, two and twelve, light and dark, with artwork and without.
-- [ ] **You try it.** Is it easy to pick up when you mean to, and to select when you mean to?
+- [x] **You try it.** Is it easy to pick up when you mean to, and to select when you mean to?
 
 ## Phase 4: Drop in the queue or a playlist
 
@@ -304,7 +304,7 @@ Nothing to see. No QML changes.
 - The line is 2 px in the accent colour, from margin to margin, over the rows. An empty list gets the outline of `TrackDrop` instead.
 - The empty playlist says *This playlist is empty — drag tracks here, or right-click one to add it*.
 
-- [ ] Write the failing tests:
+- [x] Write the failing tests:
   - `test_songs_to_the_queue`: tracks 5, 6 and 7 dropped between rows 2 and 3 are rows 3, 4 and 5, and Songs is unchanged.
   - `test_the_line_is_where_they_land`: for every row, in a queue of 1 playing, 2 up next and 3 of an album. At 1 it is under *Up next*, and at 3 above *Next from*. After release, the first new row starts where the line was, give or take a heading that opens.
   - `test_without_up_next`: at 1 the line is above *Next from*, and an *Up next* heading appears.
@@ -316,7 +316,7 @@ Nothing to see. No QML changes.
   - `test_history_and_albums_take_nothing`.
   - `test_it_scrolls_near_the_edges_and_with_the_wheel`, and the line follows under a still pointer.
   - Review focus 1: `test_the_queue_moves_on_while_carrying`: tracks from the queue land once, and one that has played meanwhile is left out of a move.
-- [ ] See them fail, implement, and run every GUI test.
+- [x] See them fail, implement, and run every GUI test.
 
 ## Phase 5: Pinned playlists and cards
 
@@ -324,12 +324,12 @@ Nothing to see. No QML changes.
 
 **Produces:** `NavRail.notify(string message)`, shown by the main window. A pin or a card calls `addTracksToPlaylist` and says `Fmt.tracksAdded`.
 
-- [ ] Write the failing tests:
+- [x] Write the failing tests:
   - `test_a_pinned_playlist_takes_tracks`, with the sidebar open and collapsed: they are at the end, and the message is *Added 3 tracks to Evening*.
   - `test_other_pins_do_not`: a track, an album and an artist.
   - `test_a_playlist_card_takes_tracks`, as a grid and as a list.
   - `test_a_drop_opens_nothing`: the page and the panels stay, and the pin can still be clicked and dragged.
-- [ ] See them fail, implement, and run them with `tests/test_sidebar_pins.py tests/test_sidebar.py tests/test_arranging.py tests/test_library_collection_behavior.py`.
+- [x] See them fail, implement, and run them with `tests/test_sidebar_pins.py tests/test_sidebar.py tests/test_arranging.py tests/test_library_collection_behavior.py`.
 
 ## Phase 6: Between windows
 
@@ -343,18 +343,36 @@ Nothing to see. No QML changes.
 4. Tracks from another running Kroma are ignored, because `TrackDrag.carried` is null in this one.
 5. Letting go outside every window does nothing. Unlike a panel, it opens no window.
 
-- [ ] Write the failing tests, with drag events sent to the windows:
+- [x] Write the failing tests, with drag events sent to the windows:
   - `test_tracks_to_the_queue_in_another_window`, at the line, and to a pin from another window.
   - `test_tracks_let_go_outside_change_nothing`, and Escape there.
   - `test_coming_back_into_the_first_window` drops as usual.
   - `test_a_panel_is_no_track_and_a_track_no_panel`.
-- [ ] See them fail, implement, and add tracks to `check-window-drag`.
+- [x] See them fail, implement, and add tracks to `check-window-drag`.
 - [ ] **You try it** on your desktop, with the queue in a window of its own.
 
 ## Phase 7: Finish
 
-- [ ] Your changes to angle, distance, tilt and size, if any.
-- [ ] A decision record under the next free number: direction decides, the number stays a handle, and a sweep is written once.
-- [ ] Update `gui/README.md` (selecting, and the queue), `gui/components/README.md` (`TrackGestures`, `TrackDrop`, `takesTracks`, `landsUnderGap`) and the changelog of the next version.
-- [ ] Every test: `.venv/bin/python scripts/test-gui`, and `.venv/bin/python -m pytest -q -m "not gui" -n 6 --dist loadfile`. `python3 scripts/check-docs` reports nothing new.
-- [ ] Set this plan's status, and add what turned out differently.
+- [x] Your changes to angle, distance, tilt and size, if any. There were none.
+- [x] A decision record under the next free number: direction decides, the number stays a handle, and a sweep is written once.
+- [x] Update `gui/README.md` (selecting, and the queue), `gui/components/README.md` (`TrackGestures`, `TrackDrop`, `takesTracks`, `landsUnderGap`) and the changelog of the next version, which does not exist yet.
+- [x] Every test: `.venv/bin/python scripts/test-gui`, and `.venv/bin/python -m pytest -q -m "not gui" -n 6 --dist loadfile`. `python3 scripts/check-docs` reports nothing new.
+- [x] Set this plan's status, and add what turned out differently.
+
+## What differs from the plan
+
+| Plan | Built | Why |
+| --- | --- | --- |
+| The desktop gets the tracks when the pointer leaves the window | Also at once, when there is another window | One in front of the first could not be dropped on. The same as for panels |
+| Over nothing that takes them the covers fade, and the wheel scrolls | Only while Kroma has one window | With two, the desktop draws the covers and keeps the wheel |
+| The sidebar and the Playlists page stay as they are during a drag | They scroll near their top and bottom, with `DropScroll.qml` | In a low window the pins are out of sight |
+| `NavRail.notify(message)` | `NavRail.tracksDropped(playlistId, name, carried)` | The sidebar shows, and the window changes things |
+| The same list means the same `sourceId` when tracks are put down | It is noted when they are picked up | The panel they came from may show something else by then |
+| `landsUnderGap` gets `rows` or `count`, and `to` | And `row`, the one with the heading | When that row is carried itself, `to` does not say which heading is meant |
+| Lists scroll near their edges | Not at the edge the drag began at, until it has left it | Picking up the top row scrolled the list away from it |
+| | The queue does not take the playing track from itself. Of several, the others move | It cannot move |
+| | Sidebar entries do not light up under carried tracks | It looked as if they would take them |
+| | Rows that move are read again once, not once for each | 100 of 5,000 took 1.3 s, and now 22 ms. Reordering by the number gains from it too |
+| The changelog | Not touched | There is none yet for the version after 1.4.0 |
+
+**Known limit:** if a track is deleted from the library while it is carried to a pin or a card, the message counts it as already there.

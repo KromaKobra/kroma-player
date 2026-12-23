@@ -27,13 +27,13 @@ KIND = "application/x-kroma-panel"
 class Desktop:
     """What the desktop does with a drag it has been given."""
 
-    def __init__(self, live, kind=KIND):  # noqa: F811
-        self.live, self.under, self.dropped = live, None, False
+    def __init__(self, live, kind=KIND, action=Qt.MoveAction):  # noqa: F811
+        self.live, self.under, self.dropped, self.action = live, None, False, action
         self.data = QMimeData()
         self.data.setData(kind, b"")
 
     def _send(self, make, win, at):
-        event = make(at, Qt.MoveAction, self.data, Qt.LeftButton, Qt.NoModifier)
+        event = make(at, self.action, self.data, Qt.LeftButton, Qt.NoModifier)
         event.setDropAction(Qt.IgnoreAction)
         event.ignore()
         QCoreApplication.sendEvent(win, event)

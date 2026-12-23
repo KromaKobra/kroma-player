@@ -1,7 +1,9 @@
 import QtQuick
-
 import App
+import "../tracks"
+
 LibraryCard {
+    id: root
     required property int index
     required property var playlistId
     required property var name
@@ -20,4 +22,12 @@ LibraryCard {
     artworkHash: String(coverHash || "")
     contentTime: Number(totalDuration || 0)
     contextActions: true
+
+    // Tracks were put down on it. See TrackDrag for what is carried.
+    signal tracksDropped(var carried)
+    TrackDrop {
+        anchors.fill: parent
+        anchors.margins: root.listMode ? 2 : 3
+        onDropped: carried => root.tracksDropped(carried)
+    }
 }

@@ -11,6 +11,7 @@ import Quilt.Style as S
 
 import "../playback"
 import "../shell"
+import "../tracks"
 
 // A window that panels have been taken out into. It is drawn like the main one, without the
 // sidebar and the search box, which there is one of each of. The player is a choice.
@@ -113,6 +114,7 @@ Q.DockWindow {
         space: window.space
     }
     PanelDrop { shell: window.shell; space: window.space }
+    CarriedTracks { }
 
     // ------------------------------------------------------------- where it is
 

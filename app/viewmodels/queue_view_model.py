@@ -12,7 +12,7 @@ sitting in both is read once.
 from __future__ import annotations
 
 import logging
-from typing import Callable, Mapping, Optional
+from typing import Callable, Iterable, Mapping, Optional
 
 from PySide6.QtCore import Property, QModelIndex, QObject, Signal, Slot
 
@@ -56,11 +56,16 @@ class QueueViewModel(TrackListModel):
         row_cache: Optional[TrackRowCache] = None,
         parent=None,
         names: Optional[Mapping[str, Callable[[int], Optional[str]]]] = None,
+        existing: Optional[Callable[[Iterable[int]], set[int]]] = None,
     ) -> None:
-        """``names`` finds what an album, artist or playlist is called, by its id."""
+        """``names`` finds what an album, artist or playlist is called, by its id.
+
+        ``existing`` picks the ids that are in the library out of some.
+        """
         super().__init__(row_cache, QueueManagerSelection(queue_manager, history=False), parent)
         self._mgr = queue_manager
         self._names = dict(names or {})
+        self._existing = existing or set
         self._source: Optional[tuple[str, int]] = None
         self._name = ""
         self._parts = (0, 0, 0, "", "", "", [0, 0, 0])
@@ -282,8 +287,11 @@ class QueueViewModel(TrackListModel):
 
         See ``QueueManager.insert_at`` for the part of the queue they join. The
         same slot and the same name as ``PlaylistTracksViewModel``'s, because a
-        drop calls it on whichever list it is over.
+        drop calls it on whichever list it is over. A track that has left the
+        library since it was picked up is not added.
         """
+        there = self._existing([int(entry["id"]) for entry in entries])
+        entries = [entry for entry in entries if int(entry["id"]) in there]
         return self._insert(self._mgr.insert_at, entries, int(to))
 
     def _insert(self, insert, entries, where: Optional[int]) -> int:

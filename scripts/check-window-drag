@@ -1,12 +1,13 @@
 #!/usr/bin/env python3
-"""Drag panels between windows with a real pointer.
+"""Drag panels and tracks between windows with a real pointer.
 
     python scripts/check-window-drag                  # on X11 and on Wayland
     python scripts/check-window-drag wayland --shots FOLDER
 
-tests/test_window_drag.py sends the events a desktop would. This has a desktop send them,
-one of its own that nobody sees: Xvfb with xdotool, which has no window manager, and KWin
-without a screen. Kroma runs there with an empty library in a temporary folder.
+tests/test_window_drag.py and tests/test_windows.py send the events a desktop would. This
+has a desktop send them, one of its own that nobody sees: Xvfb with xdotool, which has no
+window manager, and KWin without a screen. Kroma runs there with a small library in a
+temporary folder.
 """
 import argparse
 import json
@@ -167,7 +168,7 @@ class KWinHand:
 def check(desktop, shots):
     hand = XHand() if desktop == "x11" else KWinHand()
     sys.path[:0] = [str(ROOT), str(ROOT / "tests")]
-    from PySide6.QtCore import QPoint
+    from PySide6.QtCore import QPoint, QPointF
     from PySide6.QtWidgets import QApplication
 
     app = QApplication([])
@@ -179,6 +180,10 @@ def check(desktop, shots):
     vault.mkdir()
     set_library_root(vault)
     registry = create_service_registry()
+    from app.models.track import Track
+    session = registry.get_service("db_session")
+    session.add_all([Track(title=f"Track {i}", duration_seconds=200) for i in range(1, 9)])
+    session.commit()
     _register_qml_types(registry)
     registry.get_service("plugins_view_model").dismissNotice()
     registry.get_service("updates_view_model").checkOnLaunch = False
@@ -186,6 +191,7 @@ def check(desktop, shots):
     engine.warnings.connect(lambda group: warnings.extend(one.toString() for one in group))
 
     from nocturne_shell import wait
+    from test_quilt_music_panels import below
     from test_quilt_windows import Windows
 
     live = Windows(registry, (engine, ROOT / "gui", registry.get_service("settings_view_model"), warnings))
@@ -219,8 +225,13 @@ def check(desktop, shots):
     def let_go():
         hand.button(False)
 
+    def row(win, page, number, y=.5):
+        """A point on a track of a list, and near its left side."""
+        rows = next(i for i in below(live.panel(page)) if i.objectName() == "trackList")
+        return corners[win] + rows.mapToScene(QPointF(200, (number + y) * 58)).toPoint()
+
     def drag(win, what, *to, end=let_go):
-        first = at(win, what, .3)
+        first = what if isinstance(what, QPoint) else at(win, what, .3)
         # Two moves in each place: Qt starts its drag with the second.
         pointer(first, press, first + QPoint(20, 3), first + QPoint(40, 6),
                 *(one for place in to for one in (place + QPoint(-6, -4), place)), end)
@@ -242,15 +253,19 @@ def check(desktop, shots):
         wait(300)
         return win
 
+    def queued():
+        return [live.queue.trackIdAt(number) for number in range(live.queue.rowCount())]
+
     def saw():
         return live.tree, [live.inside(win) for win in live.apart]
 
     results = []
 
-    def expect(name, main_window, others):
-        fine = saw() == (main_window, others) and not live.dock.property("carried") and not warnings
+    def expect(name, main_window, others, queue=None):
+        fine = saw() == (main_window, others) and not live.dock.property("carried") and not warnings \
+            and (queue is None or queued() == queue)
         results.append(fine)
-        print("ok    " if fine else "FAILED", name, "" if fine else (saw(), warnings), flush=True)
+        print("ok    " if fine else "FAILED", name, "" if fine else (saw(), queued(), warnings), flush=True)
         if shots:
             for number, win in enumerate([main, *live.apart]):
                 win.grabWindow().save(f"{shots}/{len(results):02}-{number}.png")
@@ -303,6 +318,30 @@ def check(desktop, shots):
         live.lay("songs", "home")
         drag(main, "heading-home", nowhere, end=hand.escape)
         expect("Escape outside of the only window", ["songs", "home"], [])
+
+    # Songs has the newest first, so its rows 0, 1 and 2 are tracks 8, 7 and 6.
+    live.queue.appendEntries([{"id": one} for one in (1, 2, 3)])
+    beside = ["songs", "home"], [["queue"]]
+    win = lay()
+    drag(main, row(main, "songs", 0), row(win, "queue", 1, .2))
+    expect("a track into the queue in another window", *beside, [1, 8, 2, 3])
+    drag(main, row(main, "songs", 1), row(win, "queue", 1, .2), nowhere)
+    expect("a track let go of outside", *beside, [1, 8, 2, 3])
+    drag(main, row(main, "songs", 1), row(win, "queue", 1, .2), end=hand.escape)
+    expect("Escape with a track over another window", *beside, [1, 8, 2, 3])
+    drag(win, row(win, "queue", 0), nowhere, row(win, "queue", 3, .8))
+    expect("a track out of its window and back, to another row", *beside, [8, 2, 3, 1])
+    drag(main, row(main, "songs", 0), at(win, "appLogo"))
+    expect("a track let go of on a title bar", *beside, [8, 2, 3, 1])
+    put(win, 620, 200)
+    wait(200)
+    drag(main, row(main, "songs", 0), row(win, "queue", 0, .2))
+    expect("a track into a window in front of its own", *beside, [8, 8, 2, 3, 1])
+    live.lay("songs", "queue")
+    drag(main, row(main, "songs", 2), nowhere, row(main, "queue", 1, .2))
+    expect("a track out of the only window and back", ["songs", "queue"], [], [8, 6, 8, 2, 3, 1])
+    drag(main, row(main, "songs", 2), nowhere)
+    expect("a track let go of outside of the only window", ["songs", "queue"], [], [8, 6, 8, 2, 3, 1])
 
     main.setProperty("quitApproved", True)
     main.close()

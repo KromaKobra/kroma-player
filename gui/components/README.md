@@ -114,6 +114,34 @@ that returns the rows with a heading, in ascending order. It is given a drag tha
 not been let go (`{rows, to}`), or null for the list as it is. A click on a gap clears
 the selection, like any empty part of the list.
 
+## Dragging tracks
+
+| Part | Job |
+| --- | --- |
+| `tracks/TrackGestures` | The one drag handler of a `TrackTable`. Decides whether a drag selects or carries |
+| `App/TrackDrag` | What is being carried, anywhere in Kroma. `carried` is null when nothing is |
+| `tracks/CarriedTracks` | The covers under the pointer, and handing them to the desktop. Every window has one |
+| `tracks/TrackDrop` | A place that takes tracks, with an outline |
+| `tracks/DropScroll` | Scrolls a view while tracks are held near its top or bottom |
+
+To make **a list** take tracks, set `takesTracks` on its `TrackTable`. Its model needs
+`insertEntriesAt(entries, to)`, which returns how many were added, and `moveRows(rows, to)`.
+If the list has gaps, set `landsUnderGap` too, a function that says whether tracks put down
+at a heading go under it. It is given `{row, rows, to}` for tracks that move within the list
+and `{row, count, to}` for others. `tracksSkipped(added, asked)` is emitted when some were
+there already.
+
+To make **anything else** take them, lay a `TrackDrop` over it and add the tracks in
+`onDropped`. `TrackDrag.addTo(playlistId, name, carried)` puts them at the end of a playlist
+and returns the message to show. In a view that scrolls, put a `DropScroll` over the view. A
+control that lights up under the pointer should have `hoverEnabled: !TrackDrag.carried`, so
+that only what takes tracks reacts to them.
+
+A new kind of window needs a `CarriedTracks`, or tracks picked up in it cannot be seen and
+the others do not know that there is another window to go to.
+
+## Playing from a list
+
 `TrackTable.activationAction` defaults to `"play"`; Songs sets it to `"edit"`.
 `playsAsCollection` says that playing a row plays the list from there on. It is off by
 default, and on for the Songs, album, artist and playlist pages. It also puts *Play from

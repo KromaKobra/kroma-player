@@ -68,7 +68,9 @@ can call is in [VIEWMODELS.md](../docs/VIEWMODELS.md).
   [settings component guide](components/settings/README.md) to add more.
 
 Multi-select works throughout with click, Ctrl-click, and Shift-click; the
-right-click menu acts on the whole selection.
+right-click menu acts on the whole selection. In a track list, dragging up or down
+selects too, and dragging sideways picks tracks up, to be put down in the queue or a
+playlist. See [Dragging tracks](#dragging-tracks).
 
 ---
 
@@ -279,6 +281,12 @@ smoothly as rows make way for one. Four things follow from it:
 
 A selection stops at a gap and starts again after it, each side with its own round
 corners (`_shapeOf`).
+
+**Tracks from elsewhere are put down between the rows**, and a 2 px line shows where. It
+belongs to the drag described under [Dragging tracks](#dragging-tracks) and not to the
+number's. At a heading there are two places for it, above the heading and under it, and
+they mean different parts of the queue. `QueueView.landsUnder()` finds out which by asking
+`queueVM.partRowsAfterInsert()` or `partRowsAfterMove()` what the parts would be.
 
 **Artist chips drag too, and share none of that code.** A track's artists are a
 credit order and the track editor lets you arrange it, but the chips sit in a
@@ -662,6 +670,28 @@ and both gestures clear all of them. The details panel can describe only one, so
 `TrackSelection.table` names the list used last and only that one reports to
 `sidebarVM`. Showing a panel does not count as using it. When the list in use
 goes away, the page's own list takes over, or the page decides.
+
+### Dragging tracks
+
+The way a drag sets out decides what it does, once and after 10 px: up or down selects
+the rows it crosses, sideways picks the track up. A selected track is picked up either
+way, with the rest of the selection. Ctrl adds the rows crossed to what is selected, and
+Escape puts everything back. The number of a row in the queue or a playlist is not part of
+this and keeps its own drag. [ADR 0023](../docs/architecture/decisions/0023-the-way-a-drag-goes-decides.md)
+has the reasons.
+
+A sweep is a range that the table draws (`TrackTable.sweep`). The model hears of it when
+the hand lets go, because telling it at every step takes longer than a frame from 1,000
+rows on. Rows that come or go meanwhile end the sweep with what it has.
+
+What is carried is in the `TrackDrag` singleton. In the list the tracks came from they
+move, and in any other list they are added. A playlist open in two panels is one list.
+Between windows the desktop has the drag, which begins when the pointer leaves the window
+or as soon as Kroma has a second one. The
+[component guide](components/README.md#dragging-tracks) says how to make a place take
+tracks.
+
+### Scrolling
 
 Scrolling uses native Qt Quick viewports. At startup the app doubles Qt's
 platform wheel-line hint for farther mouse-wheel travel, without scaling finger

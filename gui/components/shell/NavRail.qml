@@ -6,6 +6,7 @@ import App
 import "../artwork"
 import "../docking/Workspace.js" as Workspace
 import "../controls"
+import "../tracks"
 
 // Presentation belongs here; navigation and persistence belong to the window.
 // Every entry whose page is on screen is lit. An artist, an album, an editor or a
@@ -51,6 +52,8 @@ Item {
     signal navigated(int index)
     signal libraryNavigated(int mode)
     signal pinActivated(string contentType, int contentId)
+    // Tracks were put down on a pinned playlist. See TrackDrag for what is carried.
+    signal tracksDropped(int playlistId, string name, var carried)
 
     readonly property var sections: Workspace.sections.map(section => ({ name: section.name,
         entries: section.pages.filter(page => page !== "settings").map(entryOf) }))
@@ -191,6 +194,7 @@ Item {
         objectName: "nav_" + entry.label
         x: 12; width: root.width - 24; height: 36
         horizontalPadding: 0
+        hoverEnabled: !TrackDrag.carried    // they do not go to a page
         readonly property bool selected: root.isSelected(entry)
         readonly property var route: Workspace.routeTo(entry.page)
         readonly property bool aimed: hovered || visualFocus
@@ -274,6 +278,7 @@ Item {
         objectName: "pinned_" + entry.contentType + "_" + entry.contentId
         x: 12; width: root.width - 24; height: 48
         horizontalPadding: 0
+        hoverEnabled: !TrackDrag.carried    // they do not go to a page
         readonly property bool selected: root.pages ? root.pages.onScreen(entry.contentType, entry.contentId)
             : root.activePinType === entry.contentType && root.activePinId === entry.contentId
         down: pressed || pinGrip.containsPress
@@ -355,6 +360,11 @@ Item {
                 }
             }
         }
+        TrackDrop {
+            anchors.fill: parent
+            takes: pin.entry.contentType === "playlist"
+            onDropped: carried => root.tracksDropped(pin.entry.contentId, pin.entry.title, carried)
+        }
         S.ToolTip {
             text: pin.entry.title + "\n" + pin.entry.subtitle
             visible: pin.hovered
@@ -432,6 +442,7 @@ Item {
         }
         onContentHeightChanged: contentY = Math.max(0, Math.min(contentY, contentHeight - height))
     }
+    DropScroll { anchors.fill: scroll; view: scroll }
     Item {
         id: footer
         anchors.bottom: parent.bottom; width: parent.width; height: 57

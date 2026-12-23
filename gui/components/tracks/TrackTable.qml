@@ -610,8 +610,8 @@ Item {
 
     // -------------------------------------------------------------- carrying
     //
-    // Dragging sideways picks tracks up, to be put down in the queue or a playlist. The
-    // list itself does nothing but dim them. See TrackDrag, which has them.
+    // Dragging sideways picks tracks up, to be put down in the queue or a playlist. See
+    // TrackDrag, which has them. The list they are from dims them.
 
     // A hand has begun to sweep or to carry. What was about to happen here no longer is.
     function takeHold() {
@@ -630,7 +630,8 @@ Item {
         // row that is not has nothing to read these from.
         const near = rows.slice().sort((a, b) => Math.abs(a - row) - Math.abs(b - row)).slice(0, 3)
         return {
-            table: root, uids: rows.map(at => listVM.uidAt(at)), trackIds: ids, entries: entriesFor(ids),
+            table: root, order: _order,
+            uids: rows.map(at => listVM.uidAt(at)), trackIds: ids, entries: entriesFor(ids),
             covers: near.map(at => {
                 const drawn = (gridMode ? songGrid : list).itemAtIndex(at)
                 return { hash: String(drawn?.coverHash || ""), title: String(drawn?.title || "") }
@@ -640,6 +641,74 @@ Item {
     readonly property var _carried: TrackDrag.carried?.table === root ? new Set(TrackDrag.carried.uids) : null
     // How faint a track is drawn while it is in the hand.
     function presence(uid) { return _carried?.has(uid) ? 0.45 : 1 }
+
+    // --------------------------------------------------------- putting them down
+    //
+    // Between the rows, where a line shows it. Tracks that are from this very list move, and
+    // any others are added.
+
+    // Whether tracks can be put down here. The model has insertEntriesAt(entries, to) and
+    // moveRows(rows, to) then.
+    property bool takesTracks: false
+    // For a list with gaps. Where tracks go to a row that has one above it, they can go under
+    // its heading or above that, and this says whether it is under. It is given
+    // { row, rows, to } for ones that move and { row, count, to } for others, with `rows`,
+    // `count` and `to` as the model's partRowsAfterMove() and partRowsAfterInsert() have them.
+    property var landsUnderGap: null
+    // Some of them were in the list already. A track counts once.
+    signal tracksSkipped(int added, int asked)
+
+    // Which order of tracks this is, in whatever panel, or "" for one that is nobody's to
+    // change. Known by this and not by the table, which can show another by the time that
+    // tracks from it are put down.
+    readonly property string _order: mode === "queue" ? "queue"
+                                   : mode === "playlist" && sourceId >= 0 ? "playlist " + sourceId : ""
+    // Goes up when rows come, go or move.
+    property int _revision: 0
+    // The rows of what is carried, if they are this list's own. Only those that can move, and
+    // that are still here. Null for tracks from anywhere else.
+    readonly property var _ownRows: {
+        const what = takesTracks ? TrackDrag.carried : null
+        if (!what || !_order || what.order !== _order) return null
+        _revision
+        const uids = new Set(what.uids), rows = [], count = listVM.rowCount()
+        for (let row = _minDropRow; row < count; row++)
+            if (uids.has(listVM.uidAt(row))) rows.push(row)
+        return rows
+    }
+
+    // The row they would be put down before, which is the count for the end. -1 while they
+    // are not above this list.
+    readonly property int dropRow: {
+        if (!dropPlace.over) return -1
+        // The first row whose middle is further down.
+        const at = dropPlace.at.y - list.y + list.contentY
+        let above = 0, row = Math.floor(at / rowHeight + 0.5)
+        while (above < _gaps.length && row >= _gaps[above]) {
+            above++
+            row = Math.max(_gaps[above - 1], Math.floor((at - above * gapHeight) / rowHeight + 0.5))
+        }
+        return Math.max(_minDropRow, Math.min(row, list.count))
+    }
+    // moveRows() counts without the rows that move.
+    readonly property int _moveTo: dropRow - (_ownRows ?? []).filter(row => row < dropRow).length
+    // How far down the rows' own coordinates the line is.
+    readonly property real _dropY: {
+        if (dropRow < 0) return 0
+        const under = !landsUnderGap || _gaps.indexOf(dropRow) < 0 || landsUnderGap(
+            _ownRows ? { row: dropRow, rows: _ownRows, to: _moveTo }
+                     : { row: dropRow, count: TrackDrag.carried.uids.length, to: dropRow })
+        return dropRow * rowHeight + _gapsAbove(_gaps, under ? dropRow : dropRow - 1)
+    }
+    function _putDown(carried) {
+        if (_ownRows) {
+            listVM.moveRows(_ownRows, _moveTo)
+            return
+        }
+        const asked = new Set(carried.trackIds).size
+        const added = listVM.insertEntriesAt(carried.entries, dropRow)
+        if (added < asked) tracksSkipped(added, asked)
+    }
 
     // The rows a drag by the number of `row` moves: the whole selection when `row`
     // is part of a multi-row one, otherwise just `row`. The playing track is
@@ -818,25 +887,29 @@ Item {
     // _dragY already folds contentY in, so the block stays under the cursor
     // while the list moves beneath it.
     //
-    // Reordering and sweeping only. A removal travels sideways and has nowhere
-    // further down the list to reach for, so scrolling under one would only drag
-    // the queue about while the hand was busy elsewhere.
+    // Reordering, sweeping, and tracks that can be put down here. A removal
+    // travels sideways and has nowhere further down the list to reach for, so
+    // scrolling under one would only drag the queue about while the hand was busy
+    // elsewhere.
     Timer {
         id: edgeScroll
         interval: 16
         repeat: true
-        running: (root._reordering && !root._releasing || gestures.mode === "sweep")
+        running: (root._reordering && !root._releasing || gestures.mode === "sweep" || dropPlace.over)
                  && list.contentHeight > list.height
         onTriggered: {
             var y = root._reordering ? list.mapFromGlobal(0, root._dragPointerY).y
-                                     : gestures.handY
+                  : dropPlace.over ? dropPlace.at.y - list.y
+                                   : gestures.handY
             var zone = root.rowHeight
             var step = 0
             if (y < zone)
                 step = -Math.max(2, (zone - y) / 4)
             else if (y > list.height - zone)
                 step = Math.max(2, (y - (list.height - zone)) / 4)
-            if (step === 0 || !root._reordering && step * gestures.startEdge > 0)
+            // The gestures hear nothing of a hand that the desktop has.
+            if (step === 0) gestures.startEdge = 0
+            if (step === 0 || gestures.mode !== "" && step * gestures.startEdge > 0)
                 return
             var span = Math.max(0, list.contentHeight - list.height)
             list.contentY = Math.max(list.originY,
@@ -856,11 +929,17 @@ Item {
         // no such signal.
         ignoreUnknownSignals: true
         function onSelectionChanged() { root._resyncSelection() }
-        function onModelReset() { root.reportSelection() }
-        function onRowsInserted() { root.reportSelection() }
-        function onRowsRemoved() { root.reportSelection() }
-        function onRowsMoved() { root.reportSelection() }
+        function onModelReset() { root._changed() }
+        function onRowsInserted() { root._changed() }
+        function onRowsRemoved() { root._changed() }
+        // Many at once are as many steps, and reading all rows again takes a while.
+        function onRowsMoved() { Qt.callLater(root._changed) }
         function onLayoutChanged() { root.reportSelection() }
+    }
+
+    function _changed() {
+        _revision++
+        reportSelection()
     }
 
     function selectedTrackIds() {
@@ -2996,6 +3075,28 @@ Item {
         anchors.fill: root.gridMode ? songGridLoader : list
         // Under the rows, which take their clicks first. Over them it would lose them.
         z: -1
+    }
+
+    // All of the list, its column header included, so that the first row is easy to go above.
+    TrackDrop {
+        id: dropPlace
+        anchors.fill: parent
+        takes: root.takesTracks && (!root._ownRows || root._ownRows.length > 0)
+        outlined: list.count === 0
+        onDropped: carried => root._putDown(carried)
+    }
+    // Where they would go. All of it in view, also above the first row.
+    Rectangle {
+        objectName: "dropLine"
+        parent: list.contentItem
+        z: 4
+        visible: root.dropRow >= 0 && list.count > 0
+        x: root.sideMargin - 8
+        y: Math.max(list.contentY, Math.min(root._dropY - 1, list.contentY + list.height - height))
+        width: list.width - 2 * x
+        height: 2
+        radius: 1
+        color: root.theme.palette.accent
     }
 
     // ---------------------------------------------------------- column header

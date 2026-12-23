@@ -82,18 +82,16 @@ Item {
         _follow()
     }
     function _follow() {
-        if (mode === "carry") TrackDrag.point = hand.centroid.scenePosition
-        if (mode !== "sweep") return
         handY = hand.centroid.position.y
+        // On its way sideways a hand goes up or down a little too, and that is not further.
+        const carries = mode === "carry", above = carries ? 0 : _pressY, below = carries ? height : _pressY
+        if (startEdge < 0 && (handY < above || handY >= table.rowHeight)
+                || startEdge > 0 && (handY > below || handY <= height - table.rowHeight))
+            startEdge = 0
+        if (carries) TrackDrag.point = hand.centroid.scenePosition
         _sweep()
     }
-    function _sweep() {
-        if (mode !== "sweep") return
-        if (startEdge < 0 && (handY < _pressY || handY >= table.rowHeight)
-                || startEdge > 0 && (handY > _pressY || handY <= height - table.rowHeight))
-            startEdge = 0
-        table.sweepTo(handY)
-    }
+    function _sweep() { if (mode === "sweep") table.sweepTo(handY) }
 
     DragHandler {
         id: hand
@@ -121,6 +119,12 @@ Item {
         }
         onCanceled: root.cancel()
         onCentroidChanged: if (active) root._follow()
+    }
+    // The desktop has had them, and is done. It keeps the release to itself.
+    Connections {
+        target: TrackDrag
+        enabled: root.mode === "carry"
+        function onAwayChanged() { if (!TrackDrag.away) root.mode = "" }
     }
     Connections {
         target: root.view

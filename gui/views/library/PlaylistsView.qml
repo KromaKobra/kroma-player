@@ -5,6 +5,7 @@ import QtQuick.Controls
 import App
 import "../../components/controls"
 import "../../components/library"
+import "../../components/tracks"
 
 // The Playlists tab: the collection, and a playlist opened inside it with its
 // own hero. Which one is up is the window's call, as it is for every tab, so a
@@ -85,7 +86,11 @@ Item {
             onContextRequested: function(entity) {
                 actions.arm(entity.id, entity.name, entity.trackCount)
             }
-            delegate: PlaylistDelegate { onActivated: root.openPlaylistRequested(Number(playlistId)) }
+            delegate: PlaylistDelegate {
+                onActivated: root.openPlaylistRequested(Number(playlistId))
+                onTracksDropped: carried =>
+                    toast.show(TrackDrag.addTo(Number(playlistId), displayTitle, carried), false)
+            }
             emptyIcon: "playlist"
             emptyTitle: "No playlists yet"
             emptyDescription: "Group tracks however you like — by mood, by set, by anything."
@@ -94,6 +99,7 @@ Item {
                 onClicked: actions.createBlank()
             }
         }
+        DropScroll { anchors.fill: grid; view: grid.activeView }
     }
 
     PlaylistActions {
