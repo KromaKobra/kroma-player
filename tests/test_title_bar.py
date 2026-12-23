@@ -135,13 +135,12 @@ def test_history_restores_specific_profiles_and_library_sections(application):
     _call(window, app, "goLibrary", 2)
     _call(window, app, "openArtist", 1)
     _call(window, app, "openArtist", 2)
-    history = trail(window)
-    cursor = history.property("cursor")
-    _call(window, app, "visitHistory", cursor - 1)
+    _call(window, app, "step", -1)
     assert artist.artistId == 1
-    _call(window, app, "visitHistory", cursor)
+    _call(window, app, "step", 1)
     assert artist.artistId == 2
-    _call(window, app, "visitHistory", cursor - 2)
+    _call(window, app, "step", -1)
+    _call(window, app, "step", -1)
     assert window.property("viewIndex") == 4
     assert item(window, "navRail").property("libraryMode") == 2
     assert not warnings, [w.toString() for w in warnings]
@@ -154,7 +153,9 @@ def test_history_branches_and_stays_bounded(application):
     for index in [1, 4, 5, 0, 1, 4, 5, 0]:
         _call(window, app, "go", index)
     assert len(history.property("entries").toVariant()) == 6
-    _call(window, app, "visitHistory", 3)
+    _call(window, app, "step", -1)
+    _call(window, app, "step", -1)
+    assert history.property("cursor") == 3
     _call(window, app, "go", 13)
     assert history.property("cursor") == 4
     assert not history.property("canGoForward")
@@ -169,17 +170,18 @@ def test_history_does_not_replace_unsaved_entity_edits(application):
     artist.name = "Unsaved artist"
     history = trail(window)
     cursor = history.property("cursor")
-    _call(window, app, "visitHistory", cursor - 2)
+    _call(window, app, "step", -1)
     dialog = window.findChild(QObject, "closeGuard")
     assert dialog.property("visible")
     assert history.property("cursor") == cursor
     assert artist.artistId == 2 and artist.isDirty
     dialog.close()
     assert artist.name == "Unsaved artist"
-    _call(window, app, "visitHistory", cursor - 2)
+    _call(window, app, "step", -1)
     dialog.confirmed.emit()
     dialog.close()
-    assert artist.artistId == 1 and not artist.isDirty
+    assert window.property("viewIndex") == 9
+    assert artist.artistId == 2 and not artist.isDirty
 
 
 def test_global_search_restores_text_and_search_keyboard_focus(application):
@@ -201,11 +203,10 @@ def test_global_search_restores_text_and_search_keyboard_focus(application):
         QTest.qWait(20)
     assert window.property("viewIndex") == 2
     assert search_vm.rowCount() > 0, (search.property("text"), search_vm.kind)
-    history = trail(window)
-    cursor = history.property("cursor")
     _call(window, app, "go", 4)
     item(window, "navigationTools").searchAccepted.emit("seven")
-    _call(window, app, "visitHistory", cursor)
+    _call(window, app, "step", -1)
+    _call(window, app, "step", -1)
     assert search.property("text") == "sev"
     _call(window, app, "go", 4)
     QTest.keyClick(window, Qt.Key_F, Qt.ControlModifier)
@@ -228,32 +229,29 @@ def test_history_restores_track_editors_and_albums(application):
     window, app, registry, warnings = application
     _call(window, app, "editTrack", 1)
     _call(window, app, "editTrack", 2)
-    history = trail(window)
-    track_cursor = history.property("cursor")
-    _call(window, app, "visitHistory", track_cursor - 1)
+    _call(window, app, "step", -1)
     assert registry.get_service("track_edit_view_model").trackId == 1
-    _call(window, app, "visitHistory", track_cursor)
+    _call(window, app, "step", 1)
     _call(window, app, "openAlbum", 1)
     _call(window, app, "openAlbum", 2)
-    history = trail(window)
-    _call(window, app, "visitHistory", history.property("cursor") - 1)
+    _call(window, app, "step", -1)
     assert registry.get_service("album_edit_view_model").albumId == 1
     assert registry.get_service("album_tracks_view_model").albumId == 1
 
 
-def test_removed_history_item_keeps_current_route_and_profile(application):
+def test_a_removed_artist_in_history_is_passed_over(application):
     from app.models.track import Artist
 
     window, app, registry, warnings = application
+    _call(window, app, "goLibrary", 2)
     _call(window, app, "openArtist", 2)
     _call(window, app, "openArtist", 1)
-    history = trail(window)
-    cursor = history.property("cursor")
     session = registry.get_service("db_session")
     removed = session.get(Artist, 2)
     session.delete(removed)
     session.commit()
-    _call(window, app, "visitHistory", cursor - 1)
-    assert history.property("cursor") == cursor - 1
+    _call(window, app, "step", -1)
+    assert window.property("viewIndex") == 4
+    _call(window, app, "step", 1)
     assert window.property("viewIndex") == 9
     assert registry.get_service("artist_edit_view_model").artistId == 1

@@ -6,9 +6,9 @@ import "../controls"
 import "../shell"
 import "Workspace.js" as Workspace
 
-// A panel's heading: the name of its page, its own Back and Forward, and Close. It is
-// also the handle the panel is moved by. The title chooses another page for the panel,
-// and the menu behind a right click moves the panel without a drag.
+// A panel's heading: the name of its page, and Close. It is also the handle the panel is
+// moved by, and the menu behind a right click moves the panel without a drag. A page is
+// changed by dropping another on the panel, or from the sidebar.
 //
 // `key` is the page, so what is here goes by the name of what can be seen, and `place`
 // is the id of the panel.
@@ -58,39 +58,19 @@ Item {
     // closes. What it does leaves the keyboard with the panel that changed, and visibly
     // so for someone who came by keyboard.
     property bool byKey: false
-    function show(kind, at, given, more) {
+    function openMenu(x, y, given) {
         if (shell.carried) return
         byKey = given === true
-        const menu = kind.createObject(bar, more ?? {})
+        const menu = (pane.isPoppedOut ? apart : commands).createObject(bar)
         menu.closed.connect(() => menu.destroy())
-        menu.popup(heading, at.x, at.y)
+        menu.popup(heading, x, y)
     }
-    function openPages(given) { show(picker, Qt.point(title.x - 8, headingHeight - 4), given) }
-    function openMenu(x, y, given) { show(pane.isPoppedOut ? apart : commands, Qt.point(x, y), given) }
-    function openHistory(given) {
-        shell.pages.keep(place)
-        show(trail, Qt.point(controls.x, headingHeight - 4), given)
-    }
+    function openMenuByKey() { openMenu(inset, headingHeight, true) }
     function settle(done) {
         const shown = byKey
         if (done) Qt.callLater(() => shell.reveal(shell.inUse, shown))
     }
 
-    Component {
-        id: picker
-        PagesMenu {
-            objectName: "pagesMenu"
-            shell: bar.shell
-            // The page of a record is under its collection, and choosing that leaves it.
-            current: bar.key
-            // A window of its own only shows some of them.
-            listed: page => !bar.pane.isPoppedOut || page === bar.key
-                || Workspace.detachable.includes(page) && !bar.shell.panelOf(page)
-            note: page => page !== bar.key && bar.shell.order.includes(bar.shell.panelOf(page)) ? "Swap" : ""
-            onChosen: page => bar.settle(bar.shell.pages.putIn(bar.place, Workspace.routeTo(page)))
-            Component.onCompleted: refresh()
-        }
-    }
     component Move: S.MenuItem {
         property string side
         property string next                // the panel there, as the menu opened
@@ -134,29 +114,9 @@ Item {
             S.MenuItem { text: "Return to the main window"; onTriggered: bar.Window.window.close() }
         }
     }
-    // Where the panel has been, the latest first.
-    Component {
-        id: trail
-        S.Menu {
-            id: past
-            objectName: "historyMenu"
-            readonly property var entries: bar.shell.pages.trail(bar.place).entries
-            readonly property int cursor: bar.shell.pages.trail(bar.place).cursor
-            readonly property Component row: ActionMenuItem {
-                property int at
-                iconName: at === past.cursor ? "check" : ""
-                Accessible.name: text + (at === past.cursor ? ", current" : "")
-                onTriggered: bar.settle(at === past.cursor || bar.shell.pages.visit(at, bar.place))
-            }
-            Component.onCompleted: {
-                for (let i = entries.length - 1; i >= 0; --i)
-                    addItem(row.createObject(contentItem, { at: i, text: entries[i].label }))
-            }
-        }
-    }
     Keys.onPressed: event => {
         if (event.key !== Qt.Key_Menu && !(event.key === Qt.Key_F10 && (event.modifiers & Qt.ShiftModifier))) return
-        bar.openMenu(bar.inset, bar.headingHeight, true)
+        bar.openMenuByKey()
         event.accepted = true
     }
 
@@ -187,12 +147,12 @@ Item {
         acceptedButtons: Qt.LeftButton | Qt.RightButton
         activeFocusOnTab: true
         Accessible.role: Accessible.ButtonMenu
-        Accessible.name: bar.pane.title + ", choose a page"
+        Accessible.name: bar.pane.title + ", panel menu"
         Accessible.focusable: true
-        Accessible.onPressAction: bar.openPages(true)
-        Keys.onReturnPressed: bar.openPages(true)
-        Keys.onEnterPressed: bar.openPages(true)
-        Keys.onSpacePressed: bar.openPages(true)
+        Accessible.onPressAction: bar.openMenuByKey()
+        Keys.onReturnPressed: bar.openMenuByKey()
+        Keys.onEnterPressed: bar.openMenuByKey()
+        Keys.onSpacePressed: bar.openMenuByKey()
         Rectangle {
             anchors.fill: parent
             visible: heading.activeFocus
@@ -212,7 +172,6 @@ Item {
         }
         onTapped: event => {
             if (event.button === Qt.RightButton) bar.openMenu(event.x, event.y)
-            else if (event.x >= title.x - 8 && event.x <= title.x + title.width + 8) bar.openPages()
             else bar.pane.takeKeys()
         }
     }
@@ -228,77 +187,39 @@ Item {
         x: 4; y: (bar.headingHeight - height) / 2; width: 2; height: 16; radius: 1
         color: theme.palette.accent
     }
-    Row {
+    C.Label {
         id: title
         objectName: "title-" + bar.key
         x: bar.inset
         y: Math.round((bar.headingHeight - height) / 2)
-        spacing: theme.metrics.spacingSmall
-        HoverHandler { id: overTitle; margin: 8; cursorShape: Qt.PointingHandCursor }
-        C.Label {
-            width: Math.max(0, Math.min(implicitWidth, controls.x - title.x - caret.width - 2 * theme.metrics.spacingSmall))
-            elide: Text.ElideRight
-            text: bar.pane.title
-            color: theme.palette.text
-            Accessible.role: Accessible.Heading
-            Accessible.name: text + (bar.inUse && !bar.alone ? ", in use" : "")
-            textStyle: bar.shortPane ? "heading" : bar.compact ? "pageTitle" : "hero"
-            font.letterSpacing: bar.compact ? 0 : -0.8
-            font.bold: true
-        }
-        S.Icon {
-            id: caret
-            theme: S.ThemeScope.instance
-            anchors.verticalCenter: parent.verticalCenter
-            name: "chevron-down"
-            size: 14
-            color: overTitle.hovered || heading.activeFocus ? theme.palette.text : theme.palette.textTertiary
-        }
-    }
-    component Step: Action {
-        id: step
-        property int by
-        readonly property bool possible: bar.shell.pages?.reach(by, bar.place) >= 0
-        enabled: possible
-        iconName: by < 0 ? "chevron-left" : "chevron-right"
-        tip: (by < 0 ? "Back in " : "Forward in ") + bar.pane.title
-        onClicked: if (enabled) bar.shell.pages.step(by, bar.place)
-        Keys.onMenuPressed: bar.openHistory(true)
-        MouseArea {
-            anchors.fill: parent
-            acceptedButtons: Qt.RightButton
-            onClicked: bar.openHistory()
-        }
+        width: Math.max(0, Math.min(implicitWidth, controls.x - x - theme.metrics.spacingSmall))
+        elide: Text.ElideRight
+        text: bar.pane.title
+        color: theme.palette.text
+        Accessible.role: Accessible.Heading
+        Accessible.name: text + (bar.inUse && !bar.alone ? ", in use" : "")
+        textStyle: bar.shortPane ? "heading" : bar.compact ? "pageTitle" : "hero"
+        font.letterSpacing: bar.compact ? 0 : -0.8
+        font.bold: true
     }
     Row {
         id: controls
+        readonly property bool revealed: overHeading.hovered || children.some(child => child.activeFocus)
         anchors.right: parent.right
         anchors.rightMargin: bar.inset - theme.metrics.spacingSmall
         y: (bar.headingHeight - height) / 2
-        spacing: theme.metrics.spacingTiny
-        Row {
-            id: steps
-            // Somewhere to go is worth showing. Nowhere to go in either direction is not.
-            visible: back.possible || forward.possible
-            Step { id: back; objectName: "back-" + bar.key; by: -1 }
-            Step { id: forward; objectName: "forward-" + bar.key; by: 1 }
+        opacity: revealed ? 1 : 0
+        Action {
+            visible: bar.pane.floatable && !bar.pane.isPoppedOut && bar.pane.closable
+            iconName: "external"; tip: "Open in new window"
+            onClicked: bar.pane.popOut()
         }
-        Row {
-            id: extras
-            readonly property bool revealed: overHeading.hovered || children.some(child => child.activeFocus)
-            opacity: revealed ? 1 : 0
-            Action {
-                visible: bar.pane.floatable && !bar.pane.isPoppedOut && bar.pane.closable
-                iconName: "external"; tip: "Open in new window"
-                onClicked: bar.pane.popOut()
-            }
-            Action {
-                id: closer
-                objectName: "close-" + bar.key
-                visible: bar.pane.closable
-                iconName: "x"; tip: "Close " + bar.pane.title
-                onClicked: bar.shell.dismiss(bar.place, closer.byKey)
-            }
+        Action {
+            id: closer
+            objectName: "close-" + bar.key
+            visible: bar.pane.closable
+            iconName: "x"; tip: "Close " + bar.pane.title
+            onClicked: bar.shell.dismiss(bar.place, closer.byKey)
         }
     }
 }

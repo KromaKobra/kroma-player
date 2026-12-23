@@ -72,6 +72,8 @@ Every panel has the same minimum, 220 by 220 px, so any page fits any panel and 
 
 ### Going back, and undo
 
+> Changed since: Back and Forward are one pair in the title bar, for the whole window. See [ADR 0020](../architecture/decisions/0020-back-is-for-the-whole-window.md). The first two points are how it was built first.
+
 - **Back belongs to each panel.** Its arrows sit in its heading once there is somewhere to go. Alt+Left and Alt+Right use the panel in use, and the mouse's Back and Forward buttons use the panel under the pointer.
 - **The title bar loses its arrows and history button.** With equal panels they would have to pick one. The history list opens by right-clicking Back.
 - **Undo puts panels back, not pages.** A panel that stayed keeps the page it is on now. One that comes back shows what it had, unless that page is on screen by then.
@@ -581,6 +583,8 @@ The random test should take well under a minute per seed. `scripts/test-gui` run
 ```text
 Albums ▾                              ‹  ›  ×
 ```
+
+> Changed since: the title no longer opens a list of pages, and `putIn` is gone with it. Drag a page onto the panel instead. Enter on a heading opens its menu.
 
 - **Click the title, or press Enter on it,** to choose what the panel shows. Two sections, *Now playing* and *Library*, list the sidebar's pages with a check on the current one. Choosing one calls `putIn`. A page on screen elsewhere swaps the two panels, and its row says *Swap*.
 - **Right-click, the Menu key or Shift+F10** opens the arrange menu: *Move left*, *Move right*, *Move up*, *Move down*, *Open to the right*, *Open below*, *Close panel*. The moves call `swap` with `neighbor()` and appear only where there is one. The two *Open* rows are submenus listing the pages not on screen, so a new panel always has one. In a separate window the menu has only *Return to the main window*.

@@ -107,7 +107,7 @@ def test_a_page_from_the_sidebar_replaces_only_the_one_it_is_dropped_on(live):
     ids, undos = live.ids, live.undos
     live.drag("nav_Lyrics", live.middle("songs"))
     assert live.tree == ["lyrics", "queue"] and live.ids == ids and live.undos == undos
-    live.click("back-lyrics")
+    live.back()
     assert live.tree == ["songs", "queue"]
 
 

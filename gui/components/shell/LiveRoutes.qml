@@ -153,23 +153,19 @@ QtObject {
         }
         const own = trail(id)
         if (how?.index >= 0 && how.index < own.entries.length) {
-            own.cursor = how.index
+            own.go(how.index, ++steps)
             keep(id)
-        } else own.push(describe(page))
+        } else {
+            own.push(describe(page), ++steps)
+            // Somewhere new, so there is no Forward in any panel. A new panel has only
+            // got its first page, and a deleted record is not a step anyone took.
+            if (own.canGoBack && !how?.gone)
+                for (const other in dock.shows) trail(other).branch()
+        }
         if (how?.put) dock.put(id, page)
         if (!how?.silently) dock.reveal(id)
         if (dock.inUse === id) report()
         if (how?.then) how.then()
-        return true
-    }
-    // The same, into a panel someone chose. One that is on screen changes places with it.
-    function putIn(id, route) {
-        const there = holding(route)
-        if (!there || (there === id && !settledAt(route, id))) return open(id, route, { put: true })
-        // One in a window of its own stays there, and is shown there.
-        if (there !== id) return dock.order.includes(there) ? dock.swap(there, id) : navigate(route)
-        dock.put(id, dock.shows[id])
-        dock.reveal(id)
         return true
     }
 
@@ -209,28 +205,60 @@ QtObject {
     }
 
     // ----------------------------------------------------------- Back and Forward
+    //
+    // One of each for the whole window. Back takes back the last page change, whichever
+    // panel it was in, and Forward does the last one taken back again. Each panel keeps
+    // where it has been, and every step has a number, so the latest is the highest. A
+    // panel that is closed is not asked. What happens to the panels themselves is for
+    // DockShell.undo().
 
-    // The entry Back or Forward goes to, or -1. A page that is on screen somewhere else
-    // is passed over, or it would be taken from there. So is one that a window of its
-    // own cannot show.
-    function reach(by, id) {
-        const own = trail(id), apart = !!dock.panel(id)?.isPoppedOut
-        for (let at = own.cursor + by; own.entries[at]; at += by)
-            if (!elsewhere(own.entries[at], id) && (!apart || Workspace.detachable.includes(pageOf(own.entries[at])))) return at
-        return -1
+    property int steps: 0
+
+    // What Back (-1) and Forward (1) do next, as {panel, index, when, label}, or null.
+    readonly property var back: turn(-1)
+    readonly property var forward: turn(1)
+    function turn(by) {
+        return Object.keys(dock?.shows ?? {}).map(id => way(by, id, 1)[0])
+            .reduce((last, one) => one && (!last || one.when > last.when) ? one : last, null)
     }
-    // In a panel, or the one in use. Past anything that has been deleted since.
-    function step(by, id) {
-        const at = id || dock.inUse
-        for (let to = reach(by, at); to >= 0; to = reach(by, at)) {
-            const before = trail(at).entries.length
-            if (visit(to, at) || trail(at).entries.length === before) return
+    // Everything that can be gone through that way, the next first.
+    function ways(by) {
+        return [].concat(...Object.keys(dock.shows).map(id => way(by, id))).sort((a, b) => b.when - a.when)
+    }
+    // The same in one panel. A page that is on screen somewhere else is passed over, or
+    // it would be taken from there. So is one that a window of its own cannot show, and
+    // the page the panel has already. `most` is how many to look for.
+    function way(by, id, most) {
+        const own = trail(id), apart = !!dock.panel(id)?.isPoppedOut, found = []
+        let key = own.entries[own.cursor]?.key, when = -1
+        for (let at = own.cursor + by; own.entries[at] && found.length !== most; at += by) {
+            const one = own.entries[at]
+            // The step that led here from there, or that led back from it.
+            when = Math.max(when, by < 0 ? own.entries[at + 1].when : one.when)
+            if (one.key === key || elsewhere(one, id) || (apart && !Workspace.detachable.includes(pageOf(one)))) continue
+            found.push({ panel: id, index: at, when: when, label: one.label })
+            key = one.key
+            when = -1
         }
+        return found
     }
-    function visit(index, id) {
-        const at = id || dock.inUse, to = trail(at).entries[index]
-        if (!to) return false
-        return elsewhere(to, at) ? navigate(to) : open(at, to, { index: index, quiet: true })
+    // One step. Past anything that has been deleted since. False when there is none, or
+    // there are unsaved edits to ask about.
+    function step(by) {
+        for (let next = turn(by); next; next = turn(by)) {
+            const own = trail(next.panel), before = own.entries.length
+            if (open(next.panel, own.entries[next.index], { index: next.index, quiet: true })) {
+                if (dock.order.length > 1) dock.panel(next.panel).chrome.highlight()
+                return true
+            }
+            if (own.entries.length === before) return false
+        }
+        return false
+    }
+    // As many steps as it takes to get to one of `ways(by)`.
+    function jump(by, to) {
+        const own = trail(to.panel)
+        while ((to.index - own.cursor) * by > 0 && step(by)) { }
     }
 
     // ------------------------------------------------------------- done with a page
@@ -382,7 +410,7 @@ QtObject {
     function seed(id) {
         const now = describe(dock.shows[id])
         if (!now) return
-        if (trail(id).cursor < 0) trail(id).push(now)
+        if (trail(id).cursor < 0) trail(id).push(now, steps)
         else trail(id).update(now)
     }
     // Finds a panel that undo has brought back the page it had, or the latest one
@@ -393,6 +421,6 @@ QtObject {
             if (elsewhere(own.entries[at], id)) continue
             if (open(id, own.entries[at], { index: at, quiet: true, unasked: true, silently: true, gone: true })) return
         }
-        own.push(describe(dock.shows[id]))
+        own.push(describe(dock.shows[id]), steps)
     }
 }

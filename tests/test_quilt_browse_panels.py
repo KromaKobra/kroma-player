@@ -352,12 +352,11 @@ def test_columns_are_one_choice_at_two_widths(shell):
 
 def test_rapid_steps_end_where_they_were_sent(shell):
     panel, = shell.beside(("album", 1))
-    at = shell.dock.panelOf(shell.name(panel))
     for number in range(1, 9):
         panel.browse("artist", number)
         panel.browse("album", number)
     for by in (-1, -1, -1, 1, -1):
-        shell.content.step(by, at)
+        shell.content.step(by)
     settle()
     assert shell.shown() == [panel]
     assert (panel.property("kind"), panel.property("entity")) == ("artist", 7)
@@ -377,7 +376,7 @@ def test_a_new_playlist_is_not_the_one_that_was_deleted(shell, library):
     assert shell.pages == ["home", "playlists", shell.name(other)]
     assert shell.tracks(other)
     playlists.create_playlist("Another")
-    shell.content.step(-1, shell.dock.panelOf("playlists"))
+    shell.content.step(-1)
     settle()
     assert shell.pages == ["home", "playlists", shell.name(other)]
     assert shell.item("playlistsView").property("openId") == -1

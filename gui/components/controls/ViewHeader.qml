@@ -19,7 +19,7 @@ Item {
     // where the heading of the panel does, see PanelChrome.
     property int sideMargin: width < 420 ? theme.metrics.spacing : theme.metrics.spacingHuge
     property bool showBack: false
-    // A live panel has its title and its history in its heading.
+    // A live panel has its title in its heading, and Back is in the title bar.
     readonly property bool bare: !!root.Window.window?.workspace
     readonly property bool hasBack: showBack && !bare
     // Names where the arrow goes, not just that it goes back.

@@ -1,6 +1,6 @@
 """The controls around the panels: headings, their menus, the sidebar and the title bar.
 
-Everything a drag does can be done from here, with the mouse or the keyboard.
+Panels can be arranged from here without a drag, with the mouse or the keyboard.
 """
 import re
 import time
@@ -59,39 +59,15 @@ def go_to(live, text):
 # ---------------------------------------------------------------------- the heading
 
 
-def test_the_title_chooses_the_page(live):
-    live.lay("queue", "songs")
-    live.click("title-queue")
-    assert rows(live) == EVERY
-    headings = [i for i in below(live.window.contentItem()) if i.metaObject().className().startswith("MenuHeading") and i.isVisible()]
-    top = min(live.at(live.row(page)).y() for page in EVERY)
-    assert [i.property("text") for i in headings] == list(PAGES)
-    assert 0 < live.at(headings[0]).y() < top and headings[0].height() > 16
-    pick(live, "Lyrics")
-    assert live.tree == ["lyrics", "songs"] and live.used == "lyrics"
-    live.click("title-lyrics")
-    assert [live.row(text).property("shortcutText") for text in ("Songs", "Albums", "Lyrics")] == ["Swap", "", ""]
+@pytest.mark.parametrize("where", ["title-queue", "heading-queue"])
+def test_a_click_on_a_heading_changes_nothing(live, where):
+    """On its title or beside it, all it does is say which panel is in use."""
+    live.lay("songs", "queue")
+    live.click("heading-songs")
     ids = live.ids
-    pick(live, "Songs")
-    assert live.tree == ["songs", "lyrics"] and live.ids == ids[::-1]
-
-
-def test_a_chosen_page_is_remembered_there(live):
-    live.lay("songs", "queue")
-    chosen = live.ids[0]
-    live.click("title-songs")
-    pick(live, "Lyrics")
-    live.click("nav_Artists")
-    live.click("nav_Lyrics")
-    assert live.dock.panelOf("lyrics") == chosen
-
-
-def test_the_rest_of_the_heading_is_not_the_title(live):
-    live.lay("songs", "queue")
-    heading = live.seen("heading-queue")
-    QTest.mouseClick(live.window, Qt.LeftButton, Qt.NoModifier, live.at(heading, .6))
-    settle()
+    live.click(where)
     assert rows(live) == [] and live.used == "queue"
+    assert live.tree == ["songs", "queue"] and live.ids == ids
 
 
 def test_the_arrange_menu_only_offers_what_works(live):
@@ -130,6 +106,19 @@ def test_a_new_panel_from_the_menu_has_the_chosen_page(live):
     live.sound()
 
 
+def test_the_pages_to_open_are_in_the_sections_of_the_sidebar(live):
+    live.lay("settings")
+    arrange(live, "settings")
+    pick(live, "Open below")
+    listed = [page for page in EVERY if page != "Settings"]
+    assert [text for text in rows(live) if text in EVERY] == listed
+    headings = [i for i in below(live.window.contentItem())
+                if i.metaObject().className().startswith("MenuHeading") and i.isVisible()]
+    assert [i.property("text") for i in headings] == list(PAGES)
+    assert all(i.height() > 16 for i in headings)
+    assert 0 < live.at(headings[0]).y() < live.at(live.row("Home")).y()
+
+
 def test_a_panel_is_not_opened_without_room(live):
     live.lay("songs", "queue", "lyrics", "details")
     live.window.resize(1130, 900)
@@ -138,27 +127,18 @@ def test_a_panel_is_not_opened_without_room(live):
     assert not live.row("Open to the right").isEnabled() and live.row("Open below").isEnabled()
 
 
-def test_the_history_of_a_panel_is_behind_its_back_button(live):
+@pytest.mark.parametrize("keys", [(Qt.Key_Return,), (Qt.Key_Space,), (Qt.Key_Menu,), (Qt.Key_F10, Qt.ShiftModifier)])
+def test_the_menu_opens_from_the_keyboard(live, keys):
     live.lay("songs", "queue")
-    for page in ("Albums", "Artists", "Home"):
-        live.click("nav_" + page)
-    live.click("nav_Lyrics")
-    live.click("back-home", Qt.NoModifier, Qt.RightButton)
-    assert rows(live) == ["Home", "Artists", "Albums", "Songs"]
-    pick(live, "Albums")
-    assert live.tree == ["albums", "lyrics"] and live.history("albums")[1] == 1
-
-
-def test_everything_can_be_done_from_the_keyboard(live):
-    live.lay("songs", "queue", "home")
     live.seen("heading-queue").forceActiveFocus(Qt.TabFocusReason)
-    live.key(Qt.Key_Return)
-    go_to(live, "Lyrics")
-    live.key(Qt.Key_Return)
-    wait(200)
-    assert live.tree == ["songs", "lyrics", "home"] and live.focused() == "lyrics"
+    live.key(*keys)
+    assert rows(live) == ["Move left", "Open to the right", "Open below", "Close panel"]
 
-    live.key(Qt.Key_F10, Qt.ShiftModifier)
+
+def test_a_panel_can_be_arranged_from_the_keyboard(live):
+    live.lay("songs", "lyrics", "home")
+    live.seen("heading-lyrics").forceActiveFocus(Qt.TabFocusReason)
+    live.key(Qt.Key_Return)
     go_to(live, "Move right")
     live.key(Qt.Key_Return)
     wait(200)
@@ -334,24 +314,6 @@ def test_scrolling_over_the_sidebar_is_for_a_single_panel(live, panels):
 # --------------------------------------------------------------------- the title bar
 
 
-def test_mouse_back_uses_the_panel_under_the_pointer(live):
-    live.open("three")
-    live.click("nav_Lyrics")
-    live.click("nav_Albums")
-    assert live.used == "albums"
-    QTest.mouseClick(live.window, Qt.BackButton, Qt.NoModifier, live.middle("lyrics"))
-    settle()
-    assert live.tree == ["albums", "queue", "details"]
-    QTest.mouseClick(live.window, Qt.ForwardButton, Qt.NoModifier, live.middle("details"))
-    settle()
-    assert live.tree == ["albums", "queue", "lyrics"]
-
-
-def test_the_title_bar_has_no_arrows(live):
-    for name in ("navigationBackButton", "navigationForwardButton", "navigationHistoryButton"):
-        assert not live.window.findChildren(QObject, name)
-
-
 def test_layouts_come_first_in_the_workspace_menu(live):
     live.lay("songs")
     live.click("workspacesButton")
@@ -429,7 +391,6 @@ def test_the_words_main_and_tab_are_gone(live):
         for _ in range(3):
             live.key(Qt.Key_Escape)
         wait(200)
-    menu("title-songs", Qt.LeftButton)
     menu("heading-queue", Qt.RightButton)
     menu("heading-queue", Qt.RightButton, "Open below")
     menu("nav_Home", Qt.RightButton)

@@ -59,6 +59,7 @@ Keeping the recovery shell keeps the whole old router: `FixedRoutes.qml` and `Fi
 * **The guides are Quilt's, drawn again.** Quilt only shows its own during its own drag, which has no swapping and cannot start in the sidebar. `DropGuides.qml` draws them from the theme's `dropIndicator` part, with Quilt's icon places and motion, for `PlaceDrag`. The icons are the only way to a whole side. A strip along the window's edge did the same before, unmarked.
 * **Never empty, also in between.** A new panel has its page before Quilt has the panel. If the page cannot be made, nothing changes. `tests/test_panels_random.py` does hundreds of things in a row and checks this after each.
 * **Numbers are not used twice.** A panel or extra page gets a number nothing had before in that run, so history and undo cannot take one for another that is gone.
+* **Back is about pages, and for the whole window.** Each panel keeps its own history, and every step in one has a number. `LiveRoutes.turn()` picks the panel with the highest, which is the last thing done for Back and the last thing taken back for Forward. A closed panel's steps keep their numbers for when undo brings it back.
 * **Undo is about panels.** One that comes back finds the page it had, or an older one if that is on screen by now. One that stayed keeps its page.
 * **An editor keeps its edits.** `LiveRoutes.guard()` asks where a click or a closing panel would lose them. A layout, a workspace and typing a search leave them in the model.
 
@@ -68,7 +69,7 @@ Every page works at 220 px. Margins shrink at 420 px of page width, where the pa
 
 ### From the main area before it
 
-Undo still leaves pages where they have got to, and library grids still keep the row that was at the top when their width changes. `mainViewId`, the start page, tabs in a panel, *Move to group*, *Grow*, *Shrink* and *Half size* are gone, and so are the arrows and history list in the title bar.
+Undo still leaves pages where they have got to, and library grids still keep the row that was at the top when their width changes. `mainViewId`, the start page, tabs in a panel, *Move to group*, *Grow*, *Shrink* and *Half size* are gone. The arrows in the title bar went too, for a pair in each panel, and came back as one pair for the whole window. See [ADR 0020](../architecture/decisions/0020-back-is-for-the-whole-window.md).
 
 ## Choices worth knowing
 
@@ -117,7 +118,7 @@ Everything above ran offscreen on Linux. These need a person at a desktop:
 
 These use disposable library data under Qt offscreen rendering. They do not show native desktop behavior.
 
-[Three panels](shell/live/panels.png) · [Choosing a page](shell/live/pages.png) · [Swapping two](shell/live/swap.png) · [The layout menu](shell/live/layouts.png)
+[Three panels](shell/live/panels.png) · [Changing a page](shell/live/pages.png) · [Swapping two](shell/live/swap.png) · [The layout menu](shell/live/layouts.png)
 
 From the main area: [Moving Queue out](shell/live/move.png) · [Albums in the main area](shell/live/main-area.png) · [The browsing tab behind another](shell/live/covered.png)
 

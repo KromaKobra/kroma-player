@@ -20,17 +20,23 @@ A page opens in the first of these that applies:
 
 There are two kinds of page. Queue, Lyrics, Details and Artwork are about what is playing. Everything else is the library.
 
-You *put* a page in a panel when you drag it there, choose it from the panel's title, open it in a new panel, or open a workspace that has it there. A click does not count. Putting a page somewhere also makes that panel forget pages of the other kind. Closing a panel forgets everything put in it.
+You *put* a page in a panel when you drag it there, open it in a new panel, or open a workspace that has it there. A click does not count. Putting a page somewhere also makes that panel forget pages of the other kind. Closing a panel forgets everything put in it.
 
 So if you put Lyrics on the right, it opens on the right from then on, also after something else has been there.
 
 ## Change what a panel shows
 
-* Click the panel's title and choose a page. **Swap** beside a name means it is on screen already, and the two panels will change places.
-* Drag a sidebar entry or a pin to the middle of the panel.
-* Each panel has its own Back and Forward, in its heading once there is somewhere to go. Right-click either for the list of where it has been. Alt+Left and Alt+Right use the panel in use, which a short bar beside its title marks. The mouse's Back and Forward buttons use the panel under the pointer.
+Drag a sidebar entry or a pin to the middle of the panel. If the page is on screen already, the two panels change places.
 
-![The pages a panel can show](live/pages.png)
+![Dragging Artists onto Queue](live/pages.png)
+
+## Going back
+
+Back, in the title bar, takes back the last page change, in whichever panel it was. Press it again for the one before. Forward does them again. Rest the pointer on either to see which page is next, or right-click it for the list. The panel that changes flashes.
+
+Alt+Left, Alt+Right and the mouse's Back and Forward buttons do the same, wherever the pointer is.
+
+Going back never moves, closes or resizes a panel. That is what **Undo layout change** is for, below. Back passes over a panel that has been closed and a page that is on screen in another panel.
 
 ## Arrange panels
 
@@ -51,7 +57,7 @@ The button at the top right opens the layout menu. **One panel**, **Two columns*
 
 ![The layout menu](live/layouts.png)
 
-**Undo layout change** steps back through the last 20 changes. It brings panels back and leaves the pages of the others where you have got to. **Reset layout** returns to Home. Neither touches playback or unsaved edits.
+**Undo layout change**, the curved arrow beside that button, steps back through the last 20 changes: moved, added, closed and resized panels, and the sidebar's width. It is there once there is something to undo. It brings panels back and leaves the pages of the others where you have got to. **Reset layout** returns to Home. Neither touches playback or unsaved edits.
 
 Limits:
 
@@ -71,9 +77,11 @@ Kroma asks before a click replaces an editor with unsaved edits, or its panel is
 | Ctrl+I | Details |
 | Ctrl+B | Collapses the sidebar |
 | Ctrl+F | The search box. Typing shows Search in the panel it belongs in |
-| Alt+Left, Alt+Right | Back and Forward in the panel in use |
-| Enter or Space on a heading | The pages to choose from |
+| Alt+Left, Alt+Right | Back and Forward |
+| Enter or Space on a heading | Its menu |
 | Shift+F10 or Menu on a heading or sidebar entry | Its menu |
+
+A short bar beside a title marks the panel in use, which is the one the keyboard is in.
 
 ## Named workspaces
 
@@ -114,11 +122,12 @@ Follow the [native build guide](../native.md). QML edits show on the next launch
 ```sh
 python -m pytest -q tests/test_panel_rules.py tests/test_layouts.py     # the rules, without a window
 python -m pytest -q tests/test_panels.py tests/test_arranging.py        # with real mouse and keyboard input
+python -m pytest -q tests/test_back_and_forward.py                      # going back, and undo
 python -m pytest -q tests/test_narrow_pages.py                          # every page at 220 and 320 px
 python scripts/smoke-quilt --shell
 ```
 
-[ADR 0019](../../architecture/decisions/0019-panels-are-places.md) has the reasons for this design. The [implementation notes](../implementation-notes.md) list every route, what was removed and what was kept.
+[ADR 0019](../../architecture/decisions/0019-panels-are-places.md) has the reasons for this design, and [ADR 0020](../../architecture/decisions/0020-back-is-for-the-whole-window.md) those for Back. The [implementation notes](../implementation-notes.md) list every route, what was removed and what was kept.
 
 | File | Owns |
 |---|---|
@@ -126,12 +135,13 @@ python scripts/smoke-quilt --shell
 | `docking/Layouts.js` | Saved layouts: checking, converting, comparing, and the built-in workspaces |
 | `docking/Workspace.js` | Facts about pages: names, titles, icons, records and editors |
 | `docking/DockShell.qml` | The panels, what each shows, arranging, undo and the session |
-| `docking/PagePanel.qml` | One panel: its heading, body and history |
-| `docking/PanelChrome.qml`, `docking/PagesMenu.qml` | The heading and its menus, and the list of pages |
+| `docking/PagePanel.qml` | One panel: its heading, body and where it has been |
+| `docking/PanelChrome.qml`, `docking/PagesMenu.qml` | The heading and its menu, and the list of pages for a new panel |
 | `docking/DropGuides.qml` | The outline and the icons during a drag |
 | `docking/BrowsePage.qml` | An extra artist, album or playlist with a model of its own |
 | `docking/WorkspaceStore.qml` | The named workspaces preference |
-| `shell/LiveRoutes.qml` | Turning a click, a link or Back into a page in a panel |
+| `shell/LiveRoutes.qml` | Turning a click, a link or Back into a page in a panel, and which panel Back is for |
+| `shell/NavigationTools.qml`, `shell/HistoryMenu.qml` | The arrows and the search box in the title bar, and the list behind an arrow |
 | `shell/RouteScope.qml` | Commands, transport keys, loading a record into its model |
 | `shell/PageCatalog.qml` | The pages themselves, one of each, drawn in the panel that shows them |
 | `shell/PlaceDrag.qml` | Dragging a heading, sidebar entry or pin |

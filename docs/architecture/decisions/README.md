@@ -46,6 +46,7 @@ old one into agreeing with the new code.
 | [0017](0017-kroma-ships-one-interface.md) | Kroma ships one interface, as plain QML | Accepted |
 | [0018](0018-shuffle-and-repeat-are-modes-the-queue-holds.md) | Shuffle and repeat are modes the queue holds, and the desktop shows them | Accepted |
 | [0019](0019-panels-are-places.md) | Panels are places, and none is the main one | Accepted |
+| [0020](0020-back-is-for-the-whole-window.md) | Back is for the whole window, and undo is separate | Accepted |
 
 ---
 

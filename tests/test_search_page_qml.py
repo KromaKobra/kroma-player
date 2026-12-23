@@ -8,7 +8,7 @@ source is asked exactly once, by a deliberate act; typing again is the library
 again; and Back steps between the two as it steps between pages.
 
 Driven through the window's own entry points (the title bar's signals, the
-page's buttons, `visitHistory`) rather than by setting the view models up by
+page's buttons, `step`) rather than by setting the view models up by
 hand, because the promise is about what a person at the keyboard gets.
 """
 from __future__ import annotations
@@ -19,7 +19,7 @@ from PySide6.QtQuick import QQuickItem
 from PySide6.QtTest import QTest
 
 from test_album_search_rows import _load, backend  # noqa: F401 (fixture)
-from test_tab_navigation import _call, trail
+from test_tab_navigation import _call
 from test_title_bar import click, item
 from tests.fakes.providers import FakeRegistry, FakeTrackSource, row
 
@@ -68,10 +68,6 @@ class _Search:
         self.bar = item(window, "navigationTools")
         self.page = item(window, "searchView")
         self.source_page = item(window, "sourceView")
-
-    @property
-    def history(self):
-        return trail(self.window)
 
     def type(self, text):
         self.bar.searchEdited.emit(text)
@@ -199,7 +195,7 @@ def test_the_source_button_takes_the_search_there_and_typing_brings_it_back(sear
     assert search.sources.rowCount() == 1
     assert search.source.calls == ["seven"]
     # The source's page says whose it is, and how to leave.
-    assert _one(search.window.contentItem(), "back-source").property("visible")
+    assert _one(search.window.contentItem(), "navigationBackButton").isEnabled()
 
     # Any typing at all is the library again — there is no mode to be left in.
     search.type("sevens")
@@ -211,14 +207,13 @@ def test_the_source_button_takes_the_search_there_and_typing_brings_it_back(sear
 def test_back_and_forward_step_between_the_library_and_the_source(search):
     search.type("seven")
     search.take_to_source()
-    taken = search.history.property("cursor")
 
-    _call(search.window, search.app, "visitHistory", taken - 1)
+    _call(search.window, search.app, "step", -1)
     assert search.view() == 2
     assert search.box() == "seven"
     assert search.vm.rowCount() > 0
 
-    _call(search.window, search.app, "visitHistory", taken)
+    _call(search.window, search.app, "step", 1)
     search.settle()
     assert search.view() == SOURCE_PAGE
     assert search.sources.state == "results"
@@ -230,7 +225,7 @@ def test_the_arrow_on_a_source_page_returns_to_the_same_library_search(search):
     search.type("seven")
     search.take_to_source()
 
-    click(search.window, _one(search.window.contentItem(), "back-source"))
+    click(search.window, _one(search.window.contentItem(), "navigationBackButton"))
 
     assert search.view() == 2
     assert search.box() == "seven"
@@ -273,7 +268,7 @@ def test_a_failed_source_says_so_and_leaves_the_library_alone(search):
     assert _one(search.source_page, "sourceErrorMessage").property("visible")
     assert "Couldn't reach Fake Music." in search.sources.error
 
-    click(search.window, _one(search.window.contentItem(), "back-source"))
+    click(search.window, _one(search.window.contentItem(), "navigationBackButton"))
     assert search.view() == 2 and search.vm.rowCount() == library_rows
 
 
@@ -374,13 +369,13 @@ def test_the_filter_popup_adds_what_it_was_asked_for(search):
 def test_history_puts_a_search_back_whole(search):
     search.type("rush")
     assert search.vm.addFilter({"field": "duration", "op": "gt", "value": "1:00"}) == ""
-    was = search.history.property("cursor")
 
     _call(search.window, search.app, "go", 4)
     search.vm.clearFilters()
     search.type("seven")
 
-    _call(search.window, search.app, "visitHistory", was)
+    _call(search.window, search.app, "step", -1)
+    _call(search.window, search.app, "step", -1)
     assert search.box() == "rush"
     assert [f["field"] for f in search.vm.filters] == ["duration"]
     assert search.vm.rowCount() == 1

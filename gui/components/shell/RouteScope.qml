@@ -162,8 +162,7 @@ FocusScope {
     function goLibrary(mode) { navigate({ view: 4, libraryMode: mode }) }
     function openDetails() { selectTab(Workspace.detailsView) }
     function selectTab(view, mode) { routes.selectTab(view, mode) }
-    function step(by, id) { routes.step(by, id) }
-    function visitHistory(index, id) { routes.visit(index, id) }
+    function step(by) { routes.step(by) }
 
     function editTrack(id) { if (id > 0) navigate({ view: 7, entityId: id }) }
     function openArtist(id) { if (id > 0) navigate({ view: 9, entityId: id }) }

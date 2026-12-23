@@ -113,7 +113,7 @@ Item {
 
     C.IconButton {
         objectName: "heroBack"
-        // A live panel has its history in its heading.
+        // In the live window, Back is in the title bar.
         visible: root.showBack && !root.Window.window?.workspace
         anchors.left: parent.left
         anchors.leftMargin: root.compact ? theme.metrics.spacingTiny : theme.metrics.spacingLarge

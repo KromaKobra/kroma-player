@@ -34,7 +34,7 @@ can call is in [VIEWMODELS.md](../docs/VIEWMODELS.md).
   row marked by an animated level meter.
 - **Panels** — the window divides into as many as ten panels. All are equal, and
   each always shows one page. A click opens a page in the panel it belongs in and
-  never adds one. Dragging, a panel's title and the layout menu arrange them. See
+  never adds one. Dragging, a heading's menu and the layout menu arrange them. See
   [where a page opens](../docs/quilt/shell/README.md#where-a-page-opens).
 - **Extra records** — *Open in new panel* on an artist, album or playlist shows
   it beside what is there, with its own selection and scroll position,

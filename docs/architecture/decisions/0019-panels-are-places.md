@@ -39,9 +39,8 @@ tabs, and no panel is ever empty.**
 - **Where a page opens is a rule, not a role.** The panel that has it, the panel a
   library link is in, the panel it was last put in, the latest panel of its kind,
   the largest. `target()` in `Panels.js` is the whole of it.
-- **Only deliberate acts are remembered.** Dragging a page somewhere, or choosing it
-  from a panel's title, says where it belongs. A click does not, so browsing cannot
-  rearrange anything.
+- **Only deliberate acts are remembered.** Dragging a page somewhere says where it
+  belongs. A click does not, so browsing cannot rearrange anything.
 - **A panel is never made without a page.** Menus that add one ask which page first.
   Anything else takes the next from a fixed list, which has more pages than there
   can be panels.
@@ -101,6 +100,7 @@ of pages it holds, without a page becoming a panel again.
 ## See also
 
 - [Panels that remember](../../plans/PANELS_PLAN.md): the plan, with every rule
+- [0020](0020-back-is-for-the-whole-window.md): why Back is not a panel's own
 - [Workspace guide](../../quilt/shell/README.md): what it looks like in use
 - [The main area plan](../../quilt/main-area-plan.md): the design this replaces
 - [interface](../03-components/interface.md)

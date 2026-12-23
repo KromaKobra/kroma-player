@@ -210,14 +210,6 @@ Q.DockArea {
         try { change() } finally { quiet = false }
     }
 
-    // The panel at a point of the window, or the one in use.
-    function under(point) {
-        const at = mapFromItem(null, point)
-        return order.find(id => {
-            const r = geometry.rects[panel(id)._stackId]
-            return at.x >= r.x && at.x < r.x + r.width && at.y >= r.y && at.y < r.y + r.height
-        }) ?? inUse
-    }
     function reveal(id, byKey) {
         const now = panel(id)
         if (!now) return
@@ -366,7 +358,7 @@ Q.DockArea {
     function place(what, spot) {
         const found = trial(what, spot)
         if (!found?.fits || busy) return false
-        if (!found.tree) return pages.putIn(spot.panel, what.route)
+        if (!found.tree) return pages.open(spot.panel, what.route, { put: true })
         let id = found.panel
         if (id) {
             // It may come from a window of its own.

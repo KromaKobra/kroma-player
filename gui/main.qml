@@ -62,7 +62,7 @@ C.ApplicationWindow {
     property alias viewIndex: content.viewIndex
     function go(index) { content.go(index) }
     function goLibrary(mode) { content.goLibrary(mode) }
-    function visitHistory(index) { content.visitHistory(index) }
+    function step(by) { content.step(by) }
     function editTrack(id) { content.editTrack(id) }
     function openArtist(id) { content.openArtist(id) }
     function editArtist(id) { content.editArtist(id) }
@@ -130,29 +130,44 @@ C.ApplicationWindow {
         leading: NavigationTools {
             id: tools
             objectName: "navigationTools"
-            // Reserve Quilt’s three window buttons, slot padding and workspace action.
-            width: titleBar.width - 3 * 44 - 18 - workspaceButton.width
+            // Reserve Quilt’s three window buttons, slot padding, and the layout menu
+            // with room for Undo beside it, so that nothing moves when that appears.
+            width: titleBar.width - 3 * 44 - 18 - 2 * workspaceButton.width - 4
             height: titleBar.height
             sidebarWidth: nav.width
             sidebarToggleControl: nav.headerToggle
+            backTo: content.routes.back?.label ?? ""
+            forwardTo: content.routes.forward?.label ?? ""
+            onStepRequested: by => content.step(by)
+            onHistoryRequested: (by, arrow) => historyMenu.createObject(arrow, { by: by }).popup(arrow, 0, arrow.height)
             searchPlaceholder: content.search.searchPlaceholder
             onSearchEdited: function (text) { content.typeSearch(text) }
             onSearchAccepted: function (text) { content.submitSearch(text) }
             onSearchDismissed: shell.takeKeys()
         }
-        trailing: C.IconButton {
-            id: workspaceButton
-            objectName: "workspacesButton"
-            iconName: "panel"
-            tip: shell.workspaceName ? "Workspace: " + shell.workspaceName : "Workspaces"
-            onClicked: {
-                if (!workspaceActions.item)
-                    workspaceActions.setSource("components/shell/WorkspaceActions.qml", { workspace: shell })
-                workspaceActions.item.open(workspaceButton)
+        trailing: [
+            C.IconButton {
+                objectName: "undoLayoutButton"
+                visible: shell.undoStack.length > 0
+                iconName: "undo"
+                tip: "Undo layout change"
+                onClicked: shell.undo()
+            },
+            C.IconButton {
+                id: workspaceButton
+                objectName: "workspacesButton"
+                iconName: "panel"
+                tip: shell.workspaceName ? "Workspace: " + shell.workspaceName : "Workspaces"
+                onClicked: {
+                    if (!workspaceActions.item)
+                        workspaceActions.setSource("components/shell/WorkspaceActions.qml", { workspace: shell })
+                    workspaceActions.item.open(workspaceButton)
+                }
             }
-        }
+        ]
     }
     Loader { id: workspaceActions }
+    Component { id: historyMenu; HistoryMenu { routes: content.routes } }
 
     Binding {
         target: tools
@@ -273,7 +288,7 @@ C.ApplicationWindow {
     }
     TapHandler {
         acceptedButtons: Qt.BackButton | Qt.ForwardButton
-        onTapped: (point, button) => content.step(button === Qt.BackButton ? -1 : 1, shell.under(point.scenePosition))
+        onTapped: (point, button) => content.step(button === Qt.BackButton ? -1 : 1)
     }
     Shortcut { sequence: "Alt+Left"; onActivated: content.step(-1) }
     Shortcut { sequence: "Alt+Right"; onActivated: content.step(1) }

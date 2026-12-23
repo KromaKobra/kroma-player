@@ -114,6 +114,16 @@ class Live(Shell):
         QTest.mouseClick(self.window, button, modifiers, self.at(item))
         settle()
 
+    def back(self):
+        self.click("navigationBackButton")
+
+    def forward(self):
+        self.click("navigationForwardButton")
+
+    def can(self, way):
+        """Whether "Back" or "Forward" has somewhere to go."""
+        return self.seen(f"navigation{way}Button").isEnabled()
+
     def key(self, *args):
         QTest.keyClick(self.window, *args)
         settle()
@@ -321,7 +331,7 @@ def test_the_queue_is_kept_in_sight_while_browsing(live, wall, how):
     live.click("nav_Queue")
     assert live.tree == ["artists", "queue"] and live.focused() == "queue"
     assert js(live.queue.selectedUids()) == picked
-    live.click("back-artists")
+    live.back()
     assert live.tree == ["albums", "queue"] and albums.selected == chosen
     live.click("close-queue")
     assert live.tree == "albums" and live.rect("albums")[2] == round(live.dock.width())
@@ -394,24 +404,8 @@ def test_the_narrow_rail_can_be_dragged_from(live):
     assert live.tree == ["albums", "queue"]
 
 
-def test_the_arrows_stay_where_they_are(live):
-    """Whichever panel is used, and wherever it goes."""
-    side_by_side(live)
-    live.click("nav_Artists")
-    where = live.seen("back-artists").mapToScene(QPointF())
-    for name in ("queue", "artists", "queue"):
-        live.click("heading-" + name)
-        assert live.used == name and live.seen("back-artists").mapToScene(QPointF()) == where
-    for name in ("Home", "Songs", "Albums"):
-        live.click("nav_" + name)
-        assert live.seen("back-" + name.lower()).mapToScene(QPointF()) == where
-    assert not live.there("back-queue")
-
-
 def test_a_heading_can_be_gone_through_with_the_keyboard(live):
     side_by_side(live)
-    live.click("nav_Artists")
-    live.click("back-artists")
 
     def reached(start, steps):
         live.seen(start).forceActiveFocus(Qt.TabFocusReason)
@@ -421,12 +415,25 @@ def test_a_heading_can_be_gone_through_with_the_keyboard(live):
             names.append(live.window.activeFocusItem().objectName())
         return names
 
-    # The one that is dimmed is passed over.
-    assert reached("heading-albums", 2) == ["heading-albums", "forward-albums", "close-albums"]
-    live.seen("forward-albums").forceActiveFocus(Qt.TabFocusReason)
-    live.key(Qt.Key_Space)
-    assert live.tree == ["artists", "queue"]
+    assert reached("heading-albums", 1) == ["heading-albums", "close-albums"]
     assert reached("heading-queue", 1) == ["heading-queue", "close-queue"]
+    live.key(Qt.Key_Space)
+    assert live.tree == "albums"
+
+
+def test_the_arrows_can_be_used_with_the_keyboard(live):
+    side_by_side(live)
+    live.click("nav_Artists")
+    live.back()
+    back, forward = (live.seen(f"navigation{way}Button") for way in ("Back", "Forward"))
+    live.seen("globalSearchField").forceActiveFocus(Qt.BacktabFocusReason)
+    live.key(Qt.Key_Backtab)
+    assert forward.hasActiveFocus()
+    live.key(Qt.Key_Space)
+    assert live.tree == ["artists", "queue"] and live.focused() == "artists"
+    live.seen("globalSearchField").forceActiveFocus(Qt.BacktabFocusReason)
+    live.key(Qt.Key_Backtab)
+    assert back.hasActiveFocus(), "the one that is dimmed is passed over"
 
 
 @pytest.mark.parametrize("how", ["escape", "right", "outside"])
@@ -463,16 +470,14 @@ def test_links_are_followed_in_the_panel_they_are_in(live):
     live.item("albumView").openArtistRequested.emit(1)
     settle()
     assert live.tree == ["artist", "queue"]
-    live.click("back-artist")
-    live.click("back-album")
+    live.back()
+    live.back()
     assert live.tree == ["home", "queue"]
     # The queue stays, and what it links to is in the library's panel.
     live.item("queueView").editTrackRequested.emit(1)
     settle()
     assert live.tree == ["trackEditor", "queue"] and live.vm("editVM").trackId == 1
-    live.click("heading-queue", Qt.NoModifier, Qt.BackButton)
-    assert live.tree == ["trackEditor", "queue"], "that is for the queue, which has been nowhere"
-    live.click("heading-trackEditor", Qt.NoModifier, Qt.BackButton)
+    live.back()
     assert live.tree == ["home", "queue"]
 
 
@@ -485,9 +490,9 @@ def test_an_artist_stays_open_beside_another(live):
     extra = live.tree[0]
     assert live.tree == [extra, "artist"] and live.vm("artistVM").artistId == 1
     assert live.dock.browserAt(extra).property("entity") == 2
-    live.click("back-" + extra)
+    live.back()
     assert live.tree == ["home", "artist"]
-    live.click("forward-home")
+    live.forward()
     assert live.dock.browserAt(live.tree[0]).property("entity") == 2 and live.vm("artistVM").artistId == 1
 
 
@@ -499,7 +504,7 @@ def test_an_editor_goes_back_to_what_it_was_opened_from(live):
     settle()
     assert live.tree == ["artistEditor", "queue"]
     live.vm("artistVM").name = "Half typed"
-    live.click("back-artistEditor")
+    live.back()
     assert live.tree == ["artistEditor", "queue"]
     answer(live, True)
     assert live.tree == ["artist", "queue"] and not live.vm("artistVM").isDirty
@@ -645,7 +650,7 @@ def test_typing_a_search_replaces_the_only_view(live):
     assert live.tree == "search" and live.item("searchView").property("query") == "track"
     live.type("s")
     assert live.item("searchView").property("query") == "tracks"
-    live.click("back-search")
+    live.back()
     assert live.tree == "home"
 
 
@@ -693,7 +698,7 @@ def test_typing_leaves_a_source_where_it_is(live, source):
     search(live, "track")
     assert live.tree == ["search", "queue"]
     assert live.item("searchView").property("query") == "track"
-    live.click("back-search")
+    live.back()
     assert live.tree == ["source", "queue"] and asked(live, source) == ["seven"]
 
 
@@ -761,7 +766,7 @@ def test_details_shows_the_selection_of_the_page_it_replaces(live):
     live.click("nav_Details")
     assert live.tree == "details"
     assert live.sidebar.active and live.sidebar.trackId == picked[0]
-    live.click("back-details")
+    live.back()
     assert live.tree == "songs" and not live.sidebar.active
 
 
@@ -861,7 +866,7 @@ def test_going_back_to_something_deleted(live, backend):  # noqa: F811
     live.click("nav_Albums")
     assert live.tree == "albums"
     playlists.delete_playlist(second)
-    live.click("back-albums")
+    live.back()
     assert live.tree == "playlists" and live.panel("playlists").property("title") == "First"
     # Deleted from its own page, which then goes back to what was before it.
     playlists.delete_playlist(first)

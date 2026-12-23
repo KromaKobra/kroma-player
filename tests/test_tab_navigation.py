@@ -275,8 +275,7 @@ def test_a_playlist_is_a_history_entry(app):
     assert _lit_tab(window) == "Playlists"
 
     history = trail(window)
-    cursor = history.property("cursor")
-    _call(window, qt_app, "visitHistory", cursor - 1)
+    _call(window, qt_app, "step", -1)
     assert page.property("openId") == first
     tracks = registry.get_service("playlist_tracks_view_model")
     assert tracks.playlistId == first
@@ -301,19 +300,20 @@ def test_the_playlists_rail_entry_opens_the_collection(app):
     assert page.property("openId") == -1
 
 
-def test_a_deleted_playlist_in_history_leaves_the_current_one_open(app):
+def test_a_deleted_playlist_in_history_is_passed_over(app):
     window, qt_app, registry, warnings = app
     first, second = _playlists(registry, ["First", "Second"])
     page = _item(window, "playlistsView")
     _call(window, qt_app, "openPlaylist", first)
     _call(window, qt_app, "openPlaylist", second)
-    history = trail(window)
-    cursor = history.property("cursor")
 
     registry.get_service("playlists_view_model").deletePlaylist(first)
-    _call(window, qt_app, "visitHistory", cursor - 1)
+    _call(window, qt_app, "step", -1)
+    assert window.property("viewIndex") == QUEUE_VIEW_INDEX
+    labels = [entry["label"] for entry in trail(window).property("entries").toVariant()]
+    assert "Playlist · First" not in labels
 
-    assert history.property("cursor") == cursor - 1
+    _call(window, qt_app, "step", 1)
     assert page.property("openId") == second
     assert registry.get_service("playlist_tracks_view_model").playlistId == second
 

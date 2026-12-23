@@ -200,50 +200,6 @@ def test_a_closed_panel_is_not_where_its_pages_go(live):
     assert live.tree == ["songs", "lyrics"]
 
 
-def test_back_belongs_to_the_panel(live):
-    live.open("three")
-    live.click("nav_Lyrics")
-    live.click("nav_Albums")
-    live.click("back-lyrics")
-    assert live.tree == ["albums", "queue", "details"]
-    live.click("back-albums")
-    assert live.tree == ["songs", "queue", "details"]
-    live.click("forward-songs")
-    assert live.tree == ["albums", "queue", "details"]
-    assert not live.there("back-queue")
-
-
-def test_alt_left_goes_back_in_the_panel_in_use(live):
-    live.open("three")
-    live.click("nav_Lyrics")
-    live.click("nav_Albums")
-    live.click("heading-lyrics")
-    live.key(Qt.Key_Left, Qt.AltModifier)
-    assert live.tree == ["albums", "queue", "details"]
-    live.click("heading-albums")
-    live.key(Qt.Key_Left, Qt.AltModifier)
-    assert live.tree == ["songs", "queue", "details"]
-    live.key(Qt.Key_Right, Qt.AltModifier)
-    assert live.tree == ["albums", "queue", "details"]
-
-
-def test_back_passes_over_what_is_on_screen_elsewhere(live):
-    """Or it would take the page from the panel it is in."""
-    live.lay(("songs",), ("queue", "songs"))
-    live.click("nav_Albums")
-    live.click("nav_Artists")
-    live.click("nav_Songs")
-    assert live.tree == ["artists", "songs"]
-    live.click("back-artists")
-    assert live.tree == ["albums", "songs"]
-    # The arrow is not lit for a page it would not go to.
-    assert not live.seen("back-albums").isEnabled()
-    live.click("back-songs")
-    assert live.tree == ["albums", "queue"]
-    live.click("back-albums")
-    assert live.tree == ["songs", "queue"]
-
-
 @pytest.mark.parametrize("shared", [True, False], ids=["the page", "an extra one"])
 def test_a_deleted_record_gives_way(live, backend, shared):  # noqa: F811
     albums = backend.get_service("album_service")
@@ -260,7 +216,7 @@ def test_a_deleted_record_gives_way(live, backend, shared):  # noqa: F811
     assert live.tree[0] == "songs"
     live.sound()
     # Forward does not lead back to it, and nothing says it is gone.
-    assert not live.there("forward-songs") and not live.window.findChildren(QObject, "browseMissing")
+    assert not live.can("Forward") and not live.window.findChildren(QObject, "browseMissing")
 
 
 def test_a_deleted_record_with_nothing_before_it_gives_way_to_its_collection(live, backend):  # noqa: F811
@@ -299,7 +255,7 @@ def editing(live):
     assert live.tree == ["trackEditor", "queue", "details"]
 
 
-@pytest.mark.parametrize("act", ["nav_Songs", "back-trackEditor", "close-trackEditor"])
+@pytest.mark.parametrize("act", ["nav_Songs", "navigationBackButton", "close-trackEditor"])
 def test_keeping_edits_changes_nothing(live, act):
     editing(live)
     before = live.state(), live.history("trackEditor"), live.places()
@@ -321,7 +277,7 @@ def test_typing_a_search_keeps_staged_edits(live):
     live.type("a")
     assert live.tree == "search" and not guard(live)
     assert live.item("searchView").property("query") == "a"
-    live.click("back-search")
+    live.back()
     assert live.tree == "trackEditor" and not guard(live)
     assert live.vm("editVM").title == "Half typed" and live.vm("editVM").isDirty
 
