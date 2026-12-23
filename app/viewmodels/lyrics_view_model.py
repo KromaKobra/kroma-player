@@ -120,10 +120,13 @@ class LyricsViewModel(QObject):
         self._is_synced = False
         self._edited_by_hand = False
         self._plain_text = ""
-        self._words_sheet = ""
         self._synced_lines: list[str] = []
         self._synced_timestamps: list[float] = []
         self._current_line_index = -1
+
+        # Whose lyrics are open in an editor, what they were, and which of their times
+        # were estimates. None when none are.
+        self._edited: Optional[tuple[int, str, list[int]]] = None
 
         # Where the last export went, so the next one starts there.
         self._export_folder: Optional[Path] = None
@@ -188,11 +191,6 @@ class LyricsViewModel(QObject):
     @Property(str, notify=lyrics_changed)
     def plain_text(self) -> str:
         return self._plain_text
-
-    @Property(str, notify=lyrics_changed)
-    def words_sheet(self) -> str:
-        """Every line of the lyrics without its time, synced or not. What *Edit words* opens."""
-        return self._words_sheet
 
     @Property('QVariantList', notify=lyrics_changed) # type: ignore
     def synced_lines(self) -> list:
@@ -262,9 +260,13 @@ class LyricsViewModel(QObject):
         """Write the result. Runs on the UI thread, which is why it may write.
 
         A search takes seconds, and someone can write lyrics in them. Those stay:
-        nobody agreed to lose what was not there yet when they asked.
+        nobody agreed to lose what was not there yet when they asked. So do ones that
+        are open in an editor, which would otherwise be about other lyrics from here on.
         """
         if self._service is None:
+            return
+        if self._edited is not None and self._edited[0] == track_id:
+            self.fetch_failed.emit("Found lyrics, but kept the ones you are editing")
             return
         if (self._fetch_saw is not None and self._service.source(track_id) == SOURCE_MANUAL
                 and self._service.get(track_id) != self._fetch_saw):
@@ -357,18 +359,36 @@ class LyricsViewModel(QObject):
     # Editing the words. Their timings are LyricsTimingViewModel's.
     # ------------------------------------------------------------------
 
+    @Slot(int, result=str)
+    def beginEdit(self, trackId) -> str:  # noqa: N802, N803 — a QML slot
+        """An editor opens on a track, for its words or its timings. Returns its words.
+
+        Those are every line without its time, blank ones too, synced or not. Until
+        :meth:`endEdit` a page is compared with these lyrics, whatever else is stored
+        meanwhile, and a search does not replace them.
+        """
+        track_id = int(trackId)
+        stored = self._stored(track_id)
+        guesses = self._service.estimated(track_id) if self._service is not None else []
+        self._edited = (track_id, stored, guesses)
+        return "\n".join(parse_document(stored)[1])
+
+    @Slot()
+    def endEdit(self) -> None:  # noqa: N802 — a QML slot
+        """The editor closed, with or without saving."""
+        self._edited = None
+
     @Slot(int, str, result='QVariantMap')
     def checkWords(self, trackId, text):  # noqa: N802, N803 — a QML slot
         """What :meth:`saveWordsFor` would do, to ask about it first.
 
-        ``estimated`` is how many lines would get a guessed time.
+        ``estimated`` is how many more lines would get a guessed time.
         ``losesTimings`` is whether synced lyrics would no longer be, because
         these are other words. ``deletes`` is whether lyrics would be removed.
         """
-        stored = self._stored(trackId)
-        page = self._carry(stored, text)
+        stored, page = self._carry(int(trackId), text)
         return {
-            "estimated": len(page.estimated),
+            "estimated": page.fresh,
             "losesTimings": page.loses_timings and bool(page.lines),
             "deletes": bool(stored.strip()) and not page.lines,
         }
@@ -385,18 +405,22 @@ class LyricsViewModel(QObject):
         if not self._service.has_track(int(trackId)):
             self.edit_failed.emit("This track is no longer in your library")
             return
-        stored = self._stored(trackId)
-        page = self._carry(stored, text)
+        stored, page = self._carry(int(trackId), text)
         self._store(int(trackId), page.times, page.lines,
                     parse_lrc_header(str(text)) or parse_lrc_header(stored), page.estimated)
 
-    def _stored(self, track_id) -> str:
-        return (self._service.get(int(track_id)) if self._service is not None else None) or ""
+    def _stored(self, track_id: int) -> str:
+        return (self._service.get(track_id) if self._service is not None else None) or ""
 
-    @staticmethod
-    def _carry(stored: str, text) -> Carried:
+    def _carry(self, track_id: int, text) -> tuple[str, Carried]:
+        """The lyrics that a page was made from, and the page with their times."""
+        if self._edited is not None and self._edited[0] == track_id:
+            _, stored, guesses = self._edited
+        else:
+            stored = self._stored(track_id)
+            guesses = self._service.estimated(track_id) if self._service is not None else []
         times, lines = parse_document(stored)
-        return carry_times(lines, times, str(text or ""))
+        return stored, carry_times(lines, times, str(text or ""), guesses)
 
     def _store(self, track_id: int, stamps: list, texts: list[str], header: str, estimated=()) -> None:
         """Serialise and hand to the service. The end of every editing path."""
@@ -578,7 +602,6 @@ class LyricsViewModel(QObject):
             self._is_synced = False
             self._edited_by_hand = False
             self._plain_text = ""
-            self._words_sheet = ""
             self._synced_lines = []
             self._synced_timestamps = []
             self.lyrics_changed.emit()
@@ -588,7 +611,6 @@ class LyricsViewModel(QObject):
         self._has_lyrics = True
         self._edited_by_hand = (
             self._service.source(int(self._current_track().id)) == SOURCE_MANUAL)  # type: ignore[union-attr]
-        self._words_sheet = "\n".join(parse_document(raw)[1])
         if is_synced(raw):
             self._is_synced = True
             self._synced_timestamps, self._synced_lines = parse_lrc(raw)

@@ -160,6 +160,65 @@ def test_a_click_on_a_line_plays_from_there(timeline):
     assert went[1] == pytest.approx(2, abs=0.05), "before the first line too"
 
 
+def test_escape_puts_back_what_is_held(timeline):
+    live, vm = timeline.live, timeline.vm  # noqa: F811
+    timeline.pull(8, 10, release=False)
+    assert vm.times[1] == 10.0
+    live.key(Qt.Key_Escape)
+    assert vm.times[1] == 8.0 and not guard(live)
+    # It has been let go of, and is not taken up again by moving on or by the release.
+    window = timeline.view.window()
+    QTest.mouseMove(window, timeline.point(11))
+    wait(20)
+    QTest.mouseRelease(window, Qt.LeftButton, Qt.NoModifier, timeline.point(11))
+    wait(20)
+    assert vm.times[1] == 8.0 and not vm.can_undo and live.text("title-lyrics") == "Edit timings"
+    timeline.pull(8, 10)
+    assert vm.times[1] == 10.0
+
+
+# ------------------------------------------------- lines that start together
+
+TOGETHER = "[00:04.00]One\n[00:04.00]Uno\n[00:08.00]Two\n[00:08.00]Dos\n[00:12.00]Three"
+
+
+@pytest.fixture
+def pairs(lyrics):  # noqa: F811
+    lyrics.store.save(1, TOGETHER, "search", write_tag=False)
+    menu(lyrics)
+    pick(lyrics, "Edit timings")
+    wait(50)
+    return Timeline(lyrics)
+
+
+def test_lines_that_start_together_can_all_be_read(pairs):
+    words, times = pairs.parts("lyricsBlockWords"), pairs.parts("lyricsTime")
+    assert [words[line].property("text") for line in range(5)] == ["One", "Uno", "Two", "Dos", "Three"]
+    assert [times[line].property("text") for line in range(4)] == ["00:04.00"] * 2 + ["00:08.00"] * 2
+    for first, second in ((0, 1), (2, 3)):
+        for parts in (words, times):
+            upper, lower = (parts[line].mapToScene(QPointF(0, 0)).y() for line in (first, second))
+            assert upper + words[first].height() <= lower + 1
+    assert list(pairs.parts("lyricsBoundary")) == [0, 2, 4], "with one edge to take hold of"
+    # Too low for two rows of text, it shows one.
+    pairs.vm.move(2, 5.0)
+    wait(20)
+    assert list(pairs.parts("lyricsBlockWords")) == [0, 2, 3, 4]
+
+
+def test_they_are_dragged_together(pairs):
+    pairs.pull(4, 6)
+    assert pairs.vm.times == [6.0, 6.0, 8.0, 8.0, 12.0]
+    pairs.pull(6, 5, Qt.ControlModifier)
+    assert pairs.vm.times == [5.0, 5.0, 7.0, 7.0, 11.0]
+
+
+def test_a_typed_time_takes_one_of_them_away(pairs):
+    type_time(pairs, 1, "00:06")
+    assert pairs.vm.times == [4.0, 6.0, 8.0, 8.0, 12.0] and pairs.vm.lines[1] == "Uno"
+    assert list(pairs.parts("lyricsBoundary")) == [0, 1, 2, 4]
+
+
 # -------------------------------------------------------------- typing a time
 
 
@@ -248,6 +307,18 @@ def test_ctrl_s_saves_and_space_plays(timeline):
     live.key(Qt.Key_S, Qt.ControlModifier)
     assert "[00:10.00]Two" in live.store.get(1) and live.text("title-lyrics") == "Lyrics"
     assert live.player.shuffle == shuffled
+
+
+def test_ctrl_s_takes_the_time_that_is_being_typed(timeline):
+    live = timeline.live  # noqa: F811
+    live.click(timeline.parts("lyricsTime")[1])
+    live.type("soon")
+    live.key(Qt.Key_S, Qt.ControlModifier)
+    assert live.text("title-lyrics") == "Edit timings" and "01:23.45" in message(live)[0]
+    live.click(timeline.parts("lyricsTime")[1])
+    live.type("00:09.50")
+    live.key(Qt.Key_S, Qt.ControlModifier)
+    assert "[00:09.50]Two" in live.store.get(1) and live.text("title-lyrics") == "Lyrics"
 
 
 def test_cancel_asks_only_when_a_timing_changed(timeline):

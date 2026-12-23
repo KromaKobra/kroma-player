@@ -68,6 +68,8 @@ def test_timestamped_documents_are_synced(text):
     "   \n\n  ",
     "[ar:Someone]\n[ti:Something]",      # LRC metadata, but no timed lines
     "[verse 1]\nsome words",             # the square brackets songs actually use
+    "Meet me at the pier [12:30 sharp]\nand bring a lamp",
+    "[12:30 sharp] is when the ferry goes",
 ])
 def test_everything_else_is_not(text):
     assert is_synced(text) is False
@@ -86,6 +88,21 @@ def test_lines_and_timestamps_come_back_paired_and_in_order():
     assert lines == ["The first line", "The second line", "Past a minute"]
     assert timestamps == [12.0, 15.3, 62.75]
     assert len(timestamps) == len(lines)
+
+
+def test_a_line_that_is_sung_more_than_once_is_there_each_time():
+    """The short way to write a chorus: every moment it comes, before the words once."""
+    assert parse_lrc("[00:10.00][00:50.00]Red boats\n[00:14.00] [00:54.00] Blue boats\n[00:30.00]Green boats") == (
+        [10.0, 14.0, 30.0, 50.0, 54.0], ["Red boats", "Blue boats", "Green boats", "Red boats", "Blue boats"])
+
+
+def test_lines_come_in_the_order_they_are_sung():
+    """A line that comes too early in the file would otherwise hide everything up to it."""
+    assert parse_lrc("[00:20.00]two\n[00:10.00]one\n[00:20.00]and two") == ([10.0, 20.0, 20.0], ["one", "two", "and two"])
+
+
+def test_hundredths_after_a_colon_are_hundredths():
+    assert parse_lrc("[01:10:50]one") == ([70.5], ["one"]) and is_synced("[01:10:50]one")
 
 
 def test_minutes_are_folded_into_seconds():
@@ -203,6 +220,9 @@ def test_the_header_block_is_put_back_on_the_front():
     ("[offset:+500]\n[00:04.00]words", "[offset:+500]"),
     ("[00:04.00]words", ""),
     ("plain text\n[ar:Someone]", ""),          # not leading, so not a header
+    ("[AR: Someone]\r[Length: 03:20]\r[00:04.00]words", "[AR: Someone]\n[Length: 03:20]"),
+    ("[ar:Someone]\n[Coro: Ana]\nwords", "[ar:Someone]"),       # who sings, in any language
+    ("[Anna:]\nwords", ""),
     ("", ""),
 ])
 def test_only_the_leading_metadata_block_counts_as_a_header(text, expected):
@@ -265,6 +285,11 @@ def test_reading_and_writing_a_whole_document_leaves_it_as_it_was():
     once = format_lrc(*parse_document(SHEET), header=parse_lrc_header(SHEET))
     assert once == "[ar:Someone]\n[ti:Song]\n[00:01.00]one\n\n[00:05.00]\nno time\n[00:09.00]three"
     assert format_lrc(*parse_document(once), header=parse_lrc_header(once)) == once
+
+
+def test_a_blank_line_stays_with_the_first_time_a_line_is_sung():
+    assert parse_document("[00:10.00][00:50.00]Red boats\n\n[00:30.00]Green boats") == (
+        [10.0, None, 30.0, 50.0], ["Red boats", "", "Green boats", "Red boats"])
 
 
 def test_plain_words_have_no_times_and_no_header_but_their_blank_lines():

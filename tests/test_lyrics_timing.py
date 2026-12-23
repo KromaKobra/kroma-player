@@ -342,30 +342,86 @@ def test_another_song_ends_the_pass_and_keeps_it(timing):
     assert not vm.tapping and len(timing.said) == 1, "it is another song that can be heard"
 
 
-def test_seeking_back_takes_back_what_was_tapped_after_it(timing):
+def test_seeking_back_goes_on_from_there(timing):
     """Or the next line would come before the one that was just marked."""
     vm = timing.open()
     vm.beginTap(0)
     vm.tap()
     timing.tap(9.0, 12.0, 20.0)
     timing.player.seek(14.0)
-    assert vm.tap_index == 1 and vm.times == [9.0, 12.0, -1.0, 24.0, 30.0]
+    assert vm.tap_index == 1 and vm.tap_next == 3
+    timing.tap(22.0)
+    assert vm.times == [9.0, 12.0, -1.0, 22.0, 30.0] and vm.tap_next == 4
     timing.player.seek(28.0)
-    assert vm.tap_index == 1, "forward is only waiting for less long"
+    assert vm.tap_index == 3, "forward is only waiting for less long"
+
+
+def test_a_slip_on_the_seek_bar_loses_nothing(timing):
+    vm = timing.open()
+    vm.beginTap(0)
+    vm.tap()
+    timing.tap(9.0, 12.0, 20.0)
     timing.player.seek(1.0)
-    assert vm.tap_index == -1 and vm.tapping
+    assert vm.tap_index == -1 and vm.tap_next == 0 and vm.tapping
+    timing.player.seek(21.0)
+    assert vm.tap_index == 3 and vm.tap_next == 4, "going back to where it was is enough"
+    timing.player.seek(1.0)
+    vm.endTap()
+    assert vm.times == [9.0, 12.0, -1.0, 20.0, 30.0]
 
 
-def test_a_song_that_starts_over_is_like_seeking_back(timing):
-    """On repeat it goes to the beginning by itself, and tells of no seek."""
+def test_a_tap_replaces_the_ones_it_comes_after(timing):
+    vm = timing.open()
+    vm.beginTap(0)
+    vm.tap()
+    timing.tap(9.0, 12.0, 20.0)
+    timing.player.seek(10.0)
+    timing.tap(21.0)
+    vm.endTap()
+    assert vm.times == [9.0, 21.0, -1.0, 24.0, 30.0], "20 seconds would come before it"
+
+
+def test_a_song_that_starts_over_ends_the_pass_and_keeps_it(timing):
+    """With repeat on and the last line missed, the next tap would be for the first one."""
     vm = timing.open()
     vm.beginTap(0)
     vm.tap()
     timing.tap(9.0, 12.0)
     timing.player.load(timing.track)
-    assert vm.tapping
-    timing.tap(8.0)
-    assert vm.tap_index == 0 and vm.times[:2] == [8.0, 16.0]
+    assert not vm.tapping and vm.is_open and vm.times == [9.0, 12.0, -1.0, 24.0, 30.0]
+    vm.undo()
+    assert vm.times == TIMES
+
+
+def test_a_song_whose_details_change_goes_on(timing):
+    """The player says that the track changed then too."""
+    vm = timing.open()
+    vm.beginTap(0)
+    vm.tap()
+    timing.tap(9.0, 12.0)
+    timing.player.current_track_changed.emit()
+    assert vm.tapping and vm.tap_index == 1
+
+
+def test_tapping_before_the_line_above_the_pass(timing):
+    vm = timing.open()
+    vm.move(1, 23.0)
+    vm.beginTap(3)
+    vm.tap()
+    timing.tap(22.0)
+    vm.endTap()
+    assert vm.times == [10.0, 16.0, -1.0, 22.0, 30.0] and vm.estimated == [1]
+
+
+def test_a_tap_never_comes_before_the_line_that_is_lit(timing):
+    """After a seek the player can say for a moment that it is a little earlier."""
+    vm = timing.open()
+    vm.beginTap(0)
+    vm.tap()
+    timing.tap(9.0, 12.0)
+    vm.untap()
+    timing.tap(8.98)
+    assert vm.times[:2] == [9.0, 9.0]
 
 
 def test_saving_while_tapping_ends_the_pass_first(timing):
@@ -397,3 +453,13 @@ def test_lyrics_without_timings_wait_until_every_line_has_one(timing):
     timing.tap(13.0)
     assert vm.complete and vm.save()
     assert timing.stored == "[00:04.00]one\n[00:08.00]two\n\n[00:13.00]three"
+
+
+def test_saving_too_early_does_not_stop_the_pass(timing):
+    """Ctrl+S halfway through. The next press of Space would pause the song."""
+    vm = timing.open(PLAIN)
+    vm.beginTap(-1)
+    vm.tap()
+    timing.tap(4.0)
+    assert not vm.save() and "2 lines" in timing.said[0]
+    assert vm.tapping and vm.tap_index == 0

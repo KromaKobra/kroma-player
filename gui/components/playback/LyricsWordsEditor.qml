@@ -11,6 +11,9 @@ import "LyricsLayout.js" as Layout
  * Not Quilt's TextArea, which is a field of a form: it stops growing after 8 lines, and
  * Escape puts the old text back. Nothing here knows about timings. What an edited page
  * does to them is `lyricVM.saveWordsFor`'s to say.
+ *
+ * With the keyboard on this and not on the page, nothing can be typed, and the keys that
+ * undo, save and close still work. That is how a panel comes back from another page.
  */
 Item {
     id: root
@@ -29,6 +32,20 @@ Item {
         page.cursorPosition = 0
         flick.contentY = 0
         page.forceActiveFocus()
+    }
+
+    // The window undoes the arrangement of its panels with the same keys, and would get
+    // them whenever there is nothing to undo here.
+    Keys.onShortcutOverride: event => {
+        event.accepted = event.matches(StandardKey.Undo) || event.matches(StandardKey.Redo)
+    }
+    Keys.onPressed: event => {
+        event.accepted = true
+        if (event.matches(StandardKey.Save)) saveRequested()
+        else if (event.key === Qt.Key_Escape) cancelRequested()
+        else if (event.matches(StandardKey.Undo)) page.undo()
+        else if (event.matches(StandardKey.Redo)) page.redo()
+        else event.accepted = false
     }
 
     // As wide as the same words are to read.
@@ -92,22 +109,14 @@ Item {
             onContentSizeChanged: Qt.callLater(root._mark)
             onWidthChanged: Qt.callLater(root._mark)
 
-            // The window undoes the arrangement of its panels with the same keys, and would
-            // get them whenever there is nothing to undo here.
-            Keys.onShortcutOverride: event => {
-                event.accepted = event.matches(StandardKey.Undo) || event.matches(StandardKey.Redo)
-            }
             // What the text did not take. The rest of the window plays, seeks and changes
             // the volume with some of these.
             Keys.priority: Keys.AfterItem
             Keys.onPressed: event => {
                 event.accepted = true
-                if (event.matches(StandardKey.Save)) root.saveRequested()
-                else if (event.key === Qt.Key_Escape) root.cancelRequested()
-                else if (event.key === Qt.Key_PageUp) root._page(-1, event.modifiers & Qt.ShiftModifier)
+                if (event.key === Qt.Key_PageUp) root._page(-1, event.modifiers & Qt.ShiftModifier)
                 else if (event.key === Qt.Key_PageDown) root._page(1, event.modifiers & Qt.ShiftModifier)
                 else event.accepted = [Qt.Key_Up, Qt.Key_Down, Qt.Key_Left, Qt.Key_Right].includes(event.key)
-                                    || event.matches(StandardKey.Undo) || event.matches(StandardKey.Redo)
             }
 
             Repeater {

@@ -22,7 +22,7 @@ import math
 import re
 from dataclasses import dataclass, field
 from difflib import SequenceMatcher
-from typing import List, Optional, Sequence
+from typing import Iterable, List, Optional, Sequence
 
 from app.lyrics.parse import spacing, split_document
 
@@ -55,7 +55,8 @@ def insertion_times(
                                       three
     Between two timed lines           spread evenly across the gap — one line
                                       between 10s and 20s lands at 15s, three
-                                      land at 12.5, 15 and 17.5
+                                      land at 12.5, 15 and 17.5. Between two that
+                                      start together there is none, so they do too
     ================================  ==========================================
 
     Args:
@@ -74,13 +75,10 @@ def insertion_times(
     if before is None:
         # The top. `0.0` first, because a line put above everything else starts
         # where the track does — there is nothing before it to come after.
-        span = float(after)  # type: ignore[arg-type]
-        if span <= 0:
-            return [0.0 + index * _TRAILING_GAP for index in range(count)]
-        step = span / count
+        step = max(0.0, float(after)) / count  # type: ignore[arg-type]
         return [index * step for index in range(count)]
 
-    if after is None or float(after) <= float(before):
+    if after is None or float(after) < float(before):
         # The end — or two neighbours in the wrong order, which is bad data and
         # gets the same answer rather than a descending run that would then
         # sort itself somewhere nobody asked for.
@@ -173,8 +171,9 @@ _ALIKE = 0.6
 _SAME_SHEET = 0.25
 
 # Comparing every old line with every new one takes long for a whole sheet that
-# was rewritten. Past this many pairs they are estimated without looking.
-_MOST_PAIRS = 2500
+# was rewritten. Past this much, in letters of the one times letters of the other,
+# they are estimated without looking. It is a verse of 50 ordinary lines.
+_MOST_TO_COMPARE = 4_000_000
 
 _NOT_WORDS_RE = re.compile(r'[^\w\s]')
 
@@ -185,7 +184,8 @@ class Carried:
 
     times: List[Optional[float]] = field(default_factory=list)
     lines: List[str] = field(default_factory=list)
-    estimated: List[int] = field(default_factory=list)   # which times are a guess
+    estimated: List[int] = field(default_factory=list)   # which times are a guess...
+    fresh: int = 0                                       # ...and how many of those are new
     matched: int = 0                                     # how many lines kept theirs
     loses_timings: bool = False                          # it had times, and has none now
 
@@ -194,8 +194,12 @@ def carry_times(
     old_lines: Sequence[str],
     old_times: Sequence[Optional[float]],
     text: str,
+    guessed: Iterable[int] = (),
 ) -> Carried:
     """Give the lines of an edited page of *text* the times they had.
+
+    *guessed* are the old lines whose time was an estimate already. It still is one
+    after another word in it was changed.
 
     A page of text has no times in it, so which line is which has to be found
     again from the words. In this order:
@@ -228,6 +232,7 @@ def carry_times(
         same = {}
 
     matched = 0
+    guesses, still = set(guessed), []
     estimated: List[int] = []
     instead = _in_place(same, old_words, new_words)
     for new, old in ({-1: -1} | same | instead).items() if same else ():
@@ -237,16 +242,19 @@ def carry_times(
                 estimated.append(new)
             else:
                 matched += 1
+                if old in guesses:
+                    still.append(new)
         for blank, time in _breaks(old_lines, old_times, old, lines, new):
             if not pasted[blank] and _fits(time, blank, times, pasted):
                 times[blank] = time
 
-    estimated = sorted(estimated + estimate_missing(times, lines))
+    estimated += estimate_missing(times, lines)
     first, end = spacing(times, lines)
     return Carried(
         times=times[first:end],
         lines=[line.strip() for line in lines[first:end]],
-        estimated=[index - first for index in estimated],
+        estimated=[index - first for index in sorted(estimated + still)],
+        fresh=len(estimated),
         matched=matched,
         loses_timings=(any(time is not None for time in old_times)
                        and not any(time is not None for time in times)),
@@ -277,7 +285,8 @@ def _pairs(old: List[str], new: List[str]) -> List[tuple[int, int]]:
     for kind, i, i_end, j, j_end in SequenceMatcher(None, old, new, autojunk=False).get_opcodes():
         if kind == "equal":
             found += zip(range(i, i_end), range(j, j_end))
-        elif kind == "replace" and (i_end - i) * (j_end - j) <= _MOST_PAIRS:
+        elif kind == "replace" and (sum(map(len, old[i:i_end])) * sum(map(len, new[j:j_end]))
+                                    <= _MOST_TO_COMPARE):
             found += [(i + a, j + b) for a, b in _likest(old[i:i_end], new[j:j_end])]
     return found
 
@@ -343,16 +352,20 @@ def estimate_missing(times: List[Optional[float]], lines: Sequence[str]) -> List
     """
     if all(time is None for time in times):
         return []
-    settled = list(times)
-    estimated: List[int] = []
+    missing = [index for index, time in enumerate(times) if time is None and lines[index].strip()]
+    estimate(times, missing)
+    return missing
+
+
+def estimate(times: List[Optional[float]], missing: Sequence[int]) -> None:
+    """Give these lines, which have no time, one between the lines around them that do."""
+    settled, wanted = list(times), set(missing)
     run: List[int] = []
-    for index in range(len(lines) + 1):
-        if index < len(lines) and settled[index] is None:
-            if lines[index].strip():
+    for index in range(len(settled) + 1):
+        if index < len(settled) and settled[index] is None:
+            if index in wanted:
                 run.append(index)
         elif run:
             for place, time in zip(run, times_for_insert(settled, run[0], len(run))):
                 times[place] = time
-            estimated += run
             run = []
-    return estimated

@@ -47,7 +47,7 @@ FocusScope {
     function heading(key) { return workspace?.headingOf(key) ?? null }
     function shows(key) { return host(key)?.visible ?? false }
     // The page that has keys of its own while its panel has the keyboard, if this one does.
-    function keeperOf(page) { return page === "lyrics" && pages.lyrics?.timing ? pages.lyrics : null }
+    function keeperOf(page) { return page === "lyrics" && pages.lyrics?.editing ? pages.lyrics : null }
     // A link opens in the panel it is in, and a page that is done is left there. Both
     // go by the page they came from.
     function from(id, action) {

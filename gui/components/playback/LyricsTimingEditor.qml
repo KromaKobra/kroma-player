@@ -40,10 +40,15 @@ FocusScope {
         event.accepted = true
         if (event.matches(StandardKey.Undo)) step(false)
         else if (event.matches(StandardKey.Redo)) step(true)
-        else if (event.matches(StandardKey.Save)) saveRequested()
+        else if (event.matches(StandardKey.Save)) {
+            _refused = false
+            timeline.finishTyping()
+            if (!_refused) saveRequested()
+        } else if (event.key === Qt.Key_Escape && timeline.dragging) timeline.letGo()
         else if (event.key === Qt.Key_Escape && !lyricTimingVM.tapping) cancelRequested()
         else event.accepted = false
     }
+    property bool _refused: false       // whether the last time that was typed is none
     function step(forward) {
         const before = lyricTimingVM.lines.join("\n")
         if (forward) lyricTimingVM.redo()
@@ -92,6 +97,7 @@ FocusScope {
         onDragEnded: keep => lyricTimingVM.endDrag(keep)
         onTyped: (index, text) => {
             const to = lyricTimingVM.retype(index, text)
+            root._refused = to < 0
             if (to < 0) return
             selected = to
             reveal(to)

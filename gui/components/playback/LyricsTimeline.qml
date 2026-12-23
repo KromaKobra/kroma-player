@@ -14,6 +14,8 @@ import "../controls"
  * There is no least height, at any zoom. A line that is too short for its words does not
  * show them until someone zooms in.
  *
+ * Lines that start together share a block, one under the other, with one edge to drag.
+ *
  * This is the drawing and the mouse. What a drag or a typed time does to the lyrics is
  * asked for with signals. The words are only here to tell the lines apart.
  */
@@ -43,15 +45,27 @@ Item {
     readonly property real minPxPerSec: 10  // A verse at a time
     readonly property real maxPxPerSec: 400 // A pixel is less than anyone can hear
 
-    // When each line ends: when the next one with a time starts.
-    readonly property var _ends: {
-        const ends = new Array(times.length)
-        let next = extent
+    // When each line ends, which is when the next one starts that starts later. And how many
+    // lines that start with it are above it, and whether there are any below.
+    readonly property var _blocks: {
+        const ends = new Array(times.length), above = new Array(times.length), last = new Array(times.length)
+        let next = extent, start = -1, count = 0
         for (let index = times.length - 1; index >= 0; index--) {
+            last[index] = times[index] !== start
+            if (times[index] >= 0 && last[index]) {
+                if (start >= 0) next = start
+                start = times[index]
+            }
             ends[index] = next
-            if (times[index] >= 0) next = times[index]
         }
-        return ends
+        start = -1
+        for (let index = 0; index < times.length; index++) {
+            if (times[index] < 0) continue
+            count = times[index] === start ? count + 1 : 0
+            start = times[index]
+            above[index] = count
+        }
+        return { ends, above, last }
     }
 
     // --------------------------------------------------------------- the zoom
@@ -80,6 +94,17 @@ Item {
     on_BusyChanged: _keepUp()
     property int _dragging: -1
     property bool _taking: false            // whether that drag takes later lines along
+    property bool _dropped: false           // whether it ended with the button still down
+    readonly property bool dragging: _dragging >= 0
+    // Puts back what is held. The rest of the drag does nothing.
+    function letGo() {
+        _dropped = true
+        _drop(false)
+    }
+    function _drop(keep) {
+        dragEnded(keep)
+        _dragging = -1
+    }
 
     // The song says where it is a few times a second. In between the playhead glides there.
     // A seek has to stop that, so it is not a Behavior.
@@ -145,6 +170,8 @@ Item {
         field.text = Fmt.timecode(times[index])
         field.activate()
     }
+    // Takes what was typed so far, as a click elsewhere does.
+    function finishTyping() { if (_typing >= 0) field.focus = false }
     function _typed() {
         _typing = -1
         field.focus = false     // The keyboard goes back to the editor this is in
@@ -195,7 +222,7 @@ Item {
                     from = mouse.y
                     scrubbing = false
                     const at = mouse.y / root.pxPerSec
-                    root.selected = root.times.findIndex((time, line) => time >= 0 && time <= at && at < root._ends[line])
+                    root.selected = root.times.findIndex((time, line) => time >= 0 && time <= at && at < root._blocks.ends[line])
                 }
                 onPositionChanged: mouse => {
                     scrubbing = scrubbing || Math.abs(mouse.y - from) >= 5
@@ -215,11 +242,14 @@ Item {
                     required property int index
                     readonly property int line: index
                     readonly property real start: root.times[index] ?? -1
-                    readonly property real end: root._ends[index] ?? start
+                    readonly property real end: root._blocks.ends[index] ?? start
+                    readonly property int above: root._blocks.above[index] ?? 0
+                    readonly property bool last: root._blocks.last[index] ?? true
                     readonly property bool current: root.live && root.position >= start && root.position < end
                     readonly property bool guess: root.estimated.includes(index)
                     // How many lines of text there is room for.
-                    readonly property int room: Math.floor((height - 4) / metrics.lineSpacing)
+                    readonly property int room: Math.floor((height - 4) / metrics.lineSpacing) - above
+                    readonly property real down: above * metrics.lineSpacing
 
                     y: start * root.pxPerSec
                     width: content.width
@@ -231,19 +261,20 @@ Item {
                     S.Part {
                         anchors.fill: parent
                         anchors.leftMargin: root.gutter
+                        visible: block.above === 0
                         name: "lyricBlock"
                         kind: S.Part.Item
                         theme: root.theme
                         hovered: over.hovered
                         checked: block.current
-                        focused: block.index === root.selected
+                        focused: root.times[root.selected] === block.start
                     }
 
                     AbstractButton {
                         id: time
                         objectName: "lyricsTime"
                         readonly property int line: block.index
-                        y: Math.min(4, (block.height - height) / 2)
+                        y: Math.min(4, (block.height - height) / 2) + block.down
                         width: root.gutter
                         height: metrics.lineSpacing + 2
                         visible: block.room > 0
@@ -276,7 +307,7 @@ Item {
 
                     Column {
                         x: root.gutter + 10
-                        y: Math.min(5, (block.height - metrics.lineSpacing) / 2)
+                        y: Math.min(5, (block.height - metrics.lineSpacing) / 2) + block.down
                         width: block.width - x - 14
                         visible: block.room > 0
 
@@ -288,14 +319,14 @@ Item {
                             textFormat: Text.PlainText
                             wrapMode: Text.Wrap
                             elide: Text.ElideRight
-                            maximumLineCount: Math.max(1, block.room - (guess.visible ? 1 : 0))
+                            maximumLineCount: block.last ? Math.max(1, block.room - (guess.visible ? 1 : 0)) : 1
                         }
                         C.Label {
                             id: guess
                             objectName: "lyricsGuess"
                             readonly property int line: block.index
                             width: parent.width
-                            visible: block.guess && block.room > 1
+                            visible: block.guess && block.last && block.room > 1
                             elide: Text.ElideRight
                             text: "Estimated, check it"
                             textStyle: "small"
@@ -333,7 +364,7 @@ Item {
                     y: start * root.pxPerSec - height / 2
                     width: content.width - x
                     height: 11
-                    visible: start >= 0
+                    visible: start >= 0 && root._blocks.above[index] === 0
                     hoverEnabled: true
                     preventStealing: true
                     cursorShape: Qt.SizeVerCursor
@@ -343,12 +374,13 @@ Item {
                     property real from: 0
 
                     onPressed: mouse => {
+                        root._dropped = false
                         from = mapToItem(content, 0, mouse.y).y
                         grip = from - start * root.pxPerSec
                         root._taking = root.later || !!(mouse.modifiers & Qt.ControlModifier)
                     }
                     onPositionChanged: mouse => {
-                        if (!pressed) return
+                        if (!pressed || root._dropped) return
                         const y = mapToItem(content, 0, mouse.y).y
                         if (root._dragging < 0) {
                             if (Math.abs(y - from) < 2) return
@@ -359,15 +391,12 @@ Item {
                         root.dragged(index, (y - grip) / root.pxPerSec, root._taking)
                     }
                     onReleased: {
-                        if (root._dragging >= 0) return drop(true)
+                        if (root._dropped) return
+                        if (root._dragging >= 0) return root._drop(true)
                         root.selected = index
                         root.seekRequested(start)
                     }
-                    onCanceled: if (root._dragging >= 0) drop(false)
-                    function drop(keep) {
-                        root.dragEnded(keep)
-                        root._dragging = -1
-                    }
+                    onCanceled: if (root._dragging >= 0) root._drop(false)
 
                     Rectangle {
                         anchors.verticalCenter: parent.verticalCenter
@@ -389,7 +418,8 @@ Item {
                 objectName: "lyricsTimeField"
                 visible: root._typing >= 0
                 x: 2
-                y: Math.max(0, Math.min((root.times[root._typing] ?? 0) * root.pxPerSec, content.height - height))
+                y: Math.max(0, Math.min((root.times[root._typing] ?? 0) * root.pxPerSec
+                                        + (root._blocks.above[root._typing] ?? 0) * metrics.lineSpacing, content.height - height))
                 width: 100      // Less than this would show only the end of a time
                 font.features: ({ "tnum": 1 })
                 onEdited: value => { if (root._typing >= 0) root.typed(root._typing, value) }

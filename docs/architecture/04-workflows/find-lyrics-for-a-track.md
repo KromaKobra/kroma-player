@@ -93,7 +93,7 @@ sequenceDiagram
 |---|---|---|
 | 1 | `LyricsViewModel._read_lyrics()` | `LyricsService.get(track_id)` — a primary-key lookup on the shared session. The normal path, and the whole reason the table exists |
 | 2 | `LyricsViewModel._port_tag()` | On a miss, `read_lyrics_tag()` opens *that one file*. Anything found is stored with source `tag` and used. This is what makes the table correct for a library whose walk never ran — and, with the walk, what makes the table rebuildable from the files |
-| 3 | `app/lyrics/parse.py` | `is_synced()` decides LRC or plain text; `parse_lrc()` splits a document into parallel timestamp and line lists |
+| 3 | `app/lyrics/parse.py` | `is_synced()` decides LRC or plain text; `parse_lrc()` splits a document into parallel timestamp and line lists, in the order they are sung. A line with several times, as a chorus can have, is in them once for each |
 | 4 | `LyricsViewModel._on_position_changed()` | Scans the timestamps as the playhead moves and emits `current_line_changed` when the index moves. The scan starts at **-1**, not 0: a document whose first words land at 00:12 has no current line before then, and starting at 0 lit that line through every intro in the library |
 
 `_load()` guards against re-entry, because step 2 writes, and a write emits
@@ -126,6 +126,9 @@ if the draft is not what it was when it opened. The buttons are in the panel's h
 | *Edit timings* | `gui/components/playback/LyricsTimingEditor.qml`, with the timeline in `LyricsTimeline.qml` | `LyricsTimingViewModel` |
 | *Add timings* | the same, but it begins with `LyricsTapAlong.qml` | `LyricsTimingViewModel` |
 
+Between `beginEdit()` and `endEdit()` on `LyricsViewModel`, a search for that track stores
+nothing and says so. Its result would otherwise replace what the draft was made from.
+
 A draft remembers the track it was opened on and is stored for that one. The queue can move
 on underneath an open editor, and the draft stays when its page or panel is hidden, so "the
 playing track" is not a safe answer by then.
@@ -134,7 +137,7 @@ playing track" is not a safe answer by then.
 
 | Step | Where | What |
 |---|---|---|
-| 1 | `gui/components/playback/LyricsPane.qml` | Opens the page with `words_sheet`: every line without its time, blank ones too |
+| 1 | `gui/components/playback/LyricsPane.qml` | Opens the page with what `beginEdit()` returns: every line without its time, blank ones too. Saving compares with those lyrics, whatever is stored by then |
 | 2 | `LyricsViewModel.checkWords()` | Says what a save would do: `estimated`, `losesTimings`, `deletes`. The pane asks before the last two |
 | 3 | `app/lyrics/editing.py` | `carry_times()` finds out which line is which again and gives each the time it had |
 | 4 | `LyricsViewModel._store()` | `LyricsService.save()` with source `manual`, or `LyricsService.delete()` for an empty page, because `save("")` is a deliberate no-op |
@@ -151,8 +154,9 @@ A page of text has no times in it, so step 3 compares the words. In order:
 If fewer than a quarter of the lines match (`_SAME_SHEET`), it is taken for another song's words
 and no time is kept. That is what `losesTimings` reports.
 
-`LyricsService.estimated()` remembers which lines were estimated until something else is saved
-for the track. It is in memory only. *Edit timings* marks those lines.
+`LyricsService.estimated()` remembers which lines were estimated, and *Edit timings* marks them.
+They stay estimates through more edits of the words, until the timings are saved or the lyrics
+are replaced. It is in memory only.
 
 ### Edit timings — `LyricsTimingViewModel`
 
@@ -175,9 +179,12 @@ song. It has no upper limit, because nothing down there stands still.
 repeaters count the lines and look their values up. Given the lists themselves, they would make
 every line again on each step of a drag, and the mouse would lose what it holds.
 
-The window undoes the arrangement of its panels with Ctrl+Z as well. The editor claims the
-key with `Keys.onShortcutOverride` or it would never see it. `RouteScope.keeperOf()` tells the
-panel to hand the keyboard to it.
+Lines that start together, such as words and their translation, share one block with one edge.
+A drag moves all of them. A typed time is for one line, and takes it out of the block.
+
+The window undoes the arrangement of its panels with Ctrl+Z as well. Both editors claim the
+key with `Keys.onShortcutOverride` or they would never see it. `RouteScope.keeperOf()` tells the
+panel to hand the keyboard to the one that is open.
 
 ### Tap along — `LyricsTimingViewModel.tap()`
 
@@ -205,8 +212,13 @@ line the time of the one after it, and playback runs a line behind. The fix is n
 line a tap marks and the line a tap lights have to be the same line. `tests/test_lyrics_timing.py`
 pins that sentence.
 
-A line that was not reached keeps its time. One that is now before the last tapped line gets an
-estimate after it, in `TimingDraft.settle()`.
+Seeking back lights the line that was tapped last before that moment, and the next tap goes on from
+there. The times of later lines stay until they are tapped again, so seeking forward or ending the
+pass loses none of them.
+
+A line that was not tapped keeps its time. One that would now be on the wrong side of a tapped line
+gets an estimate, in `TimingDraft.settle()`. That can also be a line above the pass, because a pass
+starts before its first line does.
 
 ### Filling the table — `LyricsTagSweepWorker`
 
@@ -249,7 +261,8 @@ files are never the thing that goes missing — see
 | A track is deleted | Its lyrics row goes with it, by `ON DELETE CASCADE`, with no service involved |
 | A typed time cannot be read | `LyricsTimingViewModel.retype()` refuses it with `failed`, and the line stays where it was |
 | The track was deleted while its lyrics were being edited | `edit_failed` or `failed` says so, nothing is written, and the editor stays open |
-| The track ends, or is skipped, while tapping | `_on_track_changed()` ends the pass, or the next song would be tapped onto these words. What was tapped stays in the draft |
+| The track ends, or is skipped, while tapping | `_on_track_changed()` ends the pass, or the next song would be tapped onto these words. What was tapped stays in the draft. The same goes for a track on repeat that starts over |
+| A search finds lyrics for a track that is open in an editor | `fetch_failed` says that they were not used, and nothing is stored |
 | The window closes with unsaved lyrics | `LyricsPane.dirty` makes it ask first |
 | The file cannot be retagged | Logged, and nothing else. On Windows the audio backend holds the playing track's file open — and the playing track is exactly what the mic button targets — so the row is committed first and `save()` still reports success. The table is what the app reads; the file catches up on the next write |
 
@@ -265,7 +278,7 @@ files are never the thing that goes missing — see
 | Change what an estimate is | `insertion_times()` in the same module. Every estimate comes through it |
 | Change what a drag may do | `TimingDraft.move()` and `TimingDraft.shift()`, and a case in `tests/test_lyrics_timing_draft.py` |
 | Change how tapping behaves | The five slots on `LyricsTimingViewModel` (`beginTap()` … `dropTap()`). The keys that reach them are the `Keys.onPressed` in `gui/components/shell/RouteScope.qml` |
-| Delete a track's lyrics | `LyricsService.delete()` exists and announces itself; it clears the file's tag too, and has no caller yet |
+| Delete a track's lyrics | `LyricsService.delete()` exists and announces itself; it clears the file's tag too. Saving an empty page of words calls it |
 | Rebuild the table from the files | Drop the `lyrics` rows and clear `app.lyrics_tag_sweep_done`. The walk is idempotent and read-only, and only ever looks at tracks with no row |
 | Show progress while the walk runs | `LyricsTagSweepWorker` already emits per batch; add a signal on the view model and bind it |
 | Change what is in the ⋮ menu | `gui/components/playback/LyricsMenu.qml`, and a signal through `LyricsHeading.qml` to `LyricsPane.qml` |
@@ -280,7 +293,7 @@ files are never the thing that goes missing — see
 |---|---|
 | `tests/test_lyrics_store.py` | The table appearing on a database that predates it, the upsert, `track_ids_without_lyrics()`, the cascade, and one event per write |
 | `tests/test_lyrics_parse.py` | `is_synced()` and `parse_lrc()` against LRC, plain text, empty and malformed documents; and the writing side — the round trip, the header block surviving it, and every shape a typed timecode arrives in |
-| `tests/test_lyrics_edit.py` | Saving a page of words: the times and the header surviving it, an empty page deleting, a deleted track refused, estimates remembered until the next save, and the highlight staying off until the first line is sung |
+| `tests/test_lyrics_edit.py` | Saving a page of words: the times and the header surviving it, an empty page deleting, a deleted track refused, estimates remembered until someone times them, and the highlight staying off until the first line is sung |
 | `tests/test_lyrics_editing.py` | Which line keeps which time once the words were edited, and the insertion rule at both ends of a document and between two lines |
 | `tests/test_lyrics_timing_draft.py` | What a drag, a typed time and tapping do to a draft, and one step of undo for each |
 | `tests/test_lyrics_timing.py` | The timing view model: opening, refusing, saving, and tapping end to end |

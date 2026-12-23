@@ -518,7 +518,10 @@ def test_repeated_use_multiplies_nothing(shell):
         }
         found = {name: source.receivers(SIGNAL(name))
                  for source, names in signals.items() for name in names}
-        found["objects"] = len(shell.window.findChildren(QObject))
+        # But for one that Qt gives an item the first time it is asked for its window. A scroll
+        # bar is, by ScrollBarPriority.qml, when something first scrolls over it.
+        found["objects"] = sum(one.metaObject().className() != "QQuickWindowAttached"
+                               for one in shell.window.findChildren(QObject))
         found["queues"] = len(shell.window.findChildren(QQuickItem, "queueView"))
         found["lyrics"] = len(shell.window.findChildren(QQuickItem, "lyricsEditor"))
         return found

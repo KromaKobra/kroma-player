@@ -266,6 +266,26 @@ def test_lyrics_edited_by_hand_are_known_to_be(qt_app, db, service, track):
     assert vm.edited_by_hand is False
 
 
+def test_a_search_does_not_replace_what_someone_is_editing(qt_app, db, service, track):
+    """Its result would be under the page that is open, and be gone after a save or replace it."""
+    other = db.session.query(Track).order_by(Track.id).offset(1).first()
+    service.save(track.id, "mine", SOURCE_SEARCH, write_tag=False)
+    vm = _vm(qt_app, track, service)
+    messages: list[str] = []
+    vm.fetch_failed.connect(messages.append)
+
+    vm.beginEdit(track.id)
+    vm._on_fetch_found(track.id, "found")
+    assert service.get(track.id) == "mine"
+    assert messages == ["Found lyrics, but kept the ones you are editing"]
+    vm._on_fetch_found(other.id, "found")
+    assert service.get(other.id) == "found"
+
+    vm.endEdit()
+    vm._on_fetch_found(track.id, "found")
+    assert service.get(track.id) == "found"
+
+
 def test_a_search_does_not_replace_what_was_written_while_it_ran(qt_app, db, service, track, monkeypatch):
     """It was asked for when there was nothing, or something else, to lose."""
     monkeypatch.setattr("app.viewmodels.lyrics_view_model.QThread.start", lambda self: None)

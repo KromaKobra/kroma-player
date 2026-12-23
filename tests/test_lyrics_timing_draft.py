@@ -48,6 +48,36 @@ def test_shifting_brings_every_later_line_along(draft):
     assert draft.times == [500.0, 500.05, None, 508.05], "but there is one above"
 
 
+def test_lines_that_start_together_are_dragged_together():
+    """The words and their translation, say. Only one of them can be taken hold of."""
+    draft = TimingDraft([4.0, 4.0, None, 8.0, 8.0, 12.0], ["one", "uno", "", "two", "dos", "three"])
+    for line in (3, 4):
+        draft.move(line, 9.0)
+        assert draft.times == [4.0, 4.0, None, 9.0, 9.0, 12.0]
+        draft.undo()
+    draft.move(4, 30.0)
+    assert draft.times[3:] == [11.95, 11.95, 12.0]
+    draft.shift(1, 6.0)
+    assert draft.times == [6.0, 6.0, None, 13.95, 13.95, 14.0], "with everything after them"
+    draft.shift(4, 0.0)
+    assert draft.times[3:] == [6.05, 6.05, 6.1]
+
+
+def test_a_typed_time_is_for_one_line_of_them():
+    draft = TimingDraft([4.0, 4.0, 8.0], ["one", "uno", "two"])
+    assert draft.retype(0, 5.0) == 1
+    assert (draft.times, draft.lines) == ([4.0, 5.0, 8.0], ["uno", "one", "two"])
+
+
+def test_a_drag_does_not_pick_up_the_lines_it_comes_close_to():
+    """There is no room to move in, so the line stays where it is."""
+    draft = TimingDraft([10.0, 10.03, 10.06, 20.0], ["one", "two", "three", "four"])
+    draft.begin()
+    for to in (9.0, 15.0, 10.05):
+        draft.move(1, to)
+        assert draft.times == [10.0, 10.03, 10.06, 20.0]
+
+
 def test_times_are_in_hundredths_as_they_are_saved(draft):
     draft.move(1, 13.51678)
     assert draft.times[1] == 13.52
@@ -148,7 +178,7 @@ def test_tapping_is_one_step_too(draft):
     draft.unmark(1)
     assert draft.times == [9.0, 16.0, None, 24.0], "it has the time it had"
     draft.mark(1, 15.5)
-    draft.settle(1)
+    draft.settle([0, 1])
     draft.end(True)
     assert draft.times == [9.0, 15.5, None, 24.0]
     draft.undo()
@@ -159,7 +189,7 @@ def test_a_line_that_was_not_reached_comes_after_the_last_one_tapped():
     draft = TimingDraft([10.0, 16.0, 20.0, None, 24.0, 40.0], ["one", "two", "three", "", "four", "five"])
     draft.mark(0, 9.0)
     draft.mark(1, 30.0)
-    draft.settle(1)
+    draft.settle([0, 1])
     assert draft.times == [9.0, 30.0, 33.33, None, 36.67, 40.0]
     assert [draft.lines[index] for index in draft.estimated] == ["three", "four"]
 
@@ -167,15 +197,31 @@ def test_a_line_that_was_not_reached_comes_after_the_last_one_tapped():
 def test_tapping_past_everything_puts_the_rest_a_second_apart():
     draft = TimingDraft([10.0, 16.0, 20.0], ["one", "two", "three"])
     draft.mark(0, 90.0)
-    draft.settle(0)
+    draft.settle([0])
     assert draft.times == [90.0, 91.0, 92.0] and draft.estimated == [1, 2]
+
+
+def test_a_line_before_the_pass_makes_room_for_it():
+    """A pass begins some seconds before its line, so it can be tapped before the ones above."""
+    draft = TimingDraft([10.0, 12.0, 14.0, 16.0], ["one", "two", "three", "four"])
+    draft.mark(2, 11.5)
+    draft.settle([2])
+    assert draft.times == [10.0, 10.75, 11.5, 16.0] and draft.estimated == [1]
+
+
+def test_lines_between_ones_that_were_tapped_come_between_them():
+    draft = TimingDraft([10.0, 26.0, 28.0, 30.0], ["one", "two", "three", "four"])
+    draft.mark(0, 9.0)
+    draft.mark(2, 20.0)
+    draft.settle([0, 2])
+    assert draft.times == [9.0, 14.5, 20.0, 30.0] and draft.estimated == [1]
 
 
 def test_lines_without_any_time_are_left_to_be_tapped():
     draft = TimingDraft([None] * 4, ["one", "two", "", "three"])
     assert not draft.complete
     draft.mark(0, 3.0)
-    draft.settle(0)
+    draft.settle([0])
     assert draft.times == [3.0, None, None, None] and draft.estimated == [] and not draft.complete
     draft.mark(1, 5.0)
     draft.mark(3, 8.0)

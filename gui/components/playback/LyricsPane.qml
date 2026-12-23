@@ -25,6 +25,7 @@ Item {
     property bool writing: false
     readonly property bool timing: lyricTimingVM.is_open
     readonly property bool editing: writing || timing
+    onEditingChanged: if (!editing) lyricVM.endEdit()
     readonly property bool occupied: hasLyrics || editing
     // Whether there is anything to lose. The window asks before it closes then.
     readonly property bool dirty: writing && words.changed || timing && lyricTimingVM.changed
@@ -45,6 +46,7 @@ Item {
     }
     function _begin(mode, trackId, title, duration) {
         if (mode === "timings" && !lyricTimingVM.open(trackId)) return
+        const sheet = lyricVM.beginEdit(trackId)
         toast.dismiss()
         draftTrackId = trackId
         draftTitle = title
@@ -54,13 +56,13 @@ Item {
             timings.open()
         } else {
             writing = true
-            words.open(lyricVM.words_sheet)
+            words.open(sheet)
         }
     }
 
-    // The timings undo with the window's own keys. The words wait for a click, so that
-    // nothing is typed into them by accident.
-    function takeKeys() { timings.forceActiveFocus(Qt.OtherFocusReason) }
+    // Both undo with the window's own keys. The page of words itself waits for a click, so
+    // that nothing is typed into it by accident.
+    function takeKeys() { (timing ? timings : words).forceActiveFocus(Qt.OtherFocusReason) }
 
     function save() {
         if (timing) return lyricTimingVM.save()

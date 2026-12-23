@@ -1,6 +1,6 @@
 # The lyrics panel, rebuilt
 
-> **Status: approved (2026-12-23). Phases 1 to 5 are built, phase 6 is not finished.**
+> **Status: built (2026-12-23), all six phases.**
 
 Read this if you are changing how lyrics are shown, edited, timed or exported.
 
@@ -238,7 +238,7 @@ Run these side by side. They share nothing.
 
 - `carry_times(old_lines, old_times, text) -> Carried`, with `times`, `lines`, `estimated` (indexes) and `matched` (how many kept a time).
 - `LyricsService.save` takes `estimated`, indexes into what `parse_document` gives, and `LyricsService.estimated(track_id)` gives them back. They are only in memory. Any later save or delete for that track replaces them, a search included.
-- `lyricVM.words_sheet`.
+- `lyricVM.beginEdit(trackId)`, giving every line without its time, and `lyricVM.endEdit()`.
 - `lyricVM.checkWords(trackId, text)`, giving `{estimated, losesTimings, deletes}`, and `lyricVM.saveWordsFor(trackId, text)`.
 
 **How lines are matched**
@@ -249,7 +249,7 @@ Run these side by side. They share nothing.
 4. As many other lines in the place of some take their times, and are listed as estimated. Give the rest `times_for_insert` between their settled neighbors, and list them as estimated.
 5. A timed blank line belongs to the line above it, and keeps its time while that line is there.
 
-A trial of steps 2 to 4 did what is wanted for typos, added, split, joined and removed lines, and a rewritten verse. It took 2.7 seconds for 400 rewritten lines, so stretches of more than 2,500 pairs skip step 3 and are estimated.
+A trial of steps 2 to 4 did what is wanted for typos, added, split, joined and removed lines, and a rewritten verse. It took 2.7 seconds for 400 rewritten lines, so long stretches skip step 3 and are estimated. That is measured in letters, because lines can be long too.
 
 **Decisions**
 
@@ -327,7 +327,7 @@ A trial of steps 2 to 4 did what is wanted for typos, added, split, joined and r
 **What building it showed**
 
 - The lines to tap are shown by `LyricsReader`, as they will look when the song is played, with the next one in the accent color.
-- Seeking back during a pass takes back what was tapped later than that. So does a song that repeats.
+- After seeking back during a pass, the next tap is for the line that comes next there.
 - Lyrics where some lines have no time yet have no timeline. They show the page to tap along on, and a pass goes on from the first line without a time. It begins at the line before that one, to hear it coming.
 
 ## Phase 6: Finish
@@ -335,6 +335,26 @@ A trial of steps 2 to 4 did what is wanted for typos, added, split, joined and r
 - [x] Update the [workflow document](../architecture/04-workflows/find-lyrics-for-a-track.md), `docs/VIEWMODELS.md`, `docs/architecture/03-components/viewmodels.md` and `gui/components/README.md`. In `VIEWMODELS.md`, change only the part about lyrics, because the queue's part is being changed on `unstable`.
 - [x] `tests/test_narrow_pages.py` opens reading, words, timings and tapping at 220 and 320 px.
 - [x] Look at pictures of each screen at 220, 420, 620 and 1200 px, and in a short panel, in light and dark mode.
-- [ ] Every test that is not a GUI test, and `scripts/test-gui` for all that are. `scripts/check-docs` reports nothing new.
-- [ ] Set this plan's status, and note what changed while building.
-- [ ] **You try it** on your desktop, with a real song you know the words to.
+- [x] An independent review of the whole branch. What it found is below.
+- [x] Every test that is not a GUI test, and `scripts/test-gui` for all that are. `scripts/check-docs` reports nothing new.
+- [x] Set this plan's status, and note what changed while building.
+- [x] **You try it** on your desktop, with a real song you know the words to.
+
+**What the review found, now fixed**
+
+- A line with several times, `[00:10.00][00:50.00]Words`, showed the second one as words, and *Edit words* lost the times after it. Every line is now read once for each time it has, in the order of the song. A sheet with lines out of order reads right as well.
+- With *Reduce motion* on, *Sync* did nothing until the next line.
+- While tapping, a song on repeat that started over lost the whole pass with the next tap. It now ends the pass and keeps it. A slip on the seek bar loses nothing either.
+- A tap in the 3 seconds before a pass's first line could come before the line above it. That line now makes room and is marked as an estimate.
+- Ctrl+S in the time field dropped what was typed.
+- Lines that start together, such as words and their translation, hid each other in the timeline. They share a block, are dragged together, and light up together. A typed time is for one of them.
+- A search that ended during an edit replaced the lyrics the edit was made from. It now leaves them and says so.
+- Estimated lines lost their mark after a second save of the words.
+- A first line like `[Coro: Ana]` was taken for a header and hidden. Only the header tags that exist are one now.
+- After a visit to another page, Ctrl+Z over unsaved words undid the arrangement of the panels.
+- Smaller ones: Ctrl+S too early stopped a pass, Escape during a drag asked about discarding, words with `[12:30 sharp]` in them came up blank, and rewriting very long lines held up the window.
+
+**Left as it was**
+
+- `[offset:]` is kept in the file and not applied while the song plays.
+- Times inside a line, `<00:12.00>`, are shown as words.

@@ -1244,16 +1244,19 @@ check `mode` and `selectionCount`. Signals: `info_changed`, `active_changed`.
 ### `lyricVM` — lyrics
 
 `active` **(writable)**, `has_lyrics`, `is_synced`, `edited_by_hand`, `plain_text`,
-`words_sheet`, `synced_lines`, `synced_timestamps`, `current_line_index`, `is_fetching`. Slots:
-`fetchLyrics()`, `checkWords(trackId, text)`, `saveWordsFor(trackId, text)`,
-`suggestedExportFile(synced)`, `exportLyricsFor(trackId, destination, synced)`. Signals:
+`synced_lines`, `synced_timestamps`, `current_line_index`, `is_fetching`. Slots:
+`fetchLyrics()`, `beginEdit(trackId)`, `endEdit()`, `checkWords(trackId, text)`,
+`saveWordsFor(trackId, text)`, `suggestedExportFile(synced)`,
+`exportLyricsFor(trackId, destination, synced)`. Signals:
 `lyrics_changed`, `current_line_changed`, `active_changed`, `fetching_changed`,
 `fetch_failed(message)`, `edit_failed(message)`, `lyrics_exported(path)`,
 `export_failed(message)`.
 
 `synced_lines` is a list of plain strings — one line of lyrics each, with the
 timestamps already stripped. `synced_timestamps` runs parallel to it and holds
-the moment each line is sung, in seconds. `current_line_index` is the index of
+the moment each line is sung, in seconds. Both are in the order of the song. Lines
+can start at the same moment, as words and their translation do, and
+`current_line_index` is then the last of them. It is the index of
 the line the playhead is on. Pair the lines and the index to highlight the
 current line:
 
@@ -1293,8 +1296,8 @@ while it runs (disable your button on it), and it ends in one of two ways —
 notice rather than an error.
 
 A search replaces the lyrics there are. `edited_by_hand` is `true` when someone wrote or
-changed them, so ask first. Lyrics written while a search runs are kept, and
-`fetch_failed` says so.
+changed them, so ask first. Lyrics written while a search runs are kept, and so are ones
+that are being edited when it ends. `fetch_failed` says so.
 
 ```qml
 Button {
@@ -1323,8 +1326,10 @@ it is accepted.
 
 #### Editing the words
 
-`words_sheet` is every line of the lyrics without its time, blank lines too, whether they are
-synced or not. Put it in a text area when the editor opens and keep the draft there.
+Call `beginEdit(trackId)` when an editor opens, for the words or for the timings, and `endEdit()`
+when it closes. Until then a search does not replace those lyrics. `beginEdit` returns every line
+without its time, blank lines too, whether they are synced or not. Put that in a text area and keep
+the draft there.
 
 `saveWordsFor(trackId, text)` stores the edited text. The lines keep the times they had, as far
 as they can be recognized, and new ones get an estimate. A line pasted with a timecode has that
@@ -1334,7 +1339,7 @@ Call `checkWords(trackId, text)` first. It changes nothing and says what would h
 
 | Key | Means |
 |---|---|
-| `estimated` | How many lines would get an estimated time. Offer to check them |
+| `estimated` | How many more lines would get an estimated time. Offer to check them |
 | `losesTimings` | These look like another song's words, so the lyrics would no longer be synced. Ask first |
 | `deletes` | There are no words left. Ask first |
 
@@ -1360,8 +1365,9 @@ is only spacing and is not in `shown`. `playing` is whether the draft's song is 
 player, so whether a playhead has a place in it. `complete` is whether every line has a time.
 `save()` refuses until then.
 
-- `move` starts one line at another moment and stops short of its neighbours. `shift` does that
-  and takes every later line along. Both take the new time, not a difference.
+- `move` starts a line at another moment and stops short of its neighbours. `shift` does that
+  and takes every later line along. Both take the new time, not a difference. Lines that start
+  together are moved together, whichever of them you name. `retype` is for one line.
 - Call `beginDrag()` before the first step of a drag and `endDrag(true)` after the last one. The
   whole drag is then one step for `undo()`. `endDrag(false)` puts everything back.
 - `retype` takes what was typed, like `"1:23.45"`, `"1:23"` or `"83.4"`. The line goes to where
@@ -1386,7 +1392,10 @@ lyricTimingVM.dropTap()        // puts back what there was
 **A tap marks a line's start, not its end**, so the line that is lit at a moment while tapping is
 the line that is lit at that moment when the song is played.
 
-Tapping the last line ends the pass. So does another song. Nocturne taps with the space bar, so
+Seeking back goes on from there: the next tap is for the line that comes next at that moment. Later
+lines keep what was tapped until they are tapped again.
+
+Tapping the last line ends the pass. So does another song, or this one starting over. Nocturne taps with the space bar, so
 whatever handles that key has to look at `tapping` first, and ignore a key that repeats.
 
 ### `importVM` — bringing music in

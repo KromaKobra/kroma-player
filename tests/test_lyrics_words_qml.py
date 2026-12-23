@@ -244,3 +244,41 @@ def test_a_song_that_was_deleted_leaves_the_page_open(lyrics, page, backend):  #
     backend.get_service("track_service").delete_track(1)
     lyrics.click("lyricsSave")
     assert "library" in message(lyrics)[0] and page.property("text") == "x" + SHEET
+
+
+def test_its_keys_are_still_its_own_after_another_page(lyrics, page):
+    """Letters wait for a click, but Ctrl+Z would undo the arrangement of the panels."""
+    lyrics.lay(["home"], ["lyrics", "queue"])
+    lyrics.type("oh ")
+    lyrics.item("lyricsPage").setProperty("text", "Uno\nTwo\n\nThree")
+    lyrics.item("lyricsPage").forceActiveFocus()
+    lyrics.key(Qt.Key_End)
+    lyrics.type("!")
+    lyrics.show("queue")
+    lyrics.show("lyrics")
+    page, undos, heard = lyrics.seen("lyricsPage"), lyrics.undos, []
+    assert not page.hasActiveFocus() and page.property("text").startswith("Uno!")
+    lyrics.type("x")
+    assert "x" not in page.property("text")
+    lyrics.player.audio_backend.play = lambda: heard.append("play")
+    lyrics.key(Qt.Key_Space)
+    assert heard == ["play"], "and Space is the player's"
+    lyrics.key(Qt.Key_Z, Qt.ControlModifier)
+    assert not page.property("text").startswith("Uno!") and lyrics.undos == undos
+    lyrics.key(Qt.Key_Z, Qt.ControlModifier | Qt.ShiftModifier)
+    assert page.property("text").startswith("Uno!") and lyrics.undos == undos
+    lyrics.key(Qt.Key_Escape)
+    assert asked(lyrics) == ["discardLyricsDialog"]
+    answer(lyrics, False)
+    lyrics.key(Qt.Key_S, Qt.ControlModifier)
+    assert "Uno!" in lyrics.store.get(1)
+
+
+def test_a_search_that_ends_now_leaves_the_page_alone(lyrics, page):
+    lyrics.type("oh ")
+    lyrics.lyrics._on_fetch_found(1, "Other words\nwithout any times")
+    assert "kept" in message(lyrics)[0] and page.property("text") == "oh " + SHEET
+    lyrics.key(Qt.Key_S, Qt.ControlModifier)
+    assert "[00:01.00]oh One" in lyrics.store.get(1) and not asked(lyrics)
+    lyrics.lyrics._on_fetch_found(1, "Other words")
+    assert lyrics.store.get(1) == "Other words", "nothing is open any more"

@@ -18,22 +18,26 @@ from test_native_scrolling import wheel
 HARNESS = b"""
 import QtQuick
 import Quilt.Style as S
+import App
 import "components/playback"
 
 Window {
     id: window
     width: 620; height: 700; visible: true
     property real sought: -1
+    property bool still: false
+    onStillChanged: Appearance.reducedMotion = still
     // Every third line is long enough to wrap, and more so in a thin panel.
     readonly property var many: Array.from({ length: 40 }, (_, i) =>
         i % 3 ? "Line " + i : "Line " + i + " goes on for longer than there is room for in one row of a panel")
+    property var beats: many.map((_, i) => 10 + i * 4)
     function side(label) { return label.effectiveHorizontalAlignment === Text.AlignHCenter ? "center" : "left" }
     LyricsReader {
         objectName: "reader"
         anchors.fill: parent
         synced: true
         lines: window.many
-        times: window.many.map((_, i) => 10 + i * 4)
+        times: window.beats
         song: 1
         current: 4
         onSeekRequested: seconds => { window.sought = seconds; current = times.indexOf(seconds) }
@@ -196,6 +200,16 @@ def test_the_current_line_is_in_the_middle(reader, current):
     assert reader.lines[current].property("isCurrent")
 
 
+def test_lines_that_start_together_light_up_together(reader):
+    """Words and their translation. The song is at the last of them."""
+    reader.window.setProperty("beats", [10.0 + i // 2 * 4 for i in range(40)])
+    reader.set(current=7)
+    assert [i for i, line in enumerate(reader.lines) if line.property("isCurrent")] == [6, 7]
+    assert not reader.lines[6].property("isPast") and reader.lines[5].property("isPast")
+    reader.window.setProperty("beats", [])
+    assert [i for i, line in enumerate(reader.lines) if line.property("isCurrent")] == [7], "nor are there always times"
+
+
 def test_the_first_line_waits_unlit_until_it_is_sung(reader):
     reader.set(current=-1)
     assert reader.off(0) == pytest.approx(0, abs=1)
@@ -260,6 +274,22 @@ def test_what_starts_following_again(reader, how):
         reader.set(song=2, current=-1)
     assert reader.following and not reader.sync.isVisible()
     assert reader.off(current) == pytest.approx(0, abs=1)
+
+
+@pytest.mark.parametrize("how", ["button", "line"])
+def test_it_gets_there_without_motion_too(reader, how):
+    """The way back is an animation, and one that takes no time can end before it began."""
+    reader.window.setProperty("still", True)
+    reader.set(current=12)
+    assert reader.off(12) == pytest.approx(0, abs=1)
+    reader.scroll()
+    if how == "button":
+        reader.click(reader.sync)
+        assert reader.following and reader.off(12) == pytest.approx(0, abs=1)
+    else:
+        line = reader.middle()
+        reader.click(reader.lines[line])
+        assert reader.off(line) == pytest.approx(0, abs=1)
 
 
 @pytest.mark.parametrize("current", [25, -1])       # a seek, and the song over again

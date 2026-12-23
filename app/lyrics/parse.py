@@ -24,24 +24,17 @@ from typing import Optional, Sequence
 # have to break in the same places as the LF the rest of the app assumes.
 _NEWLINE_RE = re.compile(r'\r\n|\r|\n')
 
-# One LRC line: `[mm:ss.xx] the words`. The fractional part is optional because
-# plenty of providers emit whole seconds, and the trailing group is allowed to
-# be empty — an instrumental break is a real timestamped line with no words.
-_LRC_TIMESTAMP_RE = re.compile(r'\[(\d+):(\d+(?:\.\d+)?)\](.*)')
+# When an LRC line is sung: `[mm:ss.xx]` before its words, and more than one of
+# them when the line comes back. The fraction is optional because plenty of
+# providers emit whole seconds, and some write it after another colon.
+_LRC_TIMESTAMP_RE = re.compile(r'\[(\d+):(\d+(?:[.:]\d+)?)\]\s*')
 
-# Whether the document is LRC at all. Looser than the line pattern on purpose:
-# it only has to find one plausible timestamp anywhere, and a document whose
-# first lines are `[ar:]`/`[ti:]` metadata still answers yes on its first real
-# line.
-_LRC_DETECT_RE = re.compile(r'\[\d+:\d+')
-
-# An LRC metadata tag: `[ar:Someone]`, `[ti:Something]`, `[offset:+500]`. The
-# key is alphabetic, which is the whole thing that tells it apart from a
-# timestamp — `[00:12.34]` starts with digits and cannot match this. A lyric
-# sheet can begin with `[Chorus: Someone]`, which looks the same and is a line.
+# An LRC metadata tag: `[ar:Someone]`, `[ti:Something]`, `[offset:+500]`. Only the
+# ones that exist, because a lyric sheet can begin with `[Chorus: Someone]` or
+# `[Anna:]`. Those look the same and are lines, that nobody would see in a header.
 _LRC_HEADER_RE = re.compile(
-    r'\[(?!(?i:intro|verse|pre|chorus|post|hook|refrain|bridge|interlude|solo|break|drop|part|outro)\w*:)'
-    r'[a-zA-Z#][a-zA-Z0-9_#]*:.*\]$')
+    r'\[(?:ar|al|ti|au|by|offset|re|ve|length|total|id|la|lr|language|lyricist|composer|tool|encoding'
+    r'|hash|sign|qq|kana|#)\s*:.*\]$', re.IGNORECASE)
 
 # What a human may type into a timecode field. Either `mm:ss` with optional
 # fraction, or a bare number of seconds. Surrounding brackets are tolerated
@@ -55,11 +48,35 @@ def is_synced(text: str) -> bool:
     Derived rather than stored — see :class:`app.models.track.TrackLyrics` for
     why there is no ``synced`` column to read this off instead.
     """
-    return bool(text) and bool(_LRC_DETECT_RE.search(text))
+    return bool(parse_lrc(text)[0])
+
+
+def _read(lines: Sequence[str]) -> list[tuple[Optional[float], str]]:
+    """Lines of a document as ``(time, words)``, in the order they are sung.
+
+    A line with several times is there once for each. One without any stays with the
+    line above it, which can be spacing after a verse. Most documents are in order
+    already, and then this changes nothing.
+    """
+    rows: list[tuple[float, Optional[float], str]] = []
+    place = float('-inf')
+    for line in lines:
+        words, times = line.strip(), []
+        while match := _LRC_TIMESTAMP_RE.match(words):
+            minutes, seconds = match.groups()
+            times.append(int(minutes) * 60 + float(seconds.replace(':', '.')))
+            words = words[match.end():]
+        if times:
+            place = min(times)
+            rows += [(time, time, words) for time in times]
+        else:
+            rows.append((place, None, line.rstrip()))
+    rows.sort(key=lambda row: row[0])
+    return [(time, words) for _, time, words in rows]
 
 
 def parse_lrc(text: str) -> tuple[list[float], list[str]]:
-    """Split an LRC document into ``(timestamps, lines)``, in file order.
+    """Split an LRC document into ``(timestamps, lines)``, in the order they are sung.
 
     The two lists are parallel: ``lines[i]`` is sung at ``timestamps[i]``
     seconds. Lines that carry no timestamp — the ``[ar:]`` header block, blank
@@ -70,15 +87,12 @@ def parse_lrc(text: str) -> tuple[list[float], list[str]]:
     Returns two empty lists for plain text, which is the same answer as "an LRC
     document with no parseable lines" and wants the same handling.
     """
-    timestamps: list[float] = []
-    lines: list[str] = []
-    for line in (text or "").split('\n'):
-        match = _LRC_TIMESTAMP_RE.match(line.strip())
-        if match:
-            minutes, seconds, content = match.groups()
-            timestamps.append(int(minutes) * 60 + float(seconds))
-            lines.append(content.strip())
-    return timestamps, lines
+    timed = [(time, words) for time, words in _read(_split(text)) if time is not None]
+    return [time for time, _ in timed], [words for _, words in timed]
+
+
+def _split(text: str) -> list[str]:
+    return _NEWLINE_RE.sub('\n', text or "").split('\n')
 
 
 def split_document(text: str) -> tuple[list[Optional[float]], list[str]]:
@@ -87,24 +101,14 @@ def split_document(text: str) -> tuple[list[Optional[float]], list[str]]:
     The blank lines at either end are there too. In a page of text that someone
     typed, one of them can stand for a break that has a time.
     """
-    rest = _NEWLINE_RE.sub('\n', text or "").split('\n')
+    rest = _split(text)
     for _ in parse_lrc_header(text).splitlines():
         while not rest[0].strip():
             rest.pop(0)
         rest.pop(0)
 
-    times: list[Optional[float]] = []
-    lines: list[str] = []
-    for line in rest:
-        match = _LRC_TIMESTAMP_RE.match(line.strip())
-        if match:
-            minutes, seconds, content = match.groups()
-            times.append(int(minutes) * 60 + float(seconds))
-            lines.append(content.strip())
-        else:
-            times.append(None)
-            lines.append(line.rstrip())
-    return times, lines
+    rows = _read(rest)
+    return [time for time, _ in rows], [words for _, words in rows]
 
 
 def spacing(times: Sequence[Optional[float]], lines: Sequence[str]) -> tuple[int, int]:
@@ -118,8 +122,8 @@ def parse_document(text: str) -> tuple[list[Optional[float]], list[str]]:
 
     What an editor needs, where :func:`parse_lrc` is what a playhead needs: a
     blank line between two verses, or a line nobody has timed yet, is part of
-    the document and has to come back out of a save. :func:`format_lrc` is the
-    exact inverse. Blank lines at either end are only spacing, and are left out.
+    the document and has to come back out of a save. What :func:`format_lrc` writes
+    is read back the same. Blank lines at either end are only spacing, and are left out.
     """
     times, lines = split_document(text)
     first, end = spacing(times, lines)
@@ -144,7 +148,7 @@ def parse_lrc_header(text: str) -> str:
     is not a header, it is a line, and guessing otherwise would reorder it.
     """
     kept: list[str] = []
-    for line in (text or "").split('\n'):
+    for line in _split(text):
         stripped = line.strip()
         if not stripped:
             # A blank line is separation, not the end of the block. Skipped

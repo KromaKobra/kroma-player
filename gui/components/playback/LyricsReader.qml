@@ -86,6 +86,8 @@ Item {
     function _glide(index = Math.max(0, current)) {
         glide.stop()
         if (!visible) return _settle()
+        // Without motion it can end where it began, and then nothing would be written.
+        if (glide.duration <= 0) return _put(_middleOf(index))
         glide.from = flick.contentY
         glide.to = _middleOf(index)
         glide.start()
@@ -173,8 +175,10 @@ Item {
                     id: line
                     required property int index
                     required property string modelData
-                    readonly property bool isCurrent: root.synced && index === root.current
-                    readonly property bool isPast: root.synced && index < root.current
+                    // Or one that starts together with it, such as its translation.
+                    readonly property bool isCurrent: root.synced && (index === root.current
+                        || root.current >= 0 && index < root.times.length && root.times[index] === root.times[root.current])
+                    readonly property bool isPast: root.synced && index < root.current && !isCurrent
                     readonly property bool isNext: index === root.next
 
                     objectName: "lyricsLine"

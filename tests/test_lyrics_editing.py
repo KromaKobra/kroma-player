@@ -94,6 +94,12 @@ def test_neighbours_in_the_wrong_order_do_not_produce_a_descending_run():
     assert insertion_times(20.0, 10.0, 2) == [21.0, 22.0]
 
 
+def test_there_is_no_time_between_two_lines_that_start_together():
+    """After either of them it would come after lines that are below it."""
+    assert insertion_times(10.0, 10.0, 2) == [10.0, 10.0]
+    assert insertion_times(None, 0.0, 2) == [0.0, 0.0]
+
+
 def test_asking_for_nothing_returns_nothing():
     assert insertion_times(10.0, 20.0, 0) == []
 
@@ -315,6 +321,30 @@ def test_blank_lines_around_a_sheet_are_only_spacing():
     assert [kept.lines[index] for index in kept.estimated] == ["Zzz"], "and the estimates are counted without them"
 
 
+# ------------------------------------------------- what is known of the sheet
+
+
+def test_a_line_that_is_sung_twice_keeps_both_times():
+    document = "[00:10.00][00:50.00]Red boats\n[00:14.00]Blue boats\n[00:20.00]Green boats\n[00:30.00]No boots"
+    kept = carry(words(document).replace("No boots", "No boats"), document)
+    assert rows(kept) == [(10.0, "Red boats"), (14.0, "Blue boats"), (20.0, "Green boats"), (30.0, "No boats"),
+                          (50.0, "Red boats")]
+
+
+def test_a_time_that_was_a_guess_still_is_one():
+    """Fixing a typing mistake is not listening to the line. `fresh` counts only the new ones."""
+    times, lines = parse_document(SHEET)
+    kept = carry_times(lines, times, words().replace("river\n", "river\nZzz\n"), guessed=[1, 5, 7])
+    assert [kept.lines[index] for index in kept.estimated] == [
+        "Carry the water home", "Walk along the paper river", "Zzz", "Turn the lantern low"]
+    assert kept.fresh == 1
+
+
+def test_lines_above_one_at_the_very_beginning_stay_above_it():
+    kept = carry("Aa\nBb\nPaint the garden gate\nZz zz", "[00:00.00]Paint the garden gate\n[00:04.00]Zz zz")
+    assert rows(kept) == [(0.0, "Aa*"), (0.0, "Bb*"), (0.0, "Paint the garden gate"), (4.0, "Zz zz")]
+
+
 # --------------------------------------------------------------- pasted times
 
 
@@ -395,3 +425,41 @@ def test_rewriting_a_very_long_sheet_does_not_hold_up_the_window():
     began = time.perf_counter()
     carry(new, document)
     assert time.perf_counter() - began < 0.3
+
+
+@pytest.mark.speed
+def test_very_long_lines_do_not_either():
+    old, new = ([" ".join(unrelated(seed + line, 11)) for line in range(50)] for seed in (0, 1000))
+    document = format_lrc([2.0 * i for i in range(51)], [*old, "Aa"])
+    began = time.perf_counter()
+    carry("\n".join([*new, "Aa"]), document)
+    assert time.perf_counter() - began < 0.5
+
+
+@pytest.mark.parametrize("seed", range(40))
+def test_no_edit_puts_times_out_of_order(seed):
+    """Whatever is done to a page, and also with lines that start together."""
+    pick = random.Random(seed)
+    lines = unrelated(seed, 24)
+    times = sorted(float(pick.choice(range(0, 60, 2))) for _ in lines)
+    page = list(lines)
+    for _ in range(pick.randint(1, 10)):
+        at = pick.randrange(len(page))
+        change = pick.choice(["add", "remove", "rewrite", "move", "blank", "paste"])
+        if change == "add":
+            page[at:at] = unrelated(pick.random(), pick.randint(1, 3))
+        elif change == "remove" and len(page) > 8:
+            del page[at]
+        elif change == "rewrite":
+            page[at] = unrelated(pick.random(), 1)[0]
+        elif change == "move":
+            page.insert(pick.randrange(len(page)), page.pop(at))
+        elif change == "blank":
+            page.insert(at, "")
+        elif change == "paste":
+            page[at] = f"[00:{pick.randrange(60):02}.00]{page[at].split(']')[-1]}"
+    kept = carry("\n".join(page), format_lrc(times, lines))
+    known = [time for time in kept.times if time is not None]
+    assert known == sorted(known)
+    assert parse_document(format_lrc(kept.times, kept.lines)) == (
+        [pytest.approx(time, abs=0.006) for time in kept.times], kept.lines), "and it is read as it was saved"

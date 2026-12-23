@@ -95,10 +95,11 @@ BREAK = "[ar:Someone]\n[00:01.00]one\n[00:05.00]\n[00:08.00]two\n\n[00:12.00]thr
 
 
 def test_the_page_has_every_line_and_no_times(qt_app, track, service):
-    assert _vm(qt_app, track, service, stored=BREAK).words_sheet == "one\n\ntwo\n\nthree"
-    assert _vm(qt_app, track, service, stored=PLAIN).words_sheet == PLAIN
-    service.delete(int(track.id))
-    assert _vm(qt_app, track, service).words_sheet == ""
+    mine = int(track.id)
+    assert _vm(qt_app, track, service, stored=BREAK).beginEdit(mine) == "one\n\ntwo\n\nthree"
+    assert _vm(qt_app, track, service, stored=PLAIN).beginEdit(mine) == PLAIN
+    service.delete(mine)
+    assert _vm(qt_app, track, service).beginEdit(mine) == ""
 
 
 def test_saved_words_keep_their_times_and_the_header(qt_app, track, service, db):
@@ -131,6 +132,29 @@ def test_estimates_are_forgotten_with_the_lyrics_they_were_in(qt_app, track, ser
     estimate()
     service.delete(mine)
     assert service.estimated(mine) == [] and service.estimated(999_999) == []
+
+
+def test_an_estimate_is_one_until_someone_listens(qt_app, track, service):
+    """A typing mistake put right in another line tells nothing about it."""
+    vm, mine = _vm(qt_app, track, service, stored=SYNCED), int(track.id)
+    vm.saveWordsFor(mine, "one\nZzz\ntwo\nthree")
+    page = "one\nZzz\ntwo\nthree!"
+    assert vm.checkWords(mine, page)["estimated"] == 0, "none that were not told of before"
+    vm.saveWordsFor(mine, page)
+    assert service.estimated(mine) == [1]
+
+
+def test_the_page_is_compared_with_what_it_was_opened_on(qt_app, track, service, db):
+    """The track editor can put other lyrics in their place in the meantime."""
+    vm, mine = _vm(qt_app, track, service, stored=SYNCED), int(track.id)
+    page = vm.beginEdit(mine)
+    service.save(mine, "other words\nwithout times", SOURCE_SEARCH, write_tag=False)
+    vm.saveWordsFor(mine, page + " more")
+    assert _stored(db, track) == SYNCED + " more"
+    vm.endEdit()
+    service.save(mine, PLAIN, SOURCE_SEARCH, write_tag=False)
+    vm.saveWordsFor(mine, page)
+    assert _stored(db, track) == PLAIN, "closed, it is what there is now"
 
 
 def test_words_that_match_nothing_ask_first(qt_app, track, service, db):
@@ -170,7 +194,7 @@ def test_a_section_heading_is_a_line_like_any_other(qt_app, track, service, db):
     """It looks like `[ar:Someone]`, which nobody gets to see."""
     vm = _vm(qt_app, track, service, stored=PLAIN)
     vm.saveWordsFor(int(track.id), "[Intro: Someone]\none\ntwo")
-    assert vm.words_sheet == vm.plain_text == "[Intro: Someone]\none\ntwo"
+    assert vm.beginEdit(int(track.id)) == vm.plain_text == "[Intro: Someone]\none\ntwo"
 
 
 def test_words_are_saved_to_the_track_they_were_opened_on(qt_app, track, service, db):

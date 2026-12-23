@@ -4,6 +4,9 @@ Which line comes when, and what a drag, a typed time and tapping along do to tha
 :class:`app.viewmodels.lyrics_timing_view_model.LyricsTimingViewModel` holds one while
 the timings are open, and saves what comes out.
 
+Lines can start at the same moment, as words and their translation do. A drag moves all of
+them, because there is one place to take hold of. A typed time is for one line.
+
 Times are seconds, and ``None`` means that a line has no time. A blank line without one
 is only spacing: it stays in its place and is never shown.
 """
@@ -12,7 +15,7 @@ from __future__ import annotations
 from dataclasses import dataclass, replace
 from typing import Iterable, List, Optional, Sequence
 
-from app.lyrics.editing import sorted_index, times_for_insert
+from app.lyrics.editing import estimate, sorted_index
 
 # How close a line can be dragged to the one before or after it, in seconds.
 CLOSEST = 0.05
@@ -123,47 +126,59 @@ class TimingDraft:
 
     def move(self, index: int, seconds: float) -> None:
         """Start a line at *seconds*, and no nearer to its neighbours than allowed."""
-        after = next((time for time in self.times[index + 1:] if time is not None), None)
+        held = self._together(index)
+        after = next((time for time in self.times[held[-1] + 1:] if time is not None), None)
         if after is not None:
             seconds = min(seconds, after - CLOSEST)
-        self._put(self._with(index, max(seconds, self._floor(index))))
+            if self._floor(held[0]) > after - CLOSEST:
+                return
+        self._put(self._with(held, max(seconds, self._floor(held[0]))))
 
     def shift(self, index: int, seconds: float) -> None:
         """Start a line at *seconds* and bring every later one along."""
         was = self._rows[index].time
         if was is None:
             return
-        by = _hundredths(max(seconds, self._floor(index))) - was
-        rows = list(self._with(index, was + by))
-        for later in range(index + 1, len(rows)):
+        held = self._together(index)
+        by = _hundredths(max(seconds, self._floor(held[0]))) - was
+        rows = list(self._with(held, was + by))
+        for later in range(held[-1] + 1, len(rows)):
             if rows[later].time is not None:
                 rows[later] = replace(rows[later], time=_hundredths(rows[later].time + by))
         self._put(rows)
 
     def retype(self, index: int, seconds: float) -> int:
         """Start a line at exactly *seconds*, wherever that is. Returns where it went."""
-        rows = list(self._with(index, seconds))
+        rows = list(self._with([index], seconds))
         to = sorted_index([row.time for row in rows], index)
         rows.insert(to, rows.pop(index))
         self._put(rows)
         return to
+
+    def _together(self, index: int) -> List[int]:
+        """The lines that start when this one does, itself included."""
+        start = self._rows[index].time
+        if start is None:
+            return [index]
+        return [other for other, row in enumerate(self._rows) if row.time == start]
 
     def _floor(self, index: int) -> float:
         """The earliest a line can be dragged to."""
         before = [time for time in self.times[:index] if time is not None]
         return before[-1] + CLOSEST if before else 0.0
 
-    def _with(self, index: int, seconds: float) -> tuple:
-        """The rows with one of them timed by hand, so its time is not a guess."""
+    def _with(self, indexes: Iterable[int], seconds: float) -> tuple:
+        """The rows with some of them timed by hand, so that is not a guess."""
         rows = list(self._rows)
-        rows[index] = replace(rows[index], time=_hundredths(seconds), guess=False)
+        for index in indexes:
+            rows[index] = replace(rows[index], time=_hundredths(seconds), guess=False)
         return tuple(rows)
 
     # -- tapping along ---------------------------------------------------
 
     def mark(self, index: int, seconds: float) -> None:
-        """A line starts at *seconds*. The lines after it are seen to in :meth:`settle`."""
-        self._put(self._with(index, seconds))
+        """A line starts at *seconds*. The lines around it are seen to in :meth:`settle`."""
+        self._put(self._with([index], seconds))
 
     def unmark(self, index: int) -> None:
         """Give a line back what it had when this step began."""
@@ -171,18 +186,30 @@ class TimingDraft:
         rows[index] = (self._held or self._first)[index]
         self._put(rows)
 
-    def settle(self, last: int) -> None:
-        """Tapping stopped at a line. Later lines that now come before it move after it.
+    def settle(self, tapped: Iterable[int]) -> None:
+        """Tapping stopped, after it gave these lines a time. The others make room for them.
 
-        They get an estimate. Ones without a time keep none: they are still to be tapped.
+        One that would now come before a line above it, or after one below it, gets an
+        estimate. Lines without a time keep none: they are still to be tapped.
         """
-        now = self._rows[last].time
-        if now is None:
-            return
-        late = [index for index in range(last + 1, len(self._rows))
-                if self._rows[index].time is not None and self._rows[index].time <= now]
-        times = [None if index in late else time for index, time in enumerate(self.times)]
+        tapped, times = set(tapped), self.times
+        late: List[int] = []
+        above = -1.0
+        for index, time in enumerate(times):
+            if index in tapped:
+                above = time
+            elif time is not None and time <= above:
+                late.append(index)
+        below = float("inf")
+        for index in reversed(range(len(times))):
+            if index in tapped:
+                below = times[index]
+            elif times[index] is not None and times[index] > below:
+                late.append(index)
+        for index in late:
+            times[index] = None
+        estimate(times, late)
         rows = list(self._rows)
-        for index, time in zip(late, times_for_insert(times, last + 1, len(late))):
-            rows[index] = replace(rows[index], time=_hundredths(time), guess=True)
+        for index in late:
+            rows[index] = replace(rows[index], time=_hundredths(times[index]), guess=True)
         self._put(rows)
