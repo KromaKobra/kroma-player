@@ -103,7 +103,7 @@ Item {
             width: icon.upright ? icon.width * .3 : icon.width - 2 * inset
             height: icon.upright ? icon.height - 2 * inset : icon.height * .3
             radius: guides.theme.metrics.controlRadius / 2
-            color: icon.lit ? guides.theme.palette.surface : guides.theme.palette.accent
+            color: icon.lit ? guides.theme.palette.accentInk : guides.theme.palette.accent
         }
     }
 

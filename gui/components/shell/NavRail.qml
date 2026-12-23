@@ -254,7 +254,7 @@ Item {
                 theme: S.ThemeScope.instance
                 x: 11; anchors.verticalCenter: parent.verticalCenter
                 name: destination.entry.icon; size: 18; strokeWidth: 0.875
-                color: destination.selected ? theme.palette.accent : theme.palette.textSecondary
+                color: destination.selected ? Ink.accent(theme) : theme.palette.textSecondary
             }
             C.Label {
                 x: 40; width: Math.max(0, parent.width - x - 10)

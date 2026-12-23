@@ -2588,7 +2588,7 @@ Item {
                             anchors.centerIn: parent
                             name: "grip"
                             size: 16
-                            color: rowItem.inDragBlock ? theme.palette.accent
+                            color: rowItem.inDragBlock ? Ink.accent(theme)
                                  : rowItem.selected ? theme.palette.text : theme.palette.textSecondary
                             opacity: numberSlot.gripShown ? 1 : 0
                             visible: opacity > 0
@@ -2618,7 +2618,7 @@ Item {
                             // false there and the meter is never displaced.
                             visible: rowItem.isPlaying && !numberSlot.gripShown
                             playing: playerVM.is_playing
-                            color: theme.palette.accent
+                            color: Ink.accent(theme)
                             maxHeight: 13
                         }
 
@@ -2890,7 +2890,7 @@ Item {
                             width: parent.width
                             text: rowItem.titleText
                             elide: Text.ElideRight
-                            color: rowItem.isPlaying ? theme.palette.accent : theme.palette.text
+                            color: rowItem.isPlaying ? Ink.accent(theme) : theme.palette.text
                             textStyle: "subheading"
                             font.weight: Font.DemiBold
                             Behavior on color {

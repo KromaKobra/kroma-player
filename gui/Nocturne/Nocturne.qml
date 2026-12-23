@@ -38,7 +38,10 @@ S.ThemeSpec {
     ]
 
     dark: NocturneDark { primary: spec.accent.a; secondary: spec.accent.b }
-    light: NocturneLight { primary: spec.accent.la; secondary: spec.accent.lb }
+    light: NocturneLight {
+        primary: spec.accent.la; secondary: spec.accent.lb
+        accentText: spec.accent.ia ?? primary; accent2Text: spec.accent.ib ?? secondary
+    }
 
     type {
         fontFamily: "Barlow"

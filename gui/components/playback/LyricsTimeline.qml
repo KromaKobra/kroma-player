@@ -481,7 +481,7 @@ Item {
                     width: root.gutter - 6
                     horizontalAlignment: Text.AlignRight
                     text: Fmt.timecode(root.position)
-                    color: theme.palette.accent
+                    color: Ink.accent(theme)
                     textStyle: "fine"
                     font.features: ({ "tnum": 1 })
                 }

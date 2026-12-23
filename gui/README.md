@@ -182,9 +182,9 @@ It moves 24 times a second, and stands still with *Reduce motion* and while the
 window is hidden.
 
 **In cover colours the player has a theme of its own.** `Appearance.player` is the
-app's theme with `NocturneCover` as its palette, set on `PlayerBar` through
-`S.ThemeScope.spec`. Nothing in the player asks which of the two it has. The colours
-are dark in light mode too, and white is readable on all of them.
+app's theme with `NocturneCover` as its palette, or `NocturneCoverLight` in light mode,
+set on `PlayerBar` through `S.ThemeScope.spec`. Nothing in the player asks which it
+has. White is readable on all of the first one's colours, and black on the second's.
 
 **The window is frameless.** Nocturne draws its own title bar so it can be part
 of the layout. Dragging, double-click-to-maximise, and all eight resize edges
@@ -467,7 +467,7 @@ Nocturne/             QML module — the Quilt theme and nothing else; see Noctu
   NocturneLook.qml      which style draws each kind of part; the text styles
   NocturneColors.qml    colours only Nocturne's Look uses
   NocturneDark.qml, NocturneLight.qml  each mode's colours
-  NocturneCover.qml     the player's colours, from the playing track's cover
+  NocturneCover.qml, NocturneCoverLight.qml  the player's colours, from the playing track's cover
   Accents.qml           six accent presets, in both modes
   Icons.js              every glyph, as SVG markup on a 24-unit grid
   look/, fonts/         part styles, painters and bundled Barlow family
@@ -477,6 +477,7 @@ App/                  QML module — the app's own singletons and helpers
   ViewPrefs.qml         sort orders, tile sizes, grid or list, compact rows, Home's widgets
   Session.qml           last page, settings tab, library face
   Fmt.qml               duration/date/count formatting
+  Ink.js                the accent for words and icons, which reads on the page in both modes
   TrackSelection.qml    the visible track lists and the one in use — see Selection
   BrowsePanels, Clipboard, ScrollBarPriority
   WheelSteps.qml        wheel input read as whole steps, for the rail and tabs

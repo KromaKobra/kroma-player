@@ -131,7 +131,7 @@ QtObject {
 
     // --------------------------------------------------------------- accent
 
-    // The cover's accent pair, `{ a, b, la, lb }` like a preset, or empty when
+    // The cover's accents, `{ a, b, la, lb, ia, ib }` like a preset, or empty when
     // there is none. The window bridges the backend into it. The chosen preset
     // is kept apart, so switching off artwork restores it immediately.
     property var artworkPalette: ({})
@@ -159,10 +159,12 @@ QtObject {
     readonly property var _pair: followArtwork && artworkPalette.a
         ? artworkPalette : (Accents.presets[accent] || Accents.presets.aurora)
 
-    // The player's colours from the cover, `{ deep, mid, hot, warm }` or empty. The
-    // window bridges the backend into it, like the accent pair above.
+    // The player's colours from the cover, `{ deep, mid, hot, warm }` with those for
+    // light mode in `light`, or empty. The window bridges the backend into it, like
+    // the accents above.
     property var artworkPanel: ({})
-    readonly property bool playerIsColoured: playerCoverColours && !!artworkPanel.mid
+    readonly property var playerPanel: (isLight ? artworkPanel.light : artworkPanel) ?? ({})
+    readonly property bool playerIsColoured: playerCoverColours && !!playerPanel.mid
 
     // Keep specs alive for the engine's lifetime. A window can be destroyed
     // before the controls that still read its theme.
@@ -179,11 +181,11 @@ QtObject {
     readonly property Nocturne shell: _quilt && _theme.createObject(root, { windowDividers: true })
     readonly property Nocturne sidebar: _quilt && _theme.createObject(root, { sidebar: true, drawCanvas: false })
 
-    // The player's own, the same in dark and light mode, or the window's.
+    // The player's own, or the window's.
     readonly property Component _coverTheme: Nocturne {
         drawCanvas: false
         dark: NocturneCover { cover: root.artworkPanel }
-        light: NocturneCover { cover: root.artworkPanel }
+        light: NocturneCoverLight { cover: root.artworkPanel.light ?? ({}) }
     }
     readonly property Nocturne _cover: _quilt && _coverTheme.createObject(root)
     readonly property Nocturne player: playerIsColoured ? _cover : shell

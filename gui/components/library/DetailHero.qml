@@ -157,7 +157,7 @@ Item {
                 elide: Text.ElideRight
                 text: root.kicker + (root.crowded && root.trackCount > 0
                     ? " · " + Fmt.count(root.trackCount, "track").toUpperCase() : "")
-                color: theme.palette.accent2
+                color: Ink.accent2(theme)
                 textStyle: "micro"
                 font.weight: Font.DemiBold
                 font.letterSpacing: 1.6

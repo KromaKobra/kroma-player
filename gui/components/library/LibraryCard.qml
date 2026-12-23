@@ -180,7 +180,7 @@ FocusScope {
                     kind: S.Part.Item
                     theme: S.ThemeScope.instance
 
-                    S.Icon { theme: S.ThemeScope.instance; anchors.centerIn: parent; name: "warning"; size: 12; color: theme.palette.accent2 }
+                    S.Icon { theme: S.ThemeScope.instance; anchors.centerIn: parent; name: "warning"; size: 12; color: Ink.accent2(theme) }
                 }
             }
             S.Part {
@@ -242,7 +242,7 @@ FocusScope {
                 horizontalAlignment: !root.listMode && root.centered ? Text.AlignHCenter : Text.AlignLeft
                 objectName: "libraryEntryTitle"
                 text: root.displayTitle; elide: Text.ElideRight
-                color: root.playing ? theme.palette.accent : theme.palette.text
+                color: root.playing ? Ink.accent(theme) : theme.palette.text
                 textStyle: "bodyStrong"
             }
             C.Label {
@@ -270,7 +270,7 @@ FocusScope {
                         verticalAlignment: Text.AlignVCenter
                         horizontalAlignment: modelData.align === "right" ? Text.AlignRight : Text.AlignLeft
                         text: root.cellText(modelData.key); elide: Text.ElideRight
-                        color: root.playing ? theme.palette.accent : theme.palette.textSecondary
+                        color: root.playing ? Ink.accent(theme) : theme.palette.textSecondary
                         textStyle: "fine"
                         font.features: modelData.numeric ? ({"tnum": 1}) : ({})
                         visible: modelData.key !== "isComplete"

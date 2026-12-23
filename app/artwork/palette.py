@@ -43,6 +43,9 @@ def _pixels(data: bytes) -> Image.Image | None:
 def extract_palette(data: bytes) -> dict[str, str]:
     """Quantize a small image, preferring sizeable colourful regions.
 
+    `a` and `b` are for dark mode. Light mode has `la` and `lb` for fills, which take
+    dark ink, and `ia` and `ib` for words and icons, which are readable on the page.
+
     Transparent pixels are excluded. Neutral covers retain a neutral accent;
     empty or unreadable art returns no palette so the GUI can use its preset.
     """
@@ -63,8 +66,10 @@ def extract_palette(data: bytes) -> dict[str, str]:
         return {
             "a": _accent(hue, saturation, .26),
             "b": _accent(hue, saturation, .40),
-            "la": _accent(hue, saturation, .10),
-            "lb": _accent(hue, saturation, .135),
+            "la": _accent(hue, saturation, .36),
+            "lb": _accent(hue, saturation, .42),
+            "ia": _accent(hue, saturation, .10),
+            "ib": _accent(hue, saturation, .13),
         }
     except (OSError, ValueError):
         return {}
@@ -95,12 +100,24 @@ def _apart(one: float, other: float) -> float:
     return min(gap, 1 - gap)
 
 
-def extract_panel(data: bytes) -> dict[str, str]:
+def _light_panel(hue: float, saturation: float, second_hue: float, second_saturation: float) -> dict[str, str]:
+    """`extract_panel()` for light mode: a pale background, for black text."""
+    pale = min(saturation, .75)
+    return {"deep": _accent(hue, pale, .84),
+            "mid": _accent(hue, pale, .72),
+            "hot": _accent(second_hue, min(second_saturation, .8), .60),
+            "warm": _accent(hue, min(saturation * 1.25, .95), .34),
+            "ink": _accent(hue, pale, .07)}
+
+
+def extract_panel(data: bytes) -> dict[str, str | dict[str, str]]:
     """The player's colours for a cover, or nothing for one that cannot be read.
 
     `deep`, `mid` and `hot` are its background, from the dark side to the bright
     one, and `warm` is what is lit on it. The hues are the cover's and the
     brightness is always the same, so white text is readable on every cover.
+    `light` has the same four for light mode, where black text is, and `ink` for
+    words and icons that are lit.
     """
     try:
         sample = _pixels(data)
@@ -113,7 +130,8 @@ def extract_panel(data: bytes) -> dict[str, str]:
     # A few stray coloured pixels do not make a grey cover colourful.
     if max((c.chroma for c in colours if c.share > .004), default=0) < .08:
         return {"deep": _accent(0, 0, .008), "mid": _accent(0, 0, .035),
-                "hot": _accent(0, 0, .09), "warm": _accent(0, 0, .78)}
+                "hot": _accent(0, 0, .09), "warm": _accent(0, 0, .78),
+                "light": _light_panel(0, 0, 0, 0)}
 
     main = max(colours, key=lambda c: c.share * c.chroma ** 1.5)
     # Next to the main colour, the one furthest from it that still goes with it.
@@ -130,4 +148,5 @@ def extract_panel(data: bytes) -> dict[str, str]:
     return {"deep": _accent(main.hue, saturation, .012),
             "mid": _accent(main.hue, saturation, .055),
             "hot": _accent(second.hue, min(second.saturation, .7), .13),
-            "warm": _accent(light_hue, light_saturation, .72)}
+            "warm": _accent(light_hue, light_saturation, .72),
+            "light": _light_panel(main.hue, main.saturation, second.hue, second.saturation)}

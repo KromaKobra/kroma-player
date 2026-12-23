@@ -315,9 +315,9 @@ Item {
                     : jobRow.state === "failed" ? "x"
                     : jobRow.state === "cancelled" ? "x"
                     : jobRow.state === "running" ? "sparkle" : "clock"
-                color: jobRow.state === "done" ? theme.palette.accent
+                color: jobRow.state === "done" ? Ink.accent(theme)
                      : jobRow.state === "failed" ? theme.palette.error
-                     : jobRow.state === "running" ? theme.palette.accent : theme.palette.textTertiary
+                     : jobRow.state === "running" ? Ink.accent(theme) : theme.palette.textTertiary
             }
 
             Column {

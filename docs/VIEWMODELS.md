@@ -590,9 +590,9 @@ file while `exportBusy` is true, then emits `history_exported(path)`.
 Set the writable string `coverHash` to a cached cover hash (usually
 `playerVM.current_track_cover_hash`), or `""` to clear it. The read-only map
 `palette` updates asynchronously and contains `a`/`b` accents for dark mode
-and `la`/`lb` for light mode. These preserve the dominant artwork hue while
-adjusting luminance for readable text and fills. Use dark ink on the dark-mode
-accents and white ink on the light-mode accents.
+and two pairs for light mode: `la`/`lb` for fills and `ia`/`ib` for words and
+icons. These preserve the dominant artwork hue while adjusting luminance. Use dark
+ink on `a`/`b` and `la`/`lb`. `ia`/`ib` are deep enough to read on a light page.
 
 An empty map means no artwork, a pending extraction, or unreadable artwork;
 use the theme's own colours. Results are cached by cover hash, and a late
@@ -601,13 +601,13 @@ Nocturne's Appearance → Follow the artwork preference enables this binding
 and leaves its selected accent preset available as the fallback.
 
 The read-only map `panel` holds the colours for a surface that the cover spills
-into, such as the player with **Cover colours** on. They are the same in light and
-dark mode:
+into, such as the player with **Cover colours** on:
 
 | Key | Colour |
 |---|---|
 | `deep`, `mid`, `hot` | The surface, from its dark side to its bright one. White text is readable on all three |
 | `warm` | What is lit on it, such as the played line. Use `deep` for anything drawn on it |
+| `light` | A map with the same four for light mode. The surface is pale, and black text is readable on all of it and on `warm`. Its `ink` is for words and icons that are lit |
 
 `panel` has a signal of its own, `panelChanged`. Unlike `palette`, it keeps the last
 cover's colours until the next ones are ready, so the panel fades from one to the

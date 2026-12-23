@@ -122,7 +122,7 @@ Popup {
                     anchors.verticalCenter: parent.verticalCenter
                     name: "playlist"
                     size: 17
-                    color: plMouse.containsMouse ? theme.palette.accent : theme.palette.textTertiary
+                    color: plMouse.containsMouse ? Ink.accent(theme) : theme.palette.textTertiary
                 }
 
                 C.Label {

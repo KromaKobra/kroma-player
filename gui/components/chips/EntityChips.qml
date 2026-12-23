@@ -422,7 +422,7 @@ Item {
                             anchors.verticalCenter: parent.verticalCenter
                             visible: chip.isPrimary
                             text: "PRIMARY"
-                            color: theme.palette.accent
+                            color: Ink.accent(theme)
                             textStyle: "fine"
                             font.letterSpacing: 0.6
                             font.weight: Font.DemiBold

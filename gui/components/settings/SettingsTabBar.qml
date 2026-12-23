@@ -83,7 +83,7 @@ Item {
                     anchors.verticalCenter: parent.verticalCenter
                     name: root.icons[button.index] || "settings"
                     size: 18
-                    color: button.checked ? root.theme.palette.accent : root.theme.palette.textSecondary
+                    color: button.checked ? Ink.accent(root.theme) : root.theme.palette.textSecondary
                 }
                 C.Label {
                     id: title

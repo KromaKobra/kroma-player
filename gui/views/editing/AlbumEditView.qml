@@ -376,7 +376,7 @@ Item {
                                 + "disagree; split if these are two records "
                                 + "filed as one."
                               : "This album's tracks and cover all agree."
-                        color: albumVM.needsAttention ? theme.palette.accent2 : theme.palette.textTertiary
+                        color: albumVM.needsAttention ? Ink.accent2(theme) : theme.palette.textTertiary
                         textStyle: "small"
                     }
 

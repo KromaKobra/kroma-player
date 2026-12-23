@@ -213,7 +213,7 @@ Popup {
                         text: modelData.isAlbumCover && modelData.trackIds.length === 0
                               ? "the sleeve"
                               : String(modelData.trackIds.length)
-                        color: parent.isKeeper ? theme.palette.accent : theme.palette.textTertiary
+                        color: parent.isKeeper ? Ink.accent(theme) : theme.palette.textTertiary
                         textStyle: "small"
                     }
 

@@ -301,7 +301,7 @@ Item {
                                 + "re-credits every track and removes it. Names that "
                                 + "already exist are reused, not duplicated."
                         wrapMode: Text.WordWrap
-                        color: artistVM.needsAttention ? theme.palette.accent2 : theme.palette.textTertiary
+                        color: artistVM.needsAttention ? Ink.accent2(theme) : theme.palette.textTertiary
                         textStyle: "small"
                     }
 

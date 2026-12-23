@@ -18,7 +18,7 @@ Bauhaus to keep it that way.
 | --- | --- |
 | A colour in dark mode | `NocturneDark.qml` |
 | A colour in light mode | `NocturneLight.qml` |
-| A colour of the player while it follows the cover | `NocturneCover.qml` |
+| A colour of the player while it follows the cover | `NocturneCover.qml`, and `NocturneCoverLight.qml` for light mode |
 | An accent preset, or add one | `Accents.qml` |
 | A colour only Nocturne uses, and what it is for | `NocturneColors.qml` |
 | The typeface, base font sizes, spacing, radii, control sizes, timings | `Nocturne.qml` |
@@ -29,7 +29,7 @@ Bauhaus to keep it that way.
 | Add a kind of part or a text style | One line in `NocturneLook.qml`, plus a style file for a part |
 | What the listener can choose, and how it is saved | `App/Appearance.qml`, outside this module |
 
-The spec takes an accent pair for each mode, the artwork URL and the ambient,
+The spec takes the accents for each mode, the artwork URL and the ambient,
 sidebar and window divider choices; `Appearance` supplies them. The palettes
 bind related roles to separate inputs (`primary`, `foreground`, `hairline`…)
 because Quilt sends one change signal for all its colour roles, and a role
@@ -65,7 +65,7 @@ and `NocturneLight.qml`. If only Nocturne needs it, declare it in
 `NocturneColors.qml` with a comment saying what it is for, give it a value in
 both modes, and read it in a style file as `look.tokens.<name>`. A component
 never reads it: it names the kind that draws it. Colour literals are allowed
-only in `NocturneDark.qml`, `NocturneLight.qml`, `NocturneCover.qml`,
+only in `NocturneDark.qml`, `NocturneLight.qml`, `NocturneCover.qml`, `NocturneCoverLight.qml`,
 `NocturneColors.qml` and `Accents.qml`.
 
 ## Adding an icon

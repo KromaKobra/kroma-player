@@ -18,6 +18,7 @@ from PySide6.QtGui import QColor
 from PySide6.QtQml import QQmlComponent
 
 from conftest import GUI, REPO_ROOT, gui_engine
+from test_artwork_palette import assert_reads_on_light, assert_suits_light_mode
 
 PACKAGE = "nocturne"
 
@@ -58,6 +59,10 @@ QtObject {
     property QtObject session: Session
     property color bg: S.Theme.palette.canvas
     property color accent: S.Theme.palette.accent
+    property color accent2: S.Theme.palette.accent2
+    property color accentInk: S.Theme.palette.accentInk
+    property color words: Ink.accent(S.Theme.instance)
+    property color words2: Ink.accent2(S.Theme.instance)
     property color panelLine: S.Theme.instance.look.panelDivider.rest.fill
 }
 """
@@ -183,9 +188,9 @@ def test_theme_draws_with_the_listeners_choices(store, load):
     assert holder.property("bg") == QColor("#F1F2F7")
 
     appearance.setProperty("accent", "ember")
-    assert holder.property("accent") == QColor("#D2451A")
+    assert holder.property("accent") == QColor("#FF7B47")
     appearance.setProperty("artworkPalette", {"a": "#112233", "b": "#223344", "la": "#334455", "lb": "#445566"})
-    assert holder.property("accent") == QColor("#D2451A"), "not following the artwork"
+    assert holder.property("accent") == QColor("#FF7B47"), "not following the artwork"
     appearance.setProperty("followArtwork", True)
     assert holder.property("accent") == QColor("#334455")
 
@@ -193,6 +198,25 @@ def test_theme_draws_with_the_listeners_choices(store, load):
     over_artwork = holder.property("panelLine")
     appearance.setProperty("ambient", False)
     assert holder.property("panelLine").alphaF() < over_artwork.alphaF(), "softer over solid panels"
+
+
+@pytest.mark.parametrize("key", ["aurora", "ember", "bloom", "verdant", "ice", "gold"])
+def test_presets_are_bright_in_light_mode(store, load, key):
+    """They were the dark mode's colours taken deeper, which looked almost black."""
+    holder = load[0]()
+    appearance = holder.property("appearance")
+    appearance.setProperty("followArtwork", False)
+    appearance.setProperty("accent", key)
+    appearance.setProperty("themeMode", "light")
+    for role in ("accent", "accent2"):
+        assert_suits_light_mode(holder.property(role))
+    assert holder.property("accentInk") == QColor("#111318")
+    for role in ("words", "words2"):
+        assert_reads_on_light(holder.property(role))
+
+    appearance.setProperty("themeMode", "dark")
+    assert holder.property("words") == holder.property("accent"), "one colour for both in dark mode"
+    assert holder.property("words2") == holder.property("accent2")
 
 
 def test_theme_prefs_appears_nowhere():

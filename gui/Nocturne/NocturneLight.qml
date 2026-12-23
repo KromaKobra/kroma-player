@@ -28,7 +28,7 @@ NocturneColors {
     toast: "#FFFFFF"
     toolTip: "#FFFFFF"
     scrim: Qt.rgba(0.102, 0.114, 0.145, 0.42)
-    accentInk: "#FFFFFF"
+    accentInk: foreground
     warningInk: "#FFFFFF"
     removeBed: "#C62222"
     removeBedInk: "#FFFFFF"

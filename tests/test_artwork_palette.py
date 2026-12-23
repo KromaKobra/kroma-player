@@ -27,6 +27,20 @@ def rgb(color):
     return value.redF(), value.greenF(), value.blueF()
 
 
+def assert_suits_light_mode(color):
+    """A fill: bright, and readable under the dark ink, but not lost on white."""
+    light = luminance(rgb(color))
+    assert light >= .34, f"{color} is too dark for light mode"
+    assert 1.05 / (light + .05) >= 2, f"{color} is lost on white"
+    assert (light + .05) / (luminance(rgb("#111318")) + .05) >= 4.5, color
+
+
+def assert_reads_on_light(color):
+    """Words and icons: dark enough for the page and for a field."""
+    for page in ("#F1F2F7", "#E7E9F0"):
+        assert contrast(rgb(color), rgb(page)) >= 4.5, f"{color} is too light for words on {page}"
+
+
 @pytest.mark.parametrize("color", ["red", "blue", "yellow", "black", "white", "gray"])
 def test_palette_has_readable_text_and_fill_contrast(color):
     palette = extract_palette(image_bytes(color))
@@ -35,9 +49,10 @@ def test_palette_has_readable_text_and_fill_contrast(color):
         assert (light + .05) / (luminance(rgb("#0A0B10")) + .05) >= 4.5
         assert (light + .05) / (luminance(rgb("#1E2331")) + .05) >= 4.5
     for key in ("la", "lb"):
-        light = luminance(rgb(palette[key]))
-        assert 1.05 / (light + .05) >= 4.5
-        assert (luminance(rgb("#E7E9F0")) + .05) / (light + .05) >= 4.5
+        assert_suits_light_mode(palette[key])
+    for key in ("ia", "ib"):
+        assert_reads_on_light(palette[key])
+    assert luminance(rgb(palette["la"])) > luminance(rgb(palette["a"])), "lighter in light mode"
 
 
 def test_colour_region_wins_over_white_border():
@@ -91,7 +106,7 @@ ACCENTS = {
 def test_panel_colours_are_readable(name):
     """White text goes anywhere on the background, and the play icon on the light colour."""
     panel = extract_panel(COVERS[name])
-    assert set(panel) == {"deep", "mid", "hot", "warm"}
+    assert set(panel) == {"deep", "mid", "hot", "warm", "light"}
     steps = [rgb(panel[key]) for key in ("deep", "mid", "hot")]
     for one, other in zip(steps, steps[1:]):
         for part in range(11):
@@ -100,6 +115,21 @@ def test_panel_colours_are_readable(name):
     assert contrast(rgb(panel["warm"]), rgb(panel["deep"])) >= 7
     # What is lit has to show on the lightest part of the panel too.
     assert contrast(rgb(panel["warm"]), rgb(panel["hot"])) >= 3
+
+
+@pytest.mark.parametrize("name", COVERS)
+def test_panel_colours_are_light_in_light_mode(name):
+    """The same with black text, on a panel that is as light as the window around it."""
+    panel = extract_panel(COVERS[name])["light"]
+    assert set(panel) == {"deep", "mid", "hot", "warm", "ink"}
+    ink = rgb("#111318")
+    steps = [rgb(panel[key]) for key in ("deep", "mid", "hot")]
+    for one, other in zip(steps, steps[1:]):
+        for part in range(11):
+            mixed = tuple(a + (b - a) * part / 10 for a, b in zip(one, other))
+            assert luminance(mixed) >= .5 and contrast(ink, mixed) >= 7
+            assert contrast(rgb(panel["ink"]), mixed) >= 4.5
+    assert contrast(ink, rgb(panel["warm"])) >= 4.5
 
 
 def test_the_main_colour_wins():
@@ -112,7 +142,8 @@ def test_the_main_colour_wins():
 
 @pytest.mark.parametrize("name", ["black", "white", "gray", "almost grey"])
 def test_a_grey_cover_gives_a_grey_panel(name):
-    for color in extract_panel(COVERS[name]).values():
+    panel = extract_panel(COVERS[name])
+    for color in (*panel.pop("light").values(), *panel.values()):
         assert max(rgb(color)) - min(rgb(color)) < .01
 
 

@@ -1,4 +1,5 @@
 import QtQuick
+import App
 import Quilt.Style as S
 import Quilt.Controls as C
 import QtQuick.Controls
@@ -66,7 +67,7 @@ Popup {
             C.Label {
                 anchors.centerIn: parent
                 text: step.number
-                color: theme.palette.accent
+                color: Ink.accent(theme)
                 textStyle: "fine"
                 font.weight: Font.DemiBold
                 font.features: ({ "tnum": 1 })

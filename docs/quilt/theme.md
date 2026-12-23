@@ -27,9 +27,9 @@ The theme lives in `gui/Nocturne/`, laid out like the themes Quilt ships (`quilt
 |---|---|
 | [Nocturne.qml](../../gui/Nocturne/Nocturne.qml) | The `ThemeSpec`: both palettes, type, sizes, timings, fonts, glyphs, and which Look draws the parts. |
 | [NocturneDark.qml](../../gui/Nocturne/NocturneDark.qml), [NocturneLight.qml](../../gui/Nocturne/NocturneLight.qml) | Every colour in each mode. |
-| [NocturneCover.qml](../../gui/Nocturne/NocturneCover.qml) | Every colour of the player while it follows the cover, the same in both modes. |
+| [NocturneCover.qml](../../gui/Nocturne/NocturneCover.qml), [NocturneCoverLight.qml](../../gui/Nocturne/NocturneCoverLight.qml) | Every colour of the player while it follows the cover, in each mode. |
 | [NocturneColors.qml](../../gui/Nocturne/NocturneColors.qml) | What both palettes share: the colours worked out from others, and the ones only Nocturne's Look uses (`look.tokens`). |
-| [Accents.qml](../../gui/Nocturne/Accents.qml) | The six accent presets, each as a pair for dark and a pair for light. |
+| [Accents.qml](../../gui/Nocturne/Accents.qml) | The six accent presets, each as a pair for dark mode, and for light mode a pair for fills and one for words and icons. |
 | [NocturneLook.qml](../../gui/Nocturne/NocturneLook.qml) | The index: which style file draws each of Quilt's kinds and each of Nocturne's named kinds, and the text styles. |
 | [look/](../../gui/Nocturne/look/) | One `S.PartStyle` per kind, and the painters for the ambient backdrop and the sidebars' material. |
 | [Icons.js](../../gui/Nocturne/Icons.js) | Every glyph, as SVG markup on a 24-unit grid. |
@@ -82,6 +82,7 @@ Item {
 
 - **Import Quilt under a name.** Quilt has a `Theme`, an `Icon`, a `Menu` and a `ToolTip`, and so does Qt.
 - **Read Quilt's roles, never Nocturne's.** `theme.palette`, `theme.type`, `theme.metrics` and `theme.motion`. A colour only Nocturne has is drawn inside the theme, by a named kind or text style.
+- **A word or an icon in the accent takes `Ink.accent(theme)`**, from the `App` module. `theme.palette.accent` is for fills, lines and edges: in light mode it is too bright to read.
 - **A surface with states is an `S.Part`** with a `name` and a `kind`. Hover and pressed colours belong in its style, not in the component. The content takes `ink` and `squish` from the part.
 - **Text is a `C.Label` with a `textStyle`.** Never set the family or size by hand.
 - **Durations come from `theme.motion`**, which is 0 under reduced motion. Movement that is not a duration reads `S.Theme.reduceMotion`.

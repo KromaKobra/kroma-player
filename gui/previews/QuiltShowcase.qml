@@ -918,7 +918,7 @@ Window {
                                 anchors.centerIn: parent
                                 visible: entry.index === track.queued
                                 playing: playerVM.is_playing
-                                color: theme.palette.accent
+                                color: Ink.accent(theme)
                                 maxHeight: 13
                             }
                         }

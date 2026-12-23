@@ -116,7 +116,7 @@ S.Part {
     PlayerBackdrop {
         objectName: "playerBackdrop"
         anchors.fill: parent
-        colors: root.coloured ? Appearance.artworkPanel : ({})
+        colors: root.coloured ? Appearance.playerPanel : ({})
         hash: root.spilled ? playerVM.current_track_cover_hash : ""
     }
 
@@ -220,7 +220,7 @@ S.Part {
                 text: "Private session"
                 visible: activityVM.privateSession
                 elide: Text.ElideRight
-                color: theme.palette.accent
+                color: Ink.accent(theme)
                 textStyle: "fine"
                 Accessible.name: "Private listening session. History is not being recorded."
             }
@@ -335,7 +335,7 @@ S.Part {
             width: 4
             height: 4
             radius: 2
-            color: theme.palette.accent
+            color: Ink.accent(theme)
         }
     }
 

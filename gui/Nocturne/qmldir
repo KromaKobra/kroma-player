@@ -3,6 +3,7 @@ module Nocturne
 singleton Accents 1.0 Accents.qml
 Nocturne 1.0 Nocturne.qml
 NocturneCover 1.0 NocturneCover.qml
+NocturneCoverLight 1.0 NocturneCoverLight.qml
 internal NocturneColors NocturneColors.qml
 internal NocturneDark NocturneDark.qml
 internal NocturneLight NocturneLight.qml

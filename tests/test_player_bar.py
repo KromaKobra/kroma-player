@@ -1053,16 +1053,22 @@ def test_a_song_without_a_cover_uses_the_normal_panel(bar, appearance, panel_col
         assert (cover.isVisible(), backdrop.isVisible()) == (not coloured, coloured)
 
 
-def test_light_mode_looks_the_same_with_cover_colours(bar, appearance, panel_colours):
+def test_cover_colours_follow_the_mode(bar, appearance, panel_colours):
+    """A light panel with dark words in light mode. It was the dark one in both."""
     _colour_the_panel(bar, appearance, panel_colours)
-    seen = []
-    for mode in ("dark", "light"):
+    panel, title = _panel(bar), _shown(bar.window, "playerTitle")
+    backdrop = panel.findChild(QQuickItem, "playerBackdrop")
+    dark = panel_colours.panel
+    for mode, colours, words in (("dark", dark, "#ffffff"), ("light", dark["light"], "#111318"), ("dark", dark, "#ffffff")):
         appearance.setProperty("themeMode", mode)
-        bar.qt_app.processEvents()
-        title, played = _shown(bar.window, "playerTitle"), _shown(bar.window, "elapsedTime")
-        assert title.property("color").name() == played.property("color").name() == "#ffffff"
-        seen.append([_palette(_panel(bar), role) for role in ("text", "accent", "accentInk", "border")])
-    assert seen[0] == seen[1]
+        _settle(bar.qt_app, MOVED)
+        assert title.property("color").name() == words
+        assert _palette(panel, "accent") == colours["warm"]
+        assert [_run(backdrop, key).name() for key in ("deep", "mid", "hot")] == [colours[key] for key in ("deep", "mid", "hot")]
+        at, picture = _rect(panel), bar.window.grabWindow()
+        scale = picture.devicePixelRatio()
+        seen = picture.pixelColor(int((at.left() + at.width() * 0.62) * scale), int((at.bottom() - 4) * scale))
+        assert (seen.lightnessF() > 0.7) == (mode == "light"), seen.name()
 
 
 def test_the_cover_opens_lyrics_with_and_without_its_colours(bar, appearance, panel_colours, layout):

@@ -130,6 +130,8 @@ S.Look {
     S.TextStyle { name: "heading"; size: 19; color: themeLook.palette.text; weight: Font.DemiBold }
     S.TextStyle { name: "pageTitle"; size: 27; color: themeLook.palette.text; weight: Font.DemiBold }
     S.TextStyle { name: "hero"; size: 40; color: themeLook.palette.text; weight: Font.Bold }
+    S.TextStyle { name: "accent"; size: themeLook.type.fontSize; color: themeLook.tokens.accentText; weight: Font.Normal }
+    S.TextStyle { name: "accent2"; size: themeLook.type.fontSize; color: themeLook.tokens.accent2Text; weight: Font.Normal }
     S.TextStyle { name: "successNote"; size: themeLook.type.fontSizeSmall; color: themeLook.palette.success; weight: Font.Normal }
     S.TextStyle { name: "warningNote"; size: themeLook.type.fontSizeSmall; color: themeLook.palette.warning; weight: Font.Normal }
     S.TextStyle { name: "errorNote"; size: themeLook.type.fontSizeSmall; color: themeLook.palette.error; weight: Font.Normal }

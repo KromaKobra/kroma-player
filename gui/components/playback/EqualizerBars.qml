@@ -1,4 +1,5 @@
 import QtQuick
+import App
 import Quilt.Style as S
 
 // Animated three-bar level meter marking the row that is playing. Pauses with
@@ -7,7 +8,7 @@ Row {
     id: root
     readonly property S.ThemeInstance theme: S.ThemeScope.instance
 
-    property color color: theme.palette.accent
+    property color color: Ink.accent(theme)
     property bool playing: true
     property real barWidth: 2.5
     property int maxHeight: 14

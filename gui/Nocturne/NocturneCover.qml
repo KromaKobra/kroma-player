@@ -1,7 +1,7 @@
 import QtQuick
 
-// The player in the colours of the playing track's cover, in dark and light
-// mode alike. `cover` holds the four that `extract_panel()` finds: `deep`, `mid`
+// The player in the colours of the playing track's cover, in dark mode;
+// NocturneCoverLight.qml has those for light mode. `cover` holds the four that `extract_panel()` finds: `deep`, `mid`
 // and `hot` from the dark side of the background to the bright one, and `warm`
 // for what is lit. Their brightness is always the same, so white is readable on
 // all of it.

@@ -123,7 +123,7 @@ Popup {
                     anchors.verticalCenter: parent.verticalCenter
                     name: row.current ? "check" : "panel"
                     size: 17
-                    color: row.current ? theme.palette.accent : theme.palette.textTertiary
+                    color: row.current ? Ink.accent(theme) : theme.palette.textTertiary
                 }
                 C.Label {
                     anchors.left: mark.right

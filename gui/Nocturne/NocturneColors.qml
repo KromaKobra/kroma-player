@@ -28,6 +28,8 @@ S.Colors {
     danger: "#C0392B"
     dangerInk: "#FFFFFF"
 
+    property color accentText: primary  // The accent in words and icons: the text style `accent`
+    property color accent2Text: secondary
     property color card                 // Rows and cards above the page
     property color borderSoft           // Tab strip and solid panel dividers
     property color borderStrong         // Popup outlines and unchecked boxes

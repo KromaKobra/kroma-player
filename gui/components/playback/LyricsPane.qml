@@ -413,7 +413,7 @@ Item {
                     elide: Text.ElideRight
                     text: root.editing ? "EDITING LYRICS"
                         : (root.retiming ? "RETIMING" : "LYRICS")
-                    color: root.editing || root.retiming ? theme.palette.accent : theme.palette.textTertiary
+                    color: root.editing || root.retiming ? Ink.accent(theme) : theme.palette.textTertiary
                     textStyle: "fine"
                     font.weight: Font.DemiBold
                     font.letterSpacing: 1.4
@@ -523,6 +523,7 @@ Item {
                         implicitWidth: 28
                         implicitHeight: implicitWidth
                         checked: editTimeline.follow
+                        styleName: "transportButton"    // its ink reads on the page in both modes
                         tip: editTimeline.follow
                                  ? "Following the playhead"
                                  : "Follow the playhead again"
@@ -554,7 +555,7 @@ Item {
                         iconName: "check"
                         implicitWidth: 28
                         implicitHeight: implicitWidth
-                        color: theme.palette.accent
+                        color: Ink.accent(theme)
                         tip: "Save"
                         onClicked: root.saveDraft()
                     }
@@ -565,7 +566,7 @@ Item {
                         iconName: "check"
                         implicitWidth: 28
                         implicitHeight: implicitWidth
-                        color: theme.palette.accent
+                        color: Ink.accent(theme)
                         enabled: lyricVM.can_finish_retime
                         tip: lyricVM.can_finish_retime
                                  ? "Finish and save the new timings"
@@ -694,7 +695,7 @@ Item {
                             lyricRow.index < lyricVM.synced_timestamps.length
                             ? lyricVM.synced_timestamps[lyricRow.index] : -1
                         text: Fmt.timecode(stamped >= 0 ? stamped : original)
-                        color: stamped >= 0 ? theme.palette.accent : theme.alpha(theme.palette.text, 0.22)
+                        color: stamped >= 0 ? Ink.accent(theme) : theme.alpha(theme.palette.text, 0.22)
                         textStyle: "small"
                         font.features: ({ "tnum": 1 })
                     }
@@ -712,7 +713,7 @@ Item {
                         // legible, and what has gone is nearly out of
                         // the way.
                         color: seekLine.visible && (seekLine.hovered || seekLine.down || seekLine.visualFocus)
-                               ? theme.palette.accent : lyricRow.isCurrent ? theme.palette.text
+                               ? Ink.accent(theme) : lyricRow.isCurrent ? theme.palette.text
                              : (lyricRow.isPast ? theme.alpha(theme.palette.text, 0.16)
                                                 : theme.alpha(theme.palette.text, 0.55))
                         textStyle: lyricRow.isCurrent ? "pageTitle" : "heading"
@@ -840,7 +841,7 @@ Item {
                         anchors.verticalCenter: parent.verticalCenter
                         name: "grip"
                         size: 16
-                        color: editRow.lifted ? theme.palette.accent
+                        color: editRow.lifted ? Ink.accent(theme)
                              : (gripMouse.containsMouse ? theme.palette.text : theme.palette.textTertiary)
                         Behavior on color { ColorAnimation { duration: theme.motion.durationFast } }
                     }

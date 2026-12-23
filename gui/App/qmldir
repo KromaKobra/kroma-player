@@ -17,3 +17,5 @@ WheelSteps       1.0 WheelSteps.qml
 ScrollGesture    1.0 ScrollGesture.qml
 PaneScrollBar 1.0 PaneScrollBar.qml
 FocusReveal   1.0 FocusReveal.qml
+
+Ink 1.0 Ink.js

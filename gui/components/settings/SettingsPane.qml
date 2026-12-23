@@ -174,7 +174,7 @@ Item {
                 visible: root.results !== null
                 plain: root.title
                 ranges: root.searchResult ? root.searchResult.label : []
-                color: theme.palette.accent
+                color: Ink.accent(theme)
                 textStyle: "bodyStrong"
             }
             Column {

@@ -52,7 +52,8 @@ def glyph_names():
 def test_the_theme_holds_no_colours_of_its_own():
     """Colours are defined in the palettes and the presets, and nowhere else."""
     allowed = {THEME / name for name in (
-        "NocturneDark.qml", "NocturneLight.qml", "NocturneCover.qml", "NocturneColors.qml", "Accents.qml")}
+        "NocturneDark.qml", "NocturneLight.qml", "NocturneCover.qml", "NocturneCoverLight.qml", "NocturneColors.qml",
+        "Accents.qml")}
     assert all(path.is_file() for path in allowed)
     for path, text in sources(".qml", ".js", ".mjs"):
         source = code(text)
@@ -80,6 +81,15 @@ def test_no_component_reads_nocturnes_own_colours():
     """`tokens` holds the colours only Nocturne's Look uses. A component wants a named kind."""
     found = [path.relative_to(GUI) for path, text in sources(".qml", ".js", theme=False)
              if re.search(r"\.tokens\b", code(text))]
+    assert found == []
+
+
+def test_words_and_icons_do_not_take_the_accent_itself():
+    """In light mode it is bright, for fills. `Ink` in the App module has the one that reads."""
+    found = [f"{path.relative_to(GUI)}: {block.split()[0]}"
+             for path, text in sources(".qml", theme=False) if "previews" not in path.parts
+             for block in re.findall(r"(?:C\.Label|C\.IconButton|S\.Icon|MarkedLabel|EqualizerBars)\s*\{[^{}]*", code(text))
+             if re.search(r"\bcolor\s*:[^;]*?(?<!alpha\()theme\.palette\.accent2?\b", block)]
     assert found == []
 
 
