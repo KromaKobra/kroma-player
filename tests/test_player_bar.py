@@ -8,7 +8,7 @@ keyboard away from the page.
 from __future__ import annotations
 
 import pytest
-from PySide6.QtCore import QCoreApplication, QEvent, QPoint, QPointF, QRectF, Qt, QThreadPool
+from PySide6.QtCore import QCoreApplication, QEvent, QPoint, QPointF, QRectF, Qt, QThreadPool, qInstallMessageHandler
 from PySide6.QtGui import QKeyEvent
 from PySide6.QtQml import QQmlEngine, QQmlExpression
 from PySide6.QtQuick import QQuickItem
@@ -87,24 +87,30 @@ def bar(app):  # noqa: F811
 def appearance(bar):
     made = _run(bar.shuffle, "Appearance")
     before = {name: made.property(name) for name in ("reducedMotion", "themeMode", "accent", "playerLayout", "playerSeekBar",
+                                                   "playerArc", "playerArcAmount", "playerCompact",
                                                    "followArtwork", "playerCoverColours")}
     yield made
     for name, value in before.items():
         made.setProperty(name, value)
 
 
-LAYOUTS = ("none", "half", "full", "compact")
+# The layout, and whether it is compact.
+LAYOUTS = [(name, compact) for name in ("deck", "edge", "inline") for compact in (False, True)]
 
 
-@pytest.fixture(params=LAYOUTS)
+@pytest.fixture(params=LAYOUTS, ids=lambda form: form[0] + "-compact" * form[1])
 def layout(request, bar, appearance):
-    """The bar in each layout, with nothing still moving."""
-    _choose(bar, appearance, request.param)
-    return request.param
+    """The bar in each layout and size, with nothing still moving."""
+    _choose(bar, appearance, *request.param)
+    return request.param[0]
 
 
-def _choose(bar, appearance, layout):
+def _choose(bar, appearance, layout, compact=False, arc=60):
     appearance.setProperty("playerLayout", layout)
+    appearance.setProperty("playerCompact", compact)
+    appearance.setProperty("playerArc", arc > 0)
+    if arc:
+        appearance.setProperty("playerArcAmount", arc)
     _settle(bar.qt_app, 0.3)
 
 
@@ -270,7 +276,7 @@ def test_the_buttons_keep_clear_of_each_other_in_the_smallest_window(bar, layout
     _settle(bar.qt_app, 0.2)
 
     places = _controls(bar)
-    order = {"compact": ["previousButton", "playButton", "nextButton", "shuffleButton", "repeatButton"]}.get(
+    order = {"inline": ["previousButton", "playButton", "nextButton", "shuffleButton", "repeatButton"]}.get(
         layout, ["shuffleButton", "previousButton", "playButton", "nextButton", "repeatButton"])
     row = [places[name] for name in order]
     assert all(a.right() <= b.left() for a, b in zip(row, row[1:]))
@@ -293,7 +299,7 @@ def test_a_player_in_a_narrow_window(bar, layout, panel_colours, appearance):
 
 
 def test_no_words_lie_on_the_cover(bar, layout, panel_colours, appearance):
-    """It may be white. In a narrow window with an arc there is no place without any, so it is a picture there."""
+    """It may be white. In a narrow window Deck has no place without any, so it is a picture there."""
     player = _another_player(bar, 320)
     _colour_the_panel(bar, appearance, panel_colours)
     words = [player.findChild(QQuickItem, name) for name in ("playerText", "elapsedTime", "songLength")]
@@ -302,7 +308,7 @@ def test_no_words_lie_on_the_cover(bar, layout, panel_colours, appearance):
         player.setWidth(width)
         _settle(bar.qt_app, 0.05)
         spills = backdrop.property("hash") == COVER
-        assert spills == (layout == "compact" or width >= 940) and spills != cover.isVisible()
+        assert spills == (layout != "deck" or width >= 940) and spills != cover.isVisible()
         assert _run(backdrop, "mid").name() == panel_colours.panel["mid"].lower(), "the colours are there either way"
         for item in words:
             # It has faded to a quarter by here: see PlayerBackdrop.qml.
@@ -413,34 +419,92 @@ def test_a_press_at_the_very_edge_of_a_button_counts(bar, play):
 
 def test_the_layout_setting(bar, appearance):
     """Chosen in settings, and there at once, with the page above given the room that is left."""
-    assert appearance.property("playerLayout") == "half"
+    assert (appearance.property("playerLayout"), appearance.property("playerCompact")) == ("deck", False)
     panel, seek = _panel(bar), _shown(bar.window, "seekBar")
-    assert (panel.height(), seek.property("rise")) == (104, 21)
+    heights = {("deck", False): 104, ("deck", True): 72, ("edge", False): 84, ("edge", True): 58,
+               ("inline", False): 76, ("inline", True): 54}
+    for (name, compact), height in heights.items():
+        appearance.setProperty("playerLayout", name)
+        appearance.setProperty("playerCompact", compact)
+        bar.qt_app.processEvents()
+        assert panel.height() == height, "in one step, so pages are laid out once"
+        assert _rect(panel).bottom() == bar.window.height()
+        assert (seek.property("rise") > 0) == (name == "deck")
 
-    appearance.setProperty("playerLayout", "compact")
-    bar.qt_app.processEvents()
-    assert (panel.height(), seek.property("rise")) == (54, 0), "in one step, so pages are laid out once"
-    assert _rect(panel).bottom() == bar.window.height()
 
-    appearance.setProperty("playerLayout", "full")
-    bar.qt_app.processEvents()
-    assert (panel.height(), seek.property("rise")) == (104, 42)
+def test_a_line_that_gets_shorter_says_nothing_in_the_log(bar, appearance):
+    """Its colours were worked out past its end for a moment."""
+    seek, said = _shown(bar.window, "seekBar"), []
+    seek.setProperty("dragging", True)
+    before = qInstallMessageHandler(lambda kind, context, text: said.append(text))
+    try:
+        for part in (0.3, 0.62, 0.9):
+            seek.setProperty("dragFraction", part)
+            for name in ("edge", "inline", "edge", "deck"):
+                appearance.setProperty("playerLayout", name)
+                _settle(bar.qt_app, 0.05)
+    finally:
+        qInstallMessageHandler(before)
+        seek.setProperty("dragging", False)
+    assert not said
 
-    appearance.setProperty("playerLayout", "none")
-    seen = []
-    for _ in range(20):
-        _settle(bar.qt_app, 0.02)
-        seen.append(seek.property("rise"))
-        assert panel.height() == 104
-    assert any(0 < rise < 42 for rise in seen), "the arc itself moves"
-    assert seen[-1] == 0
+
+def test_the_arc_moves_to_what_is_set(bar, appearance):
+    panel, seek = _panel(bar), _shown(bar.window, "seekBar")
+    rise = lambda: seek.property("rise")  # noqa: E731
+    assert rise() == pytest.approx(42 * 0.6), "the middle one of the five to begin with"
+
+    def seen():
+        found = []
+        for _ in range(25):
+            _settle(bar.qt_app, 0.02)
+            found.append(rise())
+            assert panel.height() == 104
+        return found
+
+    other = _another_player(bar, 1000)
+    assert other.findChild(QQuickItem, "seekBar").property("rise") == rise(), "a new window's is there at once"
+    _close(bar, other)
+
+    appearance.setProperty("playerArcAmount", 100)
+    assert any(26 < value < 41 for value in seen()) and rise() == pytest.approx(42)
+    appearance.setProperty("playerArc", False)
+    assert any(1 < value < 41 for value in seen()) and rise() == 0
+    appearance.setProperty("playerArcAmount", 37.5)
+    _settle(bar.qt_app, 0.05)
+    assert rise() == 0, "it is off"
+    appearance.setProperty("playerArc", True)
+    assert seen()[-1] == pytest.approx(42 * 0.375)
 
 
 def test_the_arc_jumps_with_reduced_motion(bar, appearance):
     appearance.setProperty("reducedMotion", True)
-    appearance.setProperty("playerLayout", "full")
+    appearance.setProperty("playerArcAmount", 100)
     bar.qt_app.processEvents()
-    assert _shown(bar.window, "seekBar").property("rise") == 42
+    assert _shown(bar.window, "seekBar").property("rise") == pytest.approx(42)
+
+
+def test_the_seek_bar_on_the_edge(bar, appearance):
+    """From side to side, with its handle in the window at both ends. The page over it keeps its clicks."""
+    _choose(bar, appearance, "edge")
+    asked = []
+    bar.player.seeked.connect(asked.append)
+    panel, seek = _rect(_panel(bar)), _shown(bar.window, "seekBar")
+    assert (seek.x(), seek.width()) == (0, bar.window.width())
+    assert _on_line(bar, 0.5).y() == panel.top() + 1
+    for off in (6, 12):
+        QTest.mouseClick(bar.window, Qt.LeftButton, Qt.NoModifier, _on_line(bar, 0.5, off))
+    assert not asked
+    handle = seek.findChild(QQuickItem, "seekHandle")
+    try:
+        seek.setProperty("dragging", True)
+        for part in (0, 0.5, 1):
+            seek.setProperty("dragFraction", part)
+            _settle(bar.qt_app, 0.2)
+            place = handle.mapRectToScene(handle.boundingRect())
+            assert 0 <= place.left() + 2 and place.right() - 2 <= bar.window.width(), part
+    finally:
+        seek.setProperty("dragging", False)
 
 
 def test_clicking_the_line_seeks_there(bar, layout):
@@ -449,15 +513,14 @@ def test_clicking_the_line_seeks_there(bar, layout):
     length = bar.player.duration
     assert length > 0
     for part in (0.1, 0.5, 0.9):
-        for off in (0, -6, 12):
+        for off in (0, -6, 3, -12 if layout == "edge" else 12):
             QTest.mouseClick(bar.window, Qt.LeftButton, Qt.NoModifier, _on_line(bar, part, off))
             assert asked.pop() == pytest.approx(part * length, abs=0.01 * length), (part, off)
     assert not asked
     # The middle of the line is the middle of the window, wherever the ends are.
     middle = _on_line(bar, 0.5)
-    if layout != "compact":
+    if layout != "inline":
         assert middle.x() == pytest.approx(bar.window.width() / 2, abs=1)
-        assert middle.y() - _rect(_panel(bar)).top() == pytest.approx(25, abs=1)
 
 
 def test_dragging_shows_the_time_and_seeks_once(bar, layout):
@@ -477,7 +540,7 @@ def test_dragging_shows_the_time_and_seeks_once(bar, layout):
 
 
 def test_a_drag_far_above_the_line_stays_under_the_pointer(bar, appearance):
-    _choose(bar, appearance, "full")
+    _choose(bar, appearance, "deck", arc=100)
     asked = []
     bar.player.seeked.connect(asked.append)
     far = _on_line(bar, 0.8) - QPoint(0, 300)
@@ -502,8 +565,8 @@ def test_saving_the_song_during_a_drag_does_not_drop_it(bar):
 def test_the_space_under_the_arc_does_not_seek(bar, appearance):
     asked = []
     bar.player.seeked.connect(asked.append)
-    for layout in ("half", "full"):
-        _choose(bar, appearance, layout)
+    for arc in (60, 100):
+        _choose(bar, appearance, "deck", arc=arc)
         seek, shuffle = _rect(_shown(bar.window, "seekBar")), _rect(bar.shuffle)
         between = QPointF((seek.left() + shuffle.left()) / 2 + 40, shuffle.bottom()).toPoint()
         QTest.mouseClick(bar.window, Qt.LeftButton, Qt.NoModifier, between)
@@ -592,10 +655,10 @@ def test_the_wave_settles_when_the_song_stops(bar, appearance, seek):
         assert any(0 < value < 1 for value in seen) and seen[-1] == playing
 
 
-@pytest.mark.parametrize("arc", ["none", "full"])
-def test_the_wave_is_drawn_where_it_should_be(bar, appearance, seek, arc):
+@pytest.mark.parametrize("name, arc", [("deck", 0), ("deck", 100), ("edge", 0)])
+def test_the_wave_is_drawn_where_it_should_be(bar, appearance, seek, name, arc):
     """Its middle is one drawing that slides, and its ends are drawn anew. They have to meet."""
-    _choose(bar, appearance, arc)
+    _choose(bar, appearance, name, arc=arc)
     appearance.setProperty("playerSeekBar", "wave")
     appearance.setProperty("reducedMotion", True)
     _playback(bar, True)
@@ -699,10 +762,10 @@ def test_installing_ffmpeg_and_looking_again_brings_the_bars(bar, appearance, se
     assert loudness.available and seek.property("barred")
 
 
-@pytest.mark.parametrize("arc", ["none", "full", "compact"])
-def test_the_bars_are_drawn_where_they_should_be(bar, appearance, seek, loudness, arc):
+@pytest.mark.parametrize("name, arc", [("deck", 0), ("deck", 100), ("edge", 0), ("inline", 0)])
+def test_the_bars_are_drawn_where_they_should_be(bar, appearance, seek, loudness, name, arc):
     appearance.setProperty("reducedMotion", True)
-    _choose(bar, appearance, arc)
+    _choose(bar, appearance, name, arc=arc)
     appearance.setProperty("playerSeekBar", "bars")
     bar.qt_app.processEvents()
     _measured(bar, loudness)
@@ -726,7 +789,7 @@ def test_the_bars_are_drawn_where_they_should_be(bar, appearance, seek, loudness
                 assert color.blue() > 40, "drawn at all"
         mark = seek.findChild(QQuickItem, "seekMark")
         assert mark.isVisible() and not seek.findChild(QQuickItem, "seekHandle").isVisible()
-        assert _rect(_panel(bar)).contains(mark.mapRectToScene(mark.boundingRect()))
+        assert _rect(_panel(bar)).adjusted(0, -1, 0, 0).contains(mark.mapRectToScene(mark.boundingRect()))
     finally:
         seek.setProperty("dragging", False)
 
@@ -815,7 +878,7 @@ def test_the_cover_opens_lyrics_with_and_without_its_colours(bar, appearance, pa
         assert not _rect(_shown(bar.window, "coverButton")).intersects(_rect(_shown(bar.window, "playerText")))
 
 
-def test_a_long_title_and_a_private_session(bar, layout):
+def test_a_long_title_and_a_private_session(bar, layout, appearance):
     window = bar.window
     window.resize(window.minimumWidth(), window.minimumHeight())
     activity = bar.registry.get_service("activity_view_model")
@@ -830,8 +893,8 @@ def test_a_long_title_and_a_private_session(bar, layout):
         _settle(bar.qt_app, 0.2)
         assert title.property("truncated")
         private = _shown(window, "privateSessionIndicator")
-        assert artist.isVisible() == (layout != "compact"), "one row has no room for a third line"
-        for line in (title, private):
+        assert artist.isVisible() == (not appearance.property("playerCompact")), "there is no room for a third line"
+        for line in (title, private, *([artist] if artist.isVisible() else [])):
             assert _rect(text).adjusted(-0.5, -0.5, 0.5, 0.5).contains(_rect(line))
         assert _rect(_panel(bar)).contains(_rect(text))
     finally:
@@ -843,7 +906,7 @@ def test_a_long_title_and_a_private_session(bar, layout):
 
 
 def test_tab_order(bar, layout):
-    """The same in every layout, though Compact draws Shuffle and Repeat elsewhere."""
+    """The same in every layout, though Inline draws Shuffle and Repeat elsewhere."""
     bar.shuffle.forceActiveFocus(Qt.TabFocusReason)
     seen = [bar.window.activeFocusItem().objectName()]
     for _ in range(7):

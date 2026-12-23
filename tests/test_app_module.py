@@ -23,7 +23,8 @@ PACKAGE = "nocturne"
 
 # Every key, its default, and the file it is kept in.
 APPEARANCE = {"accent": "aurora", "followArtwork": True, "themeMode": "system",
-              "ambient": True, "reducedMotion": False, "playerLayout": "half",
+              "ambient": True, "reducedMotion": False, "playerLayout": "deck",
+              "playerArc": True, "playerArcAmount": 60, "playerCompact": False,
               "playerSeekBar": "straight", "playerCoverColours": False}
 VIEW_PREFS = {"librarySort": "", "librarySortAsc": False,
               "artistSort": "trackCount", "artistSortAsc": False,
@@ -38,7 +39,7 @@ SESSION = {"navIndex": 0, "settingsTab": 0, "libraryMode": 0}
 # Something other than the default for each, as a file written by an earlier run would hold.
 STORED = {
     "accent": "ember", "followArtwork": False, "themeMode": "light", "ambient": False, "reducedMotion": True,
-    "playerLayout": "compact", "playerSeekBar": "bars", "playerCoverColours": True,
+    "playerLayout": "edge", "playerArc": False, "playerArcAmount": 37.5, "playerCompact": True, "playerSeekBar": "bars", "playerCoverColours": True,
     "librarySort": "title", "librarySortAsc": True, "artistSort": "name", "artistSortAsc": True,
     "albumSort": "dateAdded", "albumSortAsc": True, "playlistSort": "name", "playlistSortAsc": True,
     "artistTileSize": 150, "albumTileSize": 240, "songTileSize": 180, "playlistTileSize": 260,
@@ -131,8 +132,9 @@ def test_a_launch_over_existing_files_reads_them_and_leaves_them_unchanged(store
     assert (store._settings, store._session) == before
 
 
-@pytest.mark.parametrize("key, start", [("playerLayout", "half"), ("playerSeekBar", "straight")])
-@pytest.mark.parametrize("stored", ["spiral", "", 3, None])
+@pytest.mark.parametrize("key, start", [("playerLayout", "deck"), ("playerSeekBar", "straight"),
+                                        ("playerArcAmount", 60)])
+@pytest.mark.parametrize("stored", ["spiral", "", 3, None, 101])
 def test_a_player_choice_nobody_knows_is_the_starting_one_and_is_left_alone(store, load, key, start, stored):
     """Written by a newer version, or by hand. It may mean something again later."""
     load, writes = load
@@ -145,7 +147,10 @@ def test_a_player_choice_nobody_knows_is_the_starting_one_and_is_left_alone(stor
 @pytest.mark.parametrize("singleton, key, value, session", [
     ("appearance", "accent", "bloom", False),
     ("appearance", "reducedMotion", True, False),
-    ("appearance", "playerLayout", "full", False),
+    ("appearance", "playerLayout", "inline", False),
+    ("appearance", "playerArc", False, False),
+    ("appearance", "playerArcAmount", 42.5, False),
+    ("appearance", "playerCompact", True, False),
     ("appearance", "playerSeekBar", "wave", False),
     ("appearance", "playerCoverColours", True, False),
     ("viewPrefs", "albumTileSize", 260, False),

@@ -1,12 +1,12 @@
 # A new player panel
 
-> **Status: built (2026-12-23).** Left to do: a Windows release, 20 real covers, and listening to a few songs in Bars. [What turned out differently](#what-turned-out-differently) is at the end.
+> **Status: built (2026-12-23).** The layouts were changed after that: [Three layouts](#three-layouts-after-phase-6) says how, and phase 2 below still describes the first four. Left to do: a Windows release, 20 real covers, and listening to a few songs in Bars. [What turned out differently](#what-turned-out-differently) is at the end.
 
 Read this if you are changing the panel at the bottom of the window, its settings, or the colours and loudness it shows.
 
 **Prerequisites:** [Settings components](../../gui/components/settings/README.md) · [Add a settings toggle](../guides/add-a-settings-toggle.md) · [Threading](../architecture/cross-cutting/threading.md)
 
-**The look:** open [the mockup](../../design/player-panel-mockup.html) in a browser and choose **Span**. Its Curve slider is this plan's arc: 0 is *No arc*, 50 *Half arc*, 100 *Full arc*. *Compact* is the mockup's **Deck** layout with Panel set to Compact. Where the mockup and this plan differ, the plan wins.
+**The look:** open [the mockup](../../design/player-panel-mockup.html) in a browser and choose **Span**. Its Curve slider is Deck's arc here. *Inline* is the mockup's **Deck** layout with Panel set to Compact. Where the mockup and this plan differ, the plan wins.
 
 ## What it should do
 
@@ -16,18 +16,25 @@ A new **Player** section in Settings → Appearance:
 
 | Setting | Choices | Starts as | Key in `settings.json` |
 | --- | --- | --- | --- |
-| Layout | No arc, Half arc, Full arc, Compact | Half arc | `playerLayout`: `none`, `half`, `full`, `compact` |
+| Layout | Deck, Edge, Inline | Deck | `playerLayout`: `deck`, `edge`, `inline` |
+| Arc, for Deck only | On or off | On | `playerArc` |
+| Arc size, while Arc is on | 20, 40, 60, 80 or 100 %. With Ctrl, anything between | 60 % | `playerArcAmount`: 20 to 100 |
+| Compact | On or off | Off | `playerCompact` |
 | Seek bar | Straight, Wave, Bars | Straight | `playerSeekBar`: `straight`, `wave`, `bars` |
 | Cover colours | On or off | Off | `playerCoverColours` |
 
-Any seek bar works with any layout. An unknown stored value counts as the starting one and is not overwritten.
+Any seek bar and Compact work with any layout. An unknown stored value counts as the starting one and is not overwritten.
 
 ### The panel
 
-- **No arc, Half arc and Full arc** are one layout, 104 px tall. The seek bar runs over a centred row of Shuffle, Previous, Play, Next and Repeat. Only the height of the arc differs: 0, 21 or 42 px.
-- **Compact** is one row, 54 px tall: cover, title, Previous, Play, Next, a flat seek bar, then the other buttons and volume.
-- Today's panel is 86 px.
-- Everything in today's panel stays: cover, title, artist, private session, favorite, shuffle, repeat, backing track, times and volume. **The heart moves** from beside the title to the right-hand group, because the title is narrower now.
+| Layout | The seek bar | Height | Compact |
+| --- | --- | --- | --- |
+| **Deck** | Over a centred row of Shuffle, Previous, Play, Next and Repeat. Flat, or in an arc of up to 42 px, or 25 px in Compact | 104 px | 72 px |
+| **Edge** | On the panel's top edge, from side to side. The times are at both ends of the centred row | 84 px | 58 px |
+| **Inline** | In one row with everything else, after Previous, Play and Next | 76 px | 54 px |
+
+- The panel before this plan was 86 px.
+- Everything in it stays: cover, title, artist, private session, favorite, shuffle, repeat, backing track, times and volume. **The heart moves** from beside the title to the right-hand group, because the title is narrower now.
 
 ### The buttons
 
@@ -349,11 +356,11 @@ Bars are 3 px wide, one every 5 px, and at least 2 px tall. Each shows the loude
 
 Say so if you want any of these otherwise.
 
-1. **Half arc and Straight are what everyone starts with**, also people who update. The user chose these.
+1. **Deck with an arc and Straight are what everyone starts with**, also people who update. The user chose these.
 2. **The heart sits with the buttons on the right.**
 3. **Only the panel's buttons become domes.** Play buttons on albums and pages stay as they are. The user may want the same look on other buttons later: `DomeStyle` takes its colours as properties, so that is a new named kind and not a new style.
-4. **No dragging and no automatic Compact.** You choose the layout in settings.
-5. **Changing to Compact is instant**, and changing the arc is animated.
+4. **No dragging and no automatic Compact.** You choose both in settings.
+5. **Changing the layout or Compact is instant**, and changing the arc is animated.
 
 ## What turned out differently
 
@@ -404,8 +411,23 @@ Say so if you want any of these otherwise.
 - A drag that leaves the seek bar goes on by where the pointer is across it. Measured from the middle of the arc's circle, a pointer 300 px below the line was at the end of the song.
 - A drag is dropped when another song starts, and no longer when the details of this one are saved.
 - After ffmpeg is installed, **Re-check** in Settings → Dependencies brings the bars at once.
+
+### Three layouts, after phase 6
+
+The user looked at the result and asked for three layouts, an arc that can be set, and Compact as a switch for all of them.
+
+- *No arc*, *Half arc* and *Full arc* became **Deck** with **Arc** and **Arc size**. *Compact* became **Inline** with Compact on. **Edge** is new: it is the seek bar of the first round's Horizon mockup.
+- Deck in its normal size has every position it had, at every width of the main window. The old Compact is within 2 px of Inline with Compact on.
+- `place(layout, compact, width, arc, spilled)` takes the arc as a part from 0 to 1. `seek.hang` replaced `seek.centred`: it says how much of a bar is below the line. In Deck they stand on it, in Inline it is through their middle, and in Edge they hang from it, because over it is the page.
+- Edge takes clicks from 4 px above its line to just below its bars, so the page keeps its own. The line runs into the window's sides, and the handle stops there.
+- The middle one of the five arc sizes is 25 px high. *Half arc* was 21, which is 50 % and can be set with Ctrl.
+- `SliderSetting` has `fineStep` for this. Quilt's slider has no such thing: it is told of a smaller step while Ctrl is held.
+- The four old values of `playerLayout` were never in a release, so nothing converts them. They count as unknown, which gives Deck.
+
+### The changelog
+
 - No changelog is open for the version after 1.4.0, and its number is not decided here. This is for whoever writes it:
 
   > ### New player
   >
-  > The panel at the bottom has been redrawn. The seek bar arches over raised buttons, and play turns into pause. Settings → Appearance → Player has four layouts, from no arc to a low compact row. The seek bar can be a straight line, a wave that drifts while music plays, or bars that show how loud the song is along its length. **Cover colours** fills the player with the colours of what is playing.
+  > The panel at the bottom has been redrawn. The seek bar arches over raised buttons, and play turns into pause. Settings → Appearance → Player has three layouts: **Deck**, with an arc you can set, **Edge**, with the seek bar along the top of the panel, and **Inline**, with everything in one row. **Compact** makes any of them smaller. The seek bar can be a straight line, a wave that drifts while music plays, or bars that show how loud the song is along its length. **Cover colours** fills the player with the colours of what is playing.

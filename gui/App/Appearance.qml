@@ -55,10 +55,22 @@ QtObject {
 
     // The player panel. A stored word this version does not know counts as the
     // starting one, and stays in the file: a newer version may have written it.
-    readonly property var playerLayoutKeys: ["none", "half", "full", "compact"]
-    readonly property var playerLayoutLabels: ["No arc", "Half arc", "Full arc", "Compact"]
-    property string playerLayout: _choice("playerLayout", playerLayoutKeys, "half")
+    readonly property var playerLayoutKeys: ["deck", "edge", "inline"]
+    readonly property var playerLayoutLabels: ["Deck", "Edge", "Inline"]
+    property string playerLayout: _choice("playerLayout", playerLayoutKeys, "deck")
     onPlayerLayoutChanged: if (root._ready) SettingsStore.setValue("playerLayout", playerLayout)
+
+    // Deck's seek bar in an arc, and how far it curves, in percent. The slider stops
+    // at these five, and anywhere between them with Ctrl.
+    property bool playerArc: SettingsStore.value("playerArc", true)
+    onPlayerArcChanged: if (root._ready) SettingsStore.setValue("playerArc", playerArc)
+    readonly property var playerArcStops: [20, 40, 60, 80, 100]
+    property real playerArcAmount: _within("playerArcAmount", playerArcStops[0], playerArcStops[4], playerArcStops[2])
+    onPlayerArcAmountChanged: if (root._ready) SettingsStore.setValue("playerArcAmount", playerArcAmount)
+
+    // Any layout, smaller.
+    property bool playerCompact: SettingsStore.value("playerCompact", false)
+    onPlayerCompactChanged: if (root._ready) SettingsStore.setValue("playerCompact", playerCompact)
 
     readonly property var playerSeekBarKeys: ["straight", "wave", "bars"]
     readonly property var playerSeekBarLabels: ["Straight", "Wave", "Bars"]
@@ -71,6 +83,10 @@ QtObject {
     function _choice(key, keys, start) {
         const stored = SettingsStore.value(key, start)
         return keys.includes(stored) ? stored : start
+    }
+    function _within(key, least, most, start) {
+        const stored = SettingsStore.value(key, start)
+        return typeof stored === "number" && stored >= least && stored <= most ? stored : start
     }
 
     // ----------------------------------------------------------------- mode

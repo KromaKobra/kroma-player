@@ -81,10 +81,10 @@ function path(line, from, to, out, every) {
 }
 
 // A bar every `step` px, each as tall as the loudest of `levels` (0 to 1) in its part
-// of the song and at most `amp`: where its middle line starts and ends. They stand on
-// the line and lean with it, or have it through their middle. Drawn 3 px wide with
-// round ends, which are the 3 px that are taken off here.
-function bars(line, levels, step, amp, centred) {
+// of the song and at most `amp`: where its middle line starts and ends. They lean with
+// the line. `hang` is how much of a bar is below it: 0 stands on it, 1 hangs from it.
+// Drawn 3 px wide with round ends, which are the 3 px that are taken off here.
+function bars(line, levels, step, amp, hang) {
     const count = Math.max(1, Math.floor((line.length + 2) / step))
     const first = (line.length - (count - 1) * step) / 2
     const found = []
@@ -93,7 +93,7 @@ function bars(line, levels, step, amp, centred) {
         const to = Math.max(from + 1, Math.floor((i + 1) / count * levels.length))
         let level = 0
         for (let j = from; j < to; ++j) level = Math.max(level, levels[j])
-        const height = Math.max(0.5, level * amp - 3), below = centred ? height / 2 : 0
+        const height = Math.max(0.5, level * amp - 3), below = height * hang
         const p = line.at(first + i * step), above = height - below
         found.push([p.x - p.nx * below, p.y - p.ny * below, p.x + p.nx * above, p.y + p.ny * above])
     }

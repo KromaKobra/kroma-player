@@ -331,6 +331,93 @@ def test_every_choice_for_the_player_can_be_read(settings, name):
         _settle(app)
 
 
+def test_the_arc_is_set_where_there_can_be_one(settings):
+    """Only Deck has one, and how far it curves only matters while it is on."""
+    window, app = settings
+    found = _search(window, app, "player panel")
+    layout, arc, amount = (found[name] for name in ("Layout", "Arc", "Arc size"))
+    seen = lambda: (arc.property("shown"), amount.property("shown"))  # noqa: E731
+    try:
+        assert seen() == (True, True)
+        arc.toggled.emit(False)
+        assert seen() == (True, False)
+        arc.toggled.emit(True)
+        for index, shown in ((1, False), (2, False), (0, True)):
+            layout.selected.emit(index)
+            app.processEvents()
+            assert seen() == (shown, shown)
+            assert found["Compact"].property("shown"), "for every layout"
+    finally:
+        arc.toggled.emit(True)
+        layout.selected.emit(0)
+        app.processEvents()
+
+
+def test_the_arc_slider_has_five_stops_and_ctrl_lets_go_of_them(settings):
+    from PySide6.QtCore import QCoreApplication, QEvent, QPointF, Qt
+    from PySide6.QtGui import QMouseEvent
+    from PySide6.QtTest import QTest
+
+    window, app = settings
+    row = _search(window, app, "arc size")["Arc size"]
+    _settle(app)
+    slider, = (i for i in _below(row) if i.metaObject().indexOfProperty("stepSize") >= 0)
+    got = []
+    row.committed.connect(got.append)
+
+    def mouse(kind, part, ctrl):
+        at = slider.mapToScene(QPointF(slider.width() * part, slider.height() / 2))
+        held = Qt.LeftButton if kind != QEvent.MouseButtonRelease else Qt.NoButton
+        QCoreApplication.sendEvent(window, QMouseEvent(
+            kind, at, window.mapToGlobal(at), Qt.NoButton if kind == QEvent.MouseMove else Qt.LeftButton, held,
+            Qt.ControlModifier if ctrl else Qt.NoModifier))
+        app.processEvents()
+
+    def drag(ctrl):
+        got.clear()
+        mouse(QEvent.MouseButtonPress, 0.01, ctrl)
+        for i in range(101):
+            mouse(QEvent.MouseMove, i / 100, ctrl)
+        mouse(QEvent.MouseButtonRelease, 1, ctrl)
+        return sorted(set(got))
+
+    try:
+        assert row.property("value") == 60
+        assert drag(False) == [20, 40, 60, 80, 100]
+        fine = drag(True)
+        assert len(fine) > 80 and (fine[0], fine[-1]) == (20, 100)
+        assert max(b - a for a, b in zip(fine, fine[1:])) < 1.5
+
+        # In the middle of one drag, too.
+        mouse(QEvent.MouseButtonPress, 0.5, False)
+        assert row.property("value") == 60
+        for part in (0.56, 0.57):
+            mouse(QEvent.MouseMove, part, True)
+        assert 63 < row.property("value") < 67
+        mouse(QEvent.MouseMove, 0.58, False)
+        mouse(QEvent.MouseMove, 0.58, False)
+        assert row.property("value") == 60
+        for part in (0.62, 0.63):
+            mouse(QEvent.MouseMove, part, True)
+        held = row.property("value")
+        mouse(QEvent.MouseButtonRelease, 0.63, True)
+        assert held == row.property("value") and 67 < held < 73
+
+        # The arrow keys: from stop to stop, and with Ctrl in small steps.
+        slider.forceActiveFocus(Qt.TabFocusReason)
+        QTest.keyClick(window, Qt.Key_Right)
+        assert row.property("value") in (80, 100) and row.property("value") > held
+        QTest.keyClick(window, Qt.Key_Right, Qt.ControlModifier) if row.property("value") < 100 else None
+        before = row.property("value")
+        QTest.keyClick(window, Qt.Key_Left, Qt.ControlModifier)
+        assert 0 < before - row.property("value") <= 2
+        QTest.keyClick(window, Qt.Key_Left)
+        assert row.property("value") in (20, 40, 60, 80)
+    finally:
+        row.committed.emit(60)
+        app.processEvents()
+
+
 def test_the_player_takes_the_covers_colours_with_one_switch(settings):
     window, app = settings
     assert "Cover colours" in _search(window, app, "color"), "however it is spelled"

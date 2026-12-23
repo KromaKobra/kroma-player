@@ -36,9 +36,11 @@ can call is in [VIEWMODELS.md](../docs/VIEWMODELS.md).
   each always shows one page. A click opens a page in the panel it belongs in and
   never adds one. Dragging, a heading's menu and the layout menu arrange them. See
   [where a page opens](../docs/quilt/shell/README.md#where-a-page-opens).
-- **Player** — the panel at the bottom. Settings → Appearance has its layout (no arc,
-  half, full or compact), what the seek bar looks like (straight, a wave, or bars as
-  tall as the song is loud there) and whether it takes the colours of the cover.
+- **Player** — the panel at the bottom. Settings → Appearance has its layout: Deck
+  (the seek bar over the buttons, in an arc or flat), Edge (along the top of the panel)
+  or Inline (everything in one row). Compact makes any of them smaller. The seek bar can
+  be straight, a wave, or bars as tall as the song is loud there, and the panel can take
+  the colours of the cover.
 - **Extra records** — *Open in new panel* on an artist, album or playlist shows
   it beside what is there, with its own selection and scroll position,
   up to eight at a time.
@@ -160,15 +162,16 @@ in [the plan](../docs/plans/SHUFFLE_AND_REPEAT_PLAN.md).
 The desktop's media widget shows and sets the same two switches, so either can
 change without a click in the window. Bind to them and keep no copy.
 
-**The player is laid out by a function.** `PlayerLayout.place()` takes a layout, a
-width and the arc's height, and says where the buttons, the seek bar, the times and
-the song's name go. `PlayerBar` reads its places from there and anchors nothing, so
-the arc can change its height while everything follows. The seek bar is the same: all
-that is drawn along the line, and where the pointer is on it, comes from
-`SeekLine.js`. In a window narrower than 940 px, which the main one never is, the
-line gets a flatter arc and the least important buttons leave first. What has no
-room has no width, and `PlayerBar` hides it. In cover colours the cover stays a small
-picture there: the time is at the panel's left end, and a cover can be white.
+**The player is laid out by a function.** `PlayerLayout.place()` takes a layout,
+whether it is compact, a width and how far the arc curves, and says where the
+buttons, the seek bar, the times and the song's name go. `PlayerBar` reads its
+places from there and anchors nothing, so the arc can change its height while
+everything follows. The seek bar is the same: all that is drawn along the line, and
+where the pointer is on it, comes from `SeekLine.js`. In a window narrower than 940
+px, which the main one never is, the least important buttons leave first. What has
+no room has no width, and `PlayerBar` hides it. Deck also gets a flatter arc there,
+and in cover colours its cover stays a small picture: the time is at the panel's
+left end, and a cover can be white.
 
 **What moves in the player is drawn once.** Working out the wave's curves again for
 every frame took up to 12 % of a processor core. So the seek bar draws the whole line, and a song that
@@ -198,7 +201,8 @@ transform when the gradient changes.
 accent, ambient toggle, sort orders, how big the tiles on the artist and album
 walls are (`artistTileSize`, `albumTileSize`), whether the album page shows
 artwork on its rows (`albumArtwork`), the player's layout, seek bar and colours
-(`playerLayout`, `playerSeekBar`, `playerCoverColours`) and column widths go to `settings.json`;
+(`playerLayout`, `playerArc`, `playerArcAmount`, `playerCompact`, `playerSeekBar`,
+`playerCoverColours`) and column widths go to `settings.json`;
 the last section,
 the current settings tab, window size and workspace layout go to
 `session.json`. Both under `gui.nocturne`, apart from the backend's own keys.

@@ -99,13 +99,46 @@ SettingsPane {
             objectName: "playerLayoutSetting"
             width: parent.width
             label: "Layout"
-            info: "How far the seek bar curves over the buttons. Compact puts everything in one low row."
-            keywords: "player panel bar seek arc curve straight compact small size"
+            info: "Deck has the seek bar over the buttons. Edge has it along the top of the panel, from side to side. Inline has it in one row with everything else."
+            keywords: "player panel bar seek"
             segmented: true
-            controlWidth: 320
             options: Appearance.playerLayoutLabels
             currentIndex: Appearance.playerLayoutKeys.indexOf(Appearance.playerLayout)
             onSelected: index => Appearance.playerLayout = Appearance.playerLayoutKeys[index]
+        }
+        ToggleSwitch {
+            objectName: "playerArcSetting"
+            width: parent.width
+            available: Appearance.playerLayout === "deck"
+            label: "Arc"
+            info: "Curve the seek bar over the buttons."
+            keywords: "player panel seek bar curve straight"
+            checked: Appearance.playerArc
+            onToggled: value => Appearance.playerArc = value
+        }
+        SliderSetting {
+            objectName: "playerArcAmountSetting"
+            width: parent.width
+            available: Appearance.playerLayout === "deck" && Appearance.playerArc
+            label: "Arc size"
+            info: "How far the seek bar curves. Hold Ctrl to stop anywhere between the five steps."
+            keywords: "player panel seek bar curve amount height"
+            minimum: Appearance.playerArcStops[0]
+            maximum: Appearance.playerArcStops[4]
+            step: Appearance.playerArcStops[1] - Appearance.playerArcStops[0]
+            fineStep: 0.1
+            suffix: "%"
+            value: Appearance.playerArcAmount
+            onCommitted: value => Appearance.playerArcAmount = value
+        }
+        ToggleSwitch {
+            objectName: "playerCompactSetting"
+            width: parent.width
+            label: "Compact"
+            info: "A lower player with smaller buttons, in any layout."
+            keywords: "player panel bar small size height"
+            checked: Appearance.playerCompact
+            onToggled: value => Appearance.playerCompact = value
         }
         ChoiceSetting {
             objectName: "playerSeekBarSetting"

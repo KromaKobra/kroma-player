@@ -24,8 +24,8 @@ S.Part {
     signal backingGenerateRequested()
 
     property string layout: Appearance.playerLayout
-    readonly property bool compact: layout === "compact"
-    readonly property var spot: PlayerLayout.place(layout, width, _rise, spilled)
+    property bool compact: Appearance.playerCompact
+    readonly property var spot: PlayerLayout.place(layout, compact, width, _arc, spilled)
 
     // In the colours of the cover, which then fills the left end of the panel too.
     readonly property bool coloured: Appearance.playerIsColoured
@@ -33,29 +33,12 @@ S.Part {
 
     implicitHeight: spot.height
 
-    // The arc moves to its new height. To and from Compact the panel changes at
-    // once, so the pages above it are laid out one time and not on every frame.
-    property real _rise: 0
-    property string _before
-    onLayoutChanged: _followLayout()
-    Component.onCompleted: _followLayout()
-    function _followLayout() {
-        const moves = _before !== "" && _before !== "compact" && layout !== "compact"
-        _before = layout
-        arcMotion.stop()
-        if (moves) {
-            arcMotion.to = PlayerLayout.RISE[layout]
-            arcMotion.start()
-        } else {
-            _rise = PlayerLayout.RISE[layout]
-        }
-    }
-    NumberAnimation {
-        id: arcMotion
-        target: root
-        property: "_rise"
-        duration: theme.motion.durationLayout
-        easing.type: theme.motion.easing
+    // The arc moves to its new height. The panel itself changes at once, so the pages
+    // above it are laid out one time and not on every frame.
+    property real _arc: Appearance.playerArc ? Appearance.playerArcAmount / 100 : 0
+    Behavior on _arc {
+        enabled: root.layout === "deck"
+        NumberAnimation { duration: theme.motion.durationLayout; easing.type: theme.motion.easing }
     }
 
     // A drag on the seek bar belongs to the song it began in. A song that starts over
@@ -176,7 +159,8 @@ S.Part {
                 objectName: "playerArtist"
                 width: parent.width
                 text: playerVM.has_current_track ? playerVM.current_track_artist : ""
-                visible: text !== "" && !(root.compact && activityVM.privateSession)
+                // A lower box has room for two lines.
+                visible: text !== "" && !(root.spot.text[3] < 50 && activityVM.privateSession)
                 elide: Text.ElideRight
                 textStyle: "caption"
             }
@@ -203,7 +187,8 @@ S.Part {
         width: root.spot.seek.x1 - root.spot.seek.x0
         rise: root.spot.seek.rise
         amp: root.spot.seek.amp
-        centred: root.spot.seek.centred
+        hang: root.spot.seek.hang
+        walled: root.layout === "edge"
         look: Appearance.playerSeekBar
         playing: playerVM.is_playing
         levels: loudnessVM.levels

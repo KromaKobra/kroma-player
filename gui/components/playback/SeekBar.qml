@@ -22,7 +22,8 @@ Item {
 
     property real rise: 0               // how far the middle is above the ends
     property real amp: 21               // how tall a bar may be
-    property bool centred: false        // bars stand on the line, or have it through their middle
+    property real hang: 0               // how much of a bar is below the line: 0 stands on it, 1 hangs from it
+    property bool walled: false         // the line runs into the window's sides, and the handle stays inside
     // "wave" drifts while `playing`. "bars" show `levels`, how loud the song is
     // along its length, from 0 to 1. Without any it is "straight".
     property string look: "straight"
@@ -77,7 +78,7 @@ Item {
     // The bars, which grow out of the line when the song's loudness arrives.
     readonly property bool barred: look === "bars" && levels.length > 0
     property real growth: 0
-    readonly property var bars: barred ? SeekLine.bars(line, levels, 5, amp * growth, centred) : []
+    readonly property var bars: barred ? SeekLine.bars(line, levels, 5, amp * growth, hang) : []
     readonly property int _playedBars: Math.round(shownFraction * bars.length)
     NumberAnimation {
         id: grow
@@ -149,8 +150,9 @@ Item {
     // a row of strips, each too like the next to tell apart.
     readonly property int _pieces: 16
     readonly property real _piece: line.length / _pieces
-    function _colorAt(s: real): color {
-        return Qt.tint(theme.palette.accent, theme.alpha(theme.palette.accent2, s / line.length))
+    // At a part of the line, 0 to 1.
+    function _colorAt(part: real): color {
+        return Qt.tint(theme.palette.accent, theme.alpha(theme.palette.accent2, Math.min(1, part)))
     }
 
     // The wave rises from the line over its first 16 px and returns to it over its
@@ -208,7 +210,7 @@ Item {
                         visible: root._edge(start) < handle.spot.x
 
                         Stroke {
-                            color: root._colorAt(piece.start + root._piece / 2)
+                            color: root._colorAt((piece.index + 0.5) / root._pieces)
                             thickness: root.barred ? 3 : 3.5
                             path: !piece.visible ? "" : root.barred ? SeekLine.marks(piece.own)
                                 : !root._wavy ? root._whole : SeekLine.path(root.line, piece.start - SeekLine.WAVE - 8, piece.start + root._piece + 8,
@@ -232,7 +234,7 @@ Item {
                 property real stop
                 visible: root._wavy
                 Stroke {
-                    color: root._colorAt((end.start + end.stop) / 2)
+                    color: root._colorAt((end.start + end.stop) / 2 / root.line.length)
                     thickness: 3.5
                     path: root._wavy ? SeekLine.path(root.line, end.start, end.stop, root.outAt, 4.8) : ""
                 }
@@ -263,7 +265,7 @@ Item {
         visible: root.usable && !root.barred
         width: 15
         height: 15
-        x: spot.x - width / 2
+        x: root.walled ? Math.max(0, Math.min(root.width - width, spot.x - width / 2)) : spot.x - width / 2
         y: root.lineY + spot.y - height / 2
         scale: root.dragging ? 1.25 : root.hot ? 1.12 : 1
         Behavior on scale { NumberAnimation { duration: theme.motion.durationFast; easing.type: theme.motion.easing } }
@@ -271,17 +273,18 @@ Item {
 
     // In bars, a mark across them.
     Rectangle {
+        id: mark
         objectName: "seekMark"
-        readonly property real reach: root.centred ? height / 2 : height - 2    // above the line
+        readonly property real reach: 2 + (height - 4) * (1 - root.hang)    // above the line
         visible: root.usable && root.barred
         width: root.hot ? 3 : 2
-        height: root.amp + (root.centred ? 3 : 5)
+        height: root.amp + (root.hang === 0.5 ? 3 : 5)
         radius: width / 2
         color: root.theme.palette.text
         x: handle.spot.x - width / 2
         y: root.lineY + handle.spot.y - reach
         transform: Rotation {
-            origin { x: root.hot ? 1.5 : 1; y: root.centred ? root.amp / 2 + 1.5 : root.amp + 3 }
+            origin { x: root.hot ? 1.5 : 1; y: mark.reach }
             angle: Math.atan2(handle.spot.nx, -handle.spot.ny) * 180 / Math.PI
         }
     }
@@ -290,7 +293,7 @@ Item {
     Item {
         readonly property var spot: root.line.at((root.dragging ? root.dragFraction : mouse.part) * root.line.length)
         x: spot.x
-        y: root.lineY + spot.y - (root.barred ? mouse.above : 8)
+        y: root.lineY + spot.y - (root.barred ? Math.max(8, mouse.above) : 8)
 
         S.ToolTip {
             objectName: "seekTip"
@@ -304,8 +307,8 @@ Item {
     MouseArea {
         id: mouse
         // Only a band along the line, which is what the mask below leaves of this.
-        readonly property real above: (root.centred ? root.amp / 2 : root.amp) + 4
-        readonly property real below: root.centred ? above : 8
+        readonly property real above: root.amp * (1 - root.hang) + 4
+        readonly property real below: root.hang > 0 ? root.amp * root.hang + 3 : 8
         property real part: 0
 
         function partAt(event) {

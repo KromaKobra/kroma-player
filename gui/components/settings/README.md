@@ -92,7 +92,7 @@ never the sections. See `results` in `SettingsPane.qml`.
 | `ToggleSwitch` | `checked` | `toggled(bool)` | Independent on/off choice; `trailing: true` puts the switch at the far edge, for dialogs |
 | `ChoiceSetting` | `options`, `currentIndex` | `selected(index)` | Dropdown; `segmented: true` for a few short choices |
 | `NumberSetting` | `value`, `minimum`, `maximum`, `step`, `decimals`, `suffix` | `committed(value)` | Exact typed values with increment/decrement buttons |
-| `SliderSetting` | Same numeric properties | `committed(value)` | Continuous adjustment, with the value beside it |
+| `SliderSetting` | Same numeric properties, `fineStep` | `committed(value)` | Continuous adjustment, with the value beside it. With a `fineStep` it stays on its steps until Ctrl is held |
 | `TextSetting` | `text`, `placeholder` | `edited(text)` | Free text; emitted only for user edits |
 | `PathSetting` | `path`, `placeholder`, `actionText`, `secondaryText` | `requested()`, `secondaryRequested()` | Selectable read-only path with picker/open/clear actions |
 | `SettingButton` | `text`, `enabled` | `clicked()` | Keyboard-accessible settings actions |

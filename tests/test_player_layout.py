@@ -11,13 +11,19 @@ import pytest
 
 import js_library
 
-LAYOUTS = ("none", "half", "full", "compact")
-ARCS = {"none": 0, "half": 21, "full": 42}
+LAYOUTS = ("deck", "edge", "inline")
+# Each in both sizes.
+FORMS = [(layout, compact) for layout in LAYOUTS for compact in (False, True)]
+HEIGHTS = {("deck", False): 104, ("deck", True): 72, ("edge", False): 84, ("edge", True): 58,
+           ("inline", False): 76, ("inline", True): 54}
+ARCS = (0, 0.2, 0.6, 1)
+RISES = (0, 21, 42)
 WIDTHS = range(940, 3841, 10)
 # A panel's own window can be this narrow, and may have a player too.
 NARROW = range(320, 940, 2)
 EVERYTHING = {"cover", "text", "shuffle", "previous", "play", "next", "repeat",
               "elapsed", "length", "heart", "backing", "mute", "volume"}
+TRANSPORT = ("shuffle", "previous", "play", "next", "repeat")
 
 
 @pytest.fixture(scope="module")
@@ -34,17 +40,20 @@ def js():
     return run
 
 
+def _places(js, widths, arc=0.6, spilled=False):
+    return {form: js("(form, widths, arc, spilled) => widths.map(w => PlayerLayout.place(...form, w, arc, spilled))",
+                     list(form), list(widths), arc, spilled) for form in FORMS}
+
+
 @pytest.fixture(scope="module")
 def places(js):
-    """What place() gives for each layout, at every width."""
-    return {layout: js("(layout, widths) => widths.map(w => PlayerLayout.place(layout, w))", layout, list(WIDTHS))
-            for layout in LAYOUTS}
+    """What place() gives for each layout and size, at every width."""
+    return _places(js, WIDTHS)
 
 
 @pytest.fixture(scope="module")
 def narrow(js):
-    return {layout: js("(layout, widths) => widths.map(w => PlayerLayout.place(layout, w))", layout, list(NARROW))
-            for layout in LAYOUTS}
+    return _places(js, NARROW)
 
 
 def boxes(place):
@@ -52,105 +61,125 @@ def boxes(place):
     return {name: box for name, box in place.items() if name not in ("height", "seek") and box[2]}
 
 
-def _in_one_row(place):
-    return place["height"] < 60
-
-
-def assert_clear(place, width):
+def assert_clear(place, width, layout):
     found = boxes(place)
     for name, (x, y, w, h) in found.items():
         assert 0 <= x and x + w <= width and 0 <= y and y + h <= place["height"], (width, name)
     for (one, (ax, ay, aw, ah)), (other, (bx, by, bw, bh)) in combinations(found.items(), 2):
         assert ax + aw <= bx or bx + bw <= ax or ay + ah <= by or by + bh <= ay, (width, one, other)
     seek = place["seek"]
-    if seek["beside"]:      # The handle is 15 px wide, and half of it is past the end.
-        room = [box for name, box in found.items() if name in ("elapsed", "length") or _in_one_row(place)]
+    if layout == "edge":        # The line is over everything, and its bars hang down from it.
+        assert (seek["x0"], seek["x1"]) == (0, width)
+        assert all(y >= seek["y"] + seek["amp"] + 3 for _, y, _, _ in found.values()), width
+    elif seek["beside"]:        # The handle is 15 px wide, and half of it is past the end.
+        room = [box for name, box in found.items() if name in ("elapsed", "length") or layout == "inline"]
         assert all(x + w <= seek["x0"] - 6 or x >= seek["x1"] + 6 for x, _, w, _ in room), width
-
 
 
 # ------------------------------------------------------------- the positions
 
 
-@pytest.mark.parametrize("layout", LAYOUTS)
-def test_nothing_overlaps_at_any_width(places, layout):
-    for width, place in zip(WIDTHS, places[layout]):
-        assert set(boxes(place)) == EVERYTHING
-        assert_clear(place, width)
+@pytest.mark.parametrize("form", FORMS)
+def test_nothing_overlaps_at_any_width(places, form):
+    for width, place in zip(WIDTHS, places[form]):
+        assert set(boxes(place)) == EVERYTHING, width
+        assert_clear(place, width, form[0])
 
 
-@pytest.mark.parametrize("layout", LAYOUTS)
-def test_a_narrow_window_keeps_what_matters_most(narrow, layout):
+@pytest.mark.parametrize("form", FORMS)
+def test_a_narrow_window_keeps_what_matters_most(narrow, form):
     before = set()
-    for width, place in zip(NARROW, narrow[layout]):
-        assert_clear(place, width)
+    for width, place in zip(NARROW, narrow[form]):
+        assert_clear(place, width, form[0])
         here = set(boxes(place))
         assert before <= here, f"{before - here} fits in a narrower window than {width}"
         assert not before or ("shuffle" in here) == ("repeat" in here)
         before = here
-        assert place["seek"]["x1"] - place["seek"]["x0"] >= 100, width
-        assert place["height"] == (54 if layout == "compact" else 104)
+        assert place["seek"]["x1"] - place["seek"]["x0"] >= (100 if width >= 352 or form != ("inline", False) else 68), width
         assert "text" not in here or place["text"][2] >= 88, width
-    assert {"cover", "previous", "play", "next"} <= set(boxes(narrow[layout][0]))
+    assert {"cover", "previous", "play", "next"} <= set(boxes(narrow[form][0]))
     assert before == EVERYTHING
 
 
 def test_the_place_for_the_name_is_known_without_room_for_it(js):
     """In cover colours the part to click ends there."""
-    for layout in LAYOUTS:
+    for form in FORMS:
         for spilled in (False, True):
-            x, _, w, _ = js("(...args) => PlayerLayout.place(...args).text", layout, 320, None, spilled)
-            assert w == 0 and 50 <= x <= 100
+            x, _, w, _ = js("(form, spilled) => PlayerLayout.place(...form, 320, 0.6, spilled).text", list(form), spilled)
+            assert w == 0 and 48 <= x <= 110
+
 
 def test_the_text_makes_room_for_a_cover_that_fades_out_under_it(js, places):
-    for layout in LAYOUTS:
-        moved = 12 if layout == "compact" else 22
-        found = js("(layout, widths) => widths.map(w => PlayerLayout.place(layout, w, undefined, true))",
-                   layout, list(WIDTHS))
-        for plain, spilled in zip(places[layout], found):
+    for form, found in _places(js, WIDTHS, spilled=True).items():
+        for plain, spilled in zip(places[form], found):
             x, y, w, h = plain["text"]
-            assert spilled == plain | {"text": [x + moved, y, w - moved, h]}
+            moved = spilled["text"][0] - x
+            assert 10 <= moved <= 24 and spilled == plain | {"text": [x + moved, y, w - moved, h]}
+            # It has faded to a quarter by here: see PlayerBackdrop.qml.
+            assert x + moved >= plain["height"] * 1.08
 
 
-def test_the_heights(places):
-    assert {layout: places[layout][0]["height"] for layout in LAYOUTS} \
-        == {"none": 104, "half": 104, "full": 104, "compact": 54}
-
-
-@pytest.mark.parametrize("layout", ARCS)
-def test_the_line_clears_the_buttons(js, places, narrow, layout):
-    """The line runs over them. 8 px is what the pointer may be off by below it."""
-    for width, place in [*zip(WIDTHS, places[layout]), *zip(NARROW, narrow[layout])]:
-        seek = place["seek"]
-        assert seek["rise"] == ARCS[layout] if width >= 940 else 0 <= seek["rise"] <= ARCS[layout]
-        buttons = [box for name, box in boxes(place).items()
-                   if name in ("shuffle", "previous", "play", "next", "repeat")]
-        points = [[x + part * w, y] for x, y, w, h in buttons for part in (0, 0.5, 1)]
-        gaps = js("""(seek, points) => { const line = SeekLine.make(seek.x1 - seek.x0, seek.rise)
-            return points.map(([x, y]) => -line.away(x - seek.x0, y - seek.y)) }""", seek, points)
-        assert min(gaps) >= 8, width
-
-
-def test_the_compact_line_is_long_enough_to_use(places):
-    for place in places["compact"]:
-        assert place["seek"]["x1"] - place["seek"]["x0"] >= 200
-        assert place["seek"]["centred"] and place["seek"]["rise"] == 0
-
-
-def test_a_bar_stays_in_the_panel(places, narrow):
+def test_the_heights(places, narrow):
+    """Whatever the width, so nothing above the panel moves while a window is made wider."""
+    for form in FORMS:
+        assert {place["height"] for place in places[form] + narrow[form]} == {HEIGHTS[form]}
     for layout in LAYOUTS:
-        for place in places[layout] + narrow[layout]:
+        assert HEIGHTS[layout, True] < HEIGHTS[layout, False] <= HEIGHTS["deck", False]
+
+
+@pytest.mark.parametrize("arc", ARCS)
+@pytest.mark.parametrize("compact", [False, True])
+def test_the_arc_clears_the_buttons(js, compact, arc):
+    """The line runs over them. 8 px is what the pointer may be off by below it."""
+    for widths in (WIDTHS, NARROW):
+        for width, place in zip(widths, _places(js, widths, arc)["deck", compact]):
             seek = place["seek"]
-            if seek["centred"]:
-                assert 0 <= seek["y"] - seek["amp"] / 2 and seek["y"] + seek["amp"] / 2 <= place["height"]
-            else:
-                assert 0 <= seek["y"] - seek["rise"] - seek["amp"]
+            assert_clear(place, width, "deck")
+            assert (seek["rise"] > 0) == (arc > 0)
+            assert 0 <= seek["y"] - seek["rise"] - seek["amp"], "a bar stays in the panel"
+            points = [[x + part * w, y] for x, y, w, h in map(boxes(place).get, set(TRANSPORT) & set(boxes(place)))
+                      for part in (0, 0.5, 1)]
+            gaps = js("""(seek, points) => { const line = SeekLine.make(seek.x1 - seek.x0, seek.rise)
+                return points.map(([x, y]) => -line.away(x - seek.x0, y - seek.y)) }""", seek, points)
+            assert min(gaps) >= 8, width
+
+
+def test_the_arc_is_as_high_as_it_is_set(js):
+    """And nothing but the ends of the line moves with it, or the buttons would wander during a drag."""
+    for compact, most in ((False, 42), (True, 25)):
+        flat, *arcs = (js("(compact, arc) => PlayerLayout.place('deck', compact, 1280, arc)", compact, arc) for arc in ARCS)
+        for arc, place in zip(ARCS[1:], arcs):
+            assert place["seek"]["rise"] == pytest.approx(most * arc)
+            assert place["seek"]["y"] - place["seek"]["rise"] == pytest.approx(flat["seek"]["y"])
+            still = set(place) - {"seek", "elapsed", "length"}
+            assert all(place[name] == flat[name] for name in still)
+
+
+def test_only_deck_has_an_arc(js):
+    for form in FORMS[2:]:
+        flat, arched = (js("(form, arc) => PlayerLayout.place(...form, 1280, arc)", list(form), arc) for arc in (0, 1))
+        assert flat == arched and flat["seek"]["rise"] == 0
+
+
+def test_the_inline_line_is_long_enough_to_use(places):
+    for compact in (False, True):
+        for place in places["inline", compact]:
+            assert place["seek"]["x1"] - place["seek"]["x0"] >= 200
+
+
+def test_bars_stand_on_the_line_or_hang_from_it_or_have_it_through_their_middle(places, narrow):
+    for form in FORMS:
+        for place in places[form] + narrow[form]:
+            seek = place["seek"]
+            assert seek["hang"] == {"deck": 0, "edge": 1, "inline": 0.5}[form[0]]
+            assert 0 <= seek["y"] - seek["rise"] - seek["amp"] * (1 - seek["hang"])
+            assert seek["y"] + seek["amp"] * seek["hang"] <= place["height"]
 
 
 # ------------------------------------------------------------------ the line
 
 
-@pytest.mark.parametrize("rise", ARCS.values())
+@pytest.mark.parametrize("rise", RISES)
 def test_the_line_goes_through_its_ends_and_middle(js, rise):
     ends = js("""rise => { const line = SeekLine.make(700, rise)
         return [0, line.length / 2, line.length].map(s => line.at(s)) }""", rise)
@@ -161,7 +190,7 @@ def test_the_line_goes_through_its_ends_and_middle(js, rise):
     assert ends[0]["nx"] <= 0 <= ends[2]["nx"], "at the ends it leans outward"
 
 
-@pytest.mark.parametrize("rise", ARCS.values())
+@pytest.mark.parametrize("rise", RISES)
 def test_nearest_undoes_at(js, rise):
     """Also from beside the line, which is where a pointer is."""
     parts = [i / 10 for i in range(11)]
@@ -174,7 +203,7 @@ def test_nearest_undoes_at(js, rise):
         assert [away for _, away in found] == pytest.approx([off] * 11, abs=0.001)
 
 
-@pytest.mark.parametrize("rise", ARCS.values())
+@pytest.mark.parametrize("rise", RISES)
 def test_a_drag_that_leaves_the_line_goes_on_by_where_it_is_across(js, rise):
     """From the circle's middle, a pointer far below 80 % is at the end of the song."""
     for part in (0.05, 0.3, 0.8, 0.95):
@@ -186,7 +215,7 @@ def test_a_drag_that_leaves_the_line_goes_on_by_where_it_is_across(js, rise):
         assert found[400] == pytest.approx(part, abs=1e-6)
 
 
-@pytest.mark.parametrize("rise", ARCS.values())
+@pytest.mark.parametrize("rise", RISES)
 def test_beyond_the_ends_counts_as_the_ends(js, rise):
     assert js("""rise => { const line = SeekLine.make(700, rise)
         return [[-300, 10], [1100, -40], [-5, 200]].map(([x, y]) => line.nearest(x, y)) }""", rise) == [0, 1, 0]
@@ -194,13 +223,13 @@ def test_beyond_the_ends_counts_as_the_ends(js, rise):
 
 def test_a_line_with_no_width_yet_is_harmless(js):
     """The panel is made before it has a size."""
-    for rise in ARCS.values():
+    for rise in RISES:
         found = js("""rise => { const line = SeekLine.make(0, rise)
             return [line.length, line.at(0).x, line.at(0).y, line.nearest(3, 3)] }""", rise)
         assert found[0] >= 0 and None not in found
 
 
-@pytest.mark.parametrize("rise", ARCS.values())
+@pytest.mark.parametrize("rise", RISES)
 def test_what_is_drawn_follows_the_line(js, rise):
     """The drawing is made of curves, whose middles say how far from the circle they are."""
     path = js("""rise => { const line = SeekLine.make(700, rise)
@@ -233,7 +262,7 @@ WAVE = """(rise, reached, slide) => SeekLine.path(SeekLine.make(700, rise), 0, r
           s => SeekLine.wave(s, reached, slide), 4.8)"""
 
 
-@pytest.mark.parametrize("rise", ARCS.values())
+@pytest.mark.parametrize("rise", RISES)
 def test_the_wave_starts_and_ends_on_the_line(js, rise):
     for slide in (0, 7, 14, 21):
         found = away(js, rise, drawn(js(WAVE, rise, 420, slide)))
@@ -262,14 +291,14 @@ def test_a_wave_that_slides_is_the_same_wave(js):
 
 # ---------------------------------------------------------------- the bars
 
-BARS = """(rise, levels, amp, centred) => SeekLine.bars(SeekLine.make(700, rise), levels, 5, amp, centred)"""
+BARS = """(rise, levels, amp, hang) => SeekLine.bars(SeekLine.make(700, rise), levels, 5, amp, hang)"""
 WAVY = [abs(math.sin(i / 9)) for i in range(400)]
 
 
-@pytest.mark.parametrize("rise", ARCS.values())
+@pytest.mark.parametrize("rise", RISES)
 def test_bars_follow_the_line(js, rise):
     """Each stands on it and leans with it. Their round ends add 1.5 px at both sides."""
-    found = js(BARS, rise, WAVY, 21, False)
+    found = js(BARS, rise, WAVY, 21, 0)
     assert len(found) == pytest.approx(js("rise => SeekLine.make(700, rise).length", rise) / 5, abs=1)
     feet, tops = [bar[:2] for bar in found], [bar[2:] for bar in found]
     assert max(map(abs, away(js, rise, feet))) < 0.01
@@ -283,8 +312,14 @@ def test_bars_follow_the_line(js, rise):
 
 
 def test_bars_in_one_row_have_the_line_through_their_middle(js):
-    for x1, y1, x2, y2 in js(BARS, 0, WAVY, 32, True):
+    for x1, y1, x2, y2 in js(BARS, 0, WAVY, 32, 0.5):
         assert x1 == x2 and y1 == pytest.approx(-y2) and 0.5 <= y1 - y2 <= 29.01
+
+
+def test_bars_on_the_edge_hang_from_the_line(js):
+    """Over it is the page."""
+    for x1, y1, x2, y2 in js(BARS, 0, WAVY, 12, 1):
+        assert x1 == x2 and y2 == pytest.approx(0) and 0.5 <= y1 <= 9.01
 
 
 @pytest.mark.parametrize("width", [200, 700, 2600])
@@ -292,7 +327,7 @@ def test_a_bar_shows_the_loudest_moment_of_its_part(js, width):
     """Narrow or wide, one loud moment is on exactly the bars that cover it."""
     levels = [0.0] * 400
     levels[200] = 1.0
-    found = js("(width, levels) => SeekLine.bars(SeekLine.make(width, 0), levels, 5, 21, false)", width, levels)
+    found = js("(width, levels) => SeekLine.bars(SeekLine.make(width, 0), levels, 5, 21, 0)", width, levels)
     tall = [i for i, bar in enumerate(found) if bar[1] - bar[3] > 10]
     assert tall and len(tall) <= max(1, len(found) / 400 + 1)
     assert all(abs(i / len(found) - 0.5) < 0.01 for i in tall)
@@ -300,4 +335,4 @@ def test_a_bar_shows_the_loudest_moment_of_its_part(js, width):
 
 def test_bars_that_are_still_growing_are_never_upside_down(js):
     for amp in (0, 1, 2.9, 3, 8):
-        assert all(y1 - y2 >= 0.5 for x1, y1, x2, y2 in js(BARS, 0, WAVY, amp, False))
+        assert all(y1 - y2 >= 0.5 for x1, y1, x2, y2 in js(BARS, 0, WAVY, amp, 0))
