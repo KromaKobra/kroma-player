@@ -1,6 +1,6 @@
 # Saving layouts and pop-out windows
 
-> **Historical.** Written when the interface was a replaceable package, compiled into one `.kpi` file with a `gui.json` manifest. All of that is gone: the QML in `gui/` ships as plain files ([ADR 0017](../architecture/decisions/0017-kroma-ships-one-interface.md)). What was built is described in the [workspace guide](shell/README.md).
+> **Historical.** Written when the interface was a replaceable package, compiled into one `.kpi` file with a `gui.json` manifest. All of that is gone: the QML in `gui/` ships as plain files ([ADR 0017](../architecture/decisions/0017-kroma-ships-one-interface.md)). What was built is described in the [workspace guide](shell/README.md). It has no main panel and no tabs, and the saved format is another one.
 
 Read this to make the arrangement survive a restart without breaking the
 package's persistence rules, and to turn on pop-out windows that look like

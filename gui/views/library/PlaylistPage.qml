@@ -7,7 +7,7 @@ import "../../components/tracks"
 // One playlist, in the order somebody chose. The same banner the artist and
 // album pages wear, over a list whose numbers are grab handles.
 //
-// The Playlists tab shows the one it has open in here, and a browse panel shows
+// The Playlists tab shows the one it has open in here, and an extra page shows
 // another. Which it is comes in as `tracks`.
 Item {
     id: root
@@ -62,7 +62,7 @@ Item {
         anchors.left: parent.left
         anchors.right: parent.right
         anchors.bottom: parent.bottom
-        sideMargin: root.docked ? theme.metrics.spacing : theme.metrics.spacingHuge
+        sideMargin: root.docked || hero.stacked ? theme.metrics.spacing : theme.metrics.spacingHuge
 
         mode: "playlist"
         playsAsCollection: true

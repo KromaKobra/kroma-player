@@ -2,9 +2,7 @@ import QtQuick
 import Quilt.Style as S
 import Quilt.Controls as C
 
-// One labelled row of the track editor whose input is a slider rather than a
-// text field. Same geometry as EditFieldRow — the same 116px label column — so
-// the two stack without the form looking assembled from parts.
+// A row of an editor whose input is a slider rather than a text field.
 //
 // The fill grows out of the *origin* rather than out of the left edge, because
 // the values this is built for are trims: zero is the middle and the interesting
@@ -16,12 +14,9 @@ import Quilt.Controls as C
 // changes. `edited` fires *throughout* a drag, not on release: the control it
 // exists for is audible while you move it, and a value that only arrived at the
 // end would make that a guess.
-Item {
+EditRow {
     id: root
-    readonly property S.ThemeInstance theme: S.ThemeScope.instance
 
-    property string label: ""
-    property string hint: ""
     property real value: 0
     property real minimum: -12
     property real maximum: 12
@@ -36,16 +31,12 @@ Item {
 
     signal edited(real value)
 
-    readonly property int labelWidth: 116
-
     // Kept for the handle's own styling only; the position comes from `value`.
     property bool dragging: false
     // Clamped on the way out rather than trusting the push. The view model does
     // clamp, but the fill is drawn as a fraction of the groove and a value from
     // outside the range would paint past the end of it.
     readonly property real shownValue: _clamp(value)
-
-    implicitHeight: Math.max(30, labels.implicitHeight)
 
     function _clamp(v) {
         return Math.min(root.maximum, Math.max(root.minimum, v))
@@ -90,134 +81,115 @@ Item {
         return (v > 0 ? "+" : "−") + body
     }
 
-    Column {
-        id: labels
-        anchors.left: parent.left
-        anchors.verticalCenter: parent.verticalCenter
-        width: root.labelWidth - theme.metrics.spacing
-        spacing: 2
-
-        C.Label {
-            width: parent.width
-            text: root.label
-            wrapMode: Text.WordWrap
-            textStyle: "caption"
-        }
-        C.Label {
-            width: parent.width
-            text: root.hint
-            visible: text !== ""
-            wrapMode: Text.WordWrap
-            textStyle: "hint"
-            lineHeight: 1.2
-        }
-    }
-
-    C.Label {
-        id: readout
-        anchors.right: parent.right
-        anchors.verticalCenter: parent.verticalCenter
-        width: root.readoutWidth
-        horizontalAlignment: Text.AlignRight
-        text: root._text(root.shownValue)
-        color: root.shownValue === root.origin ? theme.palette.textSecondary : theme.palette.text
-        textStyle: "small"
-        font.weight: Font.Medium
-    }
-
     Item {
-        id: track
-        anchors.left: parent.left
-        anchors.leftMargin: root.labelWidth
-        anchors.right: readout.left
-        anchors.rightMargin: theme.metrics.spacing
-        anchors.verticalCenter: parent.verticalCenter
-        height: root.implicitHeight
+        width: parent.width
+        height: 30
 
-        readonly property real originFraction: root._fractionOf(root.origin)
-        readonly property real valueFraction: root._fractionOf(root.shownValue)
-
-        Rectangle {
-            id: groove
-            anchors.left: parent.left
+        C.Label {
+            id: readout
             anchors.right: parent.right
             anchors.verticalCenter: parent.verticalCenter
-            height: mouse.containsMouse || root.dragging ? 6 : 4
-            radius: height / 2
-            color: theme.palette.controlFill
+            width: root.readoutWidth
+            horizontalAlignment: Text.AlignRight
+            text: root._text(root.shownValue)
+            color: root.shownValue === root.origin ? theme.palette.textSecondary : theme.palette.text
+            textStyle: "small"
+            font.weight: Font.Medium
+        }
 
-            Behavior on height {
-                NumberAnimation { duration: theme.motion.durationFast; easing.type: theme.motion.easing }
-            }
+        Item {
+            id: track
+            anchors.left: parent.left
+            anchors.right: readout.left
+            anchors.rightMargin: theme.metrics.spacing
+            anchors.verticalCenter: parent.verticalCenter
+            height: parent.height
 
-            // The origin tick, so centre is findable without watching the number.
+            readonly property real originFraction: root._fractionOf(root.origin)
+            readonly property real valueFraction: root._fractionOf(root.shownValue)
+
             Rectangle {
-                x: parent.width * track.originFraction - width / 2
+                id: groove
+                anchors.left: parent.left
+                anchors.right: parent.right
                 anchors.verticalCenter: parent.verticalCenter
-                width: 2
-                height: 10
-                radius: 1
-                // Faint: a mark on the groove, not a value.
-                color: theme.alpha(theme.palette.text, 0.22)
-            }
-
-            Rectangle {
-                anchors.top: parent.top
-                anchors.bottom: parent.bottom
-                x: parent.width * Math.min(track.originFraction, track.valueFraction)
-                width: parent.width * Math.abs(track.valueFraction - track.originFraction)
+                height: mouse.containsMouse || root.dragging ? 6 : 4
                 radius: height / 2
-                gradient: Gradient {
-                    orientation: Gradient.Horizontal
-                    GradientStop { position: 0.0; color: theme.palette.accent }
-                    GradientStop { position: 1.0; color: theme.palette.accent2 }
+                color: theme.palette.controlFill
+
+                Behavior on height {
+                    NumberAnimation { duration: theme.motion.durationFast; easing.type: theme.motion.easing }
+                }
+
+                // The origin tick, so centre is findable without watching the number.
+                Rectangle {
+                    x: parent.width * track.originFraction - width / 2
+                    anchors.verticalCenter: parent.verticalCenter
+                    width: 2
+                    height: 10
+                    radius: 1
+                    // Faint: a mark on the groove, not a value.
+                    color: theme.alpha(theme.palette.text, 0.22)
+                }
+
+                Rectangle {
+                    anchors.top: parent.top
+                    anchors.bottom: parent.bottom
+                    x: parent.width * Math.min(track.originFraction, track.valueFraction)
+                    width: parent.width * Math.abs(track.valueFraction - track.originFraction)
+                    radius: height / 2
+                    gradient: Gradient {
+                        orientation: Gradient.Horizontal
+                        GradientStop { position: 0.0; color: theme.palette.accent }
+                        GradientStop { position: 1.0; color: theme.palette.accent2 }
+                    }
                 }
             }
-        }
 
-        Rectangle {
-            id: handle
-            width: root.dragging ? 14 : 12
-            height: width
-            radius: width / 2
-            color: theme.palette.text
-            anchors.verticalCenter: groove.verticalCenter
-            x: groove.width * track.valueFraction - width / 2
-            opacity: mouse.containsMouse || root.dragging ? 1 : 0.55
-            scale: root.dragging ? 1.12 : 1.0
+            Rectangle {
+                id: handle
+                width: root.dragging ? 14 : 12
+                height: width
+                radius: width / 2
+                color: theme.palette.text
+                anchors.verticalCenter: groove.verticalCenter
+                x: groove.width * track.valueFraction - width / 2
+                opacity: mouse.containsMouse || root.dragging ? 1 : 0.55
+                scale: root.dragging ? 1.12 : 1.0
 
-            Behavior on opacity { NumberAnimation { duration: theme.motion.durationFast } }
-            Behavior on scale { NumberAnimation { duration: theme.motion.durationFast; easing.type: theme.motion.easing } }
-            Behavior on width { NumberAnimation { duration: theme.motion.durationFast } }
-        }
-
-        MouseArea {
-            id: mouse
-            anchors.fill: parent
-            hoverEnabled: true
-            cursorShape: Qt.PointingHandCursor
-            preventStealing: true
-
-            onPressed: function (event) {
-                root.dragging = true
-                root._commit(root._valueAt(event.x))
+                Behavior on opacity { NumberAnimation { duration: theme.motion.durationFast } }
+                Behavior on scale { NumberAnimation { duration: theme.motion.durationFast; easing.type: theme.motion.easing } }
+                Behavior on width { NumberAnimation { duration: theme.motion.durationFast } }
             }
-            onPositionChanged: function (event) {
-                if (root.dragging)
+
+            MouseArea {
+                id: mouse
+                anchors.fill: parent
+                hoverEnabled: true
+                cursorShape: Qt.PointingHandCursor
+                preventStealing: true
+
+                onPressed: function (event) {
+                    root.dragging = true
                     root._commit(root._valueAt(event.x))
-            }
-            onReleased: root.dragging = false
-            onCanceled: root.dragging = false
-            // Back to the origin. The fastest way to answer "was that actually
-            // better?", which is the question anyone setting a level by ear is
-            // asking every few seconds.
-            onDoubleClicked: {
-                root.dragging = false
-                root._commit(root.origin)
-            }
-            onWheel: function (event) {
-                var delta = event.angleDelta.y > 0 ? root.step : -root.step
-                root._commit(root._clamp(root._snap(root.value + delta)))
+                }
+                onPositionChanged: function (event) {
+                    if (root.dragging)
+                        root._commit(root._valueAt(event.x))
+                }
+                onReleased: root.dragging = false
+                onCanceled: root.dragging = false
+                // Back to the origin. The fastest way to answer "was that actually
+                // better?", which is the question anyone setting a level by ear is
+                // asking every few seconds.
+                onDoubleClicked: {
+                    root.dragging = false
+                    root._commit(root.origin)
+                }
+                onWheel: function (event) {
+                    var delta = event.angleDelta.y > 0 ? root.step : -root.step
+                    root._commit(root._clamp(root._snap(root.value + delta)))
+                }
             }
         }
     }

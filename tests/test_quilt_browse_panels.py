@@ -1,9 +1,9 @@
 """Several artists, albums and playlists on screen at once.
 
-Each browse panel keeps a route, a selection and a scroll position of its own,
-over one library that all of them and Main share. What matters is that they stay
-apart while browsing, stay together when the library changes, come back after a
-restart, and leave nothing behind when closed.
+There is one page for each kind of record, and an extra one for every further record
+on screen. Each has a selection and a scroll position of its own, over one library.
+What matters is that they stay apart while browsing, stay together when the library
+changes, come back after a restart, and leave nothing behind when closed.
 """
 import gc
 import json
@@ -22,7 +22,8 @@ from app.library.track_query import TrackQuery
 from app.models.track import Album, Artist, Track
 from app.viewmodels.library_types import LIBRARY_TYPES
 from nocturne_shell import wait
-from test_quilt_music_panels import Shell, below, row, settle
+from test_quilt_music_panels import Shell, below, columns, row, settle
+from test_quilt_navigation import js
 from test_quilt_shell import WORKSPACE, compiled  # noqa: F401
 from test_tile_size import backend  # noqa: F401
 
@@ -33,23 +34,29 @@ ROW = 56
 QML_TYPES = (TrackQuery, *LIBRARY_TYPES, ScrollGestureController, WheelForwarder)
 
 
-def js(value):
-    return value.toVariant() if hasattr(value, "toVariant") else value
-
-
 class Browse(Shell):
-    """The shell, and its browse panels by number."""
+    """The shell, and its extra pages. Those are what `panel` means in this file."""
+
+    def beside(self, *records, page="home"):
+        """Puts these records on extra pages to the right of a page."""
+        copies = [dict(id=f"browse-{number + 1}", kind=kind, entity=entity, scroll=0, selected=[])
+                  for number, (kind, entity) in enumerate(records)]
+        self.put_up(columns((page,), *[(one["id"],) for one in copies], copies=copies))
+        found = self.shown()
+        assert [(one.property("kind"), one.property("entity")) for one in found] == list(records)
+        return found
 
     def open(self, kind, entity):
-        made = self.dock.browse(kind, entity)
+        """Opens one more, as the menu of a record does."""
+        self.engine.singletonInstance("App", "BrowsePanels").open(kind, entity)
         settle()
-        return made
 
     def shown(self):
-        return [p for p in js(self.dock.property("browsers")) if p.property("isOpen")]
+        """The extra pages on screen, from the left."""
+        return [one for one in map(self.dock.browserAt, self.pages) if one is not None]
 
-    def ids(self):
-        return [p.property("panelId") for p in self.shown()]
+    def name(self, panel):
+        return panel.property("key")
 
     def table(self, panel):
         # Resolve the page's own table without wrapping every visual delegate.
@@ -89,10 +96,9 @@ class Browse(Shell):
         found, = [i for i in panel.findChildren(QQuickItem, name) if i.isVisible()]
         return found
 
-    def choose(self, panel, name):
-        """A row of the page's own menu."""
-        entry, = [i for i in self.window.findChildren(QQuickItem, name)
-                  if i.isEnabled() and i.window() is self.window and i.isVisible()]
+    def choose(self, name):
+        """A row of the open menu."""
+        entry, = [i for i in self.window.findChildren(QQuickItem, name) if i.isVisible()]
         self.press(entry)
 
     def key(self, *args):
@@ -144,8 +150,7 @@ def shell(library, compiled):  # noqa: F811
 
 
 def test_two_artists_side_by_side_keep_to_themselves(shell):
-    one, two = shell.open("artist", 1), shell.open("artist", 2)
-    assert shell.ids() == ["browse-1", "browse-2"]
+    one, two = shell.beside(("artist", 1), ("artist", 2))
     assert [p.property("title") for p in (one, two)] == ["Artist 0", "Artist 1"]
     assert one.isVisible() and two.isVisible()
     assert not set(shell.tracks(one)) & set(shell.tracks(two))
@@ -156,34 +161,40 @@ def test_two_artists_side_by_side_keep_to_themselves(shell):
     shell.select(two, *second)
     assert (shell.scroll(one), shell.scroll(two)) == (300, 700)
     assert shell.selected(one) == [first] and shell.selected(two) == second
-    # Main goes about its own business.
+    # The panel beside them goes about its own business.
     shell.window.openArtist(3)
     settle()
-    assert shell.window.property("viewIndex") == 9
+    assert shell.pages[0] == "artist"
     assert [p.property("entity") for p in (one, two)] == [1, 2]
     # And closing one is nothing to the other.
-    shell.press(shell.button(one, "close-browse-1"))
-    assert shell.ids() == ["browse-2"]
+    shell.press(shell.item("close-" + shell.name(one)))
+    assert shell.pages == ["artist", shell.name(two)] and shell.shown() == [two]
     assert shell.scroll(two) == 700 and shell.selected(two) == second
     assert two.isVisible() and shell.tracks(two)
 
 
 def test_the_menus_open_them(shell):
-    shell.window.openArtist(1)
-    settle()
-    page = shell.item("artistView")
-    shell.press(next(i for i in below(page) if i.property("iconName") == "more"))
-    shell.choose(page, "openInNewPanel")
+    """The menu of a record opens that one, beside the page it was on."""
+    shell.show("artists")
+    first = next(i for i in below(shell.panel("artists")) if i.objectName() == "artistCell" and i.isVisible())
+    cell = first.mapToScene(first.boundingRect().center()).toPoint()
+    QTest.mouseClick(shell.window, Qt.RightButton, Qt.NoModifier, cell)
+    wait(200)
+    shell.choose("openInNewPanel")
+    assert shell.pages == ["artists", "artist"]
+    shown = shell.engine.rootContext().contextProperty("artistVM")
+    other = 1 if shown.artistId != 1 else 2
+    shell.open("artist", other)
     panel, = shell.shown()
-    assert panel.property("entity") == 1 and panel.property("kind") == "artist"
-    # Opening the full page leaves the preview in place.
-    shell.window.goLibrary(0)
-    settle()
+    assert shell.pages == ["artists", "artist", shell.name(panel)]
+    assert panel.property("entity") == other and panel.property("kind") == "artist"
+    # The page that can do more takes the place of the one it was asked from.
+    shell.close("artist")
     shell.press(next(i for i in below(panel) if i.property("implicitWidth") == 32 and i.property("iconName") == "more"))
-    shell.choose(panel, "openFullPage")
-    assert shell.window.property("viewIndex") == 9
-    assert shell.panel("artist").hasActiveFocus()
-    assert shell.shown() == [panel] and not shell.item("libraryTable").isVisible()
+    wait(200)
+    shell.choose("openFullPage")
+    assert shell.pages == ["artists", "artist"] and not shell.shown()
+    assert shown.artistId == other
 
 
 def test_entry_hides_without_a_dock(shell):
@@ -194,12 +205,11 @@ def test_entry_hides_without_a_dock(shell):
     singleton.setProperty("dock", None)
     assert not entry.isVisible()
     singleton.open("artist", 1)
-    assert not shell.shown()
+    assert shell.pages == ["home"]
 
 
 def test_an_album_leads_to_its_artists_and_back(shell):
-    panel = shell.open("album", 1)
-    table = shell.table(panel)
+    panel, = shell.beside(("album", 1))
     shell.scroll(panel, 400)
     shell.select(panel, shell.tracks(panel)[5])
     chosen = shell.selected(panel)
@@ -207,22 +217,19 @@ def test_an_album_leads_to_its_artists_and_back(shell):
     assert chips.isVisible() and chips.property("shown") == 1
     chips.artistOpened.emit(1)
     settle()
-    assert shell.dock.property("mainViewId") == "artist"
-    assert shell.panel("artist").property("title") == "Artist 0"
+    # A link is followed in the panel it is in, and Back there goes back.
+    assert shell.shown() == [panel] and shell.pages[0] == "home"
+    assert (panel.property("kind"), panel.property("entity"), panel.property("title")) == ("artist", 1, "Artist 0")
     shell.key(Qt.Key_Left, Qt.AltModifier)
-    assert shell.dock.property("mainViewId") == "home"
-    shell.key(Qt.Key_Right, Qt.AltModifier)
-    assert shell.dock.property("mainViewId") == "artist"
     assert (panel.property("kind"), panel.property("entity")) == ("album", 1)
-    assert shell.table(panel) is table
     assert shell.scroll(panel) == 400 and shell.selected(panel) == chosen
-    names = {i.objectName() for i in below(panel) if i.isVisible()}
-    assert not names & {"forward-browse-1", "back-browse-1", "heroBack"}
+    shell.key(Qt.Key_Right, Qt.AltModifier)
+    assert panel.property("kind") == "artist"
 
 
 def test_a_playlist_panel_reorders_the_playlist_everywhere(shell):
     shell.window.openPlaylist(1)
-    one, two = shell.open("playlist", 1), shell.open("playlist", 1)
+    one, two = shell.beside(("playlist", 1), ("playlist", 1))
     shell.scroll(two, 300)
     shell.table(one).property("listVM").moveRows([0], 3)
     settle()
@@ -242,7 +249,7 @@ def test_a_row_is_removed_from_the_list_it_is_in(shell, library):
     other = playlists.create_playlist("Other")
     playlists.add_tracks(other, [1, 2, 3])
     shell.window.openPlaylist(other)
-    panel = shell.open("playlist", 1)
+    panel, = shell.beside(("playlist", 1))
     shell.select(panel, 2)
     main = shell.engine.rootContext().contextProperty("playlistTracksVM")
     main.setSelectedMultiple([2])
@@ -261,80 +268,50 @@ def test_a_row_is_removed_from_the_list_it_is_in(shell, library):
 
 
 def test_keys_go_to_the_panel_that_was_pressed(shell):
-    one, two = shell.open("artist", 1), shell.open("artist", 2)
-    shell.window.openArtist(3)
-    shell.window.openArtist(4)
-    settle()
+    one, two = shell.beside(("artist", 1), ("artist", 2))
     for panel in (one, two):
         shell.select(panel, *shell.tracks(panel)[:2])
     shell.press(shell.rows(one), QPointF(200, 20))
-    assert one.property("hasKeys") and not two.property("hasKeys")
+    assert one.hasActiveFocus() and not two.hasActiveFocus()
     assert len(shell.selected(one)) == 1
     shell.key(Qt.Key_Escape)
     assert not shell.selected(one) and len(shell.selected(two)) == 2
-    # History follows Main even when local selection keys go to a panel.
-    shell.key(Qt.Key_Left, Qt.AltModifier)
-    assert shell.engine.rootContext().contextProperty("artistVM").artistId == 3
-    assert shell.content.hasActiveFocus() and not one.property("hasKeys")
-    shell.key(Qt.Key_Right, Qt.AltModifier)
-    assert shell.engine.rootContext().contextProperty("artistVM").artistId == 4
+    shell.press(shell.rows(two), QPointF(200, 20))
     shell.key(Qt.Key_Escape)
-    assert not shell.selected(two)
+    assert two.hasActiveFocus() and not shell.selected(two)
 
 
 def test_playback_keys_still_work_from_a_panel(shell):
     heard = []
     shell.player.volume_changed.connect(lambda *_: heard.append(round(shell.player.volume, 2)))
     shell.player.set_volume(0.5)
-    panel = shell.open("artist", 1)
-    assert panel.property("hasKeys")
+    panel, = shell.beside(("artist", 1))
+    shell.press(shell.rows(panel), QPointF(200, 20))
+    assert panel.hasActiveFocus()
     shell.key(Qt.Key_Up)
     assert shell.player.volume == pytest.approx(0.55)
     # Closing the panel with the keyboard must not leave it nowhere.
-    panel.close()
-    settle()
+    shell.close(shell.name(panel))
     shell.key(Qt.Key_Up)
     assert shell.player.volume == pytest.approx(0.6)
 
 
 def test_the_details_follow_the_list_in_use(shell):
-    shell.window.go(18)
-    one, two = shell.open("artist", 1), shell.open("artist", 2)
-    assert shell.panel("details").isVisible()
+    one, two = shell.beside(("artist", 1), ("artist", 2), page="details")
     shell.press(shell.rows(one), QPointF(200, 20))
     assert shell.sidebar.trackId == shell.selected(one)[0]
     shell.press(shell.rows(two), QPointF(200, 20))
     assert shell.sidebar.trackId == shell.selected(two)[0]
-    # Opening one, or closing the one in use, is not choosing a track.
-    two.close()
-    settle()
+    # Closing the one in use is not choosing a track.
+    shell.close(shell.name(two))
     assert len(shell.selected(one)) == 1 and shell.sidebar.trackId == -1
-
-
-def test_edits_are_made_in_the_one_editor(shell):
-    panel = shell.open("artist", 2)
-    shell.window.goLibrary(0)
-    shell.dock.choose("home")
-    shell.press(shell.button(panel, "heroPlay"), None)
-    page = next(i for i in below(panel) if i.property("docked") and i.property("artistId") == 2)
-    page.editArtistRequested.emit(2)
-    settle()
-    assert shell.window.property("viewIndex") == 10
-    assert shell.content.hasActiveFocus()
-    editor = shell.engine.rootContext().contextProperty("artistVM")
-    editor.name = "Half typed"
-    # Unsaved work is asked about, and not thrown away by a panel.
-    shell.window.editArtist(1)
-    settle()
-    assert editor.artistId == 2 and editor.name == "Half typed"
-    assert shell.window.findChild(QObject, "replaceEditorDialog").property("visible")
 
 
 # --------------------------------------------------------------- shared library
 
 
 def test_changes_reach_every_panel_without_moving_it(shell, library):
-    one, two = shell.open("artist", 1), shell.open("artist", 2)
+    one, two = shell.beside(("artist", 1), ("artist", 2))
     shell.scroll(one, 300)
     shell.scroll(two, 500)
     chosen = shell.tracks(two)[3]
@@ -357,7 +334,7 @@ def test_changes_reach_every_panel_without_moving_it(shell, library):
 
 
 def test_columns_are_one_choice_at_two_widths(shell):
-    one, two = shell.open("artist", 1), shell.open("artist", 2)
+    one, two = shell.beside(("artist", 1), ("artist", 2))
     layouts = [shell.table(p).property("columnLayout") for p in (one, two)]
     main = QQmlExpression(shell.engine.contextForObject(shell.content), shell.content,
                           "columnLayouts.library").evaluate()[0]
@@ -374,85 +351,77 @@ def test_columns_are_one_choice_at_two_widths(shell):
 
 
 def test_rapid_steps_end_where_they_were_sent(shell):
-    panel = shell.open("album", 1)
+    panel, = shell.beside(("album", 1))
+    at = shell.dock.panelOf(shell.name(panel))
     for number in range(1, 9):
         panel.browse("artist", number)
         panel.browse("album", number)
     for by in (-1, -1, -1, 1, -1):
-        shell.content.step(by)
+        shell.content.step(by, at)
     settle()
-    assert shell.dock.property("mainViewId") == "artist"
-    assert shell.engine.rootContext().contextProperty("artistVM").artistId == 7
-    assert (panel.property("kind"), panel.property("entity")) == ("album", 1)
+    assert shell.shown() == [panel]
+    assert (panel.property("kind"), panel.property("entity")) == ("artist", 7)
+    assert panel.property("title") == "Artist 6"
     assert len([i for i in below(panel) if i.property("keepPlace")]) == 1
 
 
 # ------------------------------------------------------------------ going missing
 
 
-def test_a_deleted_playlist_says_so_and_stays_gone(shell, library):
-    shell.window.openPlaylist(1)
-    panel, other = shell.open("playlist", 1), shell.open("artist", 1)
-    library.get_service("playlist_service").delete_playlist(1)
+def test_a_new_playlist_is_not_the_one_that_was_deleted(shell, library):
+    """An id can be given out again, and Back must not take it for the old one."""
+    playlists = library.get_service("playlist_service")
+    panel, other = shell.beside(("playlist", 1), ("artist", 1))
+    playlists.delete_playlist(1)
     settle()
-    missing = next(i for i in below(panel) if i.objectName() == "browseMissing")
-    assert missing.isVisible() and not panel.property("page")
-    assert shell.item("playlistsView").property("openId") == -1
+    assert shell.pages == ["home", "playlists", shell.name(other)]
     assert shell.tracks(other)
-    assert shell.saved()["panels"][0]["entity"] == 0
-    # An id can be given out again, and this panel was never showing that one.
-    again = library.get_service("playlist_service").create_playlist("Another")
+    playlists.create_playlist("Another")
+    shell.content.step(-1, shell.dock.panelOf("playlists"))
     settle()
-    assert missing.isVisible()
-    assert again >= 1
-    shell.press(next(i for i in below(missing) if i.property("text") == "Close panel"
-                     and i.property("primary") is not None))
-    assert shell.ids() == ["browse-2"]
-
-
-def test_main_history_leaves_a_deleted_preview_alone(shell, library):
-    panel = shell.open("playlist", 1)
-    panel.browse("artist", 1)
-    settle()
-    library.get_service("playlist_service").delete_playlist(1)
-    shell.content.step(-1)
-    settle()
-    assert not panel.property("exists")
-    shell.content.step(1)
-    settle()
-    assert not panel.property("exists") and shell.dock.property("mainViewId") == "artist"
+    assert shell.pages == ["home", "playlists", shell.name(other)]
+    assert shell.item("playlistsView").property("openId") == -1
 
 
 # -------------------------------------------------------------------- the layout
 
 
-def test_browse_close_and_undo(shell):
-    rail = shell.item("navRail")
-    one = shell.open("artist", 1)
-    assert rail.width() == 240 and one.isVisible()
-    shell.dock.closePanel("browse-1")
+def test_there_is_a_limit(shell, library):
+    """Eight extra pages. A ninth is refused, and nothing on screen changes."""
+    session = library.get_service("db_session")
+    many = [Artist(name=f"Many {number}") for number in range(10)]
+    session.add_all(many)
+    session.commit()
+    first, *others, last = [one.id for one in many]
+    copies = [dict(id=f"browse-{n + 1}", kind="artist", entity=one, scroll=0, selected=[])
+              for n, one in enumerate(others)]
+    state = columns(("artist",), *[(one["id"],) for one in copies], ("songs",), copies=copies,
+                    routes=dict(artist=dict(view=9, entityId=first)))
+    leaves = state["layout"]["main"]["row"]
+    for leaf in leaves:
+        leaf["size"] = 1 / 5
+    state["layout"]["main"] = dict(column=[dict(row=leaves[:5], size=.5), dict(row=leaves[5:], size=.5)])
+    shell.put_up(state)
+    before = shell.pages
+    assert len(shell.shown()) == 8 and before[-1] == "songs"
+    said = []
+    shell.content.navigationFailed.connect(said.append)
+    open_from_songs = QQmlExpression(shell.engine.contextForObject(shell.content), shell.content,
+                                     f'from("songs", () => openArtist({last}))')
+    open_from_songs.evaluate()
     settle()
-    shell.dock.undo()
+    assert shell.pages == before and said == ["Close a panel to make room for another"]
+    shell.close(before[1])
+    open_from_songs.evaluate()
     settle()
-    assert shell.shown()[0].property("entity") == 1
-    assert rail.width() == 240
-
-
-def test_there_is_a_limit(shell):
-    for _ in range(9):
-        shell.open("artist", 1)
-    assert len(shell.ids()) == 8
-    shell.shown()[0].close()
-    settle()
-    assert shell.open("artist", 2)
-    assert len(shell.ids()) == 8
+    assert len(shell.shown()) == 8 and shell.shown()[-1].property("entity") == last
 
 
 # ------------------------------------------------------------------ the session
 
 
 def test_two_artists_come_back_after_a_restart(shell, library, compiled):  # noqa: F811
-    one, two = shell.open("artist", 1), shell.open("artist", 2)
+    one, two = shell.beside(("artist", 1), ("artist", 2))
     one.browse("album", 1)
     settle()
     shell.scroll(one, 10 * ROW)
@@ -462,74 +431,30 @@ def test_two_artists_come_back_after_a_restart(shell, library, compiled):  # noq
     shell.select(two, *chosen[1])
     before = js(shell.dock.saveLayout())
     saved = shell.saved()
-    assert [(p["kind"], p["entity"], p["scroll"]) for p in saved["panels"]] == [
-        ("artist", 1, 10 * ROW), ("artist", 2, 450)]
-    assert "browse-1" in json.dumps(saved["layout"]["main"])
+    assert [(p["kind"], p["entity"], p["scroll"]) for p in saved["copies"]] == [
+        ("album", 1, 10 * ROW), ("artist", 2, 450)]
 
     again = shell.restart(library, compiled)
     assert js(again.dock.saveLayout()) == before
     first, second = again.shown()
-    assert [p.property("title") for p in (first, second)] == ["Artist 0", "Artist 1"]
+    assert first.property("kind") == "album" and second.property("title") == "Artist 1"
     assert (again.scroll(first), again.scroll(second)) == (10 * ROW, 450)
     assert (again.selected(first), again.selected(second)) == chosen
-    assert again.dock.property("mainViewId") == "album"
-    first.close()
-    settle()
-    assert again.scroll(second) == 450 and again.ids() == ["browse-2"]
-    assert again.open("artist", 3).property("panelId") == "browse-1"
+    again.close(again.name(first))
+    assert again.shown() == [second] and again.scroll(second) == 450
     again.window.close()
 
 
-def test_a_panel_behind_a_tab_is_not_built_until_seen(shell, library, compiled):  # noqa: F811
-    one, two, three = (shell.open(*what) for what in (("artist", 1), ("artist", 2), ("playlist", 1)))
-    assert shell.dock.restoreLayout(json.dumps(row(["home"], ["browse-1"], ["browse-2", "browse-3"],
-                                                   closed=["details"])))
-    shell.dock.openPanel("browse-3")
-    settle()
-    shell.scroll(three, 600)
-    shell.dock.openPanel("browse-2")
-    settle()
-    shell.scroll(two, 250)
-    shell.dock.openPanel("browse-3")
-    again = shell.restart(library, compiled)
-    one, two, three = again.shown()
-    assert two.property("title") == "Artist 1" and not two.property("page")
-    assert again.scroll(three) == 600
-    # Never seen, and still saved as it was left.
-    assert again.saved()["panels"][1]["scroll"] == 250
-    again.dock.openPanel("browse-2")
-    settle()
-    assert again.scroll(two) == 250
-    again.window.close()
-
-
-def test_a_missing_entity_is_a_message_after_a_restart(shell, library, compiled):  # noqa: F811
-    shell.open("playlist", 1)
-    two = shell.open("artist", 2)
-    assert two
+def test_a_record_that_went_in_between_gives_way_after_a_restart(shell, library, compiled):  # noqa: F811
+    shell.beside(("playlist", 1), ("artist", 2))
     shell.saved()
     shell.window.close()
     shiboken6.delete(shell.window)
     library.get_service("playlist_service").delete_playlist(1)
     again = Browse(library, compiled)
     settle()
-    missing, artist = again.shown()
-    assert not missing.property("exists") and again.tracks(artist)
-    again.window.close()
-
-
-def test_a_customized_arrangement_of_them_comes_back(shell, library, compiled):  # noqa: F811
-    shell.open("artist", 1)
-    shell.open("artist", 2)
-    mixed = row(["home", "browse-2"], ["browse-1", "queue"],
-                closed=["details", "lyrics", "artwork"])
-    assert shell.dock.restoreLayout(json.dumps(mixed))
-    settle()
-    before = js(shell.dock.saveLayout())
-    again = shell.restart(library, compiled)
-    assert js(again.dock.saveLayout()) == before
-    one, two = again.shown()
-    assert one.isVisible() and again.tracks(one) and not two.isVisible()
+    artist, = again.shown()
+    assert again.pages == ["home", "playlists", again.name(artist)] and again.tracks(artist)
     again.window.close()
 
 
@@ -570,23 +495,29 @@ def test_opening_and_closing_leaves_nothing_behind(shell, library):
         settle()
         gc.collect()
         cache.watch(shell.queue)
-        return (len(shell.window.findChildren(QObject)),
+        # Qt makes what `Window.window` reads from when a binding first asks, whenever that is.
+        # It belongs to an item, so one left behind has an item left behind with it.
+        return (sum(not one.metaObject().className().endswith("Attached") for one in shell.window.findChildren(QObject)),
                 sum(len(handlers) for handlers in bus._subscribers.values()), len(cache._lists),
                 len(js(shell.engine.singletonInstance("App", "TrackSelection").property("tables"))))
 
     def cycle():
-        one, two = shell.open("artist", 1), shell.open("playlist", 1)
+        one, two = shell.beside(("artist", 1), ("playlist", 1))
         one.browse("album", 1)
         settle()
         shell.select(one, 1)
         for panel in (one, two):
-            panel.close()
-        settle()
+            shell.close(shell.name(panel))
 
     cycle()
     before = count()
     for _ in range(6):
         cycle()
+    # Something on its way out can still be counted. What is left behind stays.
+    for _ in range(10):
+        if count() == before:
+            break
+        wait(50)
     assert count() == before
     # PySide keeps the Python half of each object QML made, so it has to be empty.
     kept = [o for o in gc.get_objects() if type(o) in QML_TYPES and not shiboken6.isValid(o)]

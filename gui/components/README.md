@@ -12,10 +12,10 @@ input helpers.
 | `artwork/` | `CoverArt`, `CornerMask` |
 | `charts/` | `BarChart`, `HourGrid` and `RankedBars`, drawn from rectangles. `ChartMarks` is what the first two share: pointing, the keyboard and the tooltip |
 | `chips/` | `EntityChips`, artist/album pickers, `ChipStack`, `ContributorChips` |
-| `controls/` | `ElasticResizeHandle`, `CheckRow`, `InfoRow`, `EmptyGlyph`, menu items (`ActionMenuItem`, `PanelMenuRow`, `PinMenuRow`), `ViewHeader`, `Toast` |
-| `docking/` | The Quilt shell: `DockShell` (placement, undo, session), `PanelChrome` (a view's heading), `BrowsePanel`, `WorkspaceStore` (named workspaces), and `Workspace.js` (what a saved layout may hold, and the built-in ones) |
+| `controls/` | `ElasticResizeHandle`, `CheckRow`, `InfoRow`, `EmptyGlyph`, menu items (`ActionMenuItem`, `MenuHeading`, `PanelMenuRow`, `PinMenuRow`), `ViewHeader`, `Toast` |
+| `docking/` | The panels: `DockShell` (what each shows, arranging, undo, session), `PagePanel` (one of them), `PanelChrome` and `PagesMenu` (its heading and menus), `BrowsePage` (an extra record), `WorkspaceStore` (named workspaces), `Panels.js` (where a page opens), `Layouts.js` (what a saved layout may hold, and the built-in ones) and `Workspace.js` (names, icons and kinds of page) |
 | `dialogs/` | Shared prompts and playlist, backup, export, consent, update dialogs, `WorkspacesDialog` |
-| `editing/` | Metadata field/slider rows, external IDs, album split/unify dialogs |
+| `editing/` | `EditRow` (a label beside its field, or above it when narrow) and the rows built on it, external IDs, album split/unify dialogs |
 | `home/` | `HomeGrid` (places and drags the widgets), `HomeWidget` (the card around one), `HomeGallery` (the ones to add), and what is inside them, all built on `HomeContent` |
 | `importing/` | Import sources, split button, status legend, scan options dialog |
 | `library/` | Collection grids/lists, cards/delegates, detail hero, badges, display options, `PlaylistActions` (one playlist's menu and dialogs) |
@@ -65,8 +65,8 @@ It hides itself when `BrowsePanels.available` is false. Any
 menu can hold one, because it reaches the dock through that singleton.
 
 `ArtistView`, `AlbumView` and `PlaylistPage` take the record they show as a
-property. `docked` marks one in a browse panel: the header is compact and edits are
-sent to the main page. Read the record from that property in these three, and not
+property. `docked` marks an extra one, made by `BrowsePage`: the header is compact and
+*Open full page* leads to the page that can also repair and reorder. Read the record from that property in these three, and not
 from `artistVM`, `albumVM`, `albumTracksVM` or `playlistTracksVM`.
 
 `controls/PinMenuRow` offers `Pin to sidebar` for one unpinned library item.

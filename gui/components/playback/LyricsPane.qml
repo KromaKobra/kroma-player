@@ -41,6 +41,9 @@ Item {
     // times into it.
     property bool canUseTimeline: false
     property bool timelineDraft: false
+    // Too narrow for the words beside their times, the timeline waits and the rows show.
+    readonly property bool timelineFits: lyricsMeasure.width >= 260
+    readonly property bool timelineShown: timelineDraft && timelineFits
 
     function toggleEditorMode() {
         if (root.canUseTimeline)
@@ -273,7 +276,10 @@ Item {
 
     // One row plus the list's spacing. Rows are a fixed height, which is what
     // makes this a division rather than TrackTable's arithmetic.
-    readonly property real dragRowPitch: 44
+    readonly property real dragRowPitch: editRowHeight + 4
+    // Too narrow for both of a line's fields side by side, the words go underneath.
+    readonly property bool narrowRows: lyricsMeasure.width < 300
+    readonly property real editRowHeight: narrowRows ? 78 : 40
 
     function dragTo(delta) {
         if (root.dragRow < 0)
@@ -403,6 +409,7 @@ Item {
                     anchors.right: lyricsActions.left
                     anchors.rightMargin: theme.metrics.spacingSmall
                     anchors.verticalCenter: lyricsActions.verticalCenter
+                    visible: width > 40
                     elide: Text.ElideRight
                     text: root.editing ? "EDITING LYRICS"
                         : (root.retiming ? "RETIMING" : "LYRICS")
@@ -485,7 +492,7 @@ Item {
                     // to type into. Ctrl+wheel does the same thing
                     // anchored under the pointer.
                     C.IconButton {
-                        visible: root.editing && root.timelineDraft
+                        visible: root.editing && root.timelineShown
                         iconName: "minus"
                         implicitWidth: 28
                         implicitHeight: implicitWidth
@@ -495,14 +502,14 @@ Item {
                     }
                     C.Label {
                         anchors.verticalCenter: parent.verticalCenter
-                        visible: root.editing && root.timelineDraft
+                        visible: root.editing && root.timelineShown
                         text: Math.round(editTimeline.pxPerSec) + " px/s"
                         color: theme.palette.textTertiary
                         textStyle: "fine"
                         font.features: ({ "tnum": 1 })
                     }
                     C.IconButton {
-                        visible: root.editing && root.timelineDraft
+                        visible: root.editing && root.timelineShown
                         iconName: "plus"
                         implicitWidth: 28
                         implicitHeight: implicitWidth
@@ -511,7 +518,7 @@ Item {
                         onClicked: editTimeline.zoomIn()
                     }
                     C.IconButton {
-                        visible: root.editing && root.timelineDraft
+                        visible: root.editing && root.timelineShown
                         iconName: "target"
                         implicitWidth: 28
                         implicitHeight: implicitWidth
@@ -527,7 +534,7 @@ Item {
                     // timings has no timeline to switch to.
                     C.IconButton {
                         objectName: "lyricsModeButton"
-                        visible: root.editing && root.canUseTimeline
+                        visible: root.editing && root.canUseTimeline && root.timelineFits
                         iconName: root.timelineDraft ? "rows" : "timeline"
                         implicitWidth: 28
                         implicitHeight: implicitWidth
@@ -790,7 +797,7 @@ Item {
                 anchors.left: parent.left
                 anchors.right: parent.right
                 anchors.bottom: parent.bottom
-                visible: root.editing && !root.timelineDraft
+                visible: root.editing && !root.timelineShown
                 clip: true
                 model: draftModel
                 spacing: 4
@@ -813,7 +820,7 @@ Item {
                     readonly property bool lifted: root.dragRow === index
 
                     width: ListView.view.width
-                    height: 40
+                    height: root.editRowHeight
                     z: lifted ? 2 : 0
 
                     // Sub-row travel only: the model has already been
@@ -901,7 +908,7 @@ Item {
                         id: timeField
                         anchors.left: grip.right
                         anchors.leftMargin: theme.metrics.spacingSmall
-                        anchors.verticalCenter: parent.verticalCenter
+                        y: (40 - height) / 2
                         // Same as the timeline's gutter less its
                         // margin, and for the same reason: narrower
                         // than this and the field scrolls a whole
@@ -933,11 +940,9 @@ Item {
                     C.TextField {
                         live: true
                         id: wordsField
-                        anchors.left: timeField.right
-                        anchors.leftMargin: theme.metrics.spacingSmall
-                        anchors.right: insertButton.left
-                        anchors.rightMargin: theme.metrics.spacingTiny
-                        anchors.verticalCenter: parent.verticalCenter
+                        x: root.narrowRows ? timeField.x : timeField.x + timeField.width + theme.metrics.spacingSmall
+                        y: root.narrowRows ? 40 : (40 - height) / 2
+                        width: (root.narrowRows ? parent.width : insertButton.x - theme.metrics.spacingTiny) - x
                         placeholderText: "…"
 
                         // A long line in a narrow panel reads from its beginning.
@@ -961,7 +966,7 @@ Item {
                     C.IconButton {
                         id: insertButton
                         anchors.right: removeButton.left
-                        anchors.verticalCenter: parent.verticalCenter
+                        y: (40 - height) / 2
                         iconName: "plus"
                         implicitWidth: 28
                         implicitHeight: implicitWidth
@@ -972,7 +977,7 @@ Item {
                     C.IconButton {
                         id: removeButton
                         anchors.right: parent.right
-                        anchors.verticalCenter: parent.verticalCenter
+                        y: (40 - height) / 2
                         iconName: "trash"
                         implicitWidth: 28
                         implicitHeight: implicitWidth
@@ -1009,7 +1014,7 @@ Item {
                 anchors.left: parent.left
                 anchors.right: parent.right
                 anchors.bottom: parent.bottom
-                visible: root.editing && root.timelineDraft
+                visible: root.editing && root.timelineShown
 
                 model: draftModel
                 seconds: root.draftSeconds

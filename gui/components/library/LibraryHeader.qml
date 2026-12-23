@@ -19,7 +19,8 @@ Item {
     property bool showSort: false
     property string primaryActionText: ""
     property string primaryActionIcon: "plus"
-    property int sideMargin: theme.metrics.spacingHuge
+    // As ViewHeader.
+    property int sideMargin: width < 420 ? theme.metrics.spacing : theme.metrics.spacingHuge
     readonly property alias optionsAnchor: moreButton
     readonly property alias sortAnchor: sortButton
     readonly property bool stacked: width - sideMargin * 2
@@ -82,7 +83,8 @@ Item {
         HeaderButton {
             objectName: root.actionPrefix + "PrimaryButton"
             visible: root.primaryActionText !== ""
-            text: root.primaryActionText
+            text: root.width < 280 ? "" : root.primaryActionText
+            accessibleLabel: root.primaryActionText
             iconName: root.primaryActionIcon
             primary: true
             onClicked: root.primaryActionRequested()

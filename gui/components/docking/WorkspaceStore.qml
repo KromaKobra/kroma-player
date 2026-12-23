@@ -1,11 +1,11 @@
 import QtQml
-import "Workspace.js" as Workspace
+import "Layouts.js" as Layouts
 
 // The workspaces there are: the built-in ones, and the ones a user has named.
 //
 // Named ones are a preference, so they live in settings.json and outlast the
 // session. They are one JSON string, {version, items}, where an item is a name,
-// an id and what Workspace.define() kept. An item this version cannot open is
+// an id and what Layouts.define() kept. An item this version cannot open is
 // still listed, so it can be deleted, and is written back as it was found.
 QtObject {
     id: root
@@ -20,9 +20,9 @@ QtObject {
 
     readonly property var own: items.filter(item => !!item && typeof item.id === "string"
         && typeof item.name === "string" && !isBuiltIn(item.id))
-    readonly property var all: Workspace.builtIn.concat(own)
+    readonly property var all: Layouts.builtIn.concat(own)
 
-    function isBuiltIn(id) { return Workspace.builtIn.some(one => one.id === id) }
+    function isBuiltIn(id) { return Layouts.builtIn.some(one => one.id === id) }
     function find(id) { return all.find(one => one.id === id) || null }
 
     function load(from) {
@@ -30,14 +30,13 @@ QtObject {
         const raw = settings.value(key, "")
         let stored = null
         try { stored = JSON.parse(raw) } catch (_) {}
-        const readable = !!stored && [1,2].includes(stored.version) && Array.isArray(stored.items)
+        const readable = !!stored && [1,2,Layouts.version].includes(stored.version) && Array.isArray(stored.items)
         items = readable ? stored.items : []
-        if (readable && stored.version === 1) {
-            if (!settings.value(key + ".v1", "")) settings.setValue(key + ".v1", raw)
-            items = items.map(item => {
-                try { return Workspace.upgraded(item) || item } catch (_) { return item }
-            })
-            _write(items)
+        if (readable && stored.version !== Layouts.version) {
+            // Kept as it was, for going back to the version that wrote it.
+            const old = key + ".v" + stored.version
+            if (!settings.value(old, "")) settings.setValue(old, raw)
+            _write(items.map(item => Layouts.upgraded(item) || item))
         }
         unread = raw && !readable ? raw : null
     }
@@ -46,7 +45,7 @@ QtObject {
         if (unread) settings.setValue(key + ".unread", unread)
         unread = null
         items = next
-        settings.setValue(key, JSON.stringify({ version: 2, items: next }))
+        settings.setValue(key, JSON.stringify({ version: Layouts.version, items: next }))
     }
     function _change(id, next) {
         const old = own.find(one => one.id === id)

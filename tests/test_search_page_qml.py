@@ -19,7 +19,7 @@ from PySide6.QtQuick import QQuickItem
 from PySide6.QtTest import QTest
 
 from test_album_search_rows import _load, backend  # noqa: F401 (fixture)
-from test_tab_navigation import _call
+from test_tab_navigation import _call, trail
 from test_title_bar import click, item
 from tests.fakes.providers import FakeRegistry, FakeTrackSource, row
 
@@ -71,7 +71,7 @@ class _Search:
 
     @property
     def history(self):
-        return item(self.window, "contentArea").property("history")
+        return trail(self.window)
 
     def type(self, text):
         self.bar.searchEdited.emit(text)

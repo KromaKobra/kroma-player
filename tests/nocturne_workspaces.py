@@ -2,9 +2,6 @@
 
     CAPTURE=out.json QT_QUICK_BACKEND=software \\
         python -m pytest -q tests/nocturne_workspaces.py
-
-Without the variable, or on a revision that has no workspaces, it measures the
-launch and the familiar arrangement only.
 """
 import json
 import os
@@ -72,7 +69,7 @@ def test_workspaces(qt_app, db, isolated_library_root):
     dock = window.findChild(QQuickItem, "nocturneDock")
     if dock and dock.property("workspaceId") is not None:
         for artist in (1, 2):
-            dock.browse("artist", artist)
+            assert dock.add({"view": 9, "entityId": artist})
         assert dock.saveWorkspace("Two artists") == "own-1"
         dock.openWorkspace("default")
         wait(200)

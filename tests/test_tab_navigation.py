@@ -10,6 +10,7 @@ from pathlib import Path
 
 import pytest
 from PySide6.QtCore import QObject
+from PySide6.QtQml import QQmlExpression, qmlContext
 from PySide6.QtQuick import QQuickItem
 
 from test_album_search_rows import _load, backend  # noqa: F401 (fixture)
@@ -84,6 +85,13 @@ def _item(window, name):
     item = window.findChild(QQuickItem, name)
     assert item is not None, f"{name} is gone or renamed"
     return item
+
+
+def trail(window):
+    """The history of the panel in use."""
+    dock = _item(window, "nocturneDock")
+    panel = dock.panel(dock.property("inUse"))
+    return QQmlExpression(qmlContext(panel), panel, "history").evaluate()[0]
 
 
 def _call(window, qt_app, name, argument=None):
@@ -266,7 +274,7 @@ def test_a_playlist_is_a_history_entry(app):
     assert page.property("openId") == second
     assert _lit_tab(window) == "Playlists"
 
-    history = _item(window, "contentArea").property("history")
+    history = trail(window)
     cursor = history.property("cursor")
     _call(window, qt_app, "visitHistory", cursor - 1)
     assert page.property("openId") == first
@@ -299,7 +307,7 @@ def test_a_deleted_playlist_in_history_leaves_the_current_one_open(app):
     page = _item(window, "playlistsView")
     _call(window, qt_app, "openPlaylist", first)
     _call(window, qt_app, "openPlaylist", second)
-    history = _item(window, "contentArea").property("history")
+    history = trail(window)
     cursor = history.property("cursor")
 
     registry.get_service("playlists_view_model").deletePlaylist(first)

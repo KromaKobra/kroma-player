@@ -24,7 +24,7 @@ HomeContent {
     C.Button {
         objectName: "homePlayUnplayed"
         visible: root.explored.unplayed > 0
-        text: "Play something unplayed"
+        text: root.width < 200 ? "Play unplayed" : "Play something unplayed"
         iconName: "play"
         onClicked: homeVM.playUnplayed()
     }

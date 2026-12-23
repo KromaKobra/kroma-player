@@ -4,7 +4,7 @@ import "../docking/Workspace.js" as Workspace
 import "../controls"
 import "../tracks"
 
-// Window commands and shortcuts. LiveRoutes places each page in a Quilt panel.
+// Window commands and shortcuts. LiveRoutes puts each page in a panel.
 FocusScope {
     id: scope
     objectName: "contentArea"
@@ -12,7 +12,6 @@ FocusScope {
 
     property var workspace
     readonly property QtObject routes: live
-    readonly property var history: routes.history
     readonly property alias search: pages.searchPage
     readonly property int playlistId: pages.playlistsPage?.openId ?? -1
     readonly property bool dirty: editVM.isDirty || artistVM.isDirty || albumVM.isDirty || !!pages.lyrics?.editing
@@ -20,14 +19,14 @@ FocusScope {
     signal backupRequested(bool thenUpdate)
     signal navigationFailed(string message)
     // Each of these asks about unsaved edits, and runs what it was given if they
-    // may go: leaving an editor, opening another record in it, closing its view.
+    // may go: leaving an editor, opening another record in it, closing its panel.
     signal discardRequested(var proceed)
     signal replaceRequested(var proceed)
     signal confirmDiscard(var proceed)
 
     LiveRoutes { id: live; content: scope; pages: pages }
 
-    // The last active view. Setting it asks the dock to navigate.
+    // The page of the panel in use. Setting it goes there.
     property int viewIndex: [13, Workspace.detailsView, Workspace.statisticsView].includes(Session.navIndex) ? Session.navIndex
         : Math.max(0, Math.min(Session.navIndex, 5))
     onViewIndexChanged: if (workspace?.ready && !_reporting) {
@@ -43,12 +42,10 @@ FocusScope {
     // ------------------------------------------------------------- the pages
 
     // Where a page is drawn, and whether it is on screen there.
-    function host(key) { return workspace?.panel(key)?.body || null }
-    function shows(key) {
-        const body = host(key)
-        return !!body && body.visible
-    }
-    // Remember the source for local actions such as finishing an edit.
+    function host(key) { return workspace?.hostOf(key) ?? null }
+    function shows(key) { return host(key)?.visible ?? false }
+    // A link opens in the panel it is in, and a page that is done is left there. Both
+    // go by the page they came from.
     function from(id, action) {
         const before = live.origin
         live.origin = id
@@ -78,11 +75,11 @@ FocusScope {
         else sidebarVM.setSelection([])
     }
 
-    // A live panel's heading names what is in it.
-    function titleOf(id) {
-        return id === "artist" ? artistVM.name : id === "album" ? albumVM.name
-            : id === "source" ? sourceVM.label
-            : id === "playlists" && playlistId > 0 ? playlistTracksVM.playlistName : ""
+    // A panel's heading names what is in it.
+    function titleOf(page) {
+        return page === "artist" ? artistVM.name : page === "album" ? albumVM.name
+            : page === "source" ? sourceVM.label
+            : page === "playlists" && playlistId > 0 ? playlistTracksVM.playlistName : ""
     }
 
     // The record pages and editors reuse a view model each. Every artist page
@@ -152,8 +149,8 @@ FocusScope {
 
     // ---------------------------------------------------------- going places
     //
-    // `then` runs once the page is up, which can be after the user has chosen
-    // where it goes, and not at all if they thought better of it.
+    // `then` runs once the page is up, which can be after unsaved edits have been
+    // asked about, and not at all if they are kept.
 
     function go(index, then) {
         const route = { view: index }
@@ -165,8 +162,8 @@ FocusScope {
     function goLibrary(mode) { navigate({ view: 4, libraryMode: mode }) }
     function openDetails() { selectTab(Workspace.detailsView) }
     function selectTab(view, mode) { routes.selectTab(view, mode) }
-    function step(by) { routes.step(by) }
-    function visitHistory(index) { routes.visit(index) }
+    function step(by, id) { routes.step(by, id) }
+    function visitHistory(index, id) { routes.visit(index, id) }
 
     function editTrack(id) { if (id > 0) navigate({ view: 7, entityId: id }) }
     function openArtist(id) { if (id > 0) navigate({ view: 9, entityId: id }) }
@@ -183,9 +180,8 @@ FocusScope {
 
     // Done with a page that was opened from another one.
     function leave(view) { routes.leave(view) }
-    // An editor's back arrow, which is leaving its edits behind: with nothing
-    // in the tab to come back to, staged changes would be stranded in the
-    // view model. Ask first.
+    // An editor's back arrow, which is leaving its edits behind: staged changes
+    // would be stranded in the view model. Ask first.
     function leaveEditor(view) {
         const model = modelOf(view)
         if (!model.isDirty) leave(view)

@@ -19,7 +19,7 @@ from conftest import GUI, gui_engine, make_track
 from nocturne_shell import wait
 from test_activity_store import play
 from test_home_qml import home_gui, visual  # noqa: F401
-from test_quilt_browse_panels import js
+from test_quilt_navigation import js
 
 STATISTICS, HISTORY, HOME = 21, 15, 13
 
@@ -137,8 +137,8 @@ PICKED, FOLLOWED = {}, dict(intent='context', context_kind='library')
 
 def test_the_sidebar_opens_it_and_history_is_under_it(page):
     record((page.ids[0], 0, 12, 60, PICKED))
-    home, entry = (page.item(name).mapToScene(QPointF()).y() for name in ('nav_Home', 'nav_Statistics'))
-    assert 0 < entry - home < 2*page.item('nav_Home').height()
+    home, entry, queue = (page.item(f'nav_{name}').mapToScene(QPointF()).y() for name in ('Home', 'Statistics', 'Queue'))
+    assert home < entry < queue, 'not with the rest of the library'
     page.click('nav_Statistics')
     assert page.view == STATISTICS and page.item('statisticsView').isVisible()
     assert page.item('nav_Statistics').property('selected')
@@ -459,45 +459,6 @@ def test_suggestions_are_there_once_any_were_seen(page):
     assert card.isVisible()
     said = written(card)
     assert {'Suggestions', 'Picks for today', '25%', '4 seen, 1 played, 0 finished'} <= set(said), said
-
-
-# ----------------------------------------------------------------- saved layouts
-
-
-def layouts(window):
-    dock = window.findChild(QQuickItem, 'nocturneDock')
-    return dock, js(dock.snapshot())
-
-
-def test_a_saved_layout_only_names_it_when_it_is_open(page):
-    """An earlier version turns down a layout with a panel it does not know."""
-    dock, state = layouts(page.window)
-    assert 'statistics' not in json.dumps(state)
-    page.open()
-    dock, state = layouts(page.window)
-    assert state['layout']['main']['tabs'] == ['statistics'] and state['mainView'] == 'statistics'
-
-
-def test_a_layout_from_before_it_opens_as_it_was(page):
-    """As v1.4.0 wrote it: every panel it knew is open or listed as closed."""
-    known = ['lyrics', 'queue', 'search', 'playlists', 'songs', 'settings', 'backing', 'trackEditor', 'import', 'artist',
-             'artistEditor', 'album', 'albumEditor', 'home', 'source', 'history', 'artists', 'albums', 'details', 'artwork']
-    main = dict(row=[dict(tabs=['songs', 'home'], current='songs', size=.6), dict(tabs=['queue'], current='queue', size=.4)])
-    dock, state = layouts(page.window)
-    state.update(mainView='songs', preset='', layout=dict(version=1, main=main, windows=[], closed=[
-        one for one in known if one not in ('songs', 'home', 'queue')]))
-    component = QQmlComponent(qmlEngine(page.window))
-    component.setData(b'import QtQuick\nimport "components/docking/Workspace.js" as W\n'
-                      b'QtObject { function check(text) { return W.valid(W.migrate(JSON.parse(text), "home")) } }',
-                      QUrl.fromLocalFile(str(GUI / 'check.qml')))
-    checker = component.create()
-    assert checker is not None, component.errorString()
-    assert checker.check(json.dumps(state))
-    assert dock.apply(state, False) is not False
-    wait(80)
-    after = layouts(page.window)[1]
-    assert [group['tabs'] for group in after['layout']['main']['row']] == [['songs', 'home'], ['queue']]
-    assert sorted(after['layout']['closed']) == sorted(state['layout']['closed'])
 
 
 # ---------------------------------------------------------------------- the words

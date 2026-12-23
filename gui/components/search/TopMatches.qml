@@ -23,7 +23,7 @@ Item {
 
     readonly property real _room: width - 2 * sideMargin
     readonly property int _columns: Math.max(1, Math.min(
-        matches.length, Math.max(2, Math.floor((_room + theme.metrics.spacingSmall) / 236))))
+        matches.length, Math.max(_room < 280 ? 1 : 2, Math.floor((_room + theme.metrics.spacingSmall) / 236))))
     readonly property real _cardWidth:
         Math.floor((_room - (_columns - 1) * theme.metrics.spacingSmall) / _columns)
 

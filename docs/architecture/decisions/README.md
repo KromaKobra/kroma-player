@@ -45,6 +45,7 @@ old one into agreeing with the new code.
 | [0016](0016-activity-history-is-its-own-database.md) | Listening history owns a separate database | Accepted |
 | [0017](0017-kroma-ships-one-interface.md) | Kroma ships one interface, as plain QML | Accepted |
 | [0018](0018-shuffle-and-repeat-are-modes-the-queue-holds.md) | Shuffle and repeat are modes the queue holds, and the desktop shows them | Accepted |
+| [0019](0019-panels-are-places.md) | Panels are places, and none is the main one | Accepted |
 
 ---
 

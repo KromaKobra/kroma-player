@@ -1,61 +1,55 @@
 import QtQuick
 import Kroma.Library 1.0
 import App
+import "../docking/Layouts.js" as Layouts
+import "../docking/Panels.js" as Panels
 import "../docking/Workspace.js" as Workspace
 
-// Navigation for live workspaces, where every page is a panel of its own. Nothing
-// here is moved about: it says which panel shows a route and what that panel's
-// history becomes, and DockShell places it.
+// Going places. A click, a link, Back and a record that has gone all end in open(),
+// which puts a page in a panel. Which panel is DockShell.target()'s to say, and nothing
+// here opens, closes or moves one.
 //
-// Links and history always target the browsing tab, even from another panel.
-// A replacement inherits that tab's history. Focus still determines the source
-// of local commands such as closing a finished editor.
-//
-// Most pages exist once, so asking for one that is open shows it where it is.
-// Artists, albums and playlists do not: the full page has one, with a model it
-// shares with the editor, and BrowsePanel makes as many more as are needed.
-// `destinationIn` is where that is decided.
+// Panels are named by their id ("panel-2") and pages by their key ("album"). Most pages
+// exist once, so asking for one that is on screen shows it where it is. Artists, albums
+// and playlists do not: the full page has one, with a model it shares with the editor,
+// and BrowsePage makes as many more as are needed. `destinationIn` decides between them.
 QtObject {
     id: live
     required property var content
     required property var pages
     readonly property var dock: content.workspace
-    // The view a command came from, or "" for the window: the sidebar, a
+    // The page a command came from, or "" for the window: the sidebar, a
     // shortcut, the player. See RouteScope.from().
     property string origin: ""
 
     readonly property Pointer pointer: Pointer { }
     readonly property NavigationHistory nowhere: NavigationHistory { }
-    readonly property NavigationHistory history: dock?.panel(dock.mainViewId)?.history ?? nowhere
 
     function trail(id) { return dock.panel(id)?.history ?? nowhere }
-    function visit(index) { visitIn(dock.mainViewId, index) }
-    function remember() { keep(dock.mainViewId) }
     // A history entry is brought up to date as its page is left.
     function keep(id) {
-        const now = describe(id)
+        const now = describe(dock.shows[id])
         if (now) trail(id).update(now)
     }
-    function describe(id) {
-        const browser = dock.browserAt(id)
-        if (browser) return browser.route()
-        const at = Workspace.viewOf(id)
+    function describe(page) {
+        const extra = dock.browserAt(page)
+        if (extra) return extra.route()
+        const at = Workspace.viewOf(page)
         return at ? content.describe(at.view, at.libraryMode) : null
     }
 
-    // The window's idea of where it is follows the view in use.
+    // The window's idea of where it is follows the panel in use.
     readonly property Connections _following: Connections {
         target: live.dock
         function onInUseChanged() { live.report() }
     }
     property int tab: 13
     function report() {
-        const at = dock.ready ? describe(dock.inUse) : null
+        const page = dock.shows[dock.inUse]
+        const at = dock.ready ? describe(page) : null
         if (!at) return
         content.report(at.view)
-        // The start page is only there for lack of Home, and has no entry.
-        const root = Workspace.viewOf(dock.inUse === "start" ? "home"
-            : Workspace.collection(dock.browserAt(dock.inUse)?.kind ?? dock.inUse))
+        const root = Workspace.viewOf(Workspace.collection(dock.browserAt(page)?.kind ?? page))
         tab = Session.navIndex = root.view
         if (root.libraryMode !== undefined) Session.libraryMode = root.libraryMode
     }
@@ -68,79 +62,117 @@ QtObject {
     function pageOf(route) {
         return Workspace.destination(route.view, route.libraryMode ?? Session.libraryMode)
     }
-    function entityIn(id) {
-        return dock.browserAt(id)?.entity ?? content.entityOf(Workspace.viewOf(id)?.view ?? -1)
+    function entityIn(page) {
+        return dock.browserAt(page)?.entity ?? content.entityOf(Workspace.viewOf(page)?.view ?? -1)
     }
-    // The view that is open and has this, or "".
-    function showing(route) {
-        const id = pageOf(route), kind = record(route)
-        if (dock.isOpen(id) && (!kind || entityIn(id) === route.entityId)) return id
-        return kind && dock.browsers.find(one => one.isOpen && one.kind === kind
-            && one.entity === route.entityId)?.panelId || ""
+    // The panel that has a page already, or "". An editor or a search is the same page
+    // whatever is in it. The list of playlists is not the playlist that is open there.
+    function holding(route) {
+        const page = pageOf(route), kind = record(route)
+        const there = dock.panelOf(page)
+        if (!kind) return page === "playlists" && entityIn(page) > 0 ? "" : there
+        if (there && entityIn(page) === route.entityId) return there
+        return route.full ? "" : dock.panelOf(dock.browsers.find(one => one.kind === kind
+            && one.entity === route.entityId)?.key)
     }
-    // The view that is open at exactly this, or "". An album lights Albums in the
-    // sidebar without being that collection, and an editor may have another track.
-    function exact(route) {
-        const id = showing(route)
-        return record(route) || !id ? id
-            : route.query !== undefined || entityIn(id) !== (route.entityId ?? 0) ? "" : id
+    function elsewhere(route, id) {
+        const there = holding(route)
+        return !!there && there !== id
     }
     // Whether a pinned record is in front of the user somewhere.
     function onScreen(kind, id) {
         return [kind === "playlist" ? "playlists" : kind, Workspace.editors[kind]]
-                .some(one => dock.panel(one)?.visible && entityIn(one) === id)
-            || dock.browsers.some(one => one.visible && one.kind === kind && one.entity === id)
+                .some(page => dock.panelOf(page) && entityIn(page) === id)
+            || dock.browsers.some(one => one.kind === kind && one.entity === id && dock.panelOf(one.key))
     }
-    // Whether it is what the browsing tab is at, in its page or its editor.
-    function browsingAt(kind, id) {
-        return entityIn(dock.mainViewId) === id && dock.browsing === Workspace.collection(kind)
-    }
-    // Which panel shows a route in the place of `slot`, or "" for a new one.
+    // Which page shows a route in a panel that has `slot` now, or "" for a new one.
     // `full` asks for the page that can also repair and reorder.
     function destinationIn(slot, route) {
-        const id = pageOf(route)
-        if (!record(route) || route.full) return id
+        const page = pageOf(route)
+        if (!record(route) || route.full) return page
         if (dock.browserAt(slot)) return slot
-        if (dock.isOpen(id) && id !== slot) return ""
-        const editor = Workspace.editors[id]
-        const held = editor && (content.modelOf(route.view).isDirty || (dock.isOpen(editor) && editor !== slot))
-        return held && entityIn(id) !== route.entityId ? "" : id
+        if (dock.panelOf(page) && page !== slot) return ""
+        const editor = Workspace.editors[page]
+        const held = editor && (content.modelOf(route.view).isDirty || (dock.panelOf(editor) && editor !== slot))
+        return held && entityIn(page) !== route.entityId ? "" : page
     }
 
-    // ------------------------------------------------------------------- moving
+    // -------------------------------------------------------------------- opening
 
-    // Something DockShell can place. `id` is set for a view that is only being
-    // moved. Otherwise `open` makes the page ready once its place is settled, so
-    // a placement that is given up has touched nothing.
-    function action(route, how) {
-        const id = pageOf(route)
-        const pane = dock.panel(id)
-        return {
-            id: how?.move ? exact(route) : "",
-            title: route.title || Workspace.titles[Workspace.routes.indexOf(id)],
-            size: { minimumWidth: pane.minimumWidth, minimumHeight: pane.minimumHeight },
-            at: slot => destinationIn(slot, route),
-            open: (slot, again) => open(slot, route, how, again),
-            done: (at, slot, fresh) => arrive(at, slot, fresh, how)
+    // Where a route would open, as {panel, why}.
+    function destination(route) {
+        return dock.target(pageOf(route), dock.panelOf(origin), holding(route))
+    }
+    // `how` may have `then`, for once the page is up, and `locate`, to point out a panel
+    // that had it already.
+    function navigate(route, how) {
+        const to = destination(route)
+        if (to.why !== "here" || !settledAt(route, to.panel)) return open(to.panel, route, how)
+        const several = dock.order.length > 1
+        dock.reveal(to.panel)
+        if (several) {
+            const pane = dock.panel(to.panel)
+            if (how?.locate) pointer.centerOn(pane)
+            pane.chrome.highlight()
         }
+        report()
+        if (how?.then) how.then()
+        return true
     }
-    function open(slot, route, how, again) {
-        keep(slot)
-        const id = destinationIn(slot, route)
-        const browser = dock.browserAt(id)
-        if (browser) {
-            browser.show(route)
-            return id
+    // Whether the panel that has a page also has what the route asks of it: an editor
+    // may have another track, and a search another question.
+    function settledAt(route, id) {
+        return !!record(route) || (route.query === undefined && entityIn(dock.shows[id]) === (route.entityId ?? 0))
+    }
+
+    // Puts a page in a panel, over the one it has. True once it is there. It is not
+    // while there are unsaved edits to ask about, and the answer comes back through here.
+    // `how` may have
+    //   index     the entry of the panel's history this is, for Back and Forward
+    //   quiet     says nothing about a record that has gone
+    //   unasked   leaves unsaved edits where they are, for coming back to
+    //   silently  leaves the keyboard where it is
+    //   gone      the page before this one is not to be remembered
+    //   put       someone chose this panel for it
+    function open(id, route, how) {
+        if (!dock.holds(id)) return false
+        const again = () => open(id, route, how)
+        const slot = dock.shows[id]
+        let page = destinationIn(slot, route)
+        if (page !== slot && !how?.unasked && guard(slot, again)) return false
+        const extra = dock.browserAt(page)
+        if (page && !extra && !claim(page, slot, route, again)) return false
+        if (!how?.gone) keep(id)
+        if (extra) extra.show(route)
+        else if (!page) page = dock.make(record(route), route.entityId, route.place, how?.quiet)?.key ?? ""
+        else if (!settle(route, how?.quiet)) page = ""
+        if (!page || !dock.show(id, page)) {
+            // Back to something that has been deleted takes it out of the history.
+            if (how?.index >= 0) trail(id).drop(how.index)
+            return false
         }
-        if (!id) return dock.make(record(route), route.entityId, route.place, how?.quiet)?.panelId ?? forget(slot, how)
-        if (!claim(id, slot, route, again)) return ""
-        return settle(route, how?.quiet) ? id : forget(slot, how)
+        const own = trail(id)
+        if (how?.index >= 0 && how.index < own.entries.length) {
+            own.cursor = how.index
+            keep(id)
+        } else own.push(describe(page))
+        if (how?.put) dock.put(id, page)
+        if (!how?.silently) dock.reveal(id)
+        if (dock.inUse === id) report()
+        if (how?.then) how.then()
+        return true
     }
-    // Back to something that has been deleted takes it out of the history.
-    function forget(slot, how) {
-        if (how?.index >= 0) trail(slot).drop(how.index)
-        return ""
+    // The same, into a panel someone chose. One that is on screen changes places with it.
+    function putIn(id, route) {
+        const there = holding(route)
+        if (!there || (there === id && !settledAt(route, id))) return open(id, route, { put: true })
+        // One in a window of its own stays there, and is shown there.
+        if (there !== id) return dock.order.includes(there) ? dock.swap(there, id) : navigate(route)
+        dock.put(id, dock.shows[id])
+        dock.reveal(id)
+        return true
     }
+
     function settle(route, quiet) {
         if (!content.load(route, quiet)) return false
         if (route.view === 3 && route.entityId !== undefined) {
@@ -149,224 +181,140 @@ QtObject {
         }
         return true
     }
-    function arrive(id, slot, fresh, how) {
-        const own = trail(id)
-        if (slot && slot !== id) own.follow(trail(slot))
-        else if (fresh) own.follow(null)
-        if (how?.index >= 0 && how.index < own.entries.length) {
-            own.cursor = how.index
-            keep(id)
-        } else own.push(describe(id))
-        if (dock.inUse === id) report()
-        if (how?.then) how.then()
-    }
-
     // A page and its editor show one model, so only one record can be in both.
     // An unsaved one is asked about, and a page about something else is handed
     // a model of its own before this one is given to `route`. So is a playlist
-    // that is open, before its panel goes to the collection somewhere else.
-    function claim(id, slot, route, again) {
+    // that is open, before its page goes to the collection somewhere else.
+    function claim(page, slot, route, again) {
         const model = content.modelOf(route.view)
-        if (id === "playlists" && id !== slot && dock.isOpen(id) && entityIn(id) > 0) return detach(id)
-        if (!model || entityIn(id) === route.entityId) return true
+        if (page === "playlists" && page !== slot && dock.panelOf(page) && entityIn(page) > 0) return detach(page)
+        if (!model || entityIn(page) === route.entityId) return true
         if (model.isDirty) {
             content.replaceRequested(() => { model.revert(); again() })
             return false
         }
-        const page = Object.keys(Workspace.editors).find(one => one === id || Workspace.editors[one] === id)
-        if (!page) return true
-        const editor = Workspace.editors[page]
-        if (id !== editor && editor !== slot && dock.isOpen(editor)) {
+        const main = Object.keys(Workspace.editors).find(one => one === page || Workspace.editors[one] === page)
+        if (!main) return true
+        const editor = Workspace.editors[main]
+        if (page !== editor && editor !== slot && dock.panelOf(editor)) {
             content.navigationFailed("Close the editor to open this page")
             return false
         }
-        return page === slot || !dock.isOpen(page) || detach(page)
+        return main === slot || !dock.panelOf(main) || detach(main)
     }
-    function detach(id) {
-        const made = dock.make(Workspace.kindOf(Workspace.records[id]), entityIn(id), pages[id + "Page"].table.place())
-        if (!made) return false
-        keep(id)
-        made.history.follow(trail(id))
-        made.history.update(made.route())
-        dock.swap(id, made.panelId)
-        return true
+    function detach(page) {
+        const id = dock.panelOf(page)
+        const made = dock.make(Workspace.kindOf(Workspace.records[page]), entityIn(page), pages[page + "Page"].table.place())
+        return !!made && dock.show(id, made.key, true)
     }
 
-    // `how` may have a `mode`, "right" for beside the browsing tab or "tab" for a
-    // new tab with it, and `then`.
-    function navigate(route, how) {
-        dock.cancelPlacement()
-        const main = dock.mainViewId
-        if (how?.mode) {
-            const there = exact(route)
-            const apart = how.mode === "tab" || !dock.group(main).includes(there)
-            return there && apart ? reveal(there, how)
-                : dock.placeByMain(action(route, Object.assign({ move: true }, how)), how.mode)
-        }
-        // A panel link can open a second copy of a record in Main. In
-        // particular, Open full page must not just refocus its own preview.
-        const there = origin && record(route) ? "" : exact(route)
-        if (there) {
-            if (how?.locate && there === main && dock.panel(main).visible) return true
-            return reveal(there, how)
-        }
-        return dock.place(action(route, how), { kind: "replace", slot: main })
-    }
-    // Shows a view that is open, as it is.
-    function reveal(id, how) {
-        dock.reveal(id)
-        if (how?.locate && id !== dock.mainViewId) {
-            const pane = dock.panel(id)
-            pointer.centerOn(pane)
-            pane.chrome.highlight()
-        }
-        report()
-        if (how?.then) how.then()
-        return true
-    }
-    // The view other than `id` that has this page, when there is only one of it.
-    function elsewhere(route, id) {
-        const there = record(route) ? "" : showing(route)
-        return there === id ? "" : there
-    }
-    // Back and Forward. A page that is open somewhere else is passed over, so the
-    // arrows do not stop at it. If there is nothing past it, it is shown.
-    function step(by) {
-        const id = dock.mainViewId
-        const own = trail(id)
+    // ----------------------------------------------------------- Back and Forward
+
+    // The entry Back or Forward goes to, or -1. A page that is on screen somewhere else
+    // is passed over, or it would be taken from there. So is one that a window of its
+    // own cannot show.
+    function reach(by, id) {
+        const own = trail(id), apart = !!dock.panel(id)?.isPoppedOut
         for (let at = own.cursor + by; own.entries[at]; at += by)
-            if (!elsewhere(own.entries[at], id)) return visitIn(id, at)
-        return visitIn(id, own.cursor + by)
+            if (!elsewhere(own.entries[at], id) && (!apart || Workspace.detachable.includes(pageOf(own.entries[at])))) return at
+        return -1
     }
-    function visitIn(id, index, leaving) {
-        const to = trail(id).entries[index]
-        if (!to) return false
-        const there = elsewhere(to, id)
-        if (!there)
-            return dock.place(action(to, { index: index, quiet: leaving }), { kind: "replace", slot: id })
-        if (leaving) dock.dismiss(id)
-        return reveal(there)
-    }
-
-    // Done with a page. Back to what it was opened from, past anything deleted
-    // since. With nothing to go back to, a record gives way to its collection
-    // and any other page closes. The browsing tab does not close, so it goes past
-    // what is open elsewhere, and on to the page it has when there is no other.
-    function leave(view) {
-        const id = dock.isOpen(origin) ? origin : pageOf({ view: view })
-        if (id !== dock.mainViewId) return dock.dismiss(id)
-        const own = trail(id)
-        // Only a playlist that is being deleted is left this way.
-        if (id === "playlists") pages.playlistsPage.back()
-        keep(id)
-        for (let at = own.cursor - 1; at >= 0; --at) {
-            if (elsewhere(own.entries[at], id)) continue
-            const before = own.entries.length
-            if (visitIn(id, at, true) || own.entries.length === before) return
+    // In a panel, or the one in use. Past anything that has been deleted since.
+    function step(by, id) {
+        const at = id || dock.inUse
+        for (let to = reach(by, at); to >= 0; to = reach(by, at)) {
+            const before = trail(at).entries.length
+            if (visit(to, at) || trail(at).entries.length === before) return
         }
-        const home = Workspace.collection(id)
-        const up = home !== id || id === "playlists" ? Object.assign(Workspace.viewOf(home), { entityId: 0 }) : null
-        const there = up ? elsewhere(up, id) : ""
-        if (up && !there) dock.place(action(up, { index: own.cursor }), { kind: "replace", slot: id })
-        else giveWay(id)
+    }
+    function visit(index, id) {
+        const at = id || dock.inUse, to = trail(at).entries[index]
+        if (!to) return false
+        return elsewhere(to, at) ? navigate(to) : open(at, to, { index: index, quiet: true })
     }
 
-    // ------------------------------------------------- leaving the browsing tab
-    //
-    // Moving a page out of the browsing tab leaves the one before it behind. It is
-    // chosen here while the move is still only being tried out, so retreat() looks
-    // and changes nothing: no history, no model and no page.
+    // ------------------------------------------------------------- done with a page
 
-    readonly property var fallbacks: ["home", "songs", "albums", "artists", "playlists", "start"]
+    // What a panel shows when it has no page to show, as {route, index}: the one before
+    // it that is still there, or else the collection the record was in, or else the next
+    // page nobody can see. Never nothing.
+    function fallback(id) {
+        const own = trail(id), page = dock.shows[id]
+        for (let at = own.cursor - 1; at >= 0; --at)
+            if (!elsewhere(own.entries[at], id) && exists(own.entries[at])) return { route: own.entries[at], index: at }
+        const up = Workspace.collection(dock.browserAt(page)?.kind ?? page)
+        const next = up !== page && !dock.panelOf(up) || page === "playlists" ? up
+            : Panels.filler(Object.values(dock.shows))
+        return { route: Workspace.routeTo(next), index: -1 }
+    }
     readonly property Component _artist: Component { LibraryArtist { } }
     readonly property Component _album: Component { LibraryAlbum { } }
-
-    function exists(kind, id) {
+    // An editor is only known to have lost its record once it is asked to open it.
+    function exists(route) {
+        const kind = record(route), id = route.entityId
+        if (!kind) return true
         if (kind === "playlist") return playlistsVM.playlistList().some(one => one.playlistId === id)
         const one = kind === "artist" ? _artist.createObject(live, { artistId: id }) : _album.createObject(live, { albumId: id })
         const found = kind === "artist" ? one.hasArtist : one.hasAlbum
         one.destroy()
         return found
     }
-    // The panel a page could be shown in again, "" for a new one, or null if it is
-    // open already, its record has gone, or it is an editor.
-    function vacancy(route) {
-        const id = pageOf(route), kind = record(route)
-        if (Workspace.editing.includes(id)) return null
-        if (!kind) return dock.isOpen(id) ? null : id
-        if (!exists(kind, route.entityId)) return null
-        const editor = Workspace.editors[id]
-        const held = !!editor && (content.modelOf(route.view).isDirty || dock.isOpen(editor))
-        if (!dock.isOpen(id) && (!held || entityIn(id) === route.entityId)) return id
-        return dock.browsers.filter(one => one.isOpen).length < Workspace.browseLimit ? "" : null
-    }
-    // What would take the place of `id`, with the history that leads up to it. The
-    // page being moved is not in that, so Forward cannot open it a second time.
-    function retreat(id) {
-        if (id === "start") return null
-        const own = trail(id)
-        const entries = own.entries.slice(0, Math.max(0, own.cursor))
-        while (entries.length) {
-            const route = entries[entries.length - 1]
-            const at = vacancy(route)
-            if (at !== null) return following(at, route, entries)
-            entries.pop()
+    // Leaves the page a panel has for the one it falls back to. `gone` is for a record
+    // that no longer exists, which is not kept for Forward either.
+    function retreat(id, gone) {
+        const own = trail(id), was = own.cursor
+        if (dock.shows[id] === "playlists") pages.playlistsPage.back()
+        for (;;) {
+            const next = fallback(id), before = own.entries.length
+            const how = { index: next.index, quiet: true, unasked: true, silently: dock.inUse !== id, gone: gone }
+            if (gone && next.index < 0) own.drop(own.cursor)
+            if (open(id, next.route, how)) break
+            if (own.entries.length === before) return false
         }
-        const first = fallbacks.find(one => !dock.isOpen(one))
-        return following(first, Object.assign(Workspace.viewOf(first), { entityId: 0 }), [])
+        if (gone && own.cursor < was) own.drop(was)
+        return true
     }
-    function following(id, route, entries) {
-        const pane = id ? dock.panel(id) : null
-        return { id: id, route: route, entries: entries, cursor: entries.length - 1,
-                 title: record(route) ? route.label.slice(route.label.indexOf(" · ") + 3)
-                     : Workspace.titles[Workspace.routes.indexOf(pageOf(route))],
-                 size: { minimumWidth: pane?.minimumWidth ?? 320, minimumHeight: pane?.minimumHeight ?? 240 } }
+    // A page says it is done. The panel stays, with something else in it.
+    function leave(view) {
+        const id = dock.panelOf(origin) || dock.panelOf(pageOf({ view: view }))
+        if (id) retreat(id)
     }
-    // Makes that page ready. The panel it is in, or "" if it has gone since.
-    function bring(next) {
-        if (!next.id) return dock.make(record(next.route), next.route.entityId, next.route.place, true)?.panelId ?? ""
-        return settle(next.route, true) ? next.id : ""
+
+    // The panels whose record has been deleted. They are looked at once everything that
+    // follows a deletion is done, since a page may have been moved on by then.
+    readonly property var bereft: Object.keys(dock?.shows ?? {}).filter(id => missing(dock.shows[id]))
+    onBereftChanged: if (bereft.length) Qt.callLater(comfort)
+    function missing(page) {
+        const extra = dock.browserAt(page)
+        if (extra) return !extra.exists
+        return page === "artist" || page === "artistEditor" ? !artistVM.hasArtist
+            : page === "album" || page === "albumEditor" ? !albumVM.hasAlbum
+            : page === "trackEditor" ? !editVM.hasTrack
+            : page === "source" ? !sourceVM.source
+            : page === "playlists" ? pages.playlistsPage.openId > 0 && !playlistTracksVM.hasPlaylist : false
     }
-    // And once it is in its place.
-    function resume(id, next) {
-        trail(id).follow(next)
-        trail(id).push(describe(id))
-    }
-    // For when the page in the browsing tab is done with and not moved anywhere.
-    function giveWay(id) {
-        const next = retreat(id)
-        return dock.place({ id: "", title: next.title, size: next.size, at: () => next.id,
-                            open: () => bring(next), done: at => resume(at, next) }, { kind: "replace", slot: id })
+    function comfort() {
+        if (dock?.ready) bereft.forEach(id => retreat(id, true))
     }
 
     // -------------------------------------------------------------- the window's
 
-    function selectTab(view, mode) { rail({ view: view, libraryMode: mode }) }
-    // The sidebar, its menus and its shortcuts.
-    function rail(route, how) { return navigate(Object.assign({ entityId: 0 }, route), how) }
-    function railAction(route) { return action(Object.assign({ entityId: 0 }, route), { move: true }) }
+    function selectTab(view, mode) { navigate({ view: view, libraryMode: mode, entityId: 0 }) }
 
     // Puts the search page up for what is being typed, which must not stop for a
-    // question and must not write over anything. It goes to the browsing tab, or
-    // into a new tab with it when there are unsaved edits in that one.
+    // question. Unsaved edits stay in their editor, and Back returns to them.
     function search() {
-        if (!dock.panel("search").visible) bringSearch()
-        dock.quietly(() => dock.use("search"))
-    }
-    function bringSearch() {
-        const main = dock.mainViewId
-        if (dock.isOpen("search")) dock.quietly(() => dock.openPanel("search"))
-        else if (unsaved(main)) dock.placeByMain(action({ view: 2 }), "tab", true)
-        else dock.place(action({ view: 2 }), { kind: "replace", slot: main }, true)
+        if (!dock.panelOf("search")) open(destination({ view: 2 }).panel, { view: 2 }, { unasked: true, silently: true })
+        dock.quietly(() => dock.use(dock.panelOf("search")))
     }
 
-    function unsaved(id) {
-        return ({ trackEditor: editVM, artistEditor: artistVM, albumEditor: albumVM })[id]?.isDirty ?? false
+    function unsaved(page) {
+        return ({ trackEditor: editVM, artistEditor: artistVM, albumEditor: albumVM })[page]?.isDirty ?? false
     }
-    // Asks before a view with unsaved edits goes. True when it did.
-    function guard(id, proceed) {
-        if (!unsaved(id)) return false
-        content.confirmDiscard(() => { content.modelOf(Workspace.records[id]).revert(); proceed() })
+    // Asks before a page with unsaved edits goes. True when it did.
+    function guard(page, proceed) {
+        if (!unsaved(page)) return false
+        content.confirmDiscard(() => { content.modelOf(Workspace.records[page]).revert(); proceed() })
         return true
     }
 
@@ -375,10 +323,10 @@ QtObject {
     // What the single pages are showing, to bring back with the layout.
     function descriptors() {
         const found = {}
-        for (const id in Workspace.records)
-            if (dock.isOpen(id) && entityIn(id) > 0)
-                found[id] = { view: Workspace.records[id], entityId: entityIn(id) }
-        if (dock.isOpen("source") && sourceVM.source)
+        for (const page in Workspace.records)
+            if (dock.panelOf(page) && entityIn(page) > 0)
+                found[page] = { view: Workspace.records[page], entityId: entityIn(page) }
+        if (dock.panelOf("source") && sourceVM.source)
             found.source = { view: 14, source: sourceVM.source, query: sourceVM.query }
         return found
     }
@@ -387,7 +335,8 @@ QtObject {
     // the layout had there, and a page about another record than its editor gets
     // a model of its own, or gives way when there is no room for one.
     function plan(state) {
-        const ids = Workspace.panelsIn(state.layout.main)
+        const ids = Object.values(state.shows)
+        const gone = {}
         for (const page in Workspace.editors) {
             const editor = Workspace.editors[page]
             const wanted = state.routes[page]?.entityId
@@ -395,26 +344,26 @@ QtObject {
             const held = content.modelOf(Workspace.records[page]).isDirty ? entityIn(page)
                 : ids.includes(editor) ? state.routes[editor]?.entityId ?? wanted : wanted
             if (held === wanted) continue
-            const panels = state.panels || []
-            const room = panels.length < Workspace.browseLimit
-            const name = room ? dock.spareId(panels.map(one => one.id)) : Workspace.collection(page)
-            if (room) state.panels = panels.concat([{ id: name, kind: page, entity: wanted, scroll: 0, selected: [] }])
-            Workspace.substitute(state, { [page]: name })
+            gone[page] = Workspace.collection(page)
+            if (state.copies.length >= Workspace.browseLimit) continue
+            gone[page] = "browse-" + (Math.max(dock.last, Layouts.highest(state)) + 1)
+            state = Object.assign({}, state, { copies: state.copies.concat([
+                { id: gone[page], kind: page, entity: wanted, scroll: 0, selected: [] }]) })
         }
+        return Layouts.refill(state, gone)
     }
-    // And as it does. A record deleted since gives way to its collection. A panel
-    // made for one says so instead, unless it is the browsing tab.
+    // And as it does. What the pages need is loaded, and one whose record has been
+    // deleted since gives way to its collection.
     function prepare(state) {
         const gone = {}
-        const main = dock.browserAt(state.mainView)
-        if (main && !main.exists) {
-            gone[state.mainView] = Workspace.collection(main.kind)
-            if (main.kind === "playlist") pages.playlistsPage.back()
-        }
-        for (const id of Workspace.panelsIn(state.layout.main)) {
-            const view = Workspace.records[id]
-            const route = state.routes[id]
-            if (id === "source") {
+        for (const id in state.shows) {
+            const page = state.shows[id]
+            const view = Workspace.records[page], route = state.routes[page]
+            const extra = dock.browserAt(page)
+            if (extra) {
+                if (!extra.exists) gone[page] = Workspace.collection(extra.kind)
+                if (extra.kind === "playlist" && gone[page]) pages.playlistsPage.back()
+            } else if (page === "source") {
                 if (route) pages.sourcePage.reopen(route)
                 if (!sourceVM.source) gone.source = "search"
             } else if (view === 3) {
@@ -424,17 +373,26 @@ QtObject {
                 const model = content.modelOf(view)
                 const loaded = view === 7 ? editVM.hasTrack : view < 11 ? artistVM.hasArtist : albumVM.hasAlbum
                 if (!(loaded && (model.isDirty || !route)) && !(route && content.load(route, true)))
-                    gone[id] = Workspace.collection(id)
+                    gone[page] = Workspace.collection(page)
             }
         }
-        Workspace.substitute(state, gone)
+        return Layouts.refill(state, gone)
     }
-    // And after. Every view starts a history where it is, or goes on with its own.
-    function seed(id, fresh) {
-        const now = describe(id)
+    // And after. A new panel starts a history where it is, and any other goes on.
+    function seed(id) {
+        const now = describe(dock.shows[id])
         if (!now) return
-        if (fresh) trail(id).follow(null)
         if (trail(id).cursor < 0) trail(id).push(now)
         else trail(id).update(now)
+    }
+    // Finds a panel that undo has brought back the page it had, or the latest one
+    // before that which is not on screen somewhere else by now.
+    function regain(id) {
+        const own = trail(id)
+        for (let at = own.cursor; at >= 0; --at) {
+            if (elsewhere(own.entries[at], id)) continue
+            if (open(id, own.entries[at], { index: at, quiet: true, unasked: true, silently: true, gone: true })) return
+        }
+        own.push(describe(dock.shows[id]))
     }
 }

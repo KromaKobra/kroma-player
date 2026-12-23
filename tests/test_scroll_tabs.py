@@ -101,7 +101,7 @@ import "components/shell"
 Window {
     id: probe
     width: 200
-    height: 640     // enough for every entry: with less, the wheel scrolls the rail
+    height: 820     // enough for every entry: with less, the wheel scrolls the rail
     visible: true
 
     // The owner, playing main.qml's part: the rail reports and this assigns.
@@ -217,16 +217,16 @@ def test_a_notch_over_the_rail_moves_one_destination(gui):
     point = _centre(rail, y=100)
 
     _notch(window, qt_app, point, -1)
-    assert window.property("viewIndex") == 21, (
+    assert window.property("viewIndex") == 2, (
         "a notch down over the rail did not move to the next destination — "
         "either the wheel never reached NavRail, or the step was not reported"
     )
 
     _notch(window, qt_app, point, -1)
-    assert window.property("viewIndex") == 1
+    assert window.property("viewIndex") == 4
 
     _notch(window, qt_app, point, +1)
-    assert window.property("viewIndex") == 21, "a notch up should go back one"
+    assert window.property("viewIndex") == 2, "a notch up should go back one"
 
 
 def test_the_rail_stops_at_its_ends(gui):
@@ -279,8 +279,8 @@ def test_a_trackpad_flick_does_not_tear_through_the_rail(gui):
 def test_the_rail_steps_by_slot_not_by_view_index(isolated_rail):
     """The next slot down is not the next view index.
 
-    From Playlists (view 3), the next entries are Import (8) and then Settings
-    (5). Incrementing view indices cannot produce that path.
+    From Playlists (view 3), the next entry is Statistics (21), and from Import (8)
+    it is Settings (5). Incrementing view indices cannot produce that path.
     """
     window, qt_app = isolated_rail
     rail = _item(window, "rail")
@@ -289,10 +289,11 @@ def test_the_rail_steps_by_slot_not_by_view_index(isolated_rail):
     assert window.property("index") == 3
 
     _notch(window, qt_app, point, -1)
-    assert window.property("index") == 8, (
+    assert window.property("index") == 21, (
         "the step walked the view index rather than the rail"
     )
 
+    window.setProperty("index", 8)
     _notch(window, qt_app, point, -1)
     assert window.property("index") == 5, "Settings is the footer destination"
 

@@ -5,9 +5,13 @@ import Quilt.Style as S
 import QtQuick.Controls
 import "../controls"
 import "../dialogs"
+import "../docking"
+import "../docking/Panels.js" as Panels
+import "../docking/Workspace.js" as Workspace
 
-// The menu behind the title bar's workspace button, and the dialogs it leads to.
-// `workspace` is the DockShell, which does the work. Nothing here imports Quilt.
+// The menu behind the title bar's workspace button, and the dialogs it leads to: the
+// layouts to choose from, a new panel, and the workspaces. `workspace` is the DockShell,
+// which does the work.
 Item {
     id: root
     readonly property S.ThemeInstance theme: S.ThemeScope.instance
@@ -35,11 +39,48 @@ Item {
             chosen = false
             unsaved = root.workspace.unsaved()
             hasLeft = root.workspace.leftUnsaved() !== null
+            room = Panels.shapes.map(shape => root.workspace.fits(shape.id))
+            roomToAdd = root.workspace.roomToAdd()
+            add.refresh()
         }
+        property var room: []           // whether there is, for each of the layouts
+        property bool roomToAdd: false
         // A menu hands the keyboard back to whatever had it, which is the button
         // that opened it. The space bar should pause, not open the menu again.
         onClosed: if (chosen) Qt.callLater(root.workspace.takeKeys)
 
+        Instantiator {
+            model: Panels.shapes
+            delegate: ActionMenuItem {
+                required property var modelData
+                required property int index
+                objectName: "layout_" + modelData.id
+                text: modelData.name
+                iconName: modelData.icon
+                enabled: menu.room[index] ?? false
+                shortcutText: enabled ? "" : "No room"
+                Accessible.description: shortcutText
+                onTriggered: {
+                    menu.chosen = true
+                    root.workspace.shape(modelData.id)
+                }
+            }
+            onObjectAdded: (index, row) => menu.insertItem(index, row)
+            onObjectRemoved: (index, row) => menu.removeItem(row)
+        }
+        PagesMenu {
+            id: add
+            objectName: "addPanelMenu"
+            title: "Add panel"
+            shell: root.workspace
+            enabled: menu.roomToAdd
+            listed: page => !root.workspace.panelOf(page)
+            onChosen: page => {
+                menu.chosen = true
+                root.workspace.add(Workspace.routeTo(page))
+            }
+        }
+        Line { id: divide }
         Instantiator {
             model: root.workspaces.all
             delegate: ActionMenuItem {
@@ -55,7 +96,12 @@ Item {
                     root.workspace.openWorkspace(modelData.id)
                 }
             }
-            onObjectAdded: (index, row) => menu.insertItem(index, row)
+            // The layouts above may be there already, or not yet.
+            onObjectAdded: (index, row) => {
+                let at = 0
+                while (menu.itemAt(at) !== divide) ++at
+                menu.insertItem(at + 1 + index, row)
+            }
             onObjectRemoved: (index, row) => menu.removeItem(row)
         }
         Line { }
@@ -88,18 +134,8 @@ Item {
         }
         Line { }
         S.MenuItem { text: "Undo layout change"; enabled: root.workspace.undoStack.length > 0; onTriggered: root.workspace.undo() }
-        S.MenuItem { text: "Add panel…"; onTriggered: add.popup() }
         S.MenuItem { text: "Reset layout"; onTriggered: root.workspace.reset() }
     }
-    S.Menu {
-        id: add
-        objectName: "addPanelMenu"
-        S.MenuItem { text: "Details"; onTriggered: root.workspace.add("details") }
-        S.MenuItem { text: "Lyrics"; onTriggered: root.workspace.add("lyrics") }
-        S.MenuItem { text: "Artwork"; onTriggered: root.workspace.add("artwork") }
-        S.MenuItem { text: "Queue"; onTriggered: root.workspace.add("queue") }
-    }
-
     WorkspacesDialog {
         id: manager
         objectName: "workspacesDialog"

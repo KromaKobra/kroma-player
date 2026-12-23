@@ -4,6 +4,7 @@ from PySide6.QtCore import QObject, QPointF, Qt
 from PySide6.QtTest import QTest
 from app.models.track import Track
 
+from nocturne_shell import wait
 from test_tile_size import _call, _load, backend  # noqa: F401
 from test_library_display_options import item, navigate, seed_playlists
 from test_column_sort import descendant
@@ -19,7 +20,7 @@ def view_for(window, key):
 def cell_at(window, key, index):
     view = view_for(window, key)
     view.setProperty("currentIndex", index)
-    QTest.qWait(30)
+    wait(30)
     cell = view.property("currentItem")
     assert cell is not None
     return cell
@@ -31,7 +32,7 @@ def click_entry(window, cell, modifiers=Qt.NoModifier, double=False):
         QTest.mouseDClick(window, Qt.LeftButton, modifiers, point)
     else:
         QTest.mouseClick(window, Qt.LeftButton, modifiers, point)
-    QTest.qWait(30)
+    wait(30)
 
 
 def model_for(window, backend, key):
@@ -54,16 +55,16 @@ def test_repeat_click_and_empty_space_clear_selection_and_its_tint(qt_app, backe
     blank = view.mapToScene(QPointF(view.width() / 2, view.height() - 10)).toPoint()
     QTest.mouseMove(window, blank)
     first.setProperty("focus", False)
-    QTest.qWait(250)
+    wait(250)
     background = item(first, "entrySelectionBackground")
     resting_color = background.property("color")
 
     click_entry(window, first)
     assert model.selectedUids() == [model.uidAt(0)]
-    QTest.qWait(300)  # A second single click, outside the double-click interval.
+    wait(300)  # A second single click, outside the double-click interval.
     click_entry(window, first)
     QTest.mouseMove(window, blank)
-    QTest.qWait(500)
+    wait(500)
     assert model.selectedUids() == []
     assert first.property("selected") is False
     assert background.property("color") == resting_color
@@ -72,7 +73,7 @@ def test_repeat_click_and_empty_space_clear_selection_and_its_tint(qt_app, backe
     click_entry(window, second, Qt.ControlModifier)
     assert len(model.selectedUids()) == 2
     QTest.mouseClick(window, Qt.LeftButton, Qt.NoModifier, blank)
-    QTest.qWait(250)
+    wait(250)
     assert model.selectedUids() == []
     assert first.property("selected") is False
     assert second.property("selected") is False
@@ -88,7 +89,7 @@ def test_repeat_click_and_empty_space_clear_selection_and_its_tint(qt_app, backe
         click_entry(window, first)
         assert model.selectedUids() == [model.uidAt(0)]
         QTest.mouseClick(window, Qt.LeftButton, Qt.NoModifier, point)
-        QTest.qWait(280)
+        wait(280)
         assert model.selectedUids() == []
     assert not warnings, [warning.toString() for warning in warnings]
     window.close()
@@ -113,10 +114,10 @@ def test_click_selects_modifiers_extend_and_double_click_opens(qt_app, backend, 
     assert set(model.selectedUids()) == {model.uidAt(1), model.uidAt(2)}
     click_entry(window, second)
     click_entry(window, second)
-    QTest.qWait(280)
+    wait(280)
     assert model.selectedUids() == []
     click_entry(window, second, double=True)
-    QTest.qWait(200)
+    wait(200)
     assert window.property("viewIndex") == {"song": 7, "artist": 9, "album": 11, "playlist": 3}[key]
     if key == "playlist":
         assert item(window, "playlistsView").property("openId") == model.uidAt(1)
@@ -148,7 +149,7 @@ def test_play_keeps_added_songs_and_context_snapshots_selection(qt_app, backend,
     play = item(cell, "collectionPlayButton")
     point = play.mapToScene(QPointF(play.width()/2, play.height()/2)).toPoint()
     QTest.mouseDClick(window, Qt.LeftButton, Qt.NoModifier, point)
-    QTest.qWait(80)
+    wait(80)
     assert queue.trackIds()[1] == existing, "added by hand, so it is next"
     assert backend.get_service("player_view_model").currentSourceType == key
     assert backend.get_service("player_view_model").currentSourceId == uid

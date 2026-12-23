@@ -38,19 +38,17 @@ def detach(shell):
     return win
 
 
-def test_detaching_the_lyrics_page_leaves_a_browsing_tab(floating):
+def test_the_last_panel_stays_in_the_main_window(floating):
+    """Or the main window would be empty."""
     shell = floating
-    shell.dock.reset()
-    shell.window.go(0)
-    settle()
-    assert shell.dock.property("mainViewId") == "lyrics"
-    win = detach(shell)
-    assert shell.dock.property("mainViewId") == "home"
-    assert shell.panel("home").isVisible()
-    shell.window.go(0)
-    settle()
-    assert shell.item("lyricsEditor").window() == win
-    assert shell.panel("home").isVisible()
+    detach(shell)
+    assert shell.pages == ["home", "artwork"]
+    shell.close("artwork")
+    assert not shell.panel("home").property("floatable")
+    shell.show("lyrics")                     # its window comes forward, and it stays there
+    assert shell.pages == ["home"] and shell.item("lyricsEditor").window() != shell.window
+    shell.close("home")
+    assert shell.pages == ["home"]
 
 
 def test_draft_and_keys(floating):
@@ -76,43 +74,28 @@ def move(shell, panel, area, target=None):
     manager = shell.dock.property("manager")
     if hasattr(manager, "toQObject"):
         manager = manager.toQObject()
-    manager.movePanel(panel, area, target or {"kind": "edge", "side": "bottom", "fraction": 0.5})
+    manager.movePanel(shell.dock.panelOf(panel), area, target or {"kind": "edge", "side": "bottom", "fraction": 0.5})
     settle()
 
 
-def test_the_question_is_asked_in_the_main_window(floating):
-    """A view in a window of its own is neither a place to put one nor lost."""
+def test_a_window_of_its_own_is_not_where_a_page_opens(floating):
     shell = floating
     win = detach(shell)
-
-    def choices(window):
-        return sorted(i.objectName() for i in below(window.contentItem())
-                      if i.objectName().startswith("choose-") and i.isVisible())
-
     assert active(shell.window)
-    shell.dock.add("queue")
-    settle()
-    shell.dock.request("queue", "tab", "")
-    settle()
-    assert choices(shell.window) == ["choose-artwork", "choose-home"] and not choices(win)
-    QTest.keyClick(shell.window, Qt.Key_Escape)
-    settle()
-    assert not choices(shell.window) and win.isVisible() and shell.panel("lyrics").window() == win
+    shell.show("queue")
+    assert "queue" in shell.pages and shell.panel("lyrics").window() == win
     # Asking for it again brings its window forward and makes no second one.
-    shell.dock.add("lyrics")
+    shell.dock.add({"view": 0})
     settle()
-    assert shell.panel("lyrics").window() == win and shell.panel("lyrics").property("isOpen")
+    assert shell.panel("lyrics").window() == win and "lyrics" not in shell.pages
 
 
 def test_restart_and_return(floating, backend, compiled):  # noqa: F811
     shell = floating
     win = detach(shell)
     area = shell.panel("lyrics").property("dockArea")
-    move(shell, "queue", area)
-    assert not shell.panel("queue").property("isPoppedOut")
     move(shell, "artwork", area)
-    assert shell.panel("artwork").window() == win
-    settle()
+    assert shell.panel("artwork").window() == win and shell.pages == ["home"]
     assert shell.dock.saveWorkspace("Second screen")
     win.setPosition(5000, -5000)
     shell.window.close()
@@ -129,8 +112,7 @@ def test_restart_and_return(floating, backend, compiled):  # noqa: F811
     win.close()
     settle()
     for name in ("lyrics", "artwork"):
-        assert again.panel(name).window() == again.window
-        assert again.panel(name).property("isOpen")
+        assert again.panel(name).window() == again.window and name in again.pages
     assert again.dock.unsaved()
     assert again.dock.openWorkspace("own-1")
     settle()
@@ -157,10 +139,8 @@ def test_cancel_and_recover_without_flag(floating, backend, compiled):  # noqa: 
     shiboken6.delete(shell.window)
     compiled[0].setInitialProperties({"quiltWindows": False})
     again = Shell(backend, compiled)
-    assert again.panel("lyrics").property("isOpen")
-    again.dock.openPanel("lyrics")
     settle()
-    assert again.item("lyricsEditor").window() == again.window
+    assert "lyrics" in again.pages and again.item("lyricsEditor").window() == again.window
     assert not again.dock.saveLayout().toVariant()["windows"]
 
 
@@ -204,35 +184,34 @@ def test_invalid_secondary_tree_never_replaces_the_main_one(floating):
     shell = floating
     detach(shell)
     before = shell.dock.snapshot().toVariant()
-    for wrong in ("queue", "main", "artwork"):
+    there = before["layout"]["windows"][0]["layout"]["current"]
+    for wrong in ("queue", "home", "artwork"):
         bad = json.loads(json.dumps(before))
-        bad["layout"]["windows"][0]["layout"] = {"tabs": [wrong], "current": wrong}
-        if wrong == "queue":
-            bad["layout"]["closed"].remove("queue")
-            bad["layout"]["closed"].append("lyrics")
+        bad["shows"][there] = wrong                 # not for a window, or on screen twice
         assert not shell.dock.replace(bad, "Invalid")
         assert shell.dock.snapshot().toVariant() == before
+    bad = json.loads(json.dumps(before))
+    bad["layout"]["windows"][0]["layout"]["tabs"].append("panel-1")
+    assert not shell.dock.replace(bad, "Invalid")
+    assert shell.dock.snapshot().toVariant() == before
 
 
-def test_secondary_tab_focus_and_playlist_popup(floating):
+def test_keys_and_popups_in_a_window_of_its_own(floating):
     shell = floating
     pane = shell.item("lyricsEditor")
     pane.beginEdit()
     win = detach(shell)
-    area = shell.panel("lyrics").property("dockArea")
-    field = next(i for i in below(shell.item("lyricsTimeline"))
-                 if i.inherits("QQuickTextInput") and i.property("text") == "One")
-    field.forceActiveFocus()
-    stack = area.property("root").toVariant()["id"]
-    move(shell, "artwork", area, {"kind": "tab", "stackId": stack, "index": 1})
-    settle()
-    assert not pane.isVisible()
-    QTest.keyClick(win, Qt.Key_X)
-    assert not field.hasActiveFocus()
-    assert shell.words()[0] == "One"
+    move(shell, "artwork", shell.panel("lyrics").property("dockArea"))
+    assert shell.panel("artwork").window() == win and pane.isVisible()
     button = next(i for i in below(win.contentItem()) if i.property("text") == "Add to playlist")
     button.clicked.emit()
     wait(120)
     assert any(i.isVisible() and i.property("placeholderText") == "New playlist name…"
                for i in below(win.contentItem()))
     QTest.keyClick(win, Qt.Key_Escape)
+    settle()
+    field = next(i for i in below(shell.item("lyricsTimeline"))
+                 if i.inherits("QQuickTextInput") and i.property("text") == "One")
+    field.forceActiveFocus()
+    QTest.keyClick(win, Qt.Key_X)
+    assert len(shell.words()[0]) == 4

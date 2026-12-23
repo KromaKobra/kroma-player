@@ -11,11 +11,19 @@ import Quilt.Style as S
 // which loads the library it is in.
 import "qrc:/qt/qml/Quilt/LayoutTree.js" as LayoutTree
 
-import "../playback"
+import "Layouts.js" as Layouts
+import "Panels.js" as Panels
 import "Workspace.js" as Workspace
 
-import "../shell"
-
+// The panels of the window: which there are, what each one shows, and where they are.
+//
+// A panel is a place. It has an id for as long as it is open, a size and a history, and
+// it shows one page. `shows` says which. Going somewhere changes `shows` and leaves
+// Quilt's layout alone. Arranging changes the layout and leaves the pages where they
+// are. No panel is ever empty, no page is in two of them, and none is the main one.
+//
+// The rules for where a page opens are in Panels.js, and what a saved layout may hold is
+// in Layouts.js. LiveRoutes turns a click into a page and asks here which panel it is for.
 Q.DockArea {
     id: dock
     readonly property S.ThemeInstance theme: S.ThemeScope.instance
@@ -96,165 +104,82 @@ Q.DockArea {
 
     // ------------------------------------------------------------- measurements
 
-    // What Quilt's layout functions need to know, with some limits replaced.
-    function limits(replaced) {
+    // What Quilt's layout functions need to know.
+    readonly property var _limits: ({ minimumWidth: Panels.minimum, minimumHeight: Panels.minimum,
+                                      maximumWidth: Infinity, maximumHeight: Infinity })
+    function limits() {
         return { gap: style.gap, margin: style.margin, tabHeight: style.tabHeight,
-                 hideSingleTabs: style.hideSingleTabs,
-                 constraints: id => Object.assign({ minimumWidth: 0, minimumHeight: 0, maximumWidth: Infinity,
-                     maximumHeight: Infinity }, replaced[id] ?? { minimumWidth: panel(id)?.minimumWidth ?? 0,
-                                                                  minimumHeight: panel(id)?.minimumHeight ?? 0 }) }
+                 hideSingleTabs: style.hideSingleTabs, constraints: () => _limits }
     }
-    // The narrowest the canvas can be with everything in it at its minimum.
+    // The narrowest the canvas can be with every panel at its minimum.
     readonly property real leastWidth: {
         revision
-        return root ? LayoutTree.minimumSize(root, limits({})).width : 0
+        return root ? LayoutTree.minimumSize(root, limits()).width : 0
     }
     readonly property real minimumRowWidth: leastWidth + (navigation?.displayedWidth ?? 0)
-
-    component ViewPanel: Q.DockPanel {
-        id: view
-        readonly property string plainTitle: Workspace.titles[Workspace.routes.indexOf(panelId)] || ""
-        title: dock.commands?.titleOf(panelId) || plainTitle
-        openOnStart: false
-        floatable: dock.windowsEnabled && Workspace.detachable.includes(panelId)
-        closable: panelId !== dock.mainViewId
-        minimumWidth: 320
-        minimumHeight: 220
-        background: isPoppedOut ? theme.palette.canvas : "transparent"
-        clip: true
-        readonly property NavigationHistory history: NavigationHistory {}
-        readonly property alias body: body
-        Item {
-            id: body
-            anchors.fill: parent
-            anchors.topMargin: view.chrome?.headingHeight ?? 0
-            clip: true
-        }
-        // Built the first time the view opens. Most stay closed all session.
-        readonly property PanelChrome chrome: heading.item
-        property bool opened: false
-        onIsOpenChanged: if (isOpen) opened = true
-        Loader {
-            id: heading
-            anchors.fill: parent
-            z: 20
-            active: view.opened
-            sourceComponent: PanelChrome { pane: view; shell: dock }
-        }
-        function takeKeys() { forceActiveFocus(Qt.OtherFocusReason) }
-        onVisibleChanged: if (!visible) Qt.callLater(dock.releaseKeys)
-    }
-
-    ViewPanel { panelId: "home" }
-    ViewPanel { panelId: "queue" }
-    ViewPanel { panelId: "search" }
-    ViewPanel { panelId: "playlists" }
-    ViewPanel { panelId: "songs" }
-    ViewPanel { panelId: "artists" }
-    ViewPanel { panelId: "albums" }
-    ViewPanel { panelId: "settings" }
-    ViewPanel { panelId: "backing" }
-    ViewPanel { panelId: "trackEditor" }
-    ViewPanel { panelId: "import" }
-    ViewPanel { panelId: "artist" }
-    ViewPanel { panelId: "artistEditor" }
-    ViewPanel { panelId: "album" }
-    ViewPanel { panelId: "albumEditor" }
-    ViewPanel { panelId: "source" }
-    ViewPanel { panelId: "history" }
-    ViewPanel { panelId: "statistics" }
-    ViewPanel { panelId: "start" }
-
-    ViewPanel { panelId: "details"; minimumWidth: 240 }
-    ViewPanel { panelId: "lyrics"; minimumWidth: 280 }
-    ViewPanel {
-        id: artwork
-        panelId: "artwork"
-        minimumWidth: 280
-        minimumHeight: 320
-
-        // Nothing to keep, so it is built the first time it is seen and let go
-        // of when the panel closes.
-        property bool wanted: false
-        onVisibleChanged: if (visible) wanted = true
-        onIsOpenChanged: if (!isOpen) wanted = false
-
-        Loader {
-            anchors.fill: parent
-            anchors.margins: theme.metrics.spacing
-            anchors.topMargin: artwork.chrome?.headingHeight ?? 0
-            active: artwork.wanted
-            sourceComponent: Item {
-                ArtworkPane {
-                    id: sleeve
-                    objectName: "artworkPanel"
-                    anchors.fill: parent
-                    visible: playerVM.has_current_track
-                    coverHash: ""
-                    onDetailsRequested: dock.commands.openDetails()
-                }
-                // Behind another tab it keeps the last cover and asks for none.
-                Binding {
-                    target: sleeve
-                    property: "coverHash"
-                    value: playerVM.current_track_cover_hash
-                    when: sleeve.visible
-                    restoreMode: Binding.RestoreNone
-                }
-                C.Label {
-                    anchors.centerIn: parent
-                    visible: !playerVM.has_current_track
-                    text: "Nothing playing"
-                    textStyle: "tertiary"
-                }
-            }
-        }
-    }
 
     readonly property string sessionKey: "window.workspace"
     property var store
     property var windowState
     property var navigation
     property bool ready: false
-    property var tree
     property bool protectedSession: false
 
-    // --------------------------------------------------------------- what is open
-
-    function isOpen(id) { return !!panel(id)?.isOpen }
-    function group(id) {
-        if (!tree) return []
-        for (const node of [tree.main, ...tree.windows.map(w => w.layout)]) {
-            const match = Workspace.find(node, id)
-            if (match) return match.group.tabs
-        }
-        return []
-    }
-    function currentIn(stackId) { return LayoutTree.findStack(root, stackId)?.current ?? "" }
-
-    // What the browsing tab shows. One tab is where the sidebar goes, and it and
-    // the group it is in are the main area. The role belongs to the place and not
-    // to the view: what navigation puts there has it next, and what is moved away
-    // loses it. It is never worked out from focus, size or which tab is in front.
+    // --------------------------------------------------------- what the panels show
     //
-    // Quilt has no part in this. Its `layout.main` is the whole of the main window.
-    property string mainViewId: "home"
-    readonly property string mainStackId: { revision; return LayoutTree.findStackOf(root, mainViewId)?.id ?? "" }
-    // The sidebar entry for it.
-    readonly property string browsing: Workspace.collection(browserAt(mainViewId)?.kind || mainViewId)
+    // These three are given a new value for every change, never changed in place, so
+    // that whatever is drawn from them follows.
+
+    property var shows: ({})        // {panel: page}, for every panel in any window
+    property var homes: ({})        // {page: panel}, where someone last put each page
+    property var recent: []         // every panel, the one whose page changed last first
+    // The panels of the main window, in the order of the layout.
+    readonly property var order: { revision; return root ? LayoutTree.panelIds(root) : [] }
+
+    function holds(id) { return !!panel(id) }
+    function panelOf(page) { return page ? Object.keys(shows).find(id => shows[id] === page) ?? "" : "" }
+    // Where a page is drawn. One that is on no panel waits here, as it was left.
+    property Item away: Item { parent: dock; visible: false }
+    function hostOf(page) { return panel(panelOf(page))?.body ?? away }
+    function titleOf(page) {
+        return browserAt(page)?.title || commands?.titleOf(page)
+            || Workspace.titleOf(page)
+    }
     // The sidebar entries that have something on screen, in any window.
     readonly property var lit: {
-        revision
         const found = {}
-        for (const id of Workspace.routes.concat(browsers.map(one => one.panelId))) {
-            const one = panel(id)
-            if (one?.visible) found[Workspace.collection(one.kind || id)] = true
-        }
+        for (const id in shows) found[Workspace.collection(browserAt(shows[id])?.kind || shows[id])] = true
         return found
     }
 
-    // The view that was used last. Local shortcuts and Open in
-    // new panel are about this one. It never says where the sidebar goes.
+    // Which panel a page opens in, as {panel, why}. See Panels.target().
+    function target(page, from, there) {
+        const areas = {}
+        for (const id of order) {
+            const at = geometry.rects[panel(id)._stackId]
+            areas[id] = at ? at.width * at.height : 0
+        }
+        return Panels.target({ shows, homes, recent, areas, order }, page, from, there)
+    }
+    // Changes what one panel shows and nothing else. `silently` is for the same page in
+    // other clothes, which is not going anywhere.
+    function show(id, page, silently) {
+        const there = panelOf(page)
+        if (!holds(id) || (there && there !== id)) return false
+        if (!there) shows = Object.assign({}, shows, { [id]: page })
+        if (!silently) recent = [id].concat(recent.filter(one => one !== id))
+        schedule()
+        Qt.callLater(sweep)
+        return true
+    }
+    // Someone chose this panel for this page.
+    function put(id, page) {
+        homes = Panels.put(homes, page, id)
+        schedule()
+    }
+
+    // The panel that was used last. Local shortcuts and the keyboard are about this one.
+    // It never says where a page opens.
     property string inUse: ""
     function use(id) {
         if (inUse === id) return
@@ -271,14 +196,14 @@ Q.DockArea {
     onActivePanelChanged: {
         if (!ready || quiet || !activePanel) return
         use(activePanel.panelId)
-        // A press on one view takes the keyboard from another.
+        // A press on one panel takes the keyboard from another.
         let item = keyed
         while (item && item !== activePanel) item = item.parent
         if (!item && !activePanel.isPoppedOut) activePanel.takeKeys()
     }
-    // For changes that leave the keyboard, and the view in use, where they are.
+    // For changes that leave the keyboard, and the panel in use, where they are.
     property bool quiet: false
-    // Views are about to be moved or given another size, all at once.
+    // Panels are about to be moved or given another size, all at once.
     signal arranging()
     function quietly(change) {
         arranging()
@@ -286,9 +211,18 @@ Q.DockArea {
         try { change() } finally { quiet = false }
     }
 
+    // The panel at a point of the window, or the one in use.
+    function under(point) {
+        const at = mapFromItem(null, point)
+        return order.find(id => {
+            const r = geometry.rects[panel(id)._stackId]
+            return at.x >= r.x && at.x < r.x + r.width && at.y >= r.y && at.y < r.y + r.height
+        }) ?? inUse
+    }
     function reveal(id, byKey) {
-        openPanel(id)
         const now = panel(id)
+        if (!now) return
+        openPanel(id)
         use(id)
         if (byKey) now.chrome.takeKeys()
         else now.takeKeys()
@@ -297,324 +231,250 @@ Q.DockArea {
         if (dock && ready && !dock.Window.activeFocusItem?.visible) takeKeys()
     }
     function takeKeys(byKey) {
-        const next = panel(inUse)?.visible && !panel(inUse).isPoppedOut ? inUse : currentIn(mainStackId)
+        const next = order.includes(inUse) ? inUse : recent.find(id => order.includes(id))
         if (next) return reveal(next, byKey)
         use("")
         forceActiveFocus()
     }
 
+    // ------------------------------------------------------------- making and closing
+
+    // The highest number a panel or an extra page has had. None is used twice, so that
+    // history and undo cannot take one for another that is gone.
+    property int last: 0
+    // How far each closed panel had got, for undo.
+    property var closedTrails: ({})
+    readonly property Component maker: PagePanel { shell: dock }
+
+    function addPlace(id) {
+        const made = maker.createObject(dock, { panelId: id || "panel-" + (++last) })
+        if (!made) throw new Error("A panel could not be made")
+        addPanel(made, false)
+        made.history.follow(closedTrails[made.panelId] ?? null)
+        return made
+    }
+    function removePlace(id) {
+        const one = panel(id)
+        closedTrails = Object.assign({}, closedTrails, {
+            [id]: { entries: one.history.entries, cursor: one.history.cursor } })
+        removePanel(id)
+        const left = Object.assign({}, shows)
+        delete left[id]
+        shows = left
+        homes = Panels.forget(homes, id)
+        recent = recent.filter(other => other !== id)
+        one.destroy()
+    }
+
     function dismiss(id, byKey) {
-        if (!isOpen(id) || id === mainViewId || pages.guard(id, () => dismiss(id, byKey))) return
-        cancelPlacement()
+        if (!panel(id)?.closable || pages.guard(shows[id], () => dismiss(id, byKey))) return
+        cancelDrag()
         remember()
         const held = byKey || inUse === id
-        const tabs = group(id)
-        const at = tabs.indexOf(id)
-        const next = tabs[at + 1] || tabs[at - 1]
-        quietly(() => {
-            closePanel(id)
-            if (next) openPanel(next)
-        })
-        // Closing a view that was not in use leaves the one that was alone.
+        const at = order.indexOf(id)
+        const next = order[at - 1] ?? order[at + 1]
+        quietly(() => removePlace(id))
+        // Closing a panel that was not in use leaves the one that was alone.
         if (!held) releaseKeys()
         else if (next) reveal(next, byKey)
         else takeKeys(byKey)
         remember()
     }
-    // Puts one panel where another is, in front or behind as that one was.
-    function swap(from, to) {
-        const tabs = group(from)
-        const shown = currentIn(panel(from)._stackId)
-        quietly(() => {
-            manager.movePanel(to, dock, { kind: "tab", stackId: panel(from)._stackId, index: tabs.indexOf(from) })
-            if (from === mainViewId) mainViewId = to
-            closePanel(from)
-            if (shown !== from) openPanel(shown)
-        })
+
+    // ------------------------------------------------------------------ arranging
+    //
+    // `what` is {panel} for one that is here, or {route} for a page from the sidebar.
+    // One that is on screen already stands for its panel. `spot` is where it goes:
+    //   {kind: "middle", panel}        in place of that one, which takes its place
+    //   {kind: "side", panel, side}    beside that one, on "left", "right", "top" or "bottom"
+    //   {kind: "edge", side}           beside everything
+    //
+    // trial() works out what would happen on a copy of the layout, which keeps Quilt's
+    // own ids, and place() puts that same copy up. So what the outline shows is what is
+    // done, and whatever has not moved is not made again.
+
+    function across(side) { return side === "left" || side === "right" }
+    function isBefore(side) { return side === "left" || side === "top" }
+    function copyOf(tree) { return JSON.parse(JSON.stringify(tree)) }
+
+    // Whether every panel of a layout has its minimum. A layout that is too big for the
+    // window already may stay as big as it is.
+    function roomy(tree) {
+        const least = LayoutTree.minimumSize(tree, limits()), now = LayoutTree.minimumSize(root, limits())
+        return least.width <= Math.max(width, now.width) + 1 && least.height <= Math.max(height, now.height) + 1
     }
-    function reorder(id, by) {
-        const at = group(id).indexOf(id)
-        if (at + by < 0 || at + by >= group(id).length) return
-        const p = panel(id)
-        manager.movePanel(id, p.dockArea, { kind: "tab", stackId: p._stackId, index: by < 0 ? at - 1 : at + 2 })
-        reveal(id, true)
+    // Beside another panel, which gives up half its space. In a row or column both are
+    // in already it only changes places, and every size stays what it was.
+    function beside(tree, id, spot) {
+        const next = LayoutTree.findStackOf(tree, spot.panel), moving = LayoutTree.findStackOf(tree, id)
+        const split = LayoutTree.findParent(tree, next)
+        if (!moving || !split || split.type !== (across(spot.side) ? "row" : "column") || !split.children.includes(moving))
+            return LayoutTree.splitAt(LayoutTree.removePanel(tree, id), next.id, id, spot.side, .5)
+        const others = split.children.filter(one => one !== moving)
+        others.splice(others.indexOf(next) + (isBefore(spot.side) ? 0 : 1), 0, moving)
+        split.children = others
+        return tree
+    }
+    // Beside everything. It gets as much as each of the others would have if they were
+    // equal, and they keep their proportions in what is left.
+    function outside(tree, id, side) {
+        const type = across(side) ? "row" : "column"
+        const moving = LayoutTree.findStackOf(tree, id)
+        if (moving && tree.type === type && tree.children.includes(moving)) {
+            const others = tree.children.filter(one => one !== moving)
+            tree.children = isBefore(side) ? [moving].concat(others) : others.concat(moving)
+            return tree
+        }
+        const rest = LayoutTree.removePanel(tree, id)
+        const others = rest.type === type ? rest.children : [Object.assign(rest, { size: 1 })]
+        const added = LayoutTree.makeStack([id], id, 1 / (others.length + 1))
+        others.forEach(one => one.size *= 1 - added.size)
+        return LayoutTree.normalize(LayoutTree.makeSplit(type, isBefore(side) ? [added].concat(others) : others.concat(added), 1))
+    }
+
+    // {panel, tree, rect, fits, label}, or null when it would change nothing. `panel` is
+    // the one that moves, or "" for a new one, which is called "new" in the tree. There
+    // is no `tree` when all that changes is the page of a panel.
+    function trial(what, spot) {
+        const id = what.panel || (what.route ? pages.holding(what.route) : "")
+        if (spot.panel && (spot.panel === id || !order.includes(spot.panel))) return null
+        const at = titleOf(shows[spot.panel])
+        const here = order.includes(id)
+        if (spot.kind === "middle") {
+            // One in a window of its own shows only some pages, so it does not swap.
+            if (id && !here) return null
+            const tree = id ? Panels.swap(root, id, spot.panel) : null
+            return { panel: id, tree: tree, rect: geometry.rects[panel(spot.panel)._stackId], fits: true,
+                     label: id ? "Swap with " + at : "Show " + (what.route.label || what.route.title || "it") + " here" }
+        }
+        if (here && order.length < 2) return null
+        const name = id || "new"
+        const tree = spot.kind === "side" ? beside(copyOf(root), name, spot) : outside(copyOf(root), name, spot.side)
+        if (here && String(LayoutTree.panelIds(tree)) === String(order) && sameShape(tree, root)) return null
+        const fits = roomy(tree) && (id !== "" || Object.keys(shows).length < Panels.limit)
+        const words = { left: "Left of ", right: "Right of ", top: "Above ", bottom: "Below " }
+        return { panel: id, tree: tree, fits: fits,
+                 rect: LayoutTree.computeLayout(tree, width, height, limits()).rects[LayoutTree.findStackOf(tree, name).id],
+                 label: !fits ? "No room" : spot.kind === "side" ? words[spot.side] + at
+                     : across(spot.side) ? "Full height" : "Full width" }
+    }
+    function sameShape(a, b) {
+        return a.type === b.type && (a.children?.length === b.children?.length)
+            && (a.children ?? []).every((one, i) => sameShape(one, b.children[i]))
+    }
+
+    // Does it. False when it changes nothing, or there is no room, or the page has gone.
+    function place(what, spot) {
+        const found = trial(what, spot)
+        if (!found?.fits || busy) return false
+        if (!found.tree) return pages.putIn(spot.panel, what.route)
+        let id = found.panel
+        if (id) {
+            // It may come from a window of its own.
+            if (!order.includes(id)) closePanel(id)
+            arrange(found.tree, [], [])
+            put(id, shows[id])
+        } else id = arrange(found.tree, [{ name: "new", route: what.route }], [])[0]
+        if (id) reveal(id)
+        return !!id
+    }
+    // Puts up a layout, as one thing to undo. `added` are its new panels, as {name, route}
+    // with what `tree` calls each, and `gone` are the ones it has no place for. A new
+    // panel has its page before Quilt has the panel, so none is ever empty. If one cannot
+    // get its page nothing changes. Returns the new panels.
+    function arrange(tree, added, gone) {
+        cancelDrag()
         remember()
-    }
-    // Moves a divider of this view as a mouse drag would. Quilt clamps the
-    // distance to both sides' minima and moves linked dividers together.
-    function adjust(id, amount, fraction) {
-        const p = panel(id)
-        const area = p.dockArea
-        const pos = p.mapToItem(area, 0, 0)
-        const x = pos.x + p.width / 2
-        const y = pos.y + p.height / 2
-        const gap = area.style.gap / 2
-        for (const edge of [[pos.x + p.width + gap, y, 1, true], [pos.x - gap, y, -1, true],
-                            [x, pos.y + p.height + gap, 1, false], [x, pos.y - gap, -1, false]]) {
-            if (!area.beginResize(edge[0], edge[1], false)) continue
-            const delta = fraction ? (edge[3] ? area.width * fraction - p.width : area.height * fraction - p.height) : amount
-            area.resize(edge[3] ? Qt.point(delta * edge[2], 0) : Qt.point(0, delta * edge[2]), false)
-            area.endResize()
-            return
+        const made = []
+        for (const one of added) {
+            const id = addPlace().panelId
+            made.push(id)
+            Object.assign(LayoutTree.findStackOf(tree, one.name), { panels: [id], current: id })
+            if (pages.open(id, one.route, { put: true, silently: true, unasked: true })) continue
+            made.forEach(removePlace)
+            return []
         }
+        quietly(() => {
+            mutate(() => tree, false)
+            gone.forEach(removePlace)
+        })
+        remember()
+        return made
     }
 
-    // --------------------------------------------------------------- placing views
-    //
-    // Everything that puts a view somewhere goes through place(), from a click, a
-    // menu or a drag. What to place is an action: the id of a view that is open,
-    // or a page to make ready, which is only done once its place is settled. See
-    // LiveRoutes.action(). Where is a spot: one of Quilt's drop targets, or
-    // { kind: "replace", slot: id } for the place another view has now.
-    //
-    // A view that is moved out of the browsing tab leaves the page before it
-    // there. The same trial() says what that will look like, whether it fits and
-    // where everything goes, so a drag, a menu and a shortcut do the same thing.
+    function swap(a, b) { return place({ panel: a }, { kind: "middle", panel: b }) }
+    // The panel on one side of another: of those that touch it there, the one that does
+    // so for the longest stretch. Or "".
+    function neighbor(id, side) {
+        const rect = one => geometry.rects[panel(one)._stackId]
+        const own = rect(id), wide = across(side)
+        const start = wide ? "x" : "y", size = wide ? "width" : "height"
+        const along = wide ? "y" : "x", length = wide ? "height" : "width"
+        const shared = one => Math.min(own[along] + own[length], one[along] + one[length]) - Math.max(own[along], one[along])
+        const gap = one => isBefore(side) ? own[start] - one[start] - one[size] : one[start] - own[start] - own[size]
+        return order.filter(one => one !== id && Math.abs(gap(rect(one))) <= style.gap + 2 && shared(rect(one)) > 0)
+            .reduce((most, one) => !most || shared(rect(one)) > shared(rect(most)) ? one : most, "")
+    }
 
-    property var pending: null      // what is being placed, while the user picks from several spots
-    property var carried: null      // or while it is dragged
-    property var drop: null         // the spot it would land in, and its rectangle
-    property Item _before: null     // what had the keyboard when the question came up
+    // Where a new panel goes when nobody says: the right edge, or else the bottom.
+    function spare() {
+        return ["right", "bottom"].map(side => ({ kind: "edge", side: side })).find(spot => trial({}, spot)?.fits) ?? null
+    }
+    function roomToAdd() { return !!spare() }
+    // A page in a panel of its own. One that is on screen has that already. Returns the
+    // panel, or "" with the reason said.
+    function add(route) {
+        const there = pages.holding(route)
+        if (there) {
+            pages.navigate(route, { locate: true })
+            return there
+        }
+        const spot = spare()
+        if (spot) return place({ route: route }, spot) ? pages.holding(route) : ""
+        commands.navigationFailed("There is no room for another panel. Close one or make the window wider.")
+        return ""
+    }
+
+    // One of the layouts to choose from. Panels stay in the order they are in, with
+    // their pages. The ones there is no place for close, from the last, and the places
+    // nobody has are filled.
+    function shape(id) {
+        const one = Panels.shapes.find(one => one.id === id)
+        if (!one || !fits(id) || busy) return false
+        const kept = order.slice(0, one.count), used = Object.values(shows), added = []
+        while (kept.length + added.length < one.count) {
+            const page = Panels.filler(used)
+            used.push(page)
+            added.push({ name: "new-" + added.length, route: Workspace.routeTo(page) })
+        }
+        const tree = LayoutTree.parse(one.tree(kept.concat(added.map(one => one.name))))
+        // A panel that stays keeps Quilt's item for it.
+        for (const id of kept) LayoutTree.findStackOf(tree, id).id = panel(id)._stackId
+        arrange(tree, added, order.slice(one.count))
+        if (!order.includes(inUse)) takeKeys()
+        return true
+    }
+    function fits(id) {
+        const one = Panels.shapes.find(one => one.id === id)
+        return !!one && roomy(LayoutTree.parse(one.tree(Array.from({ length: one.count }, (_, i) => "new-" + i))))
+            && Object.keys(shows).length + one.count - order.length <= Panels.limit
+    }
+
+    // Dragging a heading or a sidebar entry, by whoever has the pointer. See PlaceDrag.
+    // A window of its own is for Quilt's drag, which PanelChrome starts.
+    property var carried: null          // what is being dragged, or null
+    property var drop: null             // what letting go would do: a trial() and its `spot`
     signal dragCancelled()
-
-    function moving(id) {
-        const one = panel(id)
-        return { id: id, title: one.title, size: { minimumWidth: one.minimumWidth, minimumHeight: one.minimumHeight } }
+    function carry(what) {
+        cancelDrag()
+        hint = null
+        carried = what
     }
-
-    // What would be left in the browsing tab, or null for any other view. Worked
-    // out once for as long as it is being moved.
-    function leaves(action) {
-        if (!action.id || action.id !== mainViewId) return null
-        if (action.leaves === undefined) action.leaves = pages.retreat(action.id)
-        return action.leaves
-    }
-    // Tries a spot out on a copy of the layout. Nothing if it changes nothing.
-    // `fits` is whether every view keeps its minimum, and the rectangles are the
-    // ones Quilt will give it and what it leaves behind.
-    function trial(action, spot) {
-        const id = action.id || "new"
-        const size = {}
-        const tree = JSON.parse(JSON.stringify(root))
-        const left = leaves(action)
-        if (left) {
-            // What stays is in its place before the view goes. It may not have a panel yet.
-            const stack = LayoutTree.findStackOf(tree, id)
-            stack.panels = stack.panels.map(one => one === id ? "left" : one)
-            if (stack.current === id) stack.current = "left"
-            size.left = left.size
-        } else if (id === mainViewId || action.id && LayoutTree.isNoop(root, [id], spot)) return null
-        const next = LayoutTree.applyDrop(tree, [id], spot, () => true, id)
-        size[id] = action.size
-        const least = LayoutTree.minimumSize(next, limits(size))
-        const rects = LayoutTree.computeLayout(next, width, height, limits(size)).rects
-        const at = LayoutTree.findStackOf(next, id).id
-        const behind = left ? LayoutTree.findStackOf(next, "left").id : at
-        return { spot: spot, tree: next, rect: rects[at],
-                 fits: least.width <= width + 1 && least.height <= height + 1,
-                 left: behind === at ? null : { title: left.title, rect: rects[behind] } }
-    }
-    // Whether a saved layout would leave every view its minimum, with the sidebar
-    // of that state. A session is read before the canvas has its size, so this goes
-    // by the window.
-    function roomFor(layout, state) {
-        const least = LayoutTree.minimumSize(LayoutTree.parse(layout), limits({}))
-        return least.width <= windowState.width - (state.collapsed ? navigation.collapsedWidth : state.rail)
-            && least.height <= windowState.height - theme.metrics.titleBarHeight - 86
-    }
-    // The first of these sides of a group with room for it, or else the group.
-    function beside(action, stackId, sides) {
-        for (const side of sides) {
-            const found = trial(action, { kind: "split", stackId: stackId, side: side, fraction: .5 })
-            if (found?.fits) return found.spot
-        }
-        return trial(action, { kind: "tab", stackId: stackId })?.spot ?? null
-    }
-    // On one side of the browsing tab, or in a new tab with it when that is what
-    // was asked for or there is no room.
-    function placeByMain(action, mode, silently) {
-        const spot = beside(action, mainStackId, mode === "tab" ? [] : [mode])
-        if (spot) return place(action, spot, silently)
-        // It is a tab there already, and there is no room for more than that.
-        reveal(action.id)
-        return true
-    }
-    // Shows a panel, and opens it beside the browsing tab if it is not open there.
-    function add(id) {
-        if (isOpen(id) && id !== mainViewId) return reveal(id)
-        const page = isOpen(id) ? null : Workspace.viewOf(id)
-        placeByMain(page ? pages.action(page) : moving(id), "right")
-    }
-
-    // Where a view goes on one side of the browsing tab's group. `why` is the
-    // reason it cannot, in as few words as fit in a menu.
-    function toward(id, side) {
-        const shape = node => node.panels ?? [node.type, node.children.map(shape)]
-        const found = trial(moving(id), { kind: "split", stackId: mainStackId, side: side, fraction: .5 })
-        const there = !!found && JSON.stringify(shape(found.tree)) === JSON.stringify(shape(root))
-        return { spot: found?.spot ?? null, why: there ? "Already there" : found && !found.fits ? "No room" : "" }
-    }
-    function moveTo(id, side) {
-        cancelPlacement()
-        const to = toward(id, side)
-        return !!to.spot && !to.why && place(moving(id), to.spot)
-    }
-
-    // Moves a view with one of the groups there are, by the view that is on top of
-    // each: into it, or to a side of it. It asks when there are several. `origin`
-    // is the view itself when it is being split from its own group, which settles it.
-    function spotsFor(action, mode, origin) {
-        const found = {}
-        for (const stackId of geometry.stackIds) {
-            if (!origin && panel(action.id)._stackId === stackId) continue
-            const spot = beside(action, stackId, mode === "tab" ? [] : [mode])
-            if (spot) found[currentIn(stackId)] = spot
-        }
-        return found
-    }
-    function request(id, mode, origin) {
-        cancelPlacement()
-        const action = moving(id)
-        const spots = spotsFor(action, mode, origin)
-        const tops = Object.keys(spots)
-        const own = origin ? tops.find(id => group(id).includes(origin)) : ""
-        if (own || tops.length === 1) return place(action, spots[own || tops[0]])
-        if (!tops.length) return false
-        _before = Window.activeFocusItem
-        pending = { action: action, spots: spots }
-        panel(tops[0]).chrome.ask()
-        return true
-    }
-    // The keyboard stays with the question, and goes round the views it is about.
-    function askNext(id, by) {
-        const tops = Object.keys(pending.spots)
-        panel(tops[(tops.indexOf(id) + by + tops.length) % tops.length]).chrome.ask(by < 0)
-    }
-    // What choosing a view would do, in as few words as fit over it.
-    function prompt(id) {
-        const spot = pending?.spots[id]
-        if (!spot) return ""
-        const title = pending.action.title
-        const name = title.length > 24 ? title.slice(0, 23).trim() + "…" : title
-        return spot.kind === "tab" ? "Stack " + name + " here"
-            : "Open " + name + " " + sideNames[spot.side]
-    }
-    function choose(id) {
-        const spot = pending?.spots[id]
-        if (!spot) return false
-        const action = pending.action
-        pending = null
-        drop = null
-        return place(action, spot)
-    }
-    // Shows the spot a choice stands for, as a drag over it would.
-    function aim(id) {
-        const spot = pending?.spots[id]
-        drop = spot ? landing(pending.action, spot) : null
-    }
-    function cancelPlacement() {
-        const asked = !!pending
-        if (carried) dragCancelled()
-        pending = null
+    function cancelDrag() {
+        if (!carried) return
         carried = null
         drop = null
-        if (asked && _before?.visible) _before.forceActiveFocus(Qt.OtherFocusReason)
-        _before = null
-    }
-
-    // True once it is there. It is not while there are unsaved edits to ask about,
-    // and the answer comes back through here.
-    function place(action, spot, silently) {
-        const slot = spot.kind === "replace" ? spot.slot : ""
-        if (slot && !isOpen(slot)) return false
-        if (!slot && action.id && action.id === mainViewId) return extract(action, spot, silently)
-        const again = () => place(action, spot, silently)
-        const meant = action.id || action.at?.(slot) || ""
-        if (slot && slot !== meant && pages.guard(slot, again)) return false
-        remember()
-        const id = action.id || action.open(slot, again)
-        if (!id) return false
-        const fresh = !isOpen(id)
-        const move = () => {
-            if (slot && slot !== id) {
-                manager.movePanel(id, dock, { kind: "tab", stackId: panel(slot)._stackId, index: group(slot).indexOf(slot) })
-                if (slot === mainViewId) mainViewId = id
-                closePanel(slot)
-            } else if (slot) openPanel(id)
-            else manager.movePanel(id, dock, spot)
-        }
-        quietly(move)
-        if (action.done) action.done(id, slot, fresh)
-        if (!silently) reveal(id)
-        remember()
-        return true
-    }
-
-    // Moves the view in the browsing tab somewhere else, and the page before it
-    // back into the tab. That one goes in first, so the tab is never empty and
-    // there is always something to split. Both happen or neither does. The view
-    // starts a history of its own where it is put, and the one it had stays here.
-    function extract(action, spot, silently) {
-        const id = action.id
-        const found = trial(action, spot)
-        if (!found) return false
-        if (!found.fits && spot.kind !== "tab") {
-            commands.navigationFailed("There is no room for " + action.title + " there. Try a new tab")
-            return false
-        }
-        remember()
-        const before = snapshot()
-        const history = pages.trail(id)
-        const was = { entries: history.entries, cursor: history.cursor }
-        const keys = Window.activeFocusItem
-        let left = ""
-        try {
-            left = pages.bring(action.leaves)
-            if (left) quietly(() => {
-                const stackId = mainStackId
-                const shown = currentIn(stackId)
-                manager.movePanel(left, dock, { kind: "tab", stackId: stackId, index: group(id).indexOf(id) })
-                mainViewId = left
-                manager.movePanel(id, dock, spot)
-                if (shown !== id) openPanel(shown)
-            })
-        } catch (error) { console.warn("Cannot move a view:", error) }
-        if (!left || !isOpen(left) || !isOpen(id)) {
-            ready = false
-            apply(before, true)
-            ready = true
-            previous = snapshot()
-            if (keys?.visible) keys.forceActiveFocus(Qt.OtherFocusReason)
-            commands.navigationFailed(action.title + " could not be moved. Nothing was changed.")
-            return false
-        }
-        pages.resume(left, action.leaves)
-        pages.resume(id, null)
-        if (!silently) reveal(id)
-        remember({ id: id, was: was })
-        return true
-    }
-    // How far the browsing tab has got.
-    function reached() {
-        const own = pages.trail(mainViewId)
-        return JSON.stringify([mainViewId, own.cursor, own.entries.map(entry => entry.key)])
-    }
-
-    // Dragging a heading or a sidebar entry, by whoever has the pointer. A window
-    // of its own is for Quilt's drag, which PanelChrome starts where it is allowed.
-    function carry(action) {
-        cancelPlacement()
-        carried = action
-    }
-    readonly property var sideNames: ({ left: "to the left", right: "to the right", top: "above", bottom: "below" })
-    function landing(action, spot) {
-        const found = trial(action, spot)
-        if (!found) return null
-        const side = spot.side || "tab"
-        const box = rect => ({ x: rect.x, y: rect.y, w: rect.width, h: rect.height })
-        return Object.assign(box(found.rect), {
-            spot: spot, side: side, fits: found.fits, left: found.left && Object.assign(box(found.left.rect), { label: found.left.title }),
-            label: spot.kind === "tab" ? "Stack here" : spot.kind === "edge" ? "Dock at the " + side : "Split " + ({ top: "above", bottom: "below" }[side] ?? side) })
+        dragCancelled()
     }
     function preview(point) {
         if (!carried) return
@@ -623,150 +483,127 @@ Q.DockArea {
             drop = null
             return
         }
-        const nearest = (dx, dy) => Math.min(dx, 1 - dx) < Math.min(dy, 1 - dy)
-            ? dx < .5 ? "left" : "right" : dy < .5 ? "top" : "bottom"
-        const tries = []
-        // The outer rim is beside everything, where that is not the same as
-        // beside the one group there is.
-        if (root.type !== "tabs" && Math.min(x, y, width - x, height - y) < 16)
-            tries.push({ kind: "edge", side: nearest(x / width, y / height), fraction: .3 })
-        const stackId = geometry.stackIds.find(id => {
-            const r = geometry.rects[id]
-            return x >= r.x && x <= r.x + r.width && y >= r.y && y <= r.y + r.height
-        })
-        if (!stackId) return                        // over a divider: as it was
-        const r = geometry.rects[stackId]
-        const dx = (x - r.x) / r.width, dy = (y - r.y) / r.height
-        if (Math.min(dx, dy, 1 - dx, 1 - dy) < .25)
-            tries.push({ kind: "split", stackId: stackId, side: nearest(dx, dy), fraction: .5 })
-        // The browsing tab put down on itself is as it was. It is split from there,
-        // or it is told why not.
-        const own = leaves(carried) && stackId === mainStackId
-        if (!own) tries.push({ kind: "tab", stackId: stackId })
-        const found = tries.map(spot => landing(carried, spot))
-        drop = found.find(one => one && (one.fits || one.side === "tab"))
-            ?? (own && found.length ? { spot: null, side: "", x: r.x, y: r.y, w: r.width, h: r.height, left: null,
-                                        label: "No room " + sideNames[found[found.length - 1].side] } : null)
+        const nearest = (left, right, top, bottom) => {
+            const least = Math.min(left, right, top, bottom)
+            return least === left ? "left" : least === right ? "right" : least === top ? "top" : "bottom"
+        }
+        // The outer rim is beside everything, where that is not the same as beside the
+        // one panel there is.
+        let spot = { kind: "edge", side: nearest(x, width - x, y, height - y) }
+        if (order.length < 2 || Math.min(x, width - x, y, height - y) >= 12) {
+            const id = order.find(id => {
+                const r = geometry.rects[panel(id)._stackId]
+                return x >= r.x && x <= r.x + r.width && y >= r.y && y <= r.y + r.height
+            })
+            if (!id) return                                 // over a divider: as it was
+            const r = geometry.rects[panel(id)._stackId]
+            const dx = (x - r.x) / r.width, dy = (y - r.y) / r.height
+            spot = Math.min(dx, 1 - dx, dy, 1 - dy) < .25
+                ? { kind: "side", panel: id, side: nearest(dx, 1 - dx, dy, 1 - dy) } : { kind: "middle", panel: id }
+        }
+        // A side without room is not the middle instead: that would replace a page.
+        const found = trial(carried, spot)
+        drop = found ? Object.assign(found, { spot: spot }) : null
     }
     function release() {
-        const action = carried, spot = drop?.spot
+        const what = carried, spot = drop?.fits ? drop.spot : null
         carried = null
         drop = null
-        return !!action && !!spot && place(action, spot)
+        return !!what && !!spot && place(what, spot)
     }
+    // Where a page would open, for as long as its sidebar entry is rested on. With one
+    // panel there is nothing to say.
+    property var hint: null
+    function foresee(route) {
+        hint = null
+        if (!route || carried || order.length < 2) return
+        const to = pages.destination(route)
+        if (order.includes(to.panel))
+            hint = { rect: geometry.rects[panel(to.panel)._stackId],
+                     label: (route.label || route.title) + (to.why === "here" ? " is here" : " opens here") }
+    }
+    onShowsChanged: hint = null
+    onOrderChanged: hint = null
 
-    // Where it would land, and what would be left in the browsing tab.
     component Marker: Rectangle {
-        property var spot: null
-        property alias label: name.text
+        property var at: null           // {rect, label}
+        readonly property alias label: words.text
         parent: dock; z: 100
-        visible: !!spot
-        x: spot?.x ?? 0; y: spot?.y ?? 0
-        width: spot?.w ?? 0; height: spot?.h ?? 0
+        visible: !!at
+        x: at?.rect.x ?? 0; y: at?.rect.y ?? 0
+        width: at?.rect.width ?? 0; height: at?.rect.height ?? 0
         Rectangle {
-            // There may be anything under the words.
-            visible: name.text !== ""
+            // There may be anything under the words, so they have a ground of their own.
             anchors.centerIn: parent
-            width: name.width + 2 * theme.metrics.spacingSmall; height: name.height + theme.metrics.spacingSmall
+            width: words.width + 2 * theme.metrics.spacing; height: words.height + theme.metrics.spacing
             radius: height / 2
-            // The page colour, mostly opaque, so the words read over any panel.
-            color: theme.alpha(theme.palette.canvas, .8)
+            color: theme.palette.canvas
+            border.color: theme.palette.border
         }
         C.Label {
-            id: name
+            id: words
             anchors.centerIn: parent
             width: Math.min(implicitWidth, parent.width - 2 * theme.metrics.spacing)
             elide: Text.ElideRight
-            text: parent.spot?.label ?? ""
+            text: parent.at?.label ?? ""
             textStyle: "body"
         }
     }
-    property Marker marker: Marker {
+    property Marker dropMarker: Marker {
         objectName: "dropPreview"
-        spot: dock.drop
-        // Over a question the words are on the button.
-        label: dock.carried ? spot?.label ?? "" : ""
-        // Where a panel would land: the accent, firmer while it is carried;
-        // a faint neutral where it would only leave the browsing tab.
-        color: theme.alpha(spot?.spot === null ? theme.palette.text : theme.palette.accent, spot?.spot === null ? .06 : dock.carried ? .25 : .12)
-        border.color: spot?.spot === null ? theme.palette.border : theme.palette.accent
+        at: dock.drop
+        // The accent where something can go, and a faint neutral where it cannot.
+        color: theme.alpha(at?.fits ? theme.palette.accent : theme.palette.text, at?.fits ? .25 : .06)
+        border.color: at?.fits ? theme.palette.accent : theme.palette.border
     }
-    property Marker markerLeft: Marker {
-        objectName: "leftPreview"
-        spot: dock.drop?.left ?? null
-        // What would be left behind: dimmed with the page colour.
-        color: theme.alpha(theme.palette.canvas, .72)
-        border.color: theme.palette.border
+    property Marker hintMarker: Marker {
+        objectName: "openPreview"
+        at: dock.hint
+        color: "transparent"
+        border.color: theme.palette.accent
     }
+
     property string lastSaved: ""
     property Timer debounce: Timer {
         interval: 300
         onTriggered: dock.flush()
     }
 
-    // ------------------------------------------------------- browse panels
+    // ----------------------------------------------------------- extra record pages
     //
-    // An artist, album or playlist each, made on request and gone when closed.
-    // They are made before a layout naming them is restored, because Quilt
-    // leaves out what it does not know. See BrowsePanel.
+    // An artist, album or playlist each, made on request and gone once no panel shows
+    // it. See BrowsePage.
 
     property var browsers: []
-    function browserAt(id) { return id ? browsers.find(one => one.panelId === id) ?? null : null }
-    property Component browser: BrowsePanel { shell: dock }
+    function browserAt(key) { return key ? browsers.find(one => one.key === key) ?? null : null }
+    property Component browser: BrowsePage { shell: dock }
 
-    function create(id, what) {
-        const made = browser.createObject(dock, { panelId: id })
-        if (!made) throw new Error("A browse panel could not be made")
-        addPanel(made, false)
+    function create(key, what) {
+        const made = browser.createObject(away, { key: key })
+        if (!made) throw new Error("A page could not be made")
         browsers = browsers.concat([made])
         made.restore(what)
         return made
     }
     function discard(one) {
         browsers = browsers.filter(other => other !== one)
-        removePanel(one.panelId)
         one.destroy()
     }
-    // The lowest number nothing has.
-    function spareId(taken) {
-        let number = 1
-        while (panel("browse-" + number) || taken?.includes("browse-" + number)) ++number
-        return "browse-" + number
-    }
-    // One that is about to be placed, or null with the reason said.
+    // One that is about to be shown, or null with the reason said.
     function make(kind, entity, place, quiet) {
         sweep()
         if (browsers.length >= Workspace.browseLimit) {
             commands.navigationFailed("Close a panel to make room for another")
             return null
         }
-        const made = create(spareId(), Object.assign({ kind, entity }, place ?? { scroll: 0, selected: [] }))
+        const made = create("browse-" + (++last), Object.assign({ kind, entity }, place ?? { scroll: 0, selected: [] }))
         if (made.exists) return made
         discard(made)
         if (!quiet) commands.navigationFailed("This item is no longer in your library")
         return null
     }
-
-    // Opens one beside the view it was asked for from, whatever else is there.
-    function browse(kind, entity) {
-        if (!ready || !BrowsePanels.kinds.includes(kind) || !(entity > 0)) return null
-        let made = null
-        const action = {
-            id: "", title: kind, size: { minimumWidth: 320, minimumHeight: 240 },
-            open: () => {
-                made = make(kind, entity)
-                return made ? made.panelId : ""
-            },
-            done: () => made.history.push(made.route())
-        }
-        const by = panel(inUse)
-        const near = by?.visible && !by.isPoppedOut ? by._stackId : mainStackId
-        place(action, beside(action, near, ["right", "bottom"]))
-        return made
-    }
-
     function sweep() {
-        if (ready) browsers.filter(one => !one.isOpen).forEach(discard)
+        if (ready) browsers.filter(one => !panelOf(one.key)).forEach(discard)
     }
 
     Component.onCompleted: BrowsePanels.dock = dock
@@ -776,50 +613,42 @@ Q.DockArea {
 
     // No drafts and nothing about playback: where things are, and what they show.
     function snapshot() {
-        const state = { version: 2, preset: workspaceId, mainView: mainViewId, routes: pages.descriptors(), layout: saveLayout(),
-                        rail: navigation.expandedWidth, collapsed: navigation.collapsed }
-        // A closed one is not worth saving, nor is a selection of thousands.
-        const open = browsers.filter(one => one.isOpen).map(one => one.describe())
-        if (open.length) {
-            state.panels = open
-            open.forEach(one => {
-                if (one.selected.length > Workspace.selectionLimit) one.selected = []
-            })
-        }
-        // Nor is the start page there without a reason. An earlier version turns
-        // down a layout that names a panel it does not know, so neither is named
-        // unless it is open.
-        state.layout.closed = state.layout.closed.filter(id => !["start", "statistics"].includes(id) && !id.startsWith("browse-"))
-        return state
+        const layout = saveLayout()
+        layout.closed = []
+        const copies = browsers.filter(one => panelOf(one.key)).map(one => one.describe())
+        // A selection of thousands is not worth saving.
+        copies.forEach(one => {
+            if (one.selected.length > Workspace.selectionLimit) one.selected = []
+        })
+        return { version: Layouts.version, preset: workspaceId, rail: navigation.expandedWidth,
+                 collapsed: navigation.collapsed, layout: layout, shows: shows, homes: homes, recent: recent,
+                 copies: copies, routes: pages.descriptors() }
     }
 
-    // `keeping` is undo, where a view that comes back goes on with its history.
-    function apply(state, keeping) {
+    // Puts a whole state up. A panel or an extra page that is here already goes on as it
+    // is. New ones are made first: if one cannot be, nothing on screen has moved yet.
+    // `lost` are panels whose page is not the one they had. See undo().
+    function apply(state, lost) {
         arranging()
-        const wanted = state.panels || []
-        const before = browsers
-        const open = Workspace.routes.filter(isOpen).concat(before.filter(one => one.isOpen).map(one => one.panelId))
-        // One that is still here keeps its page and its place. New ones are made
-        // first: if one cannot be, nothing on screen has moved yet.
-        wanted.filter(what => !before.some(one => one.panelId === what.id))
-            .forEach(what => create(what.id, what))
+        const before = Object.keys(shows)
+        if (!windowsEnabled) state = Layouts.docked(state)
+        last = Math.max(last, Layouts.highest(state))
+        for (const what of state.copies) if (!browserAt(what.id)) create(what.id, what)
+        state = pages.prepare(state)
+        const ids = Layouts.idsOf(state.layout)
+        for (const id of ids) if (!panel(id)) addPlace(id)
         workspaceId = workspaces.find(state.preset) ? state.preset : ""
-        pages.prepare(state)
-        mainViewId = state.mainView
         navigation.expandedWidth = state.rail
         navigation.collapsed = state.collapsed
-        // Quilt only reopens openOnStart panels when a window is unavailable.
-        // Keep optional panels reachable even on a launch without the flag.
-        if (!windowsEnabled && state.layout.windows.length) {
-            const group = Workspace.find(state.layout.main, Workspace.panelsIn(state.layout.main)[0]).group
-            for (const win of state.layout.windows) group.tabs.push(...Workspace.panelsIn(win.layout))
-            state.layout.windows = []
-        }
+        // The pages of a panel that is about to go leave it before it does.
+        const old = before.filter(id => !ids.includes(id))
+        shows = state.shows
         const restored = restoreLayout(state.layout)
-        tree = saveLayout()
-        before.filter(one => !wanted.some(what => what.id === one.panelId)).forEach(discard)
-        for (const id of Workspace.routes.concat(browsers.map(one => one.panelId)))
-            if (isOpen(id)) pages.seed(id, !keeping && !open.includes(id))
+        old.forEach(removePlace)
+        homes = state.homes
+        recent = state.recent
+        for (const id of ids) if (!lost?.includes(id)) pages.seed(id)
+        Qt.callLater(sweep)
         return restored
     }
 
@@ -843,7 +672,7 @@ Q.DockArea {
     function unsaved() {
         const from = workspaces.find(workspaceId)
         if (!from) return true
-        try { return !Workspace.matches(snapshot(), from, roomFor) } catch (_) { return true }
+        try { return !Layouts.matches(snapshot(), from) } catch (_) { return true }
     }
 
     function settled() {
@@ -857,14 +686,12 @@ Q.DockArea {
         if (!chosen || !settled()) return false
         let next = null
         // Default keeps the last navigation width.
-        try { next = Workspace.stage(chosen, id === "default" ? windowState.railState() : snapshot()) } catch (_) {}
+        try { next = Layouts.stage(chosen, id === "default" ? windowState.railState() : snapshot()) } catch (_) {}
         return replace(next, "“" + chosen.name + "”")
     }
 
     function leftUnsaved() {
-        let state = null
-        try { state = readSession(unsavedKey) } catch (_) {}
-        return Workspace.valid(state) ? state : null
+        try { return readSession(unsavedKey) } catch (_) { return null }
     }
     function reopenUnsaved() {
         const state = leftUnsaved()
@@ -879,18 +706,14 @@ Q.DockArea {
     // Checks and makes everything the next arrangement needs before the one on
     // screen goes. If any of it fails, that one is put back.
     function replace(next, name) {
-        cancelPlacement()
+        cancelDrag()
         remember()
         const before = snapshot()
         const keep = unsaved()
         let opened = false
         try {
-            if (Workspace.valid(next)) {
-                Workspace.anchor(next, roomFor)
-                pages.plan(next)
-                Workspace.seat(next, browsers.map(one => one.describe()))
-            }
-            if (Workspace.valid(next)) {
+            if (Layouts.valid(next)) {
+                next = Layouts.seat(pages.plan(next), { shows: shows, copies: before.copies, last: last })
                 ready = false
                 opened = apply(next)
                 if (!opened) apply(before)
@@ -915,7 +738,7 @@ Q.DockArea {
     // What is on screen, as something to keep.
     function definition() {
         const state = settled() ? snapshot() : null
-        return Workspace.valid(state) ? Workspace.define(state) : null
+        return Layouts.valid(state) ? Layouts.define(state) : null
     }
     function saveWorkspace(name) {
         const what = definition()
@@ -936,14 +759,16 @@ Q.DockArea {
         return true
     }
 
+    // A saved session as one of this version, or null. What an older version wrote is
+    // kept beside it, for going back to that version.
     function readSession(key) {
         const raw = store.sessionValue(key,"")
         if (!raw) return null
         const value = JSON.parse(raw)
-        if (value?.version === 1 && !store.sessionValue(key+".v1",""))
-            store.setSessionValue(key+".v1",raw)
+        const old = key + ".v" + value?.version
+        if ([1,2].includes(value?.version) && !store.sessionValue(old,"")) store.setSessionValue(old,raw)
         const index = store.sessionValue("navIndex",13)
-        return Workspace.migrate(value, Workspace.destination([0,1,2,3,4,5,13].includes(index)?index:13,Session.libraryMode))
+        return Layouts.migrate(value, Workspace.destination([0,1,2,3,4,5,13].includes(index)?index:13,Session.libraryMode))
     }
     function initialize(settings,host,nav,resetLayout) {
         store = settings
@@ -951,19 +776,17 @@ Q.DockArea {
         navigation = nav
         workspaces.load(settings)
         const recovery = leftUnsaved()
-        if (recovery && store.sessionValue(unsavedKey+".v1","") === store.sessionValue(unsavedKey,""))
+        if (recovery && JSON.parse(store.sessionValue(unsavedKey,"")).version !== Layouts.version)
             store.setSessionValue(unsavedKey,JSON.stringify(recovery))
-        let state = null, opened = false
+        let opened = false
         try {
-            state = resetLayout ? null : readSession(sessionKey)
-            if (Workspace.valid(state)) pages.plan(Workspace.anchor(state, roomFor))
-            opened = Workspace.valid(state) && apply(state)
+            const state = resetLayout ? null : readSession(sessionKey)
+            opened = !!state && apply(pages.plan(state))
         } catch (error) { console.warn("Cannot restore the last layout:", error) }
         if (!opened) {
             // A skipped or unreadable session stays as it is until there is a change to save.
             protectedSession = !!resetLayout || !!store.sessionValue(sessionKey,"")
-            const first = Workspace.stage(workspaces.find("default"), resetLayout ? {} : host.railState())
-            apply(first)
+            apply(Layouts.stage(workspaces.find("default"), resetLayout ? {} : host.railState()))
         }
         ready = true
         previous = snapshot()
@@ -974,53 +797,49 @@ Q.DockArea {
     // ----------------------------------------------------------------- undoing
     //
     // One entry for each thing done to the arrangement, however many steps Quilt
-    // took over it, and none for what is done inside a view.
+    // took over it, and none for what is done inside a panel.
 
     readonly property int undoLimit: 20
     property var undoStack: []
     property var previous: null
     readonly property bool busy: resizing || !!navigation?.resizing || !!manager?.dragPanel
 
-    // `moved` is a view that left the browsing tab, and the history it had there.
-    function remember(moved) {
+    function remember() {
         if (!ready || busy) return
         const now = snapshot()
-        if (!Workspace.valid(now)) return
-        if (previous && !Workspace.unmoved(now, previous)) {
-            undoStack = undoStack.slice(1 - undoLimit).concat([Object.assign({}, previous, { moved: moved, after: reached() })])
+        if (!Layouts.valid(now)) return
+        if (previous && !Layouts.unmoved(now, previous)) {
+            undoStack = undoStack.slice(1 - undoLimit).concat([previous])
+            const known = {}
+            for (const state of undoStack)
+                for (const id in state.shows) if (closedTrails[id]) known[id] = closedTrails[id]
+            closedTrails = known
             if (protectedSession) {
                 const skipped = store.sessionValue(sessionKey, "")
                 if (skipped) store.setSessionValue(sessionKey + ".unread", skipped)
                 protectedSession = false
             }
         }
-        // Kept up to date in between, so a view comes back as it was when it went
-        // and not as it was when something last moved.
+        // Kept up to date in between, so a page comes back as it was when its panel
+        // closed and not as it was when something last moved.
         previous = now
     }
+    // Only the arrangement goes back. A panel that is still here has moved on since and
+    // stays at the page it has got to. One that comes back has the page it had, or the
+    // one before it if that is on screen by now.
     function undo() {
-        cancelPlacement()
+        cancelDrag()
         remember()
         if (!undoStack.length || busy) return
         const now = snapshot()
-        const next = JSON.parse(JSON.stringify(undoStack[undoStack.length-1]))
-        // Only the arrangement goes back. A view that is open now has moved on
-        // since, and stays where it has got to. So does the browsing tab, if it has
-        // been anywhere. If not, what it had before the change is put back in it.
-        const moved = next.after === reached() ? next.moved : null
-        if (next.after !== reached()) Workspace.carryOn(next, now)
-        delete next.moved
-        delete next.after
-        next.panels = (next.panels || []).map(one => (now.panels || []).find(live => live.id === one.id) ?? one)
-        Object.assign(next.routes, now.routes)
         ready = false
         let undone = false
         try {
-            pages.plan(next)
-            undone = Workspace.valid(next) && apply(next, true)
+            const { state, lost } = Layouts.restored(undoStack[undoStack.length - 1], now)
+            undone = apply(pages.plan(state), lost)
+            if (undone) lost.forEach(id => pages.regain(id))
         } catch (error) { console.warn("Cannot undo:", error) }
-        if (!undone) apply(now, true)
-        else if (moved) pages.resume(moved.id, moved.was)
+        if (!undone) apply(now)
         undoStack = undoStack.slice(0,-1)
         ready = true
         previous = snapshot()
@@ -1029,7 +848,7 @@ Q.DockArea {
     }
     // Default as it first was, navigation width included.
     function reset() {
-        if (settled()) replace(Workspace.stage(workspaces.find("default"), {}), "The default layout")
+        if (settled()) replace(Layouts.stage(workspaces.find("default"), {}), "The default layout")
     }
 
     // The rail is part of the arrangement and Quilt says nothing about it.
@@ -1046,7 +865,7 @@ Q.DockArea {
         remember()
         if (protectedSession) return
         const state = snapshot()
-        if (!Workspace.valid(state)) return
+        if (!Layouts.valid(state)) return
         if (workspaceId === "default") windowState.saveRail()
         const encoded = JSON.stringify(state)
         if (encoded !== lastSaved) {
@@ -1057,29 +876,16 @@ Q.DockArea {
     onBusyChanged: if (!busy) changed()
     onLayoutChanged: {
         if (!ready) return
-        tree = saveLayout()
-        if (!mainStackId) Qt.callLater(settleMain)
         if (!panel(inUse)?.visible) Qt.callLater(settleUse)
         schedule()
-        Qt.callLater(sweep)
         Qt.callLater(remember)
     }
-    // Nothing in the window closes the browsing tab. This is for a layout that was
-    // put up from outside it.
-    function settleMain() {
-        if (!ready || mainStackId) return
-        const state = Workspace.anchor(snapshot(), roomFor)
-        ready = false
-        if (isOpen(state.mainView)) mainViewId = state.mainView
-        else apply(state, true)
-        ready = true
-    }
-    // The view in use went without another being chosen.
+    // The panel in use went without another being chosen.
     function settleUse() {
-        if (ready && !panel(inUse)?.visible) quietly(() => use(currentIn(mainStackId)))
+        if (ready && !panel(inUse)?.visible) quietly(() => use(recent.find(id => order.includes(id)) ?? ""))
     }
     function shutdown() {
-        cancelPlacement()
+        cancelDrag()
         flush()
         ready = false
     }

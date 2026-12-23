@@ -184,6 +184,8 @@ def test_declared_names(theme):
                 assert name in icons, (path, name)
         for name in re.findall(r'''\bicon\s*:\s*["']([^"']+)''', source):
             assert name in icons, (path, name)
+    shapes = re.findall(r'''\bicon\s*:\s*"([^"]+)''', (GUI / "components/docking/Panels.js").read_text(encoding="utf-8"))
+    assert len(shapes) == 6 and set(shapes) <= icons, "a layout without its picture"
 
 
 # ------------------------------------------------------------- other themes

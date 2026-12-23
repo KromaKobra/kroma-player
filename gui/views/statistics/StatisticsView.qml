@@ -19,7 +19,8 @@ Item {
 
     readonly property bool ready: statsVM.state === "ready"
     readonly property bool filled: ready && !statsVM.empty
-    readonly property real margin: width < 480 ? theme.metrics.spacing : theme.metrics.spacingHuge
+    // The same as the heading above has, see PanelChrome.
+    readonly property real margin: width < 420 ? theme.metrics.spacing : theme.metrics.spacingHuge
     readonly property bool wide: width >= 720
     readonly property var totals: statsVM.totals
 
@@ -330,7 +331,7 @@ Item {
                         C.Button {
                             objectName: "statsPlayUnplayed"
                             visible: statsVM.explored.unplayed > 0
-                            text: "Play something unplayed"
+                            text: parent.width < 200 ? "Play unplayed" : "Play something unplayed"
                             iconName: "play"
                             onClicked: statsVM.playUnplayed()
                         }

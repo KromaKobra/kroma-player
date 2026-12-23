@@ -124,13 +124,17 @@ Item {
             spacing: theme.metrics.spacingSmall
 
             C.Button {
-                text: "Add to playlist"
+                text: root.width < 260 ? "" : "Add to playlist"
+                Accessible.name: "Add to playlist"
+                S.Tip { text: "Add to playlist"; shown: !parent.text && parent.hovered }
                 iconName: "playlist"
                 onClicked: addDialog.openFor([playerVM.current_track_id])
             }
 
             C.Button {
-                text: "Details"
+                text: root.width < 260 ? "" : "Details"
+                Accessible.name: "Details"
+                S.Tip { text: "Details"; shown: !parent.text && parent.hovered }
                 iconName: "info"
                 flat: true
                 // Nothing is selected on this page, so the panel already

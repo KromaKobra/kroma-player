@@ -1,8 +1,8 @@
 import QtQuick
 
-// Picks a view up by its heading or its sidebar entry and puts it down where the
-// dock shows it will go. A press that never travels is a tap. Letting go anywhere
-// else, Escape and losing the pointer all leave things as they were.
+// Picks a panel up by its heading, or a page by its sidebar entry, and puts it down
+// where the dock shows it will go. A press that never travels is a tap. Letting go
+// anywhere else, Escape and losing the pointer all leave things as they were.
 MouseArea {
     id: root
     // The DockShell, or null in standalone previews.
@@ -10,7 +10,6 @@ MouseArea {
     // What is being picked up, asked for once it moves. See DockShell.place().
     property var action: null
     signal tapped(var event)
-    signal placed()
 
     property point _start
     property bool _moving: false
@@ -38,10 +37,10 @@ MouseArea {
     onReleased: event => {
         if (_moving) {
             _moving = false
-            if (dock.release()) placed()
+            dock.release()
         } else if (!_given && containsMouse) tapped(event)
     }
-    onCanceled: if (_moving) dock.cancelPlacement()
+    onCanceled: if (_moving) dock.cancelDrag()
     Connections {
         target: root.dock || null
         function onDragCancelled() {

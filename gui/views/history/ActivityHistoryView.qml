@@ -44,7 +44,7 @@ Item {
         textStyle: "body"
         id: message
         anchors.top: header.bottom
-        x: theme.metrics.spacingHuge
+        x: header.sideMargin
         width: parent.width - 2 * x
         text: activityVM.historyError !== "" ? activityVM.historyError
             : (root.exportedPath !== "" ? "History exported to " + root.exportedPath : "")
@@ -57,7 +57,7 @@ Item {
         anchors.top: message.visible ? message.bottom : header.bottom
         anchors.bottom: parent.bottom
         anchors.left: parent.left; anchors.right: parent.right
-        leftMargin: theme.metrics.spacingHuge; rightMargin: theme.metrics.spacingHuge
+        leftMargin: header.sideMargin; rightMargin: header.sideMargin
         clip: true
         spacing: 4
         model: activityVM.historyModel

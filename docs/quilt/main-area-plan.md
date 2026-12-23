@@ -1,6 +1,8 @@
 # Implementing a permanent main area in Nocturne
 
-Proposed implementation order. The [workspace guide](shell/README.md) describes the current release. This plan changes where ordinary navigation goes and what happens when the listener moves the contents of the main area. It keeps the existing docking system.
+> **Replaced** by [ADR 0019](../architecture/decisions/0019-panels-are-places.md). This was built, and there is no main area any more. The names of files and functions below are from then. The [workspace guide](shell/README.md) describes the app as it is.
+
+This plan changed where ordinary navigation goes and what happens when the listener moves the contents of the main area. It kept the docking system there was.
 
 **Click to navigate. Drag to arrange.** Moving Queue out of the main area should take one gesture. The listener should never have to create a replacement panel, pick a target for an ordinary click, or remember where they last clicked.
 
@@ -57,7 +59,7 @@ Update `Workspace.js`, `DockShell.snapshot()/apply()` and the save/load paths th
 
 ### 4. Route ordinary navigation before changing the gestures
 
-In `shell/LiveRoutes.qml`, distinguish a plain `rail()` call from a link with an origin and from an explicit placement request. Keep `NavRail.qml` responsible for input and presentation. Use the existing `action`, `place`, `raise` and edit guards.
+In `shell/LiveRoutes.qml`, distinguish a plain `rail` call from a link with an origin and from an explicit placement request. Keep `NavRail.qml` responsible for input and presentation. Use the existing `action`, `place`, `raise` and edit guards.
 
 | Input | Resolution order |
 | --- | --- |
@@ -83,7 +85,7 @@ In `LiveRoutes.qml` and `shell/NavigationHistory.qml`, add a helper that plans w
 
 ### 6. Implement one reversible move through the docking code
 
-Extend `DockShell.trial()`, `landing()` and `place()`. Start with a programmatic **Move to right** test. This is the key dependency for the gestures.
+Extend `DockShell.trial()`, `landing` and `place()`. Start with a programmatic **Move to right** test. This is the key dependency for the gestures.
 
 1. For a move out of the browsing tab, trial the layout **with the replacement still occupying the source**. This allows splitting the only panel against its own edge. Reject dropping back onto itself with no change. Preserve ordinary tab reordering.
 2. Check minimum sizes, available panel instances and edit guards before changing anything. A direction that cannot fit should be disabled. Show why and offer an explicit tab action. Preserve the existing Ctrl+click fallback.

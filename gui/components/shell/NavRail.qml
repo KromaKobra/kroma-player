@@ -8,9 +8,9 @@ import "../docking/Workspace.js" as Workspace
 import "../controls"
 
 // Presentation belongs here; navigation and persistence belong to the window.
-// A page opened inside a tab — an artist, an album,
-// an editor, a playlist — lights that tab rather than adding an entry of its
-// own; the window says which tab is current through `currentIndex`.
+// Every entry whose page is on screen is lit. An artist, an album, an editor or a
+// playlist lights its collection rather than having an entry of its own. Without a
+// `workspace` there is one page, and the window says which through `currentIndex`.
 Item {
     id: root
     readonly property S.ThemeInstance theme: S.ThemeScope.instance
@@ -21,9 +21,8 @@ Item {
     property real maximumWidth: 360
     property bool reducedMotion: false
     property bool drawSurface: true
-    // The DockShell, or null in standalone previews. With one, the entries and
-    // pins can also be dragged into place. The entry that is lit is the one the
-    // browsing tab is at, and what else is on screen has a dot.
+    // The DockShell, or null in standalone previews. With one, the entries and pins can
+    // also be dragged into place, and every page on screen is lit.
     property var workspace
     readonly property var pages: workspace?.pages ?? null
     property Item resizeHost: null
@@ -53,49 +52,63 @@ Item {
     signal libraryNavigated(int mode)
     signal pinActivated(string contentType, int contentId)
 
-    readonly property var mainItems: [
-        { view: 13, icon: "nav-home", label: "Home" },
-        { view: Workspace.statisticsView, icon: "nav-statistics", label: "Statistics" },
-        { view: 1, icon: "nav-queue", label: "Queue" },
-        { view: 2, icon: "nav-search", label: "Search" },
-        { view: 0, icon: "stage-mic", label: "Lyrics" },
-        { view: Workspace.detailsView, icon: "info", label: "Details" },
-        { view: 4, mode: 0, icon: "nav-song", label: "Songs", group: "Library" },
-        { view: 4, mode: 2, icon: "nav-album", label: "Albums" },
-        { view: 4, mode: 1, icon: "nav-artist", label: "Artists" },
-        { view: 3, icon: "nav-playlist", label: "Playlists" },
-        { view: 8, icon: "nav-import", label: "Import", group: "Tools" }
-    ]
-    readonly property var settingsItem: ({ view: 5, icon: "nav-settings", label: "Settings" })
-    readonly property var items: mainItems.concat([settingsItem])
-    readonly property int currentSlot: {
-        if (pages) return items.findIndex(entry => isCurrent(entry) && isOnScreen(entry))
-        for (var i = 0; i < items.length; ++i)
-            if (isSelected(items[i])) return i
-        return -1
+    readonly property var sections: Workspace.sections.map(section => ({ name: section.name,
+        entries: section.pages.filter(page => page !== "settings").map(entryOf) }))
+    readonly property var settingsItem: entryOf("settings")
+    readonly property var items: [].concat(...sections.map(section => section.entries)).concat([settingsItem])
+    function entryOf(page) {
+        const to = Workspace.viewOf(page)
+        return { page: page, view: to.view, mode: to.libraryMode, icon: Workspace.iconOf(page), label: Workspace.titleOf(page) }
     }
+    readonly property int currentSlot: items.findIndex(entry => isCurrent(entry) && isSelected(entry))
     function isCurrent(item) {
         return currentIndex === item.view
             && (item.mode === undefined || libraryMode === item.mode)
     }
+    // On screen, in whichever panel.
     function isSelected(item) {
-        return workspace ? workspace.browsing === Workspace.destination(item.view, item.mode) : isCurrent(item)
+        return workspace ? !!workspace.lit[item.page] : isCurrent(item)
     }
-    function isOnScreen(item) { return !!workspace?.lit[Workspace.destination(item.view, item.mode)] }
     function activate(item) {
         if (item.mode !== undefined) libraryNavigated(item.mode)
         else navigated(item.view)
     }
-    function routeOf(item) { return { view: item.view, libraryMode: item.mode, label: item.label } }
     function pinRoute(pin) {
         const view = Workspace.views[pin.contentType]
         return view ? { view: view, entityId: pin.contentId, title: pin.title } : null
     }
-    // A click goes to the browsing tab, Ctrl+click beside it and the middle button to a new tab.
-    function placeOf(event) {
-        return event.button === Qt.MiddleButton ? "tab" : event.modifiers & Qt.ControlModifier ? "right" : ""
-    }
     function toggle() { collapsed = !collapsed }
+
+    // Resting on an entry shows the panel its page would open in. See DockShell.foresee().
+    property Item resting: null
+    function rest(entry, on) {
+        if (on) resting = entry
+        else if (resting === entry) resting = null
+    }
+    onRestingChanged: {
+        workspace?.foresee(null)
+        if (resting) hint.restart()
+        else hint.stop()
+    }
+    Timer {
+        id: hint
+        interval: 150
+        onTriggered: root.workspace?.foresee(root.resting?.route ?? null)
+    }
+    // The command that is on both menus.
+    component OpenRow: ActionMenuItem {
+        property var route: null
+        property bool possible: false
+        text: "Open in new panel"; iconName: "panel"
+        visible: !!root.workspace && !!route
+        height: visible ? implicitHeight : 0
+        enabled: possible
+        function look() { possible = !!route && !root.pages.holding(route) && root.workspace.roomToAdd() }
+        onTriggered: root.workspace.add(route)
+    }
+    function wantsMenu(event) {
+        return event.key === Qt.Key_Menu || event.key === Qt.Key_F10 && (event.modifiers & Qt.ShiftModifier)
+    }
 
     readonly property real displayedWidth: resizeHandle.displayedWidth
     width: displayedWidth
@@ -143,31 +156,19 @@ Item {
     // Preserve wheel-to-destination navigation, with trackpad throttling.
     WheelSteps {
         anchors.fill: parent
-        enabled: scroll.contentHeight <= scroll.height
+        // With several panels there is no telling which one this would be for.
+        enabled: scroll.contentHeight <= scroll.height && !(root.workspace?.order.length > 1)
         onStepped: function (delta) {
             const slot = root.currentSlot
             if (slot < 0) return
-            // With several views up, scrolling goes between those and leaves
-            // the browsing tab at its page.
-            const near = root.items.map((entry, i) => i).filter(i => i === slot || !root.workspace
-                || root.workspace.stackCount < 2
-                || root.workspace.panel(Workspace.destination(root.items[i].view, root.items[i].mode)).visible)
-            const next = near[Math.max(0, Math.min(near.length - 1, near.indexOf(slot) + delta))]
+            const next = Math.max(0, Math.min(root.items.length - 1, slot + delta))
             if (next !== slot) root.activate(root.items[next])
         }
-    }
-    // On screen, but not what the browsing tab is at.
-    component Presence: Rectangle {
-        anchors.right: parent.right
-        anchors.rightMargin: root.labelOpacity > .5 ? 10 : 3
-        anchors.verticalCenter: parent.verticalCenter
-        width: 5; height: 5; radius: 2.5
-        color: theme.palette.textTertiary
     }
     component Heading: Item {
         property string text
         width: navigation.width
-        height: 44 - 28 * (1 - root.labelOpacity)
+        height: 36 - 20 * (1 - root.labelOpacity)
         clip: true
         C.Label {
             x: 24; anchors.bottom: parent.bottom; anchors.bottomMargin: 8
@@ -184,48 +185,41 @@ Item {
         x: 12; width: root.width - 24; height: 36
         horizontalPadding: 0
         readonly property bool selected: root.isSelected(entry)
-        readonly property bool present: !selected && root.isOnScreen(entry)
+        readonly property var route: Workspace.routeTo(entry.page)
+        readonly property bool aimed: hovered || visualFocus
+        onAimedChanged: root.rest(destination, aimed)
         Accessible.name: entry.label
-        Accessible.description: present ? "Also on screen" : ""
         Accessible.checkable: true
         Accessible.checked: selected
         down: pressed || grip.containsPress
-        function place(mode, locate = false) {
-            if (root.pages) root.pages.rail(root.routeOf(entry), { mode: mode, locate: locate })
+        function place(locate) {
+            root.resting = null
+            if (root.pages) root.pages.navigate(route, { locate: locate })
             else root.activate(entry)
         }
-        onClicked: place("")
-        Keys.onReturnPressed: e => place(e.modifiers & Qt.ControlModifier ? "right" : "")
-        Keys.onMenuPressed: if (root.workspace) options.popup(destination, 0, destination.height)
-        Keys.onPressed: e => {
-            if (root.workspace && e.key === Qt.Key_F10 && (e.modifiers & Qt.ShiftModifier)) {
-                options.popup(destination, 0, destination.height)
-                e.accepted = true
-            }
+        function openMenu(at) {
+            if (!root.workspace) return
+            pageMenu.route = route
+            pageMenu.popup(destination, at ?? Qt.point(0, height))
         }
+        Keys.onPressed: event => {
+            if (!root.wantsMenu(event)) return
+            openMenu()
+            event.accepted = true
+        }
+        onClicked: place(false)
+        Keys.onReturnPressed: place(false)
         PlaceDrag {
             id: grip
             anchors.fill: parent
             enabled: !!root.workspace
             acceptedButtons: Qt.LeftButton | Qt.RightButton | Qt.MiddleButton
             dock: root.workspace
-            action: () => root.pages.railAction(root.routeOf(destination.entry))
+            action: () => ({ route: destination.route })
             onTapped: e => {
-                if (e.button === Qt.RightButton) options.popup(destination, e.x, e.y)
-                else destination.place(root.placeOf(e), e.button === Qt.LeftButton && e.modifiers === Qt.NoModifier)
+                if (e.button === Qt.RightButton) destination.openMenu(Qt.point(e.x, e.y))
+                else destination.place(true)
             }
-        }
-        C.IconButton {
-            id: more
-            anchors.right: parent.right
-            visible: !!root.workspace && !root.collapsed && (destination.hovered || destination.activeFocus)
-            iconName: "more"; tip: "Open options"
-            onClicked: options.popup(destination, 0, destination.height)
-        }
-        S.Menu {
-            id: options
-            S.MenuItem { text: "Open beside"; shortcutText: "Ctrl+click"; onTriggered: destination.place("right") }
-            S.MenuItem { text: "Open in new tab"; shortcutText: "Middle-click"; onTriggered: destination.place("tab") }
         }
         onActiveFocusChanged: if (activeFocus) {
             reveal()
@@ -260,10 +254,6 @@ Item {
                 color: destination.selected || destination.hovered ? theme.palette.text : theme.palette.textSecondary
                 opacity: root.labelOpacity
             }
-            Presence {
-                objectName: "present_" + destination.entry.label
-                visible: destination.present && !more.visible
-            }
         }
         S.ToolTip {
             text: destination.entry.label
@@ -277,21 +267,22 @@ Item {
         objectName: "pinned_" + entry.contentType + "_" + entry.contentId
         x: 12; width: root.width - 24; height: 48
         horizontalPadding: 0
-        readonly property bool selected: root.pages ? root.pages.browsingAt(entry.contentType, entry.contentId)
+        readonly property bool selected: root.pages ? root.pages.onScreen(entry.contentType, entry.contentId)
             : root.activePinType === entry.contentType && root.activePinId === entry.contentId
-        readonly property bool present: !selected && !!root.pages?.onScreen(entry.contentType, entry.contentId)
         down: pressed || pinGrip.containsPress
-        function place(mode, locate = false) {
-            const to = root.pages ? root.pinRoute(entry) : null
-            if (to) root.pages.navigate(to, { mode: mode, locate: locate })
+        readonly property var route: root.pages ? root.pinRoute(entry) : null
+        readonly property bool aimed: hovered || visualFocus
+        onAimedChanged: root.rest(pin, aimed)
+        function place(locate) {
+            root.resting = null
+            if (route) root.pages.navigate(route, { locate: locate })
             else root.pinActivated(entry.contentType, entry.contentId)
         }
         Accessible.name: entry.title + ", " + entry.subtitle
-        Accessible.description: present ? "Also on screen" : ""
         Accessible.checkable: true
         Accessible.checked: selected
-        onClicked: place("")
-        Keys.onReturnPressed: e => place(e.modifiers & Qt.ControlModifier ? "right" : "")
+        onClicked: place(false)
+        Keys.onReturnPressed: place(false)
         onActiveFocusChanged: if (activeFocus) {
             var position = mapToItem(navigation, 0, 0).y
             if (position < scroll.contentY) scroll.contentY = position
@@ -302,25 +293,20 @@ Item {
             pinMenu.entry = entry
             pinMenu.popup(pin, at ?? Qt.point(0, height))
         }
-        Keys.onMenuPressed: openMenu()
-        Keys.onPressed: function(event) {
-            if (event.key === Qt.Key_F10 && (event.modifiers & Qt.ShiftModifier)) {
-                openMenu()
-                event.accepted = true
-            }
+        Keys.onPressed: event => {
+            if (!root.wantsMenu(event)) return
+            openMenu()
+            event.accepted = true
         }
         PlaceDrag {
             id: pinGrip
             anchors.fill: parent
             acceptedButtons: Qt.LeftButton | Qt.RightButton | (root.workspace ? Qt.MiddleButton : Qt.NoButton)
             dock: root.workspace
-            action: () => {
-                const to = root.pinRoute(pin.entry)
-                return to ? root.pages.railAction(to) : null
-            }
+            action: () => pin.route ? { route: pin.route } : null
             onTapped: e => {
                 if (e.button === Qt.RightButton) pin.openMenu(Qt.point(e.x, e.y))
-                else pin.place(root.placeOf(e), e.button === Qt.LeftButton && e.modifiers === Qt.NoModifier)
+                else pin.place(true)
             }
         }
         styleName: "navigation"
@@ -361,7 +347,6 @@ Item {
                     textStyle: "caption"
                 }
             }
-            Presence { visible: pin.present }
         }
         S.ToolTip {
             text: pin.entry.title + "\n" + pin.entry.subtitle
@@ -370,24 +355,19 @@ Item {
         }
     }
     S.Menu {
+        id: pageMenu
+        objectName: "sidebarPageMenu"
+        property var route: null
+        onAboutToShow: openPage.look()
+        OpenRow { id: openPage; route: pageMenu.route }
+    }
+    S.Menu {
         id: pinMenu
         objectName: "sidebarPinMenu"
         property var entry: null
         readonly property string contentType: entry?.contentType ?? ""
-        readonly property var route: root.pages && entry ? root.pinRoute(entry) : null
-        S.MenuItem {
-            objectName: "openPinBeside"
-            text: "Open beside"; shortcutText: "Ctrl+click"
-            visible: !!pinMenu.route
-            height: visible ? implicitHeight : 0
-            onTriggered: root.pages.navigate(pinMenu.route, { mode: "right" })
-        }
-        S.MenuItem {
-            text: "Open in new tab"; shortcutText: "Middle-click"
-            visible: !!pinMenu.route
-            height: visible ? implicitHeight : 0
-            onTriggered: root.pages.navigate(pinMenu.route, { mode: "tab" })
-        }
+        onAboutToShow: openPin.look()
+        OpenRow { id: openPin; route: root.pages && pinMenu.entry ? root.pinRoute(pinMenu.entry) : null }
         ActionMenuItem {
             objectName: "unpinFromSidebar"
             text: "Unpin from sidebar"; iconName: "pin"
@@ -402,23 +382,35 @@ Item {
         anchors.topMargin: 8 + 44 * root.toggleRowProgress
         anchors.bottom: footer.top; anchors.bottomMargin: 8
         width: parent.width; contentHeight: navigation.height
-        clip: true; interactive: false; boundsBehavior: Flickable.StopAtBounds
+        clip: true; boundsBehavior: Flickable.StopAtBounds
+        // The wheel scrolls it when it does not fit. A press is for the entries.
+        interactive: contentHeight > height
+        acceptedButtons: Qt.NoButton
+        ScrollGesture { target: scroll }
         ScrollBar.vertical: PaneScrollBar {}
         Column {
             id: navigation
             width: scroll.width; spacing: 1
             Repeater {
-                model: root.mainItems
+                model: root.sections
                 delegate: Column {
+                    id: section
                     required property var modelData
                     width: navigation.width
-                    Heading { text: modelData.group || ""; visible: text !== "" }
-                    Destination { entry: modelData }
+                    spacing: 1
+                    Heading { text: section.modelData.name }
+                    Repeater {
+                        model: section.modelData.entries
+                        delegate: Destination {
+                            required property var modelData
+                            entry: modelData
+                        }
+                    }
                 }
             }
             Heading {
                 objectName: "pinnedHeading"
-                text: "PINNED"
+                text: "Pinned"
                 visible: root.pinnedItems.length > 0
             }
             Repeater {

@@ -1,41 +1,24 @@
 import QtQuick
 import Quilt.Style as S
-import QtQuick.Controls
 import Quilt.Controls as C
 import App
-import "../controls"
 
-// Kroma navigation in the leading slot of Quilt’s title bar.
+// The logo and the search box, in the leading slot of Quilt’s title bar. Each panel has
+// its own Back and Forward, so there are none here.
 Item {
     id: root
     readonly property S.ThemeInstance theme: S.ThemeScope.instance
     property real sidebarWidth: 240
     property Item sidebarToggleControl: null
     readonly property bool sidebarHovered: sidebarHover.hovered
-    // The main browsing tab owns navigation even when focus is elsewhere.
-    property string historyOf: ""
-    property bool canGoBack: false
-    property bool canGoForward: false
-    property var historyEntries: []
-    property int historyCursor: -1
     property alias searchText: search.text
     property string searchPlaceholder: "Search music…"
-    signal backRequested()
-    signal forwardRequested()
-    signal historyRequested(int index)
-    signal historyOpened()
     signal searchEdited(string text)
     signal searchAccepted(string text)
     signal searchDismissed()
     implicitHeight: theme.metrics.titleBarHeight
 
     function focusSearch() { search.forceActiveFocus(); search.selectAll() }
-    function chooseHistory(index) {
-        // Closing releases the lazy list model and destroys its delegates.
-        // Dispatch from the toolbar's lifetime, rather than from a delegate.
-        history.close()
-        root.historyRequested(index)
-    }
     Keys.onEscapePressed: root.searchDismissed()
     // Align with the rail across Quilt's leading slot inset.
     transform: Translate { x: -6 }
@@ -98,42 +81,11 @@ Item {
         }
     }
 
-    Row {
-        id: navigation
-        x: root.sidebarWidth + 16
-        anchors.verticalCenter: parent.verticalCenter
-        spacing: 4
-        C.IconButton {
-            objectName: "navigationHistoryButton"
-            tip: "Navigation history"; iconName: "clock"
-            onClicked: {
-                if (history.opened) history.close()
-                else { root.historyOpened(); history.open() }
-            }
-        }
-        C.IconButton {
-            objectName: "navigationBackButton"
-            text: root.historyOf ? "Back in " + root.historyOf : "Back"
-            tip: text + " (Alt+Left)"
-            iconName: "chevron-left"
-            enabled: root.canGoBack
-            onClicked: root.backRequested()
-        }
-        C.IconButton {
-            objectName: "navigationForwardButton"
-            text: root.historyOf ? "Forward in " + root.historyOf : "Forward"
-            tip: text + " (Alt+Right)"
-            iconName: "chevron-right"
-            enabled: root.canGoForward
-            onClicked: root.forwardRequested()
-        }
-    }
-
     C.TextField {
         live: true
         id: search
         objectName: "globalSearchField"
-        x: navigation.x + navigation.width + 20
+        x: root.sidebarWidth + 16
         anchors.verticalCenter: parent.verticalCenter
         // Reserve a useful native drag strip even at the minimum width.
         width: Math.max(120, Math.min(480, root.width - x - 60))
@@ -143,59 +95,5 @@ Item {
         placeholderText: root.searchPlaceholder
         onEdited: function (text) { root.searchEdited(text) }
         onAccepted: root.searchAccepted(text)
-    }
-
-    Popup {
-        id: history
-        objectName: "navigationHistoryPopup"
-        parent: root
-        x: navigation.x
-        y: root.height - 4
-        width: Math.min(340, root.width - x - 12)
-        height: Math.min(360, historyList.contentHeight + 16)
-        padding: 8
-        focus: true
-        closePolicy: Popup.CloseOnEscape | Popup.CloseOnPressOutside
-        background: S.Part { name: "dialog"; kind: S.Part.Popup; theme: S.ThemeScope.instance }
-        contentItem: ListView {
-            id: historyList
-            maximumFlickVelocity: 6000
-            flickDeceleration: 3000
-            ScrollGesture { target: historyList }
-            clip: true
-            model: history.visible ? root.historyEntries.slice().reverse() : []
-            ScrollBar.vertical: PaneScrollBar {}
-            delegate: ItemDelegate {
-                id: entry
-                required property var modelData
-                required property int index
-                readonly property int routeIndex: root.historyEntries.length - 1 - index
-                objectName: "navigationHistoryEntry_" + routeIndex
-                width: ListView.view.width; height: 40
-                text: modelData.label
-                highlighted: ListView.isCurrentItem
-                Accessible.name: text + (routeIndex === root.historyCursor ? ", current view" : "")
-                onClicked: root.chooseHistory(routeIndex)
-                background: S.Part {
-                    name: "listRow"
-                    kind: S.Part.Item
-                    theme: S.ThemeScope.instance
-                    hovered: entry.hovered
-                    checked: entry.highlighted
-                    focused: entry.visualFocus
-                    pressed: entry.down
-                }
-                contentItem: C.Label {
-                    text: (entry.routeIndex === root.historyCursor ? "✓  " : "    ") + entry.text
-                    color: entry.routeIndex === root.historyCursor ? theme.palette.accent : theme.palette.text
-                    textStyle: "body"
-                    verticalAlignment: Text.AlignVCenter; elide: Text.ElideRight
-                }
-            }
-            Keys.onReturnPressed: if (currentItem) currentItem.clicked()
-            Keys.onEnterPressed: if (currentItem) currentItem.clicked()
-            Keys.onSpacePressed: if (currentItem) currentItem.clicked()
-        }
-        onOpened: { historyList.currentIndex = 0; historyList.forceActiveFocus() }
     }
 }

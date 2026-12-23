@@ -95,7 +95,7 @@ Item {
         anchors.left: parent.left
         anchors.right: parent.right
         anchors.bottom: parent.bottom
-        sideMargin: theme.metrics.spacingHuge
+        sideMargin: header.sideMargin
 
         mode: "search"
         listVM: sourceVM
@@ -106,6 +106,7 @@ Item {
         // which only makes sense for a row that might not be in the library yet.
         columnLayout: root.columnLayouts ? root.columnLayouts.sourceRows : null
         statusMode: "source"
+        showArt: width >= 300       // the status needs the room more
         loading: root.phase === "searching"
         // The page says what an empty list means; see `message` below.
         emptyText: ""

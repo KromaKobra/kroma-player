@@ -1,0 +1,85 @@
+.pragma library
+
+// The rules for panels: where a page opens, what fills a new one, which layouts
+// there are. Nothing here knows a window or changes what it is given, so all of it
+// can be tested without either. DockShell holds the state and applies the answers.
+//
+// A page is named by its key: "queue", "album", or "browse-3" for one more record.
+// A panel is a place, named "panel-1", "panel-2" and so on, that shows one page.
+
+// Any page fits any panel, so the minimum is one number and not the page's.
+const minimum = 220
+const limit = 10
+
+// Two kinds of page. The first is about what is playing. All others are the library.
+const nowPlaying = ["queue", "lyrics", "details", "artwork"]
+function kind(page) { return nowPlaying.includes(page) ? "now" : "library" }
+
+// What goes in a panel nobody chose a page for, in this order. There are more of
+// these than there can be panels, so there is always one left.
+const fillers = ["queue", "lyrics", "artwork", "details", "songs", "albums",
+                 "artists", "playlists", "home", "search", "statistics"]
+function filler(shown) {
+    const left = fillers.filter(page => !shown.includes(page))
+    return shown.length && shown.every(page => kind(page) === "now") ? left.find(page => kind(page) === "library") : left[0]
+}
+
+// The pages a panel is remembered for. A record or an editor is only passing through.
+const remembered = fillers.concat(["import", "settings", "backing", "history"])
+
+// Where a page opens. `state` is what each panel shows, the panel each page was last
+// put in, the panels by how recently their page changed, their areas, and the order
+// they are in. Only `order` says what is in the main window, and nothing else is a
+// target. `from` is the panel a link was in, and `there` the one that has the page.
+function target(state, page, from, there) {
+    const order = state.order, sort = kind(page)
+    const fits = id => order.includes(id) && kind(state.shows[id]) === sort
+    if (there) return { panel: there, why: "here" }
+    if (from && sort === "library" && fits(from)) return { panel: from, why: "link" }
+    if (order.includes(state.homes[page])) return { panel: state.homes[page], why: "home" }
+    const like = state.recent.find(fits) || order.find(fits)
+    if (like) return { panel: like, why: "kind" }
+    return { panel: order.reduce((most, id) => state.areas[id] > state.areas[most] ? id : most), why: "largest" }
+}
+
+// Someone chose this panel for a page. It forgets pages of the other kind, so what
+// was there before does not try to come back over the new one.
+function put(homes, page, panel) {
+    const kept = Object.assign({}, homes)
+    if (!remembered.includes(page)) return kept
+    for (const other in kept)
+        if (kept[other] === panel && kind(other) !== kind(page)) delete kept[other]
+    kept[page] = panel
+    return kept
+}
+function forget(homes, panel) {
+    const kept = Object.assign({}, homes)
+    for (const page in kept) if (kept[page] === panel) delete kept[page]
+    return kept
+}
+
+// Quilt's live tree with two panels in each other's places. Everything else stays,
+// ids too, so Quilt moves the two and makes nothing again.
+function swap(root, a, b) {
+    const other = id => id === a ? b : id === b ? a : id
+    function visit(node) {
+        return Object.assign({}, node, node.children ? { children: node.children.map(visit) }
+            : { panels: node.panels.map(other), current: other(node.current) })
+    }
+    return visit(root)
+}
+
+// The layouts to choose from, in the form Quilt saves.
+function leaf(id, size) { return { tabs: [id], current: id, size: size } }
+function columns(ids) { return ids.length < 2 ? leaf(ids[0]) : { row: ids.map(id => leaf(id, 1 / ids.length)) } }
+const shapes = [
+    { id: "one", icon: "layout-one", name: "One panel", count: 1, tree: columns },
+    { id: "columns-2", icon: "layout-columns-2", name: "Two columns", count: 2, tree: columns },
+    { id: "columns-3", icon: "layout-columns-3", name: "Three columns", count: 3, tree: columns },
+    { id: "columns-4", icon: "layout-columns-4", name: "Four columns", count: 4, tree: columns },
+    { id: "wide-stack", icon: "layout-wide-stack", name: "One wide, two small", count: 3,
+      tree: ids => ({ row: [leaf(ids[0], .62), { column: ids.slice(1).map(id => leaf(id, .5)), size: .38 }] }) },
+    // Two rows and not two columns, so panels that were side by side stay that way.
+    { id: "grid", icon: "layout-grid", name: "Two by two", count: 4,
+      tree: ids => ({ column: [ids.slice(0, 2), ids.slice(2)].map(pair => Object.assign(columns(pair), { size: .5 })) }) }
+]

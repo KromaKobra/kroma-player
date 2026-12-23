@@ -6,6 +6,7 @@ from PySide6.QtCore import QObject, QPointF, Qt
 from PySide6.QtQuick import QQuickItem
 from PySide6.QtTest import QTest
 
+from nocturne_shell import wait
 from test_tile_size import _call, _load, backend  # noqa: F401
 
 
@@ -31,14 +32,14 @@ def current_cell(window, key):
         cell = view.property("currentItem")
         if cell is not None:
             return cell
-        QTest.qWait(20)
+        wait(20)
     pytest.fail(f"{key} did not instantiate its current delegate")
 
 
 def click(window, target):
     point = target.mapToScene(QPointF(target.width() / 2, target.height() / 2)).toPoint()
     QTest.mouseClick(window, Qt.LeftButton, Qt.NoModifier, point)
-    QTest.qWait(160)
+    wait(160)
 
 
 def navigate(window, key):
@@ -48,7 +49,7 @@ def navigate(window, key):
         window.findChild(QQuickItem, "navRail").libraryNavigated.emit(
             {"song": 0, "artist": 1, "album": 2}[key]
         )
-    QTest.qWait(240)
+    wait(240)
 
 
 def open_menu(window, key):
@@ -58,7 +59,7 @@ def open_menu(window, key):
     button = item(window, name)
     button.forceActiveFocus(Qt.TabFocusReason)
     QTest.keyClick(window, Qt.Key_Space)
-    QTest.qWait(160)
+    wait(160)
 
 
 def seed_playlists(backend):
@@ -93,7 +94,7 @@ def test_collections_sort_from_their_own_button_in_both_layouts(qt_app, backend,
                 assert model.sortAscending
             button.forceActiveFocus(Qt.TabFocusReason)
             QTest.keyClick(window, Qt.Key_Space)
-            QTest.qWait(160)
+            wait(160)
             assert menu.property("visible")
             assert not options.property("visible")
             click(window, item(window, key + "Sort_" + field))
@@ -112,7 +113,7 @@ def test_collections_sort_from_their_own_button_in_both_layouts(qt_app, backend,
         assert not menu.property("visible")
         assert not options.findChild(QQuickItem, key + "Sort_name")
         options.close()
-        QTest.qWait(160)
+        wait(160)
 
     assert not warnings, [w.toString() for w in warnings]
     window.close()
@@ -124,9 +125,9 @@ def test_collection_headers_match_songs_and_fit_narrow_pages(qt_app, backend):
     engine, window, warnings = _load(qt_app, backend)
     song_title = item(window, "songsTitle")
     song_summary = item(window, "songsSummary")
-    window.setMinimumWidth(560)
-    window.setWidth(560)
-    QTest.qWait(300)
+    window.setMinimumWidth(540)         # leaves 300 for the page
+    window.setWidth(540)
+    wait(300)
     for key, title in (("artist", "Artists"), ("album", "Albums"), ("playlist", "Playlists")):
         navigate(window, key)
         heading = item(window, key + "Title")
@@ -202,7 +203,7 @@ def test_display_menu_switches_layout_and_density_and_remembers_it(
     control = slider.findChild(QQuickItem, "tileSizeControl")
     control.forceActiveFocus(Qt.TabFocusReason)
     QTest.keyClick(window, Qt.Key_Left)
-    QTest.qWait(30)
+    wait(30)
     assert grid.property("columns") == before + 1
     assert menu.property("visible"), "adjusting tile size must keep the menu open"
     settings = backend.get_service("settings_view_model")
@@ -292,7 +293,7 @@ def test_song_grid_reports_only_its_viewport_for_lazy_fetching(qt_app, backend):
     click(window, item(window, "songLayoutOption"))
     grid = item(table, "songGridView")
     grid.setProperty("contentY", 10 * grid.property("cellHeight"))
-    QTest.qWait(100)
+    wait(100)
     query = window.findChild(QObject, "libraryTracks")
     assert query._visible_first > 0
     assert query._visible_last > query._visible_first
@@ -343,7 +344,7 @@ def test_layout_switch_keeps_the_visible_item_and_only_one_live_view(qt_app, bac
     grid = item(window, name)
     anchor = 4 * grid.property("columns")
     grid.setProperty("contentY", 4 * grid.property("cellHeight"))
-    QTest.qWait(100)
+    wait(100)
     expected_count = grid.property("count")
     open_menu(window, key)
     click(window, item(window, key + "LayoutOption"))
@@ -379,7 +380,7 @@ def test_collection_cells_open_their_entity_with_the_keyboard(qt_app, backend, k
     entity_id = int(cell.property(key + "Id"))
     cell.forceActiveFocus(Qt.TabFocusReason)
     QTest.keyClick(window, Qt.Key_Return)
-    QTest.qWait(200)
+    wait(200)
     assert window.property("viewIndex") == destination
     if key == "playlist":
         assert item(window, "playlistsView").property("openId") == entity_id
@@ -404,7 +405,7 @@ def test_playlist_context_and_play_button_keep_their_actions(qt_app, backend, li
     cell = current_cell(window, "playlist")
     cell.forceActiveFocus(Qt.TabFocusReason)
     QTest.keyClick(window, Qt.Key_Menu)
-    QTest.qWait(100)
+    wait(100)
     page = item(window, "playlistsView")
     actions = item(window, "playlistCommands")
     assert actions.property("playlistId") == playlist_id
@@ -415,7 +416,7 @@ def test_playlist_context_and_play_button_keep_their_actions(qt_app, backend, li
     play = item(cell, "collectionPlayButton")
     assert play.isVisible()
     click(window, play)
-    QTest.qWait(100)
+    wait(100)
     assert backend.get_service("queue_view_model").trackIds() == ids
     assert page.property("openId") == -1, "play should not also navigate into the playlist"
     assert not warnings, [w.toString() for w in warnings]

@@ -147,8 +147,8 @@ Item {
 
         Column {
             id: form
-            x: theme.metrics.spacingHuge
-            width: flick.width - 2 * theme.metrics.spacingHuge
+            x: header.sideMargin
+            width: flick.width - 2 * x
             spacing: theme.metrics.spacing
 
             // ------------------------------------------- identity card
@@ -239,7 +239,7 @@ Item {
                 CheckRow {
                     id: completeRow
                     anchors.left: parent.left
-                    anchors.leftMargin: 116     // EditFieldRow.labelWidth
+                    anchors.leftMargin: nameRow.labelWidth
                     anchors.right: parent.right
                     label: "Complete"
                     hint: "This album holds every track on the release. "
@@ -266,10 +266,11 @@ Item {
                 height: lookupRow.implicitHeight
                 visible: albumVM.canIdentify || albumVM.canRefresh
 
-                Row {
+                Flow {
                     id: lookupRow
                     anchors.left: parent.left
-                    anchors.leftMargin: 116     // EditFieldRow.labelWidth
+                    anchors.leftMargin: nameRow.labelWidth
+                    anchors.right: parent.right
                     spacing: theme.metrics.spacingSmall
 
                     C.Button {
@@ -305,7 +306,7 @@ Item {
                 Column {
                     id: artworkBody
                     anchors.left: parent.left
-                    anchors.leftMargin: 116
+                    anchors.leftMargin: nameRow.labelWidth
                     anchors.right: parent.right
                     spacing: theme.metrics.spacingSmall
 
@@ -329,7 +330,7 @@ Item {
                         spacing: theme.metrics.spacingSmall
 
                         C.Button {
-                            text: "Use the first track's artwork"
+                            text: nameRow.stacked ? "From the first track" : "Use the first track's artwork"
                             iconName: "disc"
                             flat: true
                             // Refused while identified, because the stored cover
@@ -354,7 +355,7 @@ Item {
                 Column {
                     id: repairBody
                     anchors.left: parent.left
-                    anchors.leftMargin: 116
+                    anchors.leftMargin: nameRow.labelWidth
                     anchors.right: parent.right
                     spacing: theme.metrics.spacingSmall
 
@@ -393,7 +394,8 @@ Item {
                         textStyle: "meta"
                     }
 
-                    Row {
+                    Flow {
+                        width: parent.width
                         spacing: theme.metrics.spacingSmall
 
                         C.Button {

@@ -18,6 +18,9 @@ Item {
 
     property bool active: false
 
+    // Too narrow for words and buttons side by side, the buttons go underneath.
+    readonly property bool narrow: width < 480
+
     // Back out to wherever the user came from.
     signal done()
     // The answer to "not set up" is nearly always in Settings → Plugins, and
@@ -49,7 +52,6 @@ Item {
                   : "Make an instrumental of any track in your library"
 
         C.Button {
-            anchors.verticalCenter: parent.verticalCenter
             text: "Back"
             iconName: "chevron-down"
             flat: true
@@ -70,80 +72,91 @@ Item {
         anchors.top: header.bottom
         anchors.left: parent.left
         anchors.right: parent.right
-        anchors.leftMargin: theme.metrics.spacingHuge
-        anchors.rightMargin: theme.metrics.spacingHuge
-        height: statusColumn.implicitHeight + theme.metrics.spacing * 2
+        anchors.leftMargin: header.sideMargin
+        anchors.rightMargin: header.sideMargin
+        height: (root.narrow ? statusBody.height : statusColumn.implicitHeight) + theme.metrics.spacing * 2
 
-        Column {
-            id: statusColumn
-            anchors.left: parent.left
-            anchors.right: statusActions.left
-            anchors.verticalCenter: parent.verticalCenter
-            anchors.leftMargin: theme.metrics.spacing
-            anchors.rightMargin: theme.metrics.spacing
-            spacing: 4
+        CardBody {
+            id: statusBody
+            narrow: root.narrow
 
-            C.Label {
-                text: "MADE BY"
-                visible: backingVM.available
-                color: theme.palette.textTertiary
-                textStyle: "micro"
-                font.weight: Font.DemiBold
-                font.letterSpacing: 0.8
-            }
+            Column {
+                id: statusColumn
+                width: parent.width - (root.narrow ? 0 : statusActions.width + parent.spacing)
+                spacing: 4
 
-            C.Label {
-                width: parent.width
-                elide: Text.ElideRight
-                visible: backingVM.available
-                text: backingVM.makerName
-                textStyle: "bodyStrong"
-            }
-
-            C.Label {
-                objectName: "backingStatusText"
-                width: parent.width
-                wrapMode: Text.WordWrap
-                color: !backingVM.available || backingVM.isCheckingStatus
-                       || backingVM.statusReady || backingVM.status === ""
-                       ? theme.palette.textTertiary : theme.palette.error
-                textStyle: "small"
-                text: {
-                    if (!backingVM.available)
-                        return "No enabled plugin makes backing tracks. Install or "
-                             + "turn one on in Settings → Plugins."
-                    if (backingVM.isCheckingStatus)
-                        return "Checking…"
-                    if (backingVM.status !== "")
-                        return backingVM.status
-                    return backingVM.statusReady ? "Ready" : ""
+                C.Label {
+                    text: "MADE BY"
+                    visible: backingVM.available
+                    color: theme.palette.textTertiary
+                    textStyle: "micro"
+                    font.weight: Font.DemiBold
+                    font.letterSpacing: 0.8
                 }
-                visible: text !== ""
+
+                C.Label {
+                    width: parent.width
+                    elide: Text.ElideRight
+                    visible: backingVM.available
+                    text: backingVM.makerName
+                    textStyle: "bodyStrong"
+                }
+
+                C.Label {
+                    objectName: "backingStatusText"
+                    width: parent.width
+                    wrapMode: Text.WordWrap
+                    color: !backingVM.available || backingVM.isCheckingStatus
+                           || backingVM.statusReady || backingVM.status === ""
+                           ? theme.palette.textTertiary : theme.palette.error
+                    textStyle: "small"
+                    text: {
+                        if (!backingVM.available)
+                            return "No enabled plugin makes backing tracks. Install or "
+                                 + "turn one on in Settings → Plugins."
+                        if (backingVM.isCheckingStatus)
+                            return "Checking…"
+                        if (backingVM.status !== "")
+                            return backingVM.status
+                        return backingVM.statusReady ? "Ready" : ""
+                    }
+                    visible: text !== ""
+                }
+            }
+
+            Grid {
+                id: statusActions
+                // A column with nothing in it would still have its gap.
+                columns: root.width < 340 ? 1 : Math.max(1, visibleChildren.length)
+                spacing: theme.metrics.spacingSmall
+
+                C.Button {
+                    text: "Check again"
+                    flat: true
+                    visible: backingVM.available
+                    enabled: !backingVM.isCheckingStatus
+                    onClicked: backingVM.checkStatus()
+                }
+                C.Button {
+                    objectName: "backingPluginSettings"
+                    text: "Plugin settings"
+                    iconName: "settings"
+                    flat: true
+                    onClicked: root.settingsRequested()
+                }
             }
         }
+    }
 
-        Row {
-            id: statusActions
-            anchors.right: parent.right
-            anchors.rightMargin: theme.metrics.spacing
-            anchors.verticalCenter: parent.verticalCenter
-            spacing: theme.metrics.spacingSmall
-
-            C.Button {
-                text: "Check again"
-                flat: true
-                visible: backingVM.available
-                enabled: !backingVM.isCheckingStatus
-                onClicked: backingVM.checkStatus()
-            }
-            C.Button {
-                objectName: "backingPluginSettings"
-                text: "Plugin settings"
-                iconName: "settings"
-                flat: true
-                onClicked: root.settingsRequested()
-            }
-        }
+    // What a card says, and its buttons: beside it, or under it where that is too narrow.
+    component CardBody: Grid {
+        property bool narrow: false
+        x: spacing
+        y: Math.floor((parent.height - height) / 2)
+        width: parent.width - 2 * x
+        columns: narrow ? 1 : 2
+        spacing: S.ThemeScope.instance.metrics.spacing
+        verticalItemAlignment: Grid.AlignVCenter
     }
 
     // -------------------------------------------------------------- progress
@@ -157,70 +170,69 @@ Item {
         anchors.topMargin: theme.metrics.spacingSmall
         anchors.left: parent.left
         anchors.right: parent.right
-        anchors.leftMargin: theme.metrics.spacingHuge
-        anchors.rightMargin: theme.metrics.spacingHuge
-        height: 56
+        anchors.leftMargin: header.sideMargin
+        anchors.rightMargin: header.sideMargin
+        height: root.narrow ? progressBody.height + theme.metrics.spacing * 2 : 56
 
-        Column {
-            anchors.left: parent.left
-            anchors.leftMargin: theme.metrics.spacing
-            anchors.right: actions.left
-            anchors.rightMargin: theme.metrics.spacing
-            anchors.verticalCenter: parent.verticalCenter
-            spacing: 2
+        CardBody {
+            id: progressBody
+            narrow: root.narrow
 
-            C.Label {
-                width: parent.width
-                elide: Text.ElideRight
-                textStyle: "bodyStrong"
-                text: backingVM.isRunning
-                      ? backingVM.activeTitle
-                      : (backingVM.jobCount === 0
-                         ? "Nothing queued"
-                         : Fmt.count(backingVM.jobCount, "track") + " queued")
+            Column {
+                width: parent.width - (root.narrow ? 0 : actions.width + parent.spacing)
+                spacing: 2
+
+                C.Label {
+                    width: parent.width
+                    elide: Text.ElideRight
+                    textStyle: "bodyStrong"
+                    text: backingVM.isRunning
+                          ? backingVM.activeTitle
+                          : (backingVM.jobCount === 0
+                             ? "Nothing queued"
+                             : Fmt.count(backingVM.jobCount, "track") + " queued")
+                }
+
+                C.Label {
+                    width: parent.width
+                    elide: Text.ElideRight
+                    textStyle: "meta"
+                    text: backingVM.isRunning
+                          ? (backingVM.activeStage + " · " + backingVM.activeProgress + "%")
+                          : (backingVM.failedCount > 0
+                             ? Fmt.count(backingVM.failedCount, "failure")
+                             : "")
+                    visible: text !== ""
+                }
             }
 
-            C.Label {
-                width: parent.width
-                elide: Text.ElideRight
-                textStyle: "meta"
-                text: backingVM.isRunning
-                      ? (backingVM.activeStage + " · " + backingVM.activeProgress + "%")
-                      : (backingVM.failedCount > 0
-                         ? Fmt.count(backingVM.failedCount, "failure")
-                         : "")
-                visible: text !== ""
-            }
-        }
+            Grid {
+                id: actions
+                columns: root.width < 340 ? 1 : Math.max(1, visibleChildren.length)
+                spacing: theme.metrics.spacingSmall
 
-        Row {
-            id: actions
-            anchors.right: parent.right
-            anchors.rightMargin: theme.metrics.spacing
-            anchors.verticalCenter: parent.verticalCenter
-            spacing: theme.metrics.spacingSmall
-
-            C.Button {
-                objectName: "backingGenerateButton"
-                text: "Generate"
-                iconName: "sparkle"
-                primary: true
-                visible: !backingVM.isRunning
-                enabled: backingVM.available && backingVM.jobCount > 0
-                               && backingVM.completedCount < backingVM.jobCount
-                onClicked: backingVM.generate()
-            }
-            C.Button {
-                text: "Cancel"
-                flat: true
-                visible: backingVM.isRunning
-                onClicked: backingVM.cancel()
-            }
-            C.Button {
-                text: "Clear"
-                flat: true
-                visible: !backingVM.isRunning && backingVM.completedCount > 0
-                onClicked: backingVM.clearFinished()
+                C.Button {
+                    objectName: "backingGenerateButton"
+                    text: "Generate"
+                    iconName: "sparkle"
+                    primary: true
+                    visible: !backingVM.isRunning
+                    enabled: backingVM.available && backingVM.jobCount > 0
+                                   && backingVM.completedCount < backingVM.jobCount
+                    onClicked: backingVM.generate()
+                }
+                C.Button {
+                    text: "Cancel"
+                    flat: true
+                    visible: backingVM.isRunning
+                    onClicked: backingVM.cancel()
+                }
+                C.Button {
+                    text: "Clear"
+                    flat: true
+                    visible: !backingVM.isRunning && backingVM.completedCount > 0
+                    onClicked: backingVM.clearFinished()
+                }
             }
         }
 
@@ -260,8 +272,8 @@ Item {
         anchors.left: parent.left
         anchors.right: parent.right
         anchors.bottom: parent.bottom
-        anchors.leftMargin: theme.metrics.spacingHuge
-        anchors.rightMargin: theme.metrics.spacingHuge
+        anchors.leftMargin: header.sideMargin
+        anchors.rightMargin: header.sideMargin
         clip: true
         spacing: 2
         model: backingVM
@@ -388,7 +400,10 @@ Item {
                 name: "mic"
             }
             C.Label {
+                width: Math.min(implicitWidth, jobList.width)
                 anchors.horizontalCenter: parent.horizontalCenter
+                horizontalAlignment: Text.AlignHCenter
+                wrapMode: Text.WordWrap
                 text: "Nothing queued — pick tracks and choose "
                     + "“Generate backing track”"
                 textStyle: "tertiary"

@@ -79,10 +79,14 @@ Item {
         id: head
         x: theme.metrics.spacing; y: theme.metrics.spacing
         width: root.width - 2 * x
-        height: theme.metrics.controlHeight
+        // Where a title has no room left beside the buttons, they go under it.
+        readonly property real beside: width - theme.metrics.spacingSmall - (root.editing ? tools.width : actions.width)
+        readonly property bool stacked: beside < Math.min(90, heading.implicitWidth)
+        height: stacked ? heading.height + theme.metrics.spacingSmall + theme.metrics.controlHeight : theme.metrics.controlHeight
         C.Label {
-            anchors.verticalCenter: parent.verticalCenter
-            width: parent.width - theme.metrics.spacingSmall - (root.editing ? tools.width : actions.width)
+            id: heading
+            y: head.stacked ? 0 : Math.floor((head.height - height) / 2)
+            width: head.stacked ? parent.width : head.beside
             text: root.title
             elide: Text.ElideRight
             textStyle: "subheading"
@@ -90,13 +94,15 @@ Item {
         }
         Loader {
             id: actions
-            anchors.right: parent.right
+            x: head.stacked ? 0 : parent.width - width
+            anchors.bottom: parent.bottom
             visible: !root.editing
             sourceComponent: body.item?.actions ?? null
         }
         Row {
             id: tools
-            anchors.right: parent.right
+            x: head.stacked ? 0 : parent.width - width
+            anchors.bottom: parent.bottom
             visible: root.editing
             spacing: 4
             C.IconButton {

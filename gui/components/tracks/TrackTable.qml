@@ -183,9 +183,15 @@ Item {
 
     // The two fixed regions either side of the columns. Read by the header as
     // well as the rows, so they cannot disagree.
-    readonly property int leadWidth: (showIndex ? Catalog.NUM_W + theme.metrics.spacing : 0)
+    //
+    // Too narrow for all of it, a list keeps what tells its rows apart. Numbers beside
+    // artwork go, unless they are what a row is dragged by, and so does the room for the
+    // button that opens a row's menu, which a right click does too.
+    readonly property bool narrow: list.width < 300
+    readonly property bool numbered: showIndex && (!narrow || reorderable || !showArt)
+    readonly property int leadWidth: (numbered ? Catalog.NUM_W + theme.metrics.spacing : 0)
                                      + (showArt ? artworkSize + theme.metrics.spacing : 0)
-    readonly property int trailWidth: Catalog.MORE_W + theme.metrics.spacing
+    readonly property int trailWidth: narrow ? 0 : Catalog.MORE_W + theme.metrics.spacing
 
     // What is left for the columns and the gaps between them. The gaps depend
     // on how many columns end up rendered, which is what the layout is
@@ -1975,7 +1981,7 @@ Item {
             // right lands on the same x as on every other row — and the header,
             // which never shifts, stays aligned with all of them.
             readonly property int meterShift:
-                (!root.showIndex && isPlaying) ? (Catalog.NUM_W + theme.metrics.spacing) : 0
+                (!root.numbered && isPlaying) ? (Catalog.NUM_W + theme.metrics.spacing) : 0
 
             // Render a cell's value. This lives here rather than in the catalog
             // because a .pragma library file cannot see the Fmt singleton.
@@ -2332,7 +2338,7 @@ Item {
                     // no numbers and reappear, gap and all, on the playing row.
                     Item {
                         id: numberSlot
-                        width: root.showIndex || rowItem.isPlaying ? Catalog.NUM_W : 0
+                        width: root.numbered || rowItem.isPlaying ? Catalog.NUM_W : 0
                         height: parent.height
                         visible: width > 0
 
@@ -2379,7 +2385,7 @@ Item {
 
                         C.Label {
                             anchors.centerIn: parent
-                            visible: !rowItem.isPlaying && root.showIndex
+                            visible: !rowItem.isPlaying && root.numbered
                             opacity: numberSlot.gripShown || numberSlot.playShown ? 0 : 1
                             text: rowItem.rowIndex + 1
                             color: rowItem.selected ? theme.palette.text : theme.palette.textTertiary
@@ -2766,6 +2772,7 @@ Item {
                     // ------------------------------------------------ trailing
                     Item {
                         id: trailing
+                        visible: !root.narrow
                         width: Catalog.MORE_W
                         height: parent.height
 

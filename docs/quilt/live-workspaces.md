@@ -2,7 +2,9 @@
 
 Design rationale for Nocturne · December 2026
 
-This is the reasoning from before the work began. It has shipped. The [workspace guide](shell/README.md) describes what was built and the [implementation notes](implementation-notes.md) what changed on the way. One thing has changed since: views are no longer all peers. A permanent browsing tab takes sidebar clicks, so there is no empty canvas and no choice of what to replace. The [main area plan](main-area-plan.md) has the reasons. The prototype it refers to was removed and can be read with `git show f10317d:gui/previews/LivePreview.qml`.
+> **Replaced** by [ADR 0019](../architecture/decisions/0019-panels-are-places.md): a panel is now a place that shows a page, there are no tabs, and a rule decides where a page opens.
+
+This is the reasoning from before the work began. It has shipped. The [workspace guide](shell/README.md) describes what was built and the [implementation notes](implementation-notes.md) what changed on the way. The prototype it refers to was removed and can be read with `git show f10317d:gui/previews/LivePreview.qml`.
 
 ## What a listener should experience
 

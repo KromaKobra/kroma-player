@@ -23,7 +23,7 @@ Item {
     property var columnLayouts: null
 
     // Whose page this is: `artistVM`, the one the Artists tab has open, or a
-    // LibraryArtist of somebody's own. See BrowsePanel.
+    // LibraryArtist of somebody's own. See BrowsePage.
     property var source: artistVM
     property bool docked: false
     readonly property alias table: table
@@ -141,7 +141,7 @@ Item {
         anchors.left: parent.left
         anchors.right: parent.right
         anchors.bottom: parent.bottom
-        sideMargin: root.docked ? theme.metrics.spacing : theme.metrics.spacingHuge
+        sideMargin: root.docked || hero.stacked ? theme.metrics.spacing : theme.metrics.spacingHuge
 
         mode: "library"
         playsAsCollection: true

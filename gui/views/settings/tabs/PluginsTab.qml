@@ -115,9 +115,10 @@ SettingsPane {
             keywords: "install add new kpp"
             width: parent.width
             implicitHeight: install.implicitHeight + 12
-            Row {
+            Flow {
                 id: install
                 y: 6
+                width: parent.width
                 spacing: theme.metrics.spacing
                 C.Button {
                     objectName: "installPluginButton"
@@ -126,7 +127,8 @@ SettingsPane {
                     onClicked: kppDialog.open()
                 }
                 C.Label {
-                    anchors.verticalCenter: parent.verticalCenter
+                    height: theme.metrics.controlHeight
+                    verticalAlignment: Text.AlignVCenter
                     visible: pane.plugins.length === 0
                     text: "No plugins installed"
                     textStyle: "meta"

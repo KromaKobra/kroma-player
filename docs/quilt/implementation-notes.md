@@ -22,7 +22,7 @@ The [original brief](implementation-handoff.md) defines the scope. The [workspac
 
 ## What changed
 
-The shipped window opens on live workspaces. The title bar, sidebar and player are outside Quilt. Every page is a panel of its own. Two routers share one set of pages, commands and unsaved-edit questions: `LiveRoutes` routes navigation and history through the main browsing tab, and `FixedRoutes` is the old one-page router for recovery.
+The shipped window opens on live workspaces. The title bar, sidebar and player are outside Quilt. This section is from 2026-12-18. Every page was a panel of its own then, and two routers shared one set of pages, commands and unsaved-edit questions: `LiveRoutes` for panels, and `FixedRoutes`, the old one-page router, for recovery. The recovery shell has been removed since.
 
 ### Removed
 
@@ -49,26 +49,29 @@ Keeping the recovery shell keeps the whole old router: `FixedRoutes.qml` and `Fi
 
 **Proposal, for a separate decision:** retire it once the desktop checks below pass on Linux and Windows and one release has shipped without needing it. A failed Quilt import would then need a plain message in its place.
 
-## The main area, 2026-12-19
+## Panels as places, 2026-12-22
 
-The [main area plan](main-area-plan.md) replaced the empty canvas and the question which view to replace. Quilt and its patch did not change.
+[The plan](../plans/PANELS_PLAN.md) replaced the main area and the tabs. [ADR 0019](../architecture/decisions/0019-panels-are-places.md) has the reasons. Quilt did not change.
 
-* **One role, held by the shell.** `mainViewId` in `DockShell` names the view in the browsing tab. It goes to whatever navigation puts there. Focus, size and the tab in front have no say. The main group is looked up from it, so moving a divider or another tab cannot lose it.
-* **One way to move.** A drag, a menu command and Ctrl+click all end in `place()`. For a view in the browsing tab that is `extract()`, which puts the page before it in first and then moves the view. If either half fails, the layout, the histories and the keyboard go back to what they were.
-* **The preview is the same sum.** `trial()` works out the layout with the returning page in it. The outlines, the greyed menu rows and the drop all read it.
-* **`retreat()` only looks.** It picks the page that comes back on a copy of the history, so a drag that is given up has loaded nothing and moved nothing.
-* **Undo after browsing.** Each undo step keeps how far the browsing tab had got. Undone at once, a moved view gets its place and its history back. After going elsewhere, only the arrangement goes back.
-* **Library pages keep their row.** A grid that gets another number of columns, or is shown again, starts at the item that was at its top before.
-* **Rearranged or not.** What the browsing tab shows is left out when a layout is compared with its saved workspace. Which records the other panels show still counts.
+* **A page is not a panel.** `DockShell.shows` says which page each panel has. `show()` changes that and nothing else, and `PageCatalog` draws the page in the panel that has it. So browsing cannot move anything.
+* **The rules have no window in them.** `Panels.js` and `Layouts.js` are plain functions that change nothing they are given, and are tested with a JavaScript engine alone.
+* **The preview is the same sum.** `trial()` works out the new layout on a copy of Quilt's tree. The outline and the grayed menu rows read it, and `place()` puts up that same copy.
+* **Never empty, also in between.** A new panel has its page before Quilt has the panel. If the page cannot be made, nothing changes. `tests/test_panels_random.py` does hundreds of things in a row and checks this after each.
+* **Numbers are not used twice.** A panel or extra page gets a number nothing had before in that run, so history and undo cannot take one for another that is gone.
+* **Undo is about panels.** One that comes back finds the page it had, or an older one if that is on screen by now. One that stayed keeps its page.
+* **An editor keeps its edits.** `LiveRoutes.guard()` asks where a click or a closing panel would lose them. A layout, a workspace and typing a search leave them in the model.
 
-Checked offscreen on Linux. The eight Quilt and tab files pass with nothing skipped, except for `test_switching_over_and_over_leaves_nothing_behind`, which is off by one object in some runs, as it is without this change. The count does not grow over 160 switches. In the rest of the suite, the two failures listed under the checks of 2026-12-18 remain. Playing music while moving views and switching applications on a real desktop, and trying it on someone new to it, have not been done.
+### Narrow pages
 
-Open questions for a person to settle: the order of the fallback pages, Now Playing as the main area of Listening, middle-click for a new tab, and whether the title bar still needs arrows of its own.
+Every page works at 220 px. Margins shrink at 420 px of page width, where the panel's heading does. `ViewHeader` and `DetailHero` put their buttons under the words when there is no room beside them, and `EditRow` puts a label above its field. A new page reads its margin from its header's `sideMargin`. `tests/test_narrow_pages.py` opens every page at 220 and 320 px and fails on anything cut off, off the page or drawn over something else.
+
+### From the main area before it
+
+Undo still leaves pages where they have got to, and library grids still keep the row that was at the top when their width changes. `mainViewId`, the start page, tabs in a panel, *Move to group*, *Grow*, *Shrink* and *Half size* are gone, and so are the arrows and history list in the title bar.
 
 ## Choices worth knowing
 
-* An artist or album page and its editor share one model. Opening a different record while the editor has unsaved edits asks first. A page that has to give up the model moves to a browse panel of its own.
-* Undo puts the arrangement back and leaves the other open views where they have got to, so it cannot discard a newer edit.
+* An artist or album page and its editor share one model. Opening a different record while the editor has unsaved edits asks first. A page that has to give up the model gets one of its own, in the same panel.
 * Restoring a layout with a plugin's source page shows its text and waits. It does not send a search at launch.
 * A record deleted since a layout was saved gives way to its collection.
 
@@ -113,6 +116,8 @@ Everything above ran offscreen on Linux. These need a person at a desktop:
 
 These use disposable library data under Qt offscreen rendering. They do not show native desktop behavior.
 
-[Moving Queue out](shell/live/move.png) · [Albums in the main area](shell/live/main-area.png) · [The browsing tab behind another](shell/live/covered.png)
+[Three panels](shell/live/panels.png) · [Choosing a page](shell/live/pages.png) · [Swapping two](shell/live/swap.png) · [The layout menu](shell/live/layouts.png)
 
-From before the main area: [Choose a target](shell/live/choose.png) · [Artists beside Queue](shell/live/beside.png) · [Narrow stack](shell/live/narrow-stack.png) · [Empty canvas](shell/live/empty.png)
+From the main area: [Moving Queue out](shell/live/move.png) · [Albums in the main area](shell/live/main-area.png) · [The browsing tab behind another](shell/live/covered.png)
+
+From before that: [Choose a target](shell/live/choose.png) · [Artists beside Queue](shell/live/beside.png) · [Narrow stack](shell/live/narrow-stack.png) · [Empty canvas](shell/live/empty.png)

@@ -154,14 +154,12 @@ Item {
                   : editVM.title
 
         C.Button {
-            anchors.verticalCenter: parent.verticalCenter
             text: "Revert"
             flat: true
             visible: editVM.isDirty
             onClicked: editVM.revert()
         }
         C.Button {
-            anchors.verticalCenter: parent.verticalCenter
             text: editVM.isSaving ? "Saving…" : "Save"
             iconName: "check"
             primary: true
@@ -214,8 +212,8 @@ Item {
 
         Column {
             id: form
-            x: theme.metrics.spacingHuge
-            width: flick.width - 2 * theme.metrics.spacingHuge
+            x: header.sideMargin
+            width: flick.width - 2 * x
             spacing: theme.metrics.spacing
 
             // ------------------------------------------------- identity card
@@ -414,7 +412,7 @@ Item {
                 C.Button {
                     id: refreshButton
                     anchors.left: parent.left
-                    anchors.leftMargin: 116     // EditFieldRow.labelWidth
+                    anchors.leftMargin: titleRow.labelWidth
                     text: editVM.isFetching ? "Fetching…" : "Refresh from " + editVM.refreshLabel
                     iconName: "repeat"
                     flat: true
@@ -455,13 +453,14 @@ Item {
                     anchors.rightMargin: theme.metrics.spacing
                     spacing: theme.metrics.spacing
 
-                    Row {
+                    Grid {
                         width: parent.width
+                        columns: titleRow.stacked ? 1 : 2
                         spacing: theme.metrics.spacing
+                        verticalItemAlignment: Grid.AlignVCenter
 
                         Column {
-                            width: parent.width - importInstrumental.width - theme.metrics.spacing
-                            anchors.verticalCenter: parent.verticalCenter
+                            width: parent.width - (titleRow.stacked ? 0 : importInstrumental.width + theme.metrics.spacing)
                             spacing: 3
 
                             C.Label {
@@ -495,7 +494,6 @@ Item {
                         C.Button {
                             id: importInstrumental
                             objectName: "importInstrumentalButton"
-                            anchors.verticalCenter: parent.verticalCenter
                             text: editVM.isImportingInstrumental
                                   && !editVM.isFetchingInstrumental ? "Importing…"
                                 : editVM.hasInstrumental ? "Replace…" : "Import…"
@@ -514,18 +512,19 @@ Item {
                     Repeater {
                         model: root.idFields("instrumental")
 
-                        delegate: Row {
+                        delegate: Grid {
                             id: fetchRow
                             required property var modelData
                             width: instrumental.width
-                            spacing: theme.metrics.spacing
+                            columns: titleRow.stacked ? 1 : 2
+                            spacing: titleRow.stacked ? theme.metrics.spacingSmall : theme.metrics.spacing
+                            verticalItemAlignment: Grid.AlignVCenter
 
                             EditFieldRow {
                                 id: instrumentalIdRow
                                 objectName: "instrumentalId:" + String(fetchRow.modelData.key)
                                 width: parent.width
-                                       - (fetchButton.visible ? fetchButton.width + theme.metrics.spacing : 0)
-                                anchors.verticalCenter: parent.verticalCenter
+                                       - (fetchButton.visible && !titleRow.stacked ? fetchButton.width + theme.metrics.spacing : 0)
                                 label: String(fetchRow.modelData.sourceLabel
                                               || fetchRow.modelData.label || "")
                                 hint: String(fetchRow.modelData.label || "")
@@ -539,7 +538,6 @@ Item {
                             C.Button {
                                 id: fetchButton
                                 objectName: "fetchInstrumentalButton"
-                                anchors.verticalCenter: parent.verticalCenter
                                 visible: editVM.canFetchInstrumental
                                 text: editVM.isFetchingInstrumental ? "Fetching…" : "Fetch"
                                 iconName: "download"

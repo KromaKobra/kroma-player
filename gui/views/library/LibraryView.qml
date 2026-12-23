@@ -84,7 +84,7 @@ Item {
         objectName: "libraryTable"
         anchors.top: header.bottom
         anchors.left: parent.left
-        sideMargin: theme.metrics.spacingHuge
+        sideMargin: width < 420 ? theme.metrics.spacing : theme.metrics.spacingHuge
 
         sourceType: "library"
         mode: "library"
@@ -121,7 +121,7 @@ Item {
         id: artistHeader
         objectName: "artistHeader"
         title: "Artists"
-        parent: root.workspace?.panel("artists")?.body || null
+        parent: root.workspace?.hostOf("artists") ?? null
         visible: !!parent
         width: parent?.width ?? 0
         height: implicitHeight
@@ -135,7 +135,7 @@ Item {
     LibraryEntityView {
         id: artistCollection
         objectName: "artistCollection"
-        parent: root.workspace?.panel("artists")?.body || null
+        parent: root.workspace?.hostOf("artists") ?? null
         y: artistHeader.height
         onActiveChanged: if (active) refresh()
         anchors.left: parent.left
@@ -162,7 +162,7 @@ Item {
         id: albumHeader
         objectName: "albumHeader"
         title: "Albums"
-        parent: root.workspace?.panel("albums")?.body || null
+        parent: root.workspace?.hostOf("albums") ?? null
         visible: !!parent
         width: parent?.width ?? 0
         height: implicitHeight
@@ -176,7 +176,7 @@ Item {
     LibraryEntityView {
         id: albumCollection
         objectName: "albumCollection"
-        parent: root.workspace?.panel("albums")?.body || null
+        parent: root.workspace?.hostOf("albums") ?? null
         y: albumHeader.height
         onActiveChanged: if (active) refresh()
         anchors.left: parent.left

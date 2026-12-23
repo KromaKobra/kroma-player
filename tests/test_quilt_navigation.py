@@ -1,8 +1,7 @@
-"""Going places in a live workspace: click to navigate, drag to arrange.
+"""Using the window day to day: links, records, editors, search, Details and the session.
 
-One tab is for browsing. Whatever is clicked in the sidebar turns up there, and
-what is moved out of it leaves the page before it behind. Driven with real input:
-what matters is where a view lands and what is left where it was.
+Where a page opens is in test_panels.py, and moving panels about in test_arranging.py.
+Here it is what is on the pages that matters. Driven with real input.
 """
 import json
 
@@ -26,30 +25,39 @@ from tests.fakes.providers import row as provided
 pytestmark = pytest.mark.skipif(
     not (runtime_root() / "Quilt").exists(), reason="run scripts/fetch-quilt")
 
-BESIDE = Qt.ControlModifier
-
-
 def js(value):
     return value.toVariant() if hasattr(value, "toVariant") else value
 
 
-def flat(node):
-    """A layout tree as nested lists of the views in front, groups as tuples."""
+def flat(node, shows=None):
+    """A layout tree as nested lists of what each panel shows, or of the panels."""
     if not node:
         return []
     if "tabs" in node:
-        return node["current"] if len(node["tabs"]) == 1 else tuple(node["tabs"])
-    return [flat(child) for child in node.get("row") or node["column"]]
+        assert node["tabs"] == [node["current"]], "a panel shares its place"
+        return shows[node["current"]] if shows else node["current"]
+    return [flat(child, shows) for child in node.get("row") or node["column"]]
+
+
+def spread(tree):
+    """The same without the nesting."""
+    return [tree] if isinstance(tree, str) else [one for part in tree for one in spread(part)]
 
 
 class Live(Shell):
     @property
     def tree(self):
-        return flat(js(self.dock.saveLayout())["main"])
+        """The pages in the main window, as its panels are arranged."""
+        return flat(js(self.dock.saveLayout())["main"], js(self.dock.property("shows")))
 
     @property
-    def pending(self):
-        return js(self.dock.property("pending"))
+    def ids(self):
+        """The panels of the main window, in order."""
+        return spread(flat(js(self.dock.saveLayout())["main"]))
+
+    def state(self, *names):
+        """What the dock holds: `shows`, `homes` and `recent`, or some of those."""
+        return {name: js(self.dock.property(name)) for name in names or ("shows", "homes", "recent")}
 
     @property
     def drop(self):
@@ -57,20 +65,16 @@ class Live(Shell):
 
     @property
     def used(self):
-        return self.dock.property("inUse")
-
-    @property
-    def main(self):
-        """What the browsing tab shows."""
-        return self.dock.property("mainViewId")
+        """The page of the panel in use."""
+        return self.state("shows")["shows"].get(self.dock.property("inUse"), "")
 
     @property
     def undos(self):
         return len(js(self.dock.property("undoStack")))
 
-    def history(self, name):
-        """The pages a view has been to, as views of the window, and which it is at."""
-        panel = self.panel(name)
+    def history(self, page):
+        """The pages a panel has been to, as views of the window, and which it is at."""
+        panel = self.panel(page)
         read = QQmlExpression(self.engine.contextForObject(panel), panel,
                               "JSON.stringify([history.entries.map(one => one.view), history.cursor])")
         return tuple(json.loads(read.evaluate()[0]))
@@ -134,17 +138,24 @@ class Live(Shell):
         QTest.mouseRelease(self.window, Qt.LeftButton, Qt.NoModifier, at)
         settle()
 
-    def rect(self, name):
-        item = self.panel(name)
+    def rect(self, page):
+        return self.place(self.dock.panelOf(page))
+
+    def place(self, panel):
+        """Where a panel is in the dock, by its id."""
+        item = self.dock.panel(panel)
         at = item.mapToItem(self.dock, QPointF(0, 0))
         return [round(n) for n in (at.x(), at.y(), item.width(), item.height())]
 
+    def places(self):
+        return [self.place(one) for one in self.ids]
+
     def focused(self):
-        """The view the keyboard is in."""
+        """The page of the panel the keyboard is in."""
         item = self.window.activeFocusItem()
         while item is not None and item.property("panelId") is None:
             item = item.parentItem()
-        return item.property("panelId") if item is not None else ""
+        return self.state("shows")["shows"][item.property("panelId")] if item is not None else ""
 
     def text(self, name):
         return next(i.property("text") for i in below(self.window.contentItem())
@@ -174,16 +185,8 @@ def live(backend, compiled):  # noqa: F811
     assert not opened.warnings
 
 
-def test_sidebar_primary_order(live):
-    names = ("Home", "Queue", "Search", "Lyrics", "Details")
-    positions = [live.at(live.seen("nav_" + name)).y() for name in names]
-    assert positions == sorted(set(positions))
-
-
 def test_panel_actions_follow_heading_hover_and_keyboard_focus(live):
-    live.click("nav_Songs")
-    live.click("nav_Queue", BESIDE)
-    assert not live.there("options-queue")
+    live.lay("songs", "queue")
     close = live.seen("close-queue")
     controls = close.parentItem()
     QTest.mouseMove(live.window, live.at(close))
@@ -197,9 +200,7 @@ def test_panel_actions_follow_heading_hover_and_keyboard_focus(live):
 
 
 def side_by_side(live):
-    live.click("nav_Albums")
-    live.click("nav_Queue", BESIDE)
-    assert live.tree == ["albums", "queue"]
+    live.lay("albums", "queue")
 
 
 # --------------------------------------------------- the interaction it is all for
@@ -261,34 +262,50 @@ def away(live):
     other.close()
 
 
-@pytest.mark.parametrize("last", ["albums", "queue"])
-@pytest.mark.parametrize("how", ["heading", "rail", "menu"])
-def test_the_queue_is_kept_in_sight_while_browsing(live, wall, how, last):
+def beside(live, how):
+    """Queue in a panel of its own to the right of Albums, which is by itself."""
+    assert live.tree == "albums"
+    if how == "drag":
+        live.drag("nav_Queue", live.at(live.panel("albums"), .97))
+    elif how == "sidebar menu":
+        live.click("nav_Queue", Qt.NoModifier, Qt.RightButton)
+        live.click(live.row("Open in new panel"))
+    elif how == "heading menu":
+        assert live.choose("albums", "Open to the right")
+        live.click(live.row("Queue"))
+    elif how == "layout":
+        live.click("workspacesButton")
+        live.click(live.row("Two columns"))
+    else:
+        live.seen("nav_Queue").forceActiveFocus(Qt.TabFocusReason)
+        live.key(Qt.Key_F10, Qt.ShiftModifier)
+        live.key(Qt.Key_Down)
+        live.key(Qt.Key_Return)
+    wait(200)
+
+
+WAYS = ["drag", "sidebar menu", "heading menu", "layout", "keyboard"]
+
+
+@pytest.mark.parametrize("how", WAYS)
+def test_the_queue_is_kept_in_sight_while_browsing(live, wall, how):
     """The whole of it. Queue goes beside Albums in one gesture, whichever way,
     and after that the sidebar goes on working as it did."""
     heard = []
     for signal in (live.player.current_track_changed, live.player.is_playing_changed, live.player.seeked):
         signal.connect(lambda *_: heard.append(1))
-    live.click("nav_Albums")
+    live.lay("albums")
+    undos = live.undos
     albums = Albums(live)
     top, chosen = albums.browse()
-    right = live.at(live.dock, .97)
-    if how == "rail":
-        live.drag("nav_Queue", right)
-    else:
-        live.click("nav_Queue")
-        assert (live.tree, live.main, live.undos) == ("queue", "queue", 0) and not live.pending
-        if how == "heading":
-            live.drag("heading-queue", right)
-        else:
-            assert live.choose("queue", "Move to right")
-    assert live.tree == ["albums", "queue"] and not live.pending
-    assert live.main == "albums" and live.focused() == "queue" and live.undos == 1
+    beside(live, how)
+    assert live.tree == ["albums", "queue"] and live.undos == undos + 1
+    left, right = live.places()
+    assert left[2] == pytest.approx(right[2], abs=2)
     assert albums.selected == chosen
-    if how != "rail":
-        # It was out of sight, and comes back at the row it was left at.
-        columns = albums.grid.property("columns")
-        assert albums.first <= top < albums.first + columns
+    # The columns are fewer, so the row it is at is found by what is in it.
+    columns = albums.grid.property("columns")
+    assert albums.first <= top < albums.first + columns
 
     # Using the queue, and then something else altogether.
     rows, = [i for i in below(live.panel("queue")) if i.objectName() == "trackList" and i.isVisible()]
@@ -299,523 +316,102 @@ def test_the_queue_is_kept_in_sight_while_browsing(live, wall, how, last):
     away(live)
     assert live.tree == ["albums", "queue"] and live.focused() == "queue"
 
-    live.click("heading-" + last)
     live.click("nav_Artists")
-    assert live.tree == ["artists", "queue"] and not live.pending
-    assert live.main == live.focused() == "artists"
+    assert live.tree == ["artists", "queue"] and live.focused() == "artists"
     live.click("nav_Queue")
-    assert live.tree == ["artists", "queue"] and live.focused() == "queue" and live.main == "artists"
+    assert live.tree == ["artists", "queue"] and live.focused() == "queue"
     assert js(live.queue.selectedUids()) == picked
     live.click("back-artists")
-    assert live.tree == ["albums", "queue"] and live.main == "albums"
-    assert albums.selected == chosen
+    assert live.tree == ["albums", "queue"] and albums.selected == chosen
     live.click("close-queue")
     assert live.tree == "albums" and live.rect("albums")[2] == round(live.dock.width())
     assert not heard and live.player.current_track_id == 1
 
 
-# --------------------------------------------------------------- the browsing tab
-
-
-def test_the_browsing_tab_is_the_same_one_whatever_is_used(live):
-    """It goes by its place. Focus, size and which tab is in front say nothing."""
-    side_by_side(live)
-    live.click("nav_Settings", Qt.NoModifier, Qt.MiddleButton)
-    assert live.tree == [("albums", "settings"), "queue"]
-    for name in ("heading-queue", "heading-settings", "switch-settings-albums", "switch-albums-settings",
-                 "heading-queue"):
-        live.click(name)
-        assert live.main == "albums"
-    left = live.panel("settings")
-    live.dock.adjust("settings", -60, 0)
-    settle()
-    live.dock.reorder("settings", -1)
-    assert live.tree == [("settings", "albums"), "queue"] and left.isVisible() and live.main == "albums"
-    # Going somewhere brings it forward, where it is, and leaves the other tab.
-    live.click("heading-queue")
-    live.click("nav_Artists")
-    assert live.tree == [("settings", "artists"), "queue"] and live.main == "artists"
-    assert live.panel("artists").isVisible() and live.undos == 4
-
-
-def test_moving_the_whole_group_takes_the_browsing_tab_with_it(live):
-    side_by_side(live)
-    live.click("nav_Settings", Qt.NoModifier, Qt.MiddleButton)
-    both = live.dock.property("mainStackId")
-    manager = live.dock.property("manager")
-    manager = manager.toQObject() if hasattr(manager, "toQObject") else manager
-    manager.movePanels(["albums", "settings"], "settings", live.dock,
-                       {"kind": "edge", "side": "right", "fraction": .5})
-    settle()
-    assert live.tree == ["queue", ("albums", "settings")] and live.main == "albums"
-    assert both and live.dock.property("mainStackId")
-
-
-# -------------------------------------------------------------- clicking about
-
-
-def test_a_click_always_goes_to_the_browsing_tab(live):
-    side_by_side(live)
-    live.click("heading-queue")
-    for name in ("Songs", "Artists", "Albums"):
-        live.click("nav_" + name)
-        assert live.tree == [name.lower(), "queue"] and live.main == name.lower()
-        assert not live.pending and live.undos == 1
-        live.click("heading-queue")
-    assert live.history("albums") == ([13, 4, 4, 4, 4], 4)
-    # Once more to where it is already is not another step.
-    live.click("nav_Albums")
-    live.click("nav_Albums")
-    assert live.history("albums") == ([13, 4, 4, 4, 4], 4)
-
-
-def test_plain_rail_click_locates_only_an_open_side_panel(live):
+def test_a_click_on_what_is_on_screen_points_it_out(live):
     side_by_side(live)
     queue = live.panel("queue")
     outline = live.item("outline-queue")
-    assert outline.opacity() == 0
-    live.click("nav_Queue", Qt.NoModifier, Qt.MiddleButton)
     assert outline.opacity() == 0
     live.click("nav_Queue")
     assert QCursor.pos() == queue.mapToGlobal(queue.boundingRect().center()).toPoint()
     assert 0 < outline.opacity() <= 1
     wait(750)
     assert outline.opacity() == 0
-
     before = QCursor.pos()
-    live.click("nav_Albums")
-    assert live.used == "queue"
-    assert QCursor.pos() == before
-    assert live.item("outline-albums").opacity() == 0
-
-
-def test_a_view_behind_another_is_brought_forward_where_it_is(live):
-    side_by_side(live)
-    live.dock.request("queue", "tab", "")
-    live.dock.reset()
-    live.click("nav_Queue", BESIDE)
-    # With the words in front of it.
-    live.dock.add("lyrics")
-    live.dock.place(live.dock.moving("lyrics"), {
-        "kind": "tab", "stackId": live.panel("queue").property("_stackId")}, False)
-    settle()
-    assert live.tree == ["home", ("queue", "lyrics")] and not live.panel("queue").isVisible()
-    before = live.history("queue")
-    live.click("nav_Queue")
-    assert live.tree == ["home", ("queue", "lyrics")] and live.panel("queue").isVisible()
-    assert live.main == "home" and live.focused() == "queue" and live.history("queue") == before
-    queue = live.panel("queue")
-    assert QCursor.pos() == queue.mapToGlobal(queue.boundingRect().center()).toPoint()
+    live.click("nav_Songs")
+    assert QCursor.pos() == before and live.item("outline-songs").opacity() == 0
 
 
 def test_an_album_is_not_the_wall_of_albums(live):
     """They light the same entry, and each is gone to by itself."""
-    live.window.openAlbum(1)
+    live.lay("songs", "home")
+    live.item("homeView").openAlbumRequested.emit(1)
     settle()
-    live.dock.moveTo("album", "right")
-    settle()
-    assert live.tree == ["home", "album"] and live.main == "home"
-    live.click("nav_Albums")
-    assert live.tree == ["albums", "album"] and live.main == "albums"
-    assert live.vm("albumVM").albumId == 1
+    live.drag("nav_Albums", live.at(live.panel("songs")))
+    assert live.tree == ["albums", "album"] and live.vm("albumVM").albumId == 1
     live.window.openAlbum(1)
     settle()
     assert live.tree == ["albums", "album"] and live.focused() == "album"
     # Another one is not that one either.
     live.window.openAlbum(2)
     settle()
-    assert live.tree == ["browse-1", "album"] and live.main == "browse-1"
-    assert live.vm("albumVM").albumId == 1 and live.panel("browse-1").property("entity") == 2
+    assert live.tree[1] == "album" and live.vm("albumVM").albumId == 1
+    assert live.dock.browserAt(live.tree[0]).property("entity") == 2
 
 
 def test_the_playlists_leave_an_open_one_where_it_is(live, backend):  # noqa: F811
     playlists = backend.get_service("playlist_service")
     first = playlists.create_playlist("First")
+    live.lay("queue", "home")
     live.window.openPlaylist(first)
     settle()
-    live.dock.moveTo("playlists", "right")
-    settle()
-    assert live.tree == ["home", "playlists"] and live.text("title-playlists") == "First"
-    live.click("nav_Playlists")
-    assert live.tree == ["playlists", "browse-1"] and live.main == "playlists"
-    assert live.item("playlistsView").property("openId") == -1
-    assert (live.panel("browse-1").property("kind"), live.panel("browse-1").property("entity")) == ("playlist", first)
+    assert live.tree == ["queue", "playlists"] and live.panel("playlists").property("title") == "First"
+    live.drag("nav_Playlists", live.at(live.panel("queue")))
+    assert live.tree[0] == "playlists" and live.item("playlistsView").property("openId") == -1
+    other = live.dock.browserAt(live.tree[1])
+    assert (other.property("kind"), other.property("entity")) == ("playlist", first)
 
 
-def test_back_goes_past_what_is_open_somewhere_else(live):
-    """Or the arrow would stop there for good."""
-    live.click("nav_Artists")
-    live.click("nav_Songs")
-    live.click("nav_Artists", BESIDE)
-    assert live.tree == ["songs", "artists"]
-    live.click("back-songs")
-    assert live.tree == ["home", "artists"] and live.main == "home"
-    live.click("forward-home")
-    assert live.tree == ["songs", "artists"] and live.main == "songs"
-
-
-# ---------------------------------------------------- moving it out of the main area
-
-
-def right(live):
-    return live.at(live.dock, .97)
-
-
-def test_the_page_before_it_is_left_with_its_own_history(live):
-    live.click("nav_Albums")
-    live.click("nav_Queue")
-    assert live.history("queue") == ([13, 4, 1], 2)
-    live.drag("heading-queue", right(live), release=False)
-    shown = live.drop
-    # What goes and what stays are both said before anything has happened.
-    assert shown["label"] == "Split right" and shown["left"]["label"] == "Albums"
-    assert live.item("leftPreview").isVisible()
-    assert live.tree == "queue" and live.history("queue") == ([13, 4, 1], 2)
-    QTest.keyClick(live.window, Qt.Key_Escape)
-    live.let_go(right(live))
-    assert live.tree == "queue" and live.main == "queue" and live.history("queue") == ([13, 4, 1], 2)
-    assert live.undos == 0
-    live.drag("heading-queue", right(live))
+@pytest.mark.parametrize("how", WAYS)
+def test_every_way_of_opening_a_panel_does_the_same(live, how):
+    live.lay("albums")
+    beside(live, how)
     assert live.tree == ["albums", "queue"]
-    assert [shown[k] for k in "xywh"] == pytest.approx(live.rect("queue"), abs=2)
-    assert [shown["left"][k] for k in "xywh"] == pytest.approx(live.rect("albums"), abs=2)
-    # Forward does not open it a second time.
-    assert live.history("albums") == ([13, 4], 1) and live.history("queue") == ([1], 0)
-    live.click("back-albums")
-    assert live.tree == ["home", "queue"]
-
-
-def test_the_first_page_leaves_home(live):
-    live.dock.openWorkspace("listening")
-    settle()
-    assert live.main == "lyrics" and live.tree == [["artwork", "queue"], "lyrics"]
-    live.dock.add("queue")
-    live.click("nav_Lyrics")
-    assert live.choose("lyrics", "Move below")
-    assert live.main == "home" and live.history("home") == ([13], 0)
-    assert live.tree == [["artwork", "queue"], ["home", "lyrics"]]
-
-
-def test_what_is_gone_or_open_elsewhere_is_not_left(live, backend):  # noqa: F811
-    playlists = backend.get_service("playlist_service")
-    first = playlists.create_playlist("First")
-    live.click("nav_Songs")
-    live.click("nav_Artists")
-    live.window.openPlaylist(first)
-    settle()
-    live.click("nav_Queue")
-    playlists.delete_playlist(first)
-    settle()
-    live.click("nav_Artists", BESIDE)
-    assert live.tree == ["queue", "artists"]
-    live.dock.moveTo("queue", "bottom")
-    settle()
-    # Past the playlist, which was deleted, and Artists, which is beside it.
-    assert live.main == "songs" and live.tree == [["songs", "queue"], "artists"]
-    assert live.history("songs") == ([13, 4], 1)
-
-
-def test_a_record_is_left_as_it_was(live):
-    live.window.openArtist(1)
-    settle()
-    live.window.openArtist(2)
-    settle()
-    assert live.tree == "artist"
-    assert live.choose("artist", "Move to right")
-    # There is one such page, and it goes with the second of them.
-    assert live.tree == ["browse-1", "artist"] and live.main == "browse-1"
-    assert live.panel("browse-1").property("entity") == 1 and live.vm("artistVM").artistId == 2
-    live.dock.undo()
-    settle()
-    assert live.tree == live.main == "artist" and live.vm("artistVM").artistId == 2
-    live.click("back-artist")
-    assert live.vm("artistVM").artistId == 1
-
-
-def test_with_everything_open_there_is_still_a_browsing_tab(live, backend, compiled):  # noqa: F811
-    live.window.resize(1900, 900)
-    wait(60)
-    for name in ("Songs", "Albums", "Artists", "Playlists"):
-        live.click("nav_" + name, Qt.NoModifier, Qt.MiddleButton)
-    live.click("switch-playlists-home")
-    assert live.main == "home" and live.choose("home", "Move to right")
-    assert live.main == "start" and live.tree == [("start", "songs", "albums", "artists", "playlists"), "home"]
-    assert not live.dock.trial(live.dock.moving("start"), {
-        "kind": "split", "stackId": live.dock.property("mainStackId"), "side": "left", "fraction": .5})
-    again = live.restart(backend, compiled)
-    again.window.resize(1900, 900)
-    settle()
-    assert again.main == "start" and again.item("startView").isVisible()
-    # A link shows what is open and takes the tab for what is not.
-    again.click("start_Home")
-    assert again.focused() == "home" and again.main == "start"
-    again.click("start_Search")
-    assert again.main == "search" and not again.window.findChildren(QQuickItem, "startView")
-    again.dock.undo()
-    again.window.close()
-
-
-def test_only_the_browsing_tab_leaves_something(live):
-    side_by_side(live)
-    live.click("nav_Settings", Qt.NoModifier, Qt.MiddleButton)
-    # Out of a group of several: the tab stays with the others.
-    live.click("switch-settings-albums")
-    live.drag("heading-albums", live.at(live.panel("albums"), .5, .95))
-    assert live.tree == [[("home", "settings"), "albums"], "queue"] and live.main == "home"
-    # And one that was never in it just goes.
-    live.drag("heading-queue", live.at(live.panel("home"), .05, .5))
-    assert live.tree == [["queue", ("home", "settings")], "albums"]
-    assert live.main == "home" and live.undos == 4
-
-
-@pytest.mark.parametrize("how", ["drag", "menu"])
-def test_it_can_join_another_group(live, how):
-    live.click("nav_Albums")
-    live.click("nav_Settings", BESIDE)
-    live.click("nav_Queue")
-    assert live.tree == ["queue", "settings"] and live.main == "queue"
-    if how == "drag":
-        live.drag("heading-queue", live.at(live.panel("settings")))
-    else:
-        assert live.choose("queue", "Move to group")
-    assert live.tree == ["albums", ("settings", "queue")] and live.main == "albums"
-    assert live.panel("queue").isVisible() and live.focused() == "queue" and live.there("close-queue")
-    live.click("nav_Artists")
-    assert live.tree == ["artists", ("settings", "queue")]
-    live.click("nav_Settings")
-    assert live.tree == ["artists", ("settings", "queue")] and live.panel("settings").isVisible()
-
-
-def test_put_down_on_itself_it_is_as_it_was(live):
-    live.click("nav_Queue")
-    for at in (.5, .5), (.3, .4):
-        live.drag("heading-queue", live.at(live.panel("queue"), *at), release=False)
-        assert not live.drop
-        live.let_go(live.at(live.panel("queue"), *at))
-    assert live.tree == live.main == "queue" and live.undos == 0
-    # A tab of its own has to be asked for.
-    assert live.choose("queue", "Move to new tab")
-    assert live.tree == ("home", "queue") and live.main == "home" and live.panel("queue").isVisible()
-
-
-def test_undo_puts_it_back_with_what_was_behind_it(live):
-    live.click("nav_Albums")
-    live.click("nav_Queue")
-    live.drag("heading-queue", right(live))
-    track = live.player.current_track_id
-    live.dock.undo()
-    settle()
-    assert live.tree == live.main == "queue" and live.history("queue") == ([13, 4, 1], 2)
-    assert live.undos == 0 and live.focused() == "queue" and live.player.current_track_id == track
-    live.click("back-queue")
-    assert live.tree == "albums"
-
-
-def test_undo_after_going_somewhere_only_moves_views(live):
-    live.click("nav_Albums")
-    live.click("nav_Queue")
-    live.drag("heading-queue", right(live))
-    live.click("nav_Artists")
-    live.dock.undo()
-    settle()
-    # The arrangement was one view, and this is the page it has got to.
-    assert live.tree == live.main == "artists" and live.undos == 0
-    live.click("back-artists")
-    assert live.tree == "albums"
-
-
-@pytest.mark.parametrize("how", ["gone", "refused"])
-def test_a_move_that_fails_changes_nothing(live, backend, how):  # noqa: F811
-    """What was to be left goes while it is being dragged, or Quilt will not have it."""
-    playlists = backend.get_service("playlist_service")
-    first = playlists.create_playlist("First")
-    live.click("nav_Albums")
-    if how == "gone":
-        live.window.openPlaylist(first)
-        settle()
-    live.click("nav_Queue")
-    action = live.dock.moving("queue")
-    spot = {"kind": "split", "stackId": live.dock.property("mainStackId"), "side": "right", "fraction": .5}
-    assert live.dock.trial(action, spot)
-    before, saved = live.history("queue"), js(live.dock.snapshot())
-    if how == "gone":
-        playlists.delete_playlist(first)
-        settle()
-    else:
-        action.property("leaves").setProperty("id", "nowhere")
-    assert not live.dock.place(action, spot, False)
-    settle()
-    assert live.tree == live.main == "queue" and live.history("queue") == before
-    assert live.undos == 0 and live.dock.property("ready") and js(live.dock.snapshot()) == saved
-    assert live.focused() == "queue"
-    assert [i for i in below(live.window.contentItem()) if i.isVisible() and i.property("message")
-            and "Nothing was changed" in i.property("message")]
-    # And asked again, it leaves what there is.
-    assert live.choose("queue", "Move to right") and live.tree == ["albums", "queue"]
-
-
-def test_there_is_no_side_without_room(live):
-    live.window.resize(940, 640)
-    wait(60)
-    side_by_side(live)
-    live.seen("heading-albums").forceActiveFocus(Qt.TabFocusReason)
-    live.key(Qt.Key_F10, Qt.ShiftModifier)
-    row = live.row("Move to right")
-    assert not row.isEnabled() and row.property("shortcutText") == "No room"
-    assert live.row("Move to new tab").isEnabled()
-    live.key(Qt.Key_Escape)
-    live.drag("heading-albums", live.at(live.panel("albums"), .95), release=False)
-    assert live.drop["label"] == "No room to the right" and live.drop["spot"] is None
-    live.let_go(live.at(live.panel("albums"), .95))
-    assert live.tree == ["albums", "queue"] and live.main == "albums" and live.undos == 1
-    assert not live.dock.moveTo("albums", "left")
-    # Ctrl+click has the tab to fall back on.
-    live.click("nav_Albums", BESIDE)
-    assert live.tree == [("home", "albums"), "queue"] and live.main == "home"
-    assert live.panel("albums").isVisible()
-
-
-def test_every_way_of_moving_it_does_the_same(live):
-    def from_albums():
-        live.dock.reset()
-        live.click("nav_Albums")
-        assert live.tree == "albums"
-
-    def outcome():
-        state = js(live.dock.snapshot())
-        return (live.tree, live.main, live.history("albums"), live.history("queue"), live.focused(),
-                [live.rect(name) for name in ("albums", "queue")], state["layout"]["main"])
-
-    found = []
-    for how in ("title", "rail", "menu", "keys", "ctrl"):
-        from_albums()
-        if how in ("title", "menu"):
-            live.click("nav_Queue")
-        if how == "title":
-            live.drag("heading-queue", right(live))
-        elif how == "rail":
-            live.drag("nav_Queue", right(live))
-        elif how == "menu":
-            assert live.choose("queue", "Move to right")
-        elif how == "keys":
-            live.seen("nav_Queue").forceActiveFocus(Qt.TabFocusReason)
-            live.key(Qt.Key_F10, Qt.ShiftModifier)
-            live.click(live.row("Open beside"))
-        else:
-            live.seen("nav_Queue").forceActiveFocus(Qt.TabFocusReason)
-            live.key(Qt.Key_Return, Qt.ControlModifier)
-        found.append(outcome())
-    assert found[0][0] == ["albums", "queue"]
-    assert all(one == found[0] for one in found[1:]), found
-
-
-def test_a_view_is_moved_about_from_its_menu(live):
-    side_by_side(live)
-    live.click("heading-queue", Qt.NoModifier, Qt.RightButton)
-    assert live.row("Move to right").property("shortcutText") == "Already there"
-    live.key(Qt.Key_Escape)
-    for text, tree in (("Move below", ["albums", "queue"]), ("Move above", ["queue", "albums"]),
-                       ("Move to left", ["queue", "albums"]), ("Move to right", ["albums", "queue"])):
-        assert live.choose("queue", text)
-        assert live.tree == tree and live.main == "albums"
-        split = js(live.dock.saveLayout())["main"]
-        assert ("column" in split) == (text in ("Move below", "Move above"))
-    assert live.undos == 5
-
-
-def test_a_tab_is_opened_with_the_middle_button(live):
-    live.click("nav_Albums")
-    live.click("nav_Queue", Qt.NoModifier, Qt.MiddleButton)
-    assert live.tree == ("albums", "queue") and live.main == "albums" and live.focused() == "queue"
-    live.click("switch-queue-albums")
-    # There is one queue, so this is how to get to it and not a second one.
-    live.click("nav_Queue", Qt.NoModifier, Qt.MiddleButton)
-    assert live.tree == ("albums", "queue") and live.panel("queue").isVisible() and live.undos == 1
-    live.drag("heading-queue", right(live))
-    live.click("nav_Queue", Qt.NoModifier, Qt.MiddleButton)
-    assert live.tree == ["albums", "queue"]
-    # Nor does it close anything.
-    live.click("heading-albums", Qt.NoModifier, Qt.MiddleButton)
-    live.click("heading-queue", Qt.NoModifier, Qt.MiddleButton)
-    assert live.tree == ["albums", "queue"]
-    live.seen("nav_Songs").forceActiveFocus(Qt.TabFocusReason)
-    live.key(Qt.Key_Menu)
-    live.click(live.row("Open in new tab"))
-    assert live.tree == [("albums", "songs"), "queue"] and live.main == "albums"
+    left, right = live.places()
+    assert (left[2], right[2]) == (600, 600)
+    assert live.history("queue") == ([1], 0) and live.history("albums") == ([4], 0)
+    if how != "layout":
+        assert live.focused() == "queue"
 
 
 def test_the_narrow_rail_can_be_dragged_from(live):
-    live.click("nav_Albums")
+    live.lay("albums")
     live.key(Qt.Key_B, Qt.ControlModifier)
     wait(60)
     assert live.item("navRail").width() == 64
-    live.drag("nav_Queue", right(live))
-    assert live.tree == ["albums", "queue"] and live.main == "albums"
+    live.drag("nav_Queue", live.at(live.panel("albums"), .97))
+    assert live.tree == ["albums", "queue"]
 
 
-# --------------------------------------------------------------- telling it apart
-
-
-def test_the_main_controls_stay_where_they_are(live):
-    """Focus goes about. The house, the arrows and the other headings do not."""
+def test_the_arrows_stay_where_they_are(live):
+    """Whichever panel is used, and wherever it goes."""
     side_by_side(live)
-
-    def places():
-        names = ("back-albums", "forward-albums", "title-albums", "title-queue", "close-queue")
-        return {name: live.seen(name).mapToScene(QPointF()) for name in names}
-
-    before = places()
-    assert not live.seen("forward-albums").isEnabled() and live.seen("back-albums").isEnabled()
-    assert not live.there("close-albums") and not live.there("back-queue")
-    for name in ("queue", "albums", "queue"):
+    live.click("nav_Artists")
+    where = live.seen("back-artists").mapToScene(QPointF())
+    for name in ("queue", "artists", "queue"):
         live.click("heading-" + name)
-        assert live.used == name and places() == before
-        assert live.seen("navigationBackButton").property("text") == "Back in Albums"
-    where = before["back-albums"]
-    assert where.x() > before["title-albums"].x() + live.seen("title-albums").width()
-    # Wherever it goes, and whatever else is on top of it.
-    for name in ("artists", "home", "songs"):
-        live.click("nav_" + name.capitalize())
-        assert live.seen("back-" + name).mapToScene(QPointF()) == where
-    live.click("close-queue")
-    live.click("nav_Queue")
-    assert live.main == "queue" and live.seen("back-queue").mapToScene(QPointF()).x() > where.x()
-    live.click("nav_Settings", Qt.NoModifier, Qt.MiddleButton)
-    assert not live.there("back-settings")
+        assert live.used == name and live.seen("back-artists").mapToScene(QPointF()) == where
+    for name in ("Home", "Songs", "Albums"):
+        live.click("nav_" + name)
+        assert live.seen("back-" + name.lower()).mapToScene(QPointF()) == where
+    assert not live.there("back-queue")
 
 
-@pytest.mark.parametrize("width", [1440, 940])
-def test_the_browsing_tab_can_be_found_behind_another(live, width):
-    live.window.resize(width, 780)
-    wait(60)
-    side_by_side(live)
-    for name in ("Settings", "Songs", "Playlists", "Search"):
-        live.click("nav_" + name, Qt.NoModifier, Qt.MiddleButton)
-    assert live.main == "albums" and live.panel("search").isVisible()
-    icons = [i.objectName() for i in below(live.panel("search")) if i.isVisible()
-             and i.objectName().startswith("switch-search-")]
-    # First of them, and there when the others have gone into the menu.
-    assert icons[0] == "switch-search-albums" and (len(icons) == 1) == (width == 940)
-    house = live.seen("switch-search-albums")
-    QTest.mouseMove(live.window, live.at(live.panel("queue")))
-    settle()
-    assert house.parentItem().opacity() == 1
-    assert house.property("iconName") == "main-tab" and house.property("tip").startswith("Main browsing tab")
-    live.click("heading-search", Qt.NoModifier, Qt.RightButton)
-    assert live.row("Switch to Albums").property("shortcutText") == "Main browsing tab"
-    live.key(Qt.Key_Escape)
-    house.forceActiveFocus(Qt.TabFocusReason)
-    live.key(Qt.Key_Return)
-    assert live.panel("albums").isVisible() and live.focused() == "albums"
-    assert live.window.activeFocusItem().objectName() == "heading-albums"
-
-
-def test_the_main_heading_can_be_gone_through_with_the_keyboard(live):
+def test_a_heading_can_be_gone_through_with_the_keyboard(live):
     side_by_side(live)
     live.click("nav_Artists")
     live.click("back-artists")
-    live.click("nav_Songs", Qt.NoModifier, Qt.MiddleButton)
-    live.click("switch-songs-albums")
 
     def reached(start, steps):
         live.seen(start).forceActiveFocus(Qt.TabFocusReason)
@@ -825,233 +421,18 @@ def test_the_main_heading_can_be_gone_through_with_the_keyboard(live):
             names.append(live.window.activeFocusItem().objectName())
         return names
 
-    assert reached("heading-albums", 3) == ["heading-albums", "back-albums", "forward-albums", "switch-albums-songs"]
+    # The one that is dimmed is passed over.
+    assert reached("heading-albums", 2) == ["heading-albums", "forward-albums", "close-albums"]
     live.seen("forward-albums").forceActiveFocus(Qt.TabFocusReason)
     live.key(Qt.Key_Space)
-    assert live.main == "artists" and live.tree == [("artists", "songs"), "queue"]
-    live.click("switch-artists-songs")
-    # With nowhere to go back to, the arrows are passed over and the house is not.
-    assert reached("heading-songs", 2) == ["heading-songs", "switch-songs-artists", "close-songs"]
-
-
-def test_with_less_motion_it_is_there_at_once(live):
-    """Nothing about the browsing tab is told by something moving."""
-    theme = QQmlComponent(live.engine)
-    theme.setData(b"import QtQuick\nimport App\nQtObject { property QtObject prefs: Appearance }", QUrl())
-    holder = theme.create()
-    holder.property("prefs").setProperty("reducedMotion", True)
-    live.click("nav_Albums")
-    live.click("nav_Queue")
-    live.drag("heading-queue", right(live), release=False)
-    assert live.drop and live.there("dropPreview") and live.there("leftPreview")
-    live.let_go(right(live))
-    assert live.tree == ["albums", "queue"] and live.main == "albums"
-    assert live.there("present_Queue") and live.seen("nav_Albums").property("selected")
-    at = live.rect("albums"), live.rect("queue"), live.seen("back-albums").mapToScene(QPointF())
-    wait(300)
-    assert at == (live.rect("albums"), live.rect("queue"), live.seen("back-albums").mapToScene(QPointF()))
-
-
-def test_the_sidebar_says_where_browsing_is_and_what_else_is_there(live):
-    side_by_side(live)
-
-    def marks():
-        return ([name for name in ("Home", "Queue", "Artists", "Albums") if live.seen("nav_" + name).property("selected")],
-                [name for name in ("Home", "Queue", "Artists", "Albums") if live.there("present_" + name)])
-
-    QTest.mouseMove(live.window, QPoint(700, 20))
-    settle()
-    assert marks() == (["Albums"], ["Queue"])
-    live.click("heading-queue")
-    assert marks() == (["Albums"], ["Queue"]), "focus is something else"
-    live.click("nav_Artists")
-    QTest.mouseMove(live.window, QPoint(700, 20))
-    settle()
-    assert marks() == (["Artists"], ["Queue"])
-
-
-# ------------------------------------------------------- where a view is opened
-
-
-@pytest.mark.parametrize("last", ["lyrics", "queue"])
-def test_the_view_used_last_does_not_decide_what_is_replaced(live, last):
-    """Lyrics and queue beside each other, then Albums: whichever had the
-    keyboard, it is the browsing tab that goes there."""
-    live.click("nav_Lyrics")
-    live.click("nav_Queue", BESIDE)
-    live.click("heading-" + last)
-    assert live.used == last and live.focused() == last
-    live.click("nav_Albums")
-    assert live.tree == ["albums", "queue"] and not live.pending
-    assert live.main == live.focused() == "albums" and live.undos == 1
-    # Back puts the page back where it was, in that view alone.
-    live.click("back-albums")
-    assert live.tree == ["lyrics", "queue"] and live.main == "lyrics"
-
-
-def three(live):
-    """The browsing tab, and two others it can be asked to choose between."""
-    side_by_side(live)
-    live.click("nav_Artists", BESIDE)
-    assert live.tree == ["albums", "artists", "queue"] and live.main == "albums"
-
-
-def test_the_question_can_be_answered_from_the_keyboard(live):
-    three(live)
-    assert live.choose("queue", "Move to group")
-    assert set(live.pending["spots"]) == {"albums", "artists"}
-    assert live.text("choose-albums") == "Stack Queue here"
-    assert live.focused() == "albums"
-    live.key(Qt.Key_Tab)
-    live.key(Qt.Key_Tab)
-    assert live.window.activeFocusItem().objectName() == "choose-artists"
-    live.key(Qt.Key_Return)
-    assert live.tree == ["albums", ("artists", "queue")] and live.focused() == "queue"
-
-
-@pytest.mark.parametrize("how", ["cancel", "escape", "elsewhere"])
-def test_giving_up_the_question_gives_the_keyboard_back(live, how):
-    three(live)
-    heading = live.seen("heading-queue")
-    heading.forceActiveFocus(Qt.TabFocusReason)
-    live.dock.request("queue", "tab", "")
-    settle()
-    assert live.pending
-    if how == "cancel":
-        live.click("cancel-artists")
-    elif how == "escape":
-        live.key(Qt.Key_Escape)
-    else:
-        # Going somewhere is an answer of a kind. It is never left half asked.
-        live.click("nav_Songs")
-        assert live.tree == ["songs", "artists", "queue"] and not live.pending
-        return
-    assert not live.pending and live.window.activeFocusItem() is heading
-    assert live.tree == ["albums", "artists", "queue"]
-
-
-def test_a_choice_shows_where_it_would_go(live):
-    three(live)
-    assert live.choose("queue", "Split right")
-    QTest.mouseMove(live.window, live.at(live.panel("albums"), .5, .3))
-    wait(20)
-    shown = live.drop
-    live.click("choose-albums")
-    assert live.tree == ["albums", "queue", "artists"]
-    assert [shown[k] for k in "xywh"] == pytest.approx(live.rect("queue"), abs=2)
-
-
-def test_a_view_that_is_open_is_shown_where_it_is(live):
-    side_by_side(live)
-    live.click("heading-albums")
-    live.click("nav_Queue")
-    assert live.tree == ["albums", "queue"] and live.focused() == "queue" and not live.pending
-    live.drag("nav_Artists", live.at(live.panel("queue")))
-    assert live.tree == ["albums", ("queue", "artists")]
-    live.click("nav_Queue")
-    assert live.panel("queue").isVisible() and live.tree == ["albums", ("queue", "artists")]
-
-
-def test_the_only_view_can_be_put_beside_what_was_before_it(live):
-    """Even Home, which leaves the next page there is."""
-    assert live.tree == live.main == "home"
-    live.click("nav_Home")
-    assert live.tree == "home" and live.undos == 0
-    live.click("nav_Home", BESIDE)
-    assert live.tree == ["songs", "home"] and live.main == "songs" and live.focused() == "home"
-    live.dock.undo()
-    settle()
-    assert live.tree == live.main == "home" and live.undos == 0
-
-
-def test_a_view_is_not_offered_its_own_place(live):
-    side_by_side(live)
-    assert live.dock.request("queue", "tab", "")
-    assert live.tree == ("albums", "queue") and live.focused() == "queue"
-    live.dock.request("queue", "right", "queue")
-    assert live.tree == ["albums", "queue"]
-
-
-def test_no_room_for_a_split_stacks_instead(live):
-    live.window.resize(940, 640)
-    wait(60)
-    live.click("nav_Albums")
-    live.click("nav_Queue", BESIDE)
-    live.click("nav_Artists", BESIDE)
-    assert live.tree == [("albums", "artists"), "queue"] and live.main == "albums"
-    assert live.focused() == "artists" and not live.pending
-
-
-def test_the_main_area_is_never_empty(live):
-    """There is nothing to close it with, and asking for it does nothing."""
-    assert not live.there("close-home") and not live.panel("home").property("closable")
-    live.click("heading-home", Qt.NoModifier, Qt.RightButton)
-    assert not [i for i in below(live.window.contentItem())
-                if i.isVisible() and i.property("text") == "Close" and i.inherits("QQuickMenuItem")]
-    live.key(Qt.Key_Escape)
-    live.dock.dismiss("home", True)
-    assert live.tree == "home"
-    # A layout that was put up behind its back is given one.
-    live.dock.closePanel("home")
-    settle()
-    assert live.tree == live.main == "home" and live.undos == 0
-
-
-def test_nothing_is_started_until_there_is_a_place_for_it(live):
-    backing = live.vm("backingVM")
-    editing(live)
-    live.content.generateBackingFor([1])
-    settle()
-    answer(live, False)
-    assert backing.rowCount() == 0 and live.tree == ["trackEditor", "queue"]
-    live.content.generateBackingFor([1])
-    settle()
-    answer(live, True)
-    assert backing.rowCount() == 1 and live.tree == ["backing", "queue"]
-
-
-# ------------------------------------------------------------------- dragging
-
-
-def test_a_heading_goes_where_the_preview_says(live):
-    side_by_side(live)
-    live.drag("nav_Artists", live.at(live.panel("queue"), .5, .95))
-    assert live.tree == ["albums", ["queue", "artists"]]
-    target = live.panel("albums")
-    for x, y, side, tree in ((.5, .05, "top", [["artists", "albums"], "queue"]),
-                             (.5, .5, "tab", ["albums", "queue"])):
-        to = live.at(target, x, y)
-        live.drag("heading-artists", to, release=False)
-        shown = live.drop
-        assert shown["side"] == side
-        live.let_go(to)
-        assert [shown[k] for k in "xywh"] == pytest.approx(live.rect("artists"), abs=2)
-        if side == "top":
-            assert live.tree == tree
-    assert live.tree == [("albums", "artists"), "queue"]
-
-
-def test_the_outer_edge_is_beside_everything(live):
-    side_by_side(live)
-    to = live.at(live.dock, .4, .99)
-    live.drag("nav_Artists", to, release=False)
-    assert live.drop["label"] == "Dock at the bottom"
-    live.let_go(to)
-    assert live.tree == [["albums", "queue"], "artists"]
-
-
-def test_a_stacked_view_is_dragged_out_of_its_own_group(live):
-    live.drag("nav_Queue", live.at(live.panel("home")))
-    assert live.tree == ("home", "queue")
-    live.drag("heading-queue", live.at(live.panel("queue")))
-    assert live.tree == ("home", "queue") and live.undos == 1
-    live.drag("heading-queue", live.at(live.panel("queue"), .9, .5))
-    assert live.tree == ["home", "queue"]
+    assert live.tree == ["artists", "queue"]
+    assert reached("heading-queue", 1) == ["heading-queue", "close-queue"]
 
 
 @pytest.mark.parametrize("how", ["escape", "right", "outside"])
 def test_a_drag_is_given_up(live, how):
     side_by_side(live)
+    undos = live.undos
     to = live.at(live.panel("albums"))
     for name in ("heading-queue", "nav_Artists"):
         live.drag(name, to, release=False)
@@ -1068,103 +449,52 @@ def test_a_drag_is_given_up(live, how):
         live.let_go(to)
         assert live.tree == ["albums", "queue"] and not live.dock.property("carried")
         to = live.at(live.panel("albums"))
-    assert live.undos == 1
+    assert live.undos == undos
 
 
-def test_the_heading_menu_does_what_a_drag_does(live):
-    choose = live.choose
-    assert not choose("home", "Split right") and not choose("home", "Move to group")
-    live.drag("nav_Queue", live.at(live.panel("home")))
-    assert choose("queue", "Move earlier") and live.tree == ("queue", "home")
-    assert choose("queue", "Split below") and live.tree == ["home", "queue"]
-    tall = live.panel("queue").height()
-    assert choose("queue", "Grow") and live.panel("queue").height() == pytest.approx(tall + 32, abs=1)
-    assert choose("queue", "Shrink") and live.panel("queue").height() == pytest.approx(tall, abs=1)
-    assert choose("queue", "Move to group") and live.tree == ("home", "queue")
-    assert choose("queue", "Switch to Home") and live.panel("home").isVisible()
-    assert live.window.activeFocusItem().objectName() == "heading-home"
-    assert choose("home", "Switch to Queue") and choose("queue", "Close") and live.tree == "home"
-    assert live.window.activeFocusItem().objectName() == "heading-home"
+# ---------------------------------------------------------------------- links
 
 
-# -------------------------------------------------------------------- history
-
-
-def test_history_always_navigates_main(live):
-    live.click("nav_Artists")
-    live.click("nav_Queue", BESIDE)
-    live.item("artistCollection").openRequested.emit(1, "")
-    settle()
-    assert live.tree == ["artist", "queue"]
-    assert not live.there("back-queue")
-    live.click("heading-queue")
-    live.key(Qt.Key_Left, Qt.AltModifier)
-    assert live.tree == ["artists", "queue"]
-    live.key(Qt.Key_Right, Qt.AltModifier)
-    assert live.tree == ["artist", "queue"] and live.vm("artistVM").artistId == 1
-    live.click("navigationBackButton")
-    live.click("navigationBackButton")
-    assert live.tree == ["home", "queue"]
-
-
-def test_edit_from_queue_keeps_queue_open_and_mouse_history_targets_main(live):
-    live.click("nav_Queue", BESIDE)
-    live.item("queueView").editTrackRequested.emit(1)
-    settle()
-    assert live.tree == ["trackEditor", "queue"] and live.main == "trackEditor"
-    assert live.vm("editVM").trackId == 1
-    live.click("heading-queue", Qt.NoModifier, Qt.BackButton)
-    assert live.tree == ["home", "queue"]
-    live.click("heading-queue", Qt.NoModifier, Qt.ForwardButton)
-    assert live.tree == ["trackEditor", "queue"]
-
-
-def test_main_links_follow_main_history(live):
-    live.click("nav_Queue", BESIDE)
-    live.click("heading-queue")
+def test_links_are_followed_in_the_panel_they_are_in(live):
+    live.lay("home", "queue")
     live.item("homeView").openAlbumRequested.emit(1)
     settle()
-    assert live.tree == ["album", "queue"] and not live.pending
+    assert live.tree == ["album", "queue"]
     live.item("albumView").openArtistRequested.emit(1)
     settle()
     assert live.tree == ["artist", "queue"]
     live.click("back-artist")
     live.click("back-album")
     assert live.tree == ["home", "queue"]
-
-
-def test_a_secondary_link_reuses_the_main_record_view(live):
-    live.window.openArtist(1)
+    # The queue stays, and what it links to is in the library's panel.
+    live.item("queueView").editTrackRequested.emit(1)
     settle()
-    live.click("nav_Home", BESIDE)
+    assert live.tree == ["trackEditor", "queue"] and live.vm("editVM").trackId == 1
+    live.click("heading-queue", Qt.NoModifier, Qt.BackButton)
+    assert live.tree == ["trackEditor", "queue"], "that is for the queue, which has been nowhere"
+    live.click("heading-trackEditor", Qt.NoModifier, Qt.BackButton)
+    assert live.tree == ["home", "queue"]
+
+
+def test_an_artist_stays_open_beside_another(live):
+    live.lay("home", "artists")
+    live.item("artistCollection").openRequested.emit(1, "")
+    settle()
     live.item("homeView").openArtistRequested.emit(2)
     settle()
-    assert live.tree == ["artist", "home"] and live.main == "artist"
-    assert live.vm("artistVM").artistId == 2
-    live.click("back-artist")
-    assert live.vm("artistVM").artistId == 1
-    live.click("forward-artist")
-    assert live.vm("artistVM").artistId == 2
-
-
-def test_main_history_keeps_an_artist_open_beside_it(live):
-    live.window.openArtist(1)
-    settle()
-    assert live.choose("artist", "Move to right")
-    live.item("homeView").openArtistRequested.emit(2)
-    settle()
-    assert live.tree == ["browse-1", "artist"] and live.main == "browse-1"
-    assert live.vm("artistVM").artistId == 1 and live.panel("browse-1").property("entity") == 2
-    live.click("back-browse-1")
+    extra = live.tree[0]
+    assert live.tree == [extra, "artist"] and live.vm("artistVM").artistId == 1
+    assert live.dock.browserAt(extra).property("entity") == 2
+    live.click("back-" + extra)
     assert live.tree == ["home", "artist"]
     live.click("forward-home")
-    assert live.panel("browse-1").property("entity") == 2 and live.vm("artistVM").artistId == 1
+    assert live.dock.browserAt(live.tree[0]).property("entity") == 2 and live.vm("artistVM").artistId == 1
 
 
 def test_an_editor_goes_back_to_what_it_was_opened_from(live):
+    live.lay("home", "queue")
     live.window.openArtist(1)
     settle()
-    live.click("nav_Queue", BESIDE)
     live.item("artistView").editArtistRequested.emit(1)
     settle()
     assert live.tree == ["artistEditor", "queue"]
@@ -1176,15 +506,14 @@ def test_an_editor_goes_back_to_what_it_was_opened_from(live):
 
 
 def test_the_page_of_one_record_survives_editing_another(live):
-    live.window.openArtist(1)
+    live.lay("home", "artists")
+    live.item("homeView").openArtistRequested.emit(1)
     settle()
-    live.click("nav_Artists", BESIDE)
+    assert live.tree == ["artist", "artists"]
     live.item("artistCollection").editRequested.emit(2)
     settle()
-    assert live.vm("artistVM").artistId == 2
-    assert live.tree == ["artistEditor", "artists"] and live.main == "artistEditor"
-    live.click("back-artistEditor")
-    assert live.tree == ["artist", "artists"] and live.vm("artistVM").artistId == 1
+    assert live.vm("artistVM").artistId == 2 and live.tree[1] == "artistEditor"
+    assert live.dock.browserAt(live.tree[0]).property("entity") == 1
 
 
 # --------------------------------------------------------------- unsaved edits
@@ -1213,44 +542,41 @@ def editing(live):
     assert live.tree == ["trackEditor", "queue"]
 
 
-@pytest.mark.parametrize("act", ["replace", "close", "back", "other", "workspace-keeps"])
-def test_unsaved_edits_are_asked_about(live, act):
+def test_another_track_in_the_editor_asks_first(live):
     editing(live)
     edit = live.vm("editVM")
-    before = ["trackEditor", "queue"]
-    if act == "close":
-        # Moved out of the browsing tab as it is, it can be closed there.
-        assert live.choose("trackEditor", "Move to right")
-        before = ["albums", "trackEditor", "queue"]
-        assert live.tree == before and not guard(live) and edit.isDirty
-
-    def go():
-        if act == "replace":
-            live.click("nav_Artists")
-        elif act == "close":
-            live.click("close-trackEditor")
-        elif act == "back":
-            live.click("back-trackEditor")
-        elif act == "other":
-            live.content.editTrack(2)
-            settle()
-
-    if act == "workspace-keeps":
-        assert live.dock.openWorkspace("library")
-        settle()
-        assert edit.isDirty and not guard(live)
-        live.content.editTrack(1)
-        settle()
-        assert edit.title == "Half typed"
-        return
-    go()
+    live.content.editTrack(2)
+    settle()
     answer(live, False)
-    assert edit.title == "Half typed" and live.tree == before
-    go()
+    assert (edit.trackId, edit.title) == (1, "Half typed") and live.tree == ["trackEditor", "queue"]
+    live.content.editTrack(2)
+    settle()
     answer(live, True)
-    assert live.tree == {"replace": ["artists", "queue"], "close": ["albums", "queue"],
-                         "back": ["albums", "queue"], "other": ["trackEditor", "queue"]}[act]
-    assert not edit.isDirty and (edit.trackId == 2) == (act == "other")
+    assert edit.trackId == 2 and not edit.isDirty and live.tree == ["trackEditor", "queue"]
+
+
+def test_a_workspace_without_the_editor_keeps_the_edits(live):
+    editing(live)
+    edit = live.vm("editVM")
+    assert live.dock.openWorkspace("listening")
+    settle()
+    assert edit.isDirty and not guard(live)
+    live.content.editTrack(1)
+    settle()
+    assert edit.title == "Half typed"
+
+
+def test_nothing_is_started_until_there_is_a_place_for_it(live):
+    backing = live.vm("backingVM")
+    editing(live)
+    live.content.generateBackingFor([1])
+    settle()
+    answer(live, False)
+    assert backing.rowCount() == 0 and live.tree == ["trackEditor", "queue"]
+    live.content.generateBackingFor([1])
+    settle()
+    answer(live, True)
+    assert backing.rowCount() == 1 and live.tree == ["backing", "queue"]
 
 
 def test_unsaved_edits_win_over_the_record_a_workspace_had(live):
@@ -1323,28 +649,19 @@ def test_typing_a_search_replaces_the_only_view(live):
     assert live.tree == "home"
 
 
-def test_typing_a_search_goes_to_the_browsing_tab(live):
+def test_typing_a_search_goes_to_the_library_and_not_over_the_queue(live):
     side_by_side(live)
     live.click("heading-queue")
     search(live, "track")
-    assert live.tree == ["search", "queue"] and live.main == "search" and not live.pending
+    assert live.tree == ["search", "queue"]
     assert live.item("searchView").property("query") == "track" and live.item("searchView").isVisible()
-    # And to the one there is, when it is open.
-    live.drag("heading-search", live.at(live.dock, .5, .98))
-    assert live.main == "albums"
-    live.click("heading-queue")
+    # And to the one there is, when it is on screen.
+    live.drag("nav_Songs", live.at(live.panel("queue"), .5, .9))
+    assert live.tree == ["search", ["queue", "songs"]]
+    live.click("heading-songs")
     search(live, "other")
-    assert live.main == "albums" and live.panel("albums").isVisible()
+    assert live.tree == ["search", ["queue", "songs"]]
     assert live.item("searchView").property("query") == "other"
-
-
-def test_typing_a_search_leaves_unsaved_edits(live):
-    live.content.editTrack(1)
-    settle()
-    live.vm("editVM").title = "Half typed"
-    search(live, "track")
-    assert live.tree == ("trackEditor", "search") and not guard(live)
-    assert live.vm("editVM").title == "Half typed"
 
 
 @pytest.fixture
@@ -1374,7 +691,7 @@ def test_typing_leaves_a_source_where_it_is(live, source):
     assert asked(live, source) == ["seven"] and live.tree == ["source", "queue"]
     live.click("heading-queue")
     search(live, "track")
-    assert live.tree == ["search", "queue"] and not live.pending
+    assert live.tree == ["search", "queue"]
     assert live.item("searchView").property("query") == "track"
     live.click("back-search")
     assert live.tree == ["source", "queue"] and asked(live, source) == ["seven"]
@@ -1409,8 +726,8 @@ def test_a_source_is_not_asked_by_opening_a_layout(live, source, backend, compil
     again.window.close()
 
 
-def test_a_view_that_never_opens_has_no_heading(live):
-    """Twenty-one headings, each with a menu, were a third of the window's objects."""
+def test_there_is_one_heading_for_each_panel(live):
+    """However many pages it has shown, and a menu only while it is open."""
     def built():
         return sorted(i.objectName() for i in live.window.findChildren(QQuickItem)
                       if i.objectName().startswith("heading-"))
@@ -1420,28 +737,30 @@ def test_a_view_that_never_opens_has_no_heading(live):
         return [o for o in heading.findChildren(QObject) if o.inherits("QQuickMenu")]
 
     assert built() == ["heading-home"]
-    live.window.goLibrary(0)
-    settle()
-    assert built() == ["heading-home", "heading-songs"] and not menus()
+    live.click("nav_Albums")
+    live.click("nav_Songs")
+    assert built() == ["heading-songs"] and not menus()
     for _ in range(2):
         live.click("heading-songs", Qt.NoModifier, Qt.RightButton)
-        assert [menu.property("visible") for menu in menus()] == [True]
+        assert menus()
         live.key(Qt.Key_Escape)
+        wait(200)
+        settle()
+        assert not menus()
 
 
 # -------------------------------------------------------------------- details
 
 
-def test_details_replaces_the_browsing_tab_and_preserves_selection(live):
-    live.click("nav_Songs")
+def test_details_shows_the_selection_of_the_page_it_replaces(live):
+    live.lay("songs")
     songs = live.window.findChild(QObject, "libraryTracks")
     live.item("libraryTable").handleClick(songs.uidAt(0), False, False)
     picked = list(live.sidebar._selected_ids)
     assert len(picked) == 1
     live.click("nav_Details")
-    assert live.tree == live.main == "details"
+    assert live.tree == "details"
     assert live.sidebar.active and live.sidebar.trackId == picked[0]
-    assert not live.window.findChild(QObject, "infoResizeHandle")
     live.click("back-details")
     assert live.tree == "songs" and not live.sidebar.active
 
@@ -1454,47 +773,48 @@ def test_details_follows_playback_after_leaving_the_track_editor(live):
     assert live.sidebar.trackId == live.player.current_track_id == 1
 
 
-def test_details_and_lyrics_share_the_standard_panel_controls(live):
-    live.click("nav_Lyrics")
-    live.click("nav_Details", BESIDE)
-    assert live.tree == ["lyrics", "details"]
+def test_the_details_shortcut_shows_it_where_it_is(live):
+    live.lay("lyrics", "details")
+    live.click("heading-lyrics")
     live.key(Qt.Key_I, Qt.ControlModifier)
     assert live.tree == ["lyrics", "details"] and live.used == "details"
     live.click("close-details")
     assert live.tree == "lyrics"
 
 
+# ----------------------------------------------------------------------- undo
+
+
 def test_each_change_is_undone_by_itself(live):
-    three(live)
+    live.lay("albums", "artists", "queue")
+    undos = live.undos
     for name in ("artists", "queue"):
-        live.dock.dismiss(name, False)
-    assert live.tree == "albums" and live.undos == 4
+        live.click("close-" + name)
+    assert live.tree == "albums" and live.undos == undos + 2
     live.dock.undo()
     assert live.tree == ["albums", "queue"]
     live.dock.undo()
     assert live.tree == ["albums", "artists", "queue"]
-    live.dock.undo()
-    live.dock.undo()
     settle()
-    assert live.tree == "albums" and live.undos == 0
+    assert live.undos == undos
 
 
-def test_undo_moves_views_and_not_what_is_in_them(live):
-    live.window.openArtist(1)
+def test_undo_moves_panels_and_not_what_is_in_them(live):
+    live.lay("home", "artists", "queue")
+    live.item("artistCollection").openRequested.emit(1, "")
     settle()
-    live.click("nav_Queue", BESIDE)
-    browse = live.dock.browse("artist", 2)
+    live.item("homeView").openArtistRequested.emit(2)
     settle()
-    live.click("heading-queue")
+    extra = live.dock.browserAt(live.tree[0])
+    assert extra.property("entity") == 2
     live.click("close-queue")
-    browse.browse("album", 1)
+    extra.show({"view": 11, "entityId": 1})
     settle()
     track = live.player.property("current_track_id")
     live.dock.undo()
     settle()
-    assert live.panel("queue").isVisible()
-    assert (browse.property("kind"), browse.property("entity")) == ("artist", 2)
-    assert live.main == "album" and live.vm("albumVM").albumId == 1
+    assert live.tree[1:] == ["artist", "queue"] and live.vm("artistVM").artistId == 1
+    assert (extra.property("kind"), extra.property("entity")) == ("album", 1)
     assert live.player.property("current_track_id") == track
 
 
@@ -1542,9 +862,7 @@ def test_going_back_to_something_deleted(live, backend):  # noqa: F811
     assert live.tree == "albums"
     playlists.delete_playlist(second)
     live.click("back-albums")
-    assert live.tree == "albums", "it says so and stays"
-    live.click("back-albums")
-    assert live.tree == "playlists" and live.text("title-playlists") == "First"
+    assert live.tree == "playlists" and live.panel("playlists").property("title") == "First"
     # Deleted from its own page, which then goes back to what was before it.
     playlists.delete_playlist(first)
     settle()
@@ -1598,9 +916,8 @@ def test_the_recovery_shell_gets_the_sidebars_default_was_left_with(live):
 def test_records_come_back_and_bad_ones_do_not(live, backend, compiled):  # noqa: F811
     live.window.openArtist(2)
     settle()
-    live.window.openAlbum(1)
+    live.dock.add({"view": 11, "entityId": 1})
     settle()
-    assert live.choose("album", "Move to right")
     assert live.tree == ["artist", "album"]
     again = live.restart(backend, compiled)
     assert again.tree == ["artist", "album"]

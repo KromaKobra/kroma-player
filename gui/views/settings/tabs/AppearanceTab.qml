@@ -28,9 +28,10 @@ SettingsPane {
                   ? "Used for buttons, selections and highlights when the playing track has no artwork."
                   : "Used for buttons, selections and highlights."
             keywords: "accent color " + Appearance.accentKeys.map(key => Appearance.accentLabel(key)).join(" ")
-            Row {
+            Flow {
                 spacing: theme.metrics.spacingTiny
                 x: -4       // the rings hang out, so the colours line up with the fields
+                width: parent.width + 8
                 Repeater {
                     model: Appearance.accentKeys
                     delegate: C.Button {

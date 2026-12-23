@@ -28,7 +28,8 @@ Item {
     // content. See the ambient catcher in main.qml.
     MouseArea {
         anchors.fill: parent
-        acceptedButtons: Qt.AllButtons
+        // The mouse's Back and Forward are the window's.
+        acceptedButtons: Qt.LeftButton | Qt.RightButton | Qt.MiddleButton
     }
 
     Flickable {

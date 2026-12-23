@@ -213,7 +213,6 @@ Item {
         // header carries the same one, so the two pages cannot come to offer
         // different sources.
         ImportButton {
-            anchors.verticalCenter: parent.verticalCenter
             enabledAction: !root.importBusy
             onSourceChosen: function (kind) { root.chooseSource(kind) }
         }
@@ -222,7 +221,6 @@ Item {
         // results the rail offers Cancel or Clear in its place, so there is
         // never more than one exit on screen at a time.
         C.Button {
-            anchors.verticalCenter: parent.verticalCenter
             text: "Back"
             iconName: "chevron-down"
             flat: true
@@ -252,7 +250,10 @@ Item {
                 name: "stash"
             }
             C.Label {
+                width: Math.min(implicitWidth, root.width - 2 * header.sideMargin)
                 anchors.horizontalCenter: parent.horizontalCenter
+                horizontalAlignment: Text.AlignHCenter
+                wrapMode: Text.WordWrap
                 text: "Nothing loaded yet — choose a source above"
                 textStyle: "tertiary"
             }
@@ -262,11 +263,16 @@ Item {
     // ------------------------------------------------------------ the run
 
     Item {
+        id: run
         anchors.top: header.bottom
         anchors.left: parent.left
         anchors.right: parent.right
         anchors.bottom: parent.bottom
         visible: root.importActive
+
+        // Too narrow for two columns, the rail goes above the list, and takes no more
+        // than half of the page from it.
+        readonly property bool narrow: width < 480
 
         // ------------------------------------------------------------- rail
         //
@@ -281,13 +287,12 @@ Item {
         // to one side at a fixed width, nothing moves but the numbers.
         Item {
             id: rail
-            anchors.top: parent.top
-            anchors.bottom: parent.bottom
-            anchors.left: parent.left
-            anchors.leftMargin: theme.metrics.spacingHuge
+            x: header.sideMargin
+            height: run.narrow ? Math.min(run.height / 2, counting.contentHeight + railActions.height + 2 * theme.metrics.spacing)
+                               : run.height
             // Wide enough for the longest chip and the longest button label,
             // and no wider: every pixel here is one the list does not get.
-            width: 200
+            width: run.narrow ? run.width - 2 * x : 200
 
             // What the list is made of, once it has settled.
             //
@@ -295,106 +300,122 @@ Item {
             // progress below. Half-arrived counts jumping about are noise, and
             // there is nothing worth selecting until the list has stopped
             // growing.
-            Column {
-                id: railCounts
+            //
+            // It scrolls where there is too little height for all of it.
+            Flickable {
+                id: counting
                 anchors.top: parent.top
-                anchors.topMargin: theme.metrics.spacing
                 anchors.left: parent.left
                 anchors.right: parent.right
-                spacing: theme.metrics.spacingSmall
-                visible: !root.importBusy && importVM.hasResults
+                anchors.bottom: railActions.top
+                contentHeight: theme.metrics.spacing + (root.importBusy ? progress.implicitHeight : railCounts.implicitHeight)
+                               + theme.metrics.spacing
+                interactive: contentHeight > height
+                boundsBehavior: Flickable.StopAtBounds
+                clip: true
 
-                // How much there is, above the breakdown of it. The one figure
-                // the six chips cannot give you: they say what the rows *are*,
-                // and a user who has just dragged in three folders wants to know
-                // first that all 412 files arrived.
-                //
-                // `result_count` and not the number of rows on screen — this is
-                // the size of the import, and a track hidden for being in the
-                // library was still part of what was brought in. It is the total
-                // the chips below add up to.
-                C.Label {
-                    width: parent.width
-                    // A chip's height rather than the text's, taken from the
-                    // legend so the two cannot drift: this reads as the chips'
-                    // heading, and the gap under it is the gap that separates
-                    // the chips from each other.
-                    height: legend.chipHeight
-                    verticalAlignment: Text.AlignVCenter
-                    leftPadding: 10
-                    text: Fmt.count(importVM.result_count, "track")
-                    elide: Text.ElideRight
-                    textStyle: "small"
-                    font.weight: Font.DemiBold
-                    font.features: ({ "tnum": 1 })
-                }
+                Column {
+                    id: railCounts
+                    anchors.top: parent.top
+                    anchors.topMargin: theme.metrics.spacing
+                    anchors.left: parent.left
+                    anchors.right: parent.right
+                    spacing: theme.metrics.spacingSmall
+                    visible: !root.importBusy && importVM.hasResults
 
-                ImportLegend {
-                    id: legend
-                    // Named so a test can reach it. The chips are built while
-                    // this whole rail is hidden — a run has no results until it
-                    // finishes — and a legend that sized itself by measuring
-                    // rather than by counting stayed 0 high forever because of
-                    // it. Only the loaded window shows that; nothing errors.
-                    objectName: "importLegend"
-                    width: parent.width
-                    counts: importVM.stateCounts
+                    // How much there is, above the breakdown of it. The one figure
+                    // the six chips cannot give you: they say what the rows *are*,
+                    // and a user who has just dragged in three folders wants to know
+                    // first that all 412 files arrived.
+                    //
+                    // `result_count` and not the number of rows on screen — this is
+                    // the size of the import, and a track hidden for being in the
+                    // library was still part of what was brought in. It is the total
+                    // the chips below add up to.
+                    C.Label {
+                        width: parent.width
+                        // A chip's height rather than the text's, taken from the
+                        // legend so the two cannot drift: this reads as the chips'
+                        // heading, and the gap under it is the gap that separates
+                        // the chips from each other.
+                        height: legend.chipHeight
+                        verticalAlignment: Text.AlignVCenter
+                        leftPadding: 10
+                        text: Fmt.count(importVM.result_count, "track")
+                        elide: Text.ElideRight
+                        textStyle: "small"
+                        font.weight: Font.DemiBold
+                        font.features: ({ "tnum": 1 })
+                    }
 
-                    // Selecting rather than filtering — see the note in
-                    // ImportLegend. `setSelectedMultiple` reaches the table
-                    // through the model's `selectionChanged`, so the rows
-                    // highlight without this knowing anything about the list
-                    // that draws them.
-                    onStateChosen: function (state) {
-                        importVM.setSelectedMultiple(importVM.uidsInState(state))
+                    ImportLegend {
+                        id: legend
+                        // Named so a test can reach it. The chips are built while
+                        // this whole rail is hidden — a run has no results until it
+                        // finishes — and a legend that sized itself by measuring
+                        // rather than by counting stayed 0 high forever because of
+                        // it. Only the loaded window shows that; nothing errors.
+                        objectName: "importLegend"
+                        width: parent.width
+                        counts: importVM.stateCounts
+
+                        // Selecting rather than filtering — see the note in
+                        // ImportLegend. `setSelectedMultiple` reaches the table
+                        // through the model's `selectionChanged`, so the rows
+                        // highlight without this knowing anything about the list
+                        // that draws them.
+                        onStateChosen: function (state) {
+                            importVM.setSelectedMultiple(importVM.uidsInState(state))
+                        }
                     }
                 }
-            }
 
-            // The run in flight, in the space the counts will take when it is
-            // over. The two never show at once, so the rail does not change
-            // height and the table below never shifts under the pointer.
-            Column {
-                anchors.top: parent.top
-                anchors.topMargin: theme.metrics.spacing
-                anchors.left: parent.left
-                anchors.right: parent.right
-                spacing: theme.metrics.spacingSmall
-                visible: root.importBusy
+                // The run in flight, in the space the counts will take when it is
+                // over. The two never show at once, so the rail does not change
+                // height and the table below never shifts under the pointer.
+                Column {
+                    id: progress
+                    anchors.top: parent.top
+                    anchors.topMargin: theme.metrics.spacing
+                    anchors.left: parent.left
+                    anchors.right: parent.right
+                    spacing: theme.metrics.spacingSmall
+                    visible: root.importBusy
 
-                C.Label {
-                    width: parent.width
-                    height: 26
-                    verticalAlignment: Text.AlignVCenter
-                    leftPadding: 10
-                    text: importVM.isAnalyzing
-                          ? "Scanning files…"
-                          : "Matching " + importVM.searchProgress
-                            + " / " + importVM.searchTotal
-                    elide: Text.ElideRight
-                    textStyle: "small"
-                    font.weight: Font.DemiBold
-                    font.features: ({ "tnum": 1 })
-                }
+                    C.Label {
+                        width: parent.width
+                        height: 26
+                        verticalAlignment: Text.AlignVCenter
+                        leftPadding: 10
+                        text: importVM.isAnalyzing
+                              ? "Scanning files…"
+                              : "Matching " + importVM.searchProgress
+                                + " / " + importVM.searchTotal
+                        elide: Text.ElideRight
+                        textStyle: "small"
+                        font.weight: Font.DemiBold
+                        font.features: ({ "tnum": 1 })
+                    }
 
-                // A track under it rather than a hairline along a card's edge,
-                // because there is no card here any more and two pixels of
-                // accent floating on the background would read as an artefact.
-                Rectangle {
-                    width: parent.width
-                    height: 3
-                    radius: 1.5
-                    visible: importVM.isSearching && importVM.searchTotal > 0
-                    // The empty track the progress runs along.
-                    color: theme.alpha(theme.palette.text, 0.10)
-
+                    // A track under it rather than a hairline along a card's edge,
+                    // because there is no card here any more and two pixels of
+                    // accent floating on the background would read as an artefact.
                     Rectangle {
-                        height: parent.height
-                        radius: parent.radius
-                        width: parent.width * (importVM.searchTotal > 0
-                               ? importVM.searchProgress / importVM.searchTotal : 0)
-                        color: theme.palette.accent
-                        Behavior on width { NumberAnimation { duration: theme.motion.duration } }
+                        width: parent.width
+                        height: 3
+                        radius: 1.5
+                        visible: importVM.isSearching && importVM.searchTotal > 0
+                        // The empty track the progress runs along.
+                        color: theme.alpha(theme.palette.text, 0.10)
+
+                        Rectangle {
+                            height: parent.height
+                            radius: parent.radius
+                            width: parent.width * (importVM.searchTotal > 0
+                                   ? importVM.searchProgress / importVM.searchTotal : 0)
+                            color: theme.palette.accent
+                            Behavior on width { NumberAnimation { duration: theme.motion.duration } }
+                        }
                     }
                 }
             }
@@ -405,8 +426,9 @@ Item {
             // because a button under a column that grows by a chip at a time
             // would be a button that moves.
             Column {
+                id: railActions
                 anchors.bottom: parent.bottom
-                anchors.bottomMargin: theme.metrics.spacingHuge
+                anchors.bottomMargin: run.narrow ? 0 : theme.metrics.spacingHuge
                 anchors.left: parent.left
                 anchors.right: parent.right
                 spacing: theme.metrics.spacingSmall
@@ -493,6 +515,7 @@ Item {
             anchors.bottom: parent.bottom
             anchors.left: rail.right
             anchors.leftMargin: theme.metrics.spacing
+            visible: !run.narrow
             width: 1
             color: theme.palette.border
         }
@@ -503,14 +526,14 @@ Item {
             // holds — see tests/test_import_clear.py, which checks that a row
             // leaving is marked here before it goes.
             objectName: "importResultsTable"
-            anchors.top: parent.top
-            anchors.left: rail.right
-            anchors.right: parent.right
-            anchors.bottom: parent.bottom
+            x: run.narrow ? 0 : rail.x + rail.width
+            y: run.narrow ? rail.height + theme.metrics.spacingSmall : 0
+            width: run.width - x
+            height: run.height - y
             // The gutter between the rail and the first column is this inset,
             // and so is the page's right margin — the same figure the header
             // and the rail are held off the edges by.
-            sideMargin: theme.metrics.spacingHuge
+            sideMargin: header.sideMargin
 
             mode: "library"
             listVM: importVM
@@ -521,6 +544,7 @@ Item {
             // nothing to be done with it.
             columnLayout: root.columnLayouts ? root.columnLayouts.importResults : null
             statusMode: "import"
+            showArt: width >= 300       // the status needs the room more
             // An empty table under a rail counting tracks needs to say which of
             // the two things happened. Everything being in the library is not
             // "nothing matched" — it is the opposite, and it is now a state the

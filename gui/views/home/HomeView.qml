@@ -24,7 +24,8 @@ Item {
     signal openAlbumRequested(int id)
     signal openPlaylistRequested(int id)
 
-    readonly property real margin: width < 480 ? theme.metrics.spacing : theme.metrics.spacingHuge
+    // The same as the heading above has, see PanelChrome.
+    readonly property real margin: width < 420 ? theme.metrics.spacing : theme.metrics.spacingHuge
     readonly property bool unrecorded: !activityVM.enabled || activityVM.privateSession || !activityVM.available
     readonly property var arrangement: homeVM.widgets.arrangement
     readonly property bool held: active && (hover.hovered || keyboard.keyed)
@@ -163,7 +164,8 @@ Item {
                 visible: !activityVM.explainerDismissed
                 title: "A Home that grows with your listening"
                 note: "Listening history stays on this computer, in your vault. It helps you find your favorites again. You can pause recording, listen privately, or clear history in Playback settings."
-                Row {
+                Flow {
+                    width: parent.width
                     spacing: theme.metrics.spacingSmall
                     C.Button { text: "History settings"; onClicked: root.settingsRequested() }
                     C.Button { text: "Got it"; flat: true; onClicked: activityVM.dismissExplainer() }

@@ -1,10 +1,9 @@
-"""Opt-in: what independent browse panels cost. Run explicitly, once per process.
+"""Opt-in: what several records on screen at once cost. Run explicitly, once per process.
 
     CAPTURE=out.json QT_QUICK_BACKEND=software \\
         python -m pytest -q tests/nocturne_browse.py
 
-Without the variable, or on a revision that has no browse panels, it measures the
-familiar arrangement and the shared artist page only.
+The first artist is on the page every artist shares, and the second on an extra one.
 """
 import json
 import os
@@ -107,42 +106,38 @@ def test_browse(qt_app, db, isolated_library_root):
     session = registry.get_service("db_session")
     (one, count), (two, other) = [(a.id, len(a.tracks)) for a in session.query(Artist).limit(2)]
     page = window.findChild(QQuickItem, "artistView")
-    if page:
-        results["sharedArtistMs"] = timed(lambda: window.openArtist(one), lambda: page, count)
-        window.goLibrary(0)
-        wait(100)
-        # That page keeps its rows, so this is what the panels are compared with.
-        sample("afterSharedArtist")
+    results["sharedArtistMs"] = timed(lambda: window.openArtist(one), lambda: page, count)
+    window.goLibrary(0)
+    wait(100)
+    # That page keeps its rows, so this is what the panels are compared with.
+    sample("afterSharedArtist")
 
     dock = window.findChild(QQuickItem, "nocturneDock")
-    if dock and dock.property("browsers") is not None:
-        made = []
+    made = []
 
-        def open_(artist):
-            made.append(dock.browse("artist", artist))
+    def open_(artist):
+        made.append(dock.add({"view": 9, "entityId": artist}))
+        assert made[-1]
 
-        results["openMs"] = [timed(lambda: open_(one), lambda: made[-1], count),
-                             timed(lambda: open_(two), lambda: made[-1], other)]
-        sample("visible")
-        names = [p.property("panelId") for p in made]
-        assert dock.restoreLayout(json.dumps(dict(
-            version=1, windows=[], closed=["details", "queue", "lyrics", "artwork"],
-            main=dict(tabs=["songs", *names], current="songs"))))
-        sample("hidden")
-        for name in names:
-            dock.closePanel(name)
-        wait(50)
-        sample("closedAgain")
-        cycles, opens = [], []
-        for _ in range(int(os.environ.get("CYCLES", 20))):
-            made.clear()
-            opens.append(timed(lambda: open_(one), lambda: made[-1], count))
-            opens.append(timed(lambda: open_(two), lambda: made[-1], other))
-            names = [p.property("panelId") for p in made]
-            for name in names:
-                dock.closePanel(name)
-            made.clear()
-            wait(15)
-            cycles.append([rss(), objects(), handlers()])
-        results["cycles"], results["cycleOpenMs"] = cycles, opens
+    def close():
+        for panel in made:
+            dock.dismiss(panel, False)
+        made.clear()
+
+    def last():
+        return dock.panel(made[-1])
+
+    results["openMs"] = [timed(lambda: open_(one), last, count), timed(lambda: open_(two), last, other)]
+    sample("visible")
+    close()
+    wait(50)
+    sample("closedAgain")
+    cycles, opens = [], []
+    for _ in range(int(os.environ.get("CYCLES", 20))):
+        opens.append(timed(lambda: open_(one), last, count))
+        opens.append(timed(lambda: open_(two), last, other))
+        close()
+        wait(15)
+        cycles.append([rss(), objects(), handlers()])
+    results["cycles"], results["cycleOpenMs"] = cycles, opens
     Path(os.environ["CAPTURE"]).write_text(json.dumps(results, indent=1) + "\n")

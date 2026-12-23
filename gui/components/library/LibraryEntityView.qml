@@ -15,6 +15,7 @@ Item {
     required property var model
     required property Component delegate
     property bool active: false
+    readonly property int sideMargin: width < 420 ? theme.metrics.spacing : theme.metrics.spacingHuge
     property var columnLayout: null
     property bool allowCreate: false
     property Component emptyAction: null
@@ -120,7 +121,7 @@ Item {
         visible: root.headerHeight > 0
         height: root.headerHeight
         anchors.left: parent.left; anchors.right: parent.right
-        sideMargin: theme.metrics.spacingHuge + 8
+        sideMargin: root.sideMargin + 8
         leadWidth: root.leadWidth
         trailWidth: 0
         layout: root.columnLayout
@@ -146,12 +147,12 @@ Item {
         anchors.topMargin: root.headerHeight
         controller: root
         onWidthChanged: root.pushBudget()
-        anchors.leftMargin: theme.metrics.spacingHuge
-        anchors.rightMargin: theme.metrics.spacingHuge
+        anchors.leftMargin: root.sideMargin
+        anchors.rightMargin: root.sideMargin
         model: root.model
         delegate: root.delegate
         viewObjectName: root.viewKey + "CollectionView"
-        scrollBarInset: theme.metrics.spacingHuge
+        scrollBarInset: root.sideMargin
         listMode: !ViewPrefs[root.viewKey + "Grid"]
         compact: ViewPrefs[root.viewKey + "Compact"]
         tileSize: root.tileSize

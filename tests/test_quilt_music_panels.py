@@ -1,8 +1,8 @@
-"""Queue, Lyrics and Artwork as dock panels.
+"""Queue, Lyrics, Details and Artwork on panels.
 
-Each panel borrows the one view there is or builds a stateless one, so what
-matters is what survives being moved, tabbed behind something, closed and
-reopened, and what does not pile up when that is done over and over.
+There is one view of each, or one without a state of its own, so what matters is
+what survives being moved, taking turns with another page, closing and coming back,
+and what does not pile up when that is done over and over.
 """
 import json
 
@@ -20,15 +20,30 @@ from test_tile_size import backend  # noqa: F401
 pytestmark = pytest.mark.skipif(
     not (runtime_root() / "Quilt").exists(), reason="run scripts/fetch-quilt")
 
+VIEWS = dict(lyrics=0, queue=1, search=2, playlists=3, settings=5, trackEditor=7, home=13, details=18, artwork=19)
+MODES = ["songs", "artists", "albums"]
 LYRICS = "[00:01.00]One\n[00:06.00]Two\n[00:12.00]Three"
 
 
 def row(*groups, closed=()):
-    """A layout: one row of tab groups, the first of each in front, Main widest."""
-    shares = [6 if "home" in tabs or "lyrics" in tabs else 1 for tabs in groups]
+    """A layout from version 1: one row of tab groups, the first of each in front."""
     return dict(version=1, windows=[], closed=list(closed), main={"row": [
-        dict(tabs=list(tabs), current=tabs[0], size=share / sum(shares))
-        for tabs, share in zip(groups, shares)]})
+        dict(tabs=list(tabs), current=tabs[0], size=1 / len(groups)) for tabs in groups]})
+
+
+def leaves(*ids, size=1.0):
+    """A row of panels as Quilt saves it, or the one panel."""
+    made = [dict(tabs=[one], current=one, size=size / len(ids)) for one in ids]
+    return {"row": made} if len(made) > 1 else dict(tabs=[ids[0]], current=ids[0])
+
+
+def columns(*groups, **changes):
+    """A session: equal columns, each showing the first of its pages and remembering the rest."""
+    ids = [f"panel-{number + 1}" for number in range(len(groups))]
+    return {**dict(version=3, preset="", rail=240, collapsed=False, routes={}, copies=[], recent=ids,
+                   layout=dict(version=1, windows=[], closed=[], main=leaves(*ids)),
+                   shows={one: pages[0] for one, pages in zip(ids, groups)},
+                   homes={page: one for one, pages in zip(ids, groups) for page in pages}), **changes}
 
 
 class Shell:
@@ -48,15 +63,35 @@ class Shell:
         found, = self.window.findChildren(QQuickItem, name)
         return found
 
-    def panel(self, name):
-        return next(p for p in self.window.findChildren(QQuickItem)
-                    if p.property("panelId") == name)
+    def panel(self, page):
+        """The panel showing a page, or None."""
+        return self.dock.panel(self.dock.panelOf(page))
 
     def lay(self, *groups):
-        """Show exactly these tab groups, and go back to using the window."""
-        shown = {name for tabs in groups for name in tabs}
-        assert self.dock.restoreLayout(json.dumps(row(*groups)))
+        """Show these pages in equal columns. A tuple is one column that remembers them all."""
+        self.put_up(columns(*[(one,) if isinstance(one, str) else one for one in groups]))
+
+    def put_up(self, state):
+        """Opens a saved session, from any version, as going back to an unsaved layout does."""
+        self.settings.setSessionValue(WORKSPACE + ".unsaved", json.dumps(state))
+        assert self.dock.reopenUnsaved()
         settle()
+
+    def show(self, page):
+        """Goes to a page the way the sidebar does."""
+        self.window.goLibrary(MODES.index(page)) if page in MODES else self.window.go(VIEWS[page])
+        settle()
+
+    def close(self, page):
+        """Closes the panel a page is on."""
+        self.dock.dismiss(self.dock.panelOf(page), False)
+        settle()
+
+    @property
+    def pages(self):
+        """The page of each panel in the main window, in order."""
+        shows = self.dock.property("shows").toVariant()
+        return [shows[one] for one in self.dock.property("order").toVariant()]
 
     def play(self, track):
         self.player.load_track(track)
@@ -94,34 +129,10 @@ def shell(backend, compiled):  # noqa: F811
 # ------------------------------------------------------------ opening them
 
 
-def test_the_familiar_row_has_none_of_them(shell):
-    assert shell.dock.property("panelCount") == 1
-    assert not any(shell.panel(name).property("isOpen") for name in MUSIC_PANELS)
+def test_the_default_layout_has_none_of_them(shell):
+    assert shell.pages == ["home"]
+    assert not any(shell.panel(name) for name in MUSIC_PANELS)
     assert not shell.window.findChildren(QQuickItem, "artworkPanel")
-
-
-@pytest.mark.parametrize("name", [*MUSIC_PANELS, "details"])
-def test_a_panel_is_added_from_the_title_bar(shell, name):
-    def click(item):
-        QTest.mouseClick(shell.window, Qt.LeftButton, Qt.NoModifier,
-                         item.mapToScene(item.boundingRect().center()).toPoint())
-        settle()
-    click(shell.item("workspacesButton"))
-    click(next(i for i in below(shell.window.contentItem()) if i.isVisible() and i.property("text") == "Add panel…"))
-    settle()
-    menu = shell.window.findChild(QObject, "addPanelMenu")
-    assert menu.property("opened")
-    entry, = [item for item in menu.findChildren(QQuickItem)
-              if item.property("text") == name.capitalize() and item.inherits("QQuickMenuItem")]
-    QTest.mouseClick(shell.window, Qt.LeftButton, Qt.NoModifier,
-                     entry.mapToScene(entry.boundingRect().center()).toPoint())
-    settle()
-    assert shell.panel(name).isVisible()
-    wait(400)
-    assert name in json.loads(shell.settings.sessionValue(WORKSPACE, ""))["layout"]["main"]["row"][1]["tabs"]
-    shell.dock.reset()
-    settle()
-    assert not shell.panel(name).property("isOpen")
 
 
 def test_a_session_from_before_the_panels_still_loads(backend, compiled):  # noqa: F811
@@ -129,9 +140,10 @@ def test_a_session_from_before_the_panels_still_loads(backend, compiled):  # noq
     old = row(["main", "details"], ["nav"])
     settings.setSessionValue(WORKSPACE, json.dumps(dict(
         version=1, custom=True, collapsed=False, rail=240, details=340, layout=old)))
-    window, dock = load_workspace(compiled)
-    assert dock.saveLayout().toVariant()["main"]["tabs"] == ["home","details"]
-    window.close()
+    shell = Shell(backend, compiled)
+    assert shell.pages == ["home"]
+    shell.lay(["home"], ["queue"])
+    shell.window.close()
 
 
 def test_panels_come_back_after_a_restart(backend, compiled):  # noqa: F811
@@ -146,13 +158,13 @@ def test_panels_come_back_after_a_restart(backend, compiled):  # noqa: F811
 
     second = Shell(backend, compiled)
     settle()
-    after = second.dock.saveLayout().toVariant()
-    assert json.loads(json.dumps(after["main"]["row"][2]))["tabs"] == ["lyrics", "artwork"]
-    assert after["closed"] == before["closed"]
-    assert second.item("queueView").parentItem().parentItem() is second.panel("queue")
+    assert second.pages == ["home", "queue", "lyrics"]
+    assert second.dock.saveLayout().toVariant() == before
     assert second.item("queueView").isVisible() and second.item("queueView").property("active")
     assert second.lyrics.active and second.item("lyricsEditor").isVisible()
     assert not second.window.findChildren(QQuickItem, "artworkPanel")
+    second.show("artwork")
+    assert second.pages == ["home", "queue", "artwork"]
     second.window.close()
     assert not compiled[3]
 
@@ -163,75 +175,58 @@ def test_panels_come_back_after_a_restart(backend, compiled):  # noqa: F811
     row(["nav"], ["main"], closed=["queue"]),
     row(["nav"], ["main", "queue"], ["details"], closed=["queue"]),
 ], ids=["twice", "unknown", "details-missing", "open-and-closed"])
-def test_a_layout_that_does_not_add_up_is_refused(compiled, layout):  # noqa: F811
+def test_a_layout_that_does_not_add_up_is_refused(backend, compiled, layout):  # noqa: F811
     compiled[2].setSessionValue(WORKSPACE, json.dumps(dict(
         version=1, custom=True, collapsed=False, rail=240, details=340, layout=layout)))
-    window, dock = load_workspace(compiled)
-    assert dock.saveLayout().toVariant()["main"]["current"] == "home"
-    window.close()
+    shell = Shell(backend, compiled)
+    assert shell.pages == ["home"]
+    shell.window.close()
 
 
-# -------------------------------------------------- docked, tabbed, hidden, back
+# -------------------------------------------------- moved, taking turns, closed, back
 
 
 def test_the_queue_keeps_its_rows_and_selection_everywhere(shell):
     view = shell.item("queueView")
-    page = view.parentItem()
     shell.lay(["home"], ["queue"])
-    assert view.parentItem().parentItem() is shell.panel("queue") and view.isVisible()
+    assert shell.panel("queue").isAncestorOf(view) and view.isVisible()
     assert view.width() == shell.panel("queue").width()
     table, = [t for t in view.findChildren(QQuickItem) if t.property("listVM") is shell.queue]
     uid = shell.queue.uidAt(1)
     table.handleClick(uid, False, False)
 
-    shell.lay(["home"], ["details", "queue"])
+    shell.show("details")                                   # its panel shows another page
+    assert shell.pages == ["home", "details"]
     assert not view.isVisible() and not view.property("active")
     shell.queue.appendEntries([{"id": i} for i in [4]])
-    shell.dock.openPanel("queue")
-    settle()
+    shell.show("queue")
+    assert shell.pages == ["home", "queue"]
     assert view.isVisible() and view.property("active")
     assert table.property("count") == 4
     assert shell.queue.selectedUids() == [uid]
 
-    shell.dock.closePanel("queue")
-    settle()
-    assert view.parentItem() is page and not view.isVisible()
-    shell.window.go(1)
-    shell.dock.choose("details")
-    settle()
+    shell.close("queue")
+    assert not view.isVisible() and not view.property("active")
+    shell.show("queue")
     assert view.isVisible() and shell.queue.selectedUids() == [uid]
-
-
-def test_choosing_queue_raises_the_panel_and_history_is_not_a_trap(shell):
-    shell.window.go(1)
-    shell.window.go(0)
-    shell.lay(["home"], ["details", "queue"])
-    QTest.keyClick(shell.window, Qt.Key_2, Qt.ControlModifier)
-    settle()
-    assert shell.item("queueView").isVisible()
-    assert shell.window.property("viewIndex") == 1
-    shell.window.go(1)
-    assert shell.item("queueView").isVisible()
-    assert len(shell.window.findChildren(QQuickItem,"queueView")) == 1
+    assert len(shell.window.findChildren(QQuickItem, "queueView")) == 1
 
 
 def test_lyrics_stop_while_hidden_and_catch_up(shell):
     pane = shell.item("lyricsEditor")
-    shell.window.go(4)
-    settle()
+    shell.show("songs")
     assert not shell.lyrics.active
     shell.lay(["home"], ["lyrics"])
     assert shell.lyrics.active and pane.isVisible()
     assert list(shell.lyrics.synced_lines) == ["One", "Two", "Three"]
 
-    shell.lay(["home"], ["details", "lyrics"])
+    shell.show("details")
     assert not shell.lyrics.active and not pane.isVisible()
     changes = []
     shell.lyrics.lyrics_changed.connect(lambda: changes.append(1))
     shell.play(2)
     assert not changes
-    shell.dock.openPanel("lyrics")
-    settle()
+    shell.show("lyrics")
     assert list(shell.lyrics.synced_lines) == ["Other"]
     # And at once while it can be seen.
     shell.player.load_track(1)
@@ -239,17 +234,14 @@ def test_lyrics_stop_while_hidden_and_catch_up(shell):
     shell.play(3)
     assert shell.item("lyricsEmptyState").isVisible()
 
-    shell.dock.closePanel("lyrics")
-    settle()
+    shell.close("lyrics")
     assert not shell.lyrics.active
-    shell.window.go(0)
-    shell.dock.choose("home")
-    settle()
-    assert shell.lyrics.active and pane.parentItem() is not shell.panel("lyrics")
+    shell.show("lyrics")
+    assert shell.pages == ["lyrics"] and shell.lyrics.active
 
 
 def test_lyrics_uses_the_whole_page_even_without_words(shell):
-    shell.window.go(0)
+    shell.show("lyrics")
     shell.play(3)
     pane = shell.item("lyricsEditor")
     assert pane.isVisible() and shell.item("lyricsEmptyState").isVisible()
@@ -258,7 +250,7 @@ def test_lyrics_uses_the_whole_page_even_without_words(shell):
     assert not shell.window.findChildren(QQuickItem, "artworkPanel")
 
 
-def test_artwork_holds_its_cover_while_hidden_and_goes_when_closed(shell, backend):  # noqa: F811
+def test_artwork_is_only_made_while_it_is_on_a_panel(shell, backend):  # noqa: F811
     from app.models.track import Track
     session = backend.get_service("db_session")
     for track, digest in ((1, "a" * 64), (2, "b" * 64)):
@@ -267,23 +259,15 @@ def test_artwork_holds_its_cover_while_hidden_and_goes_when_closed(shell, backen
     shell.play(3)
     shell.play(1)
     shell.lay(["home"], ["details", "artwork"])
-    assert not shell.window.findChildren(QQuickItem, "artworkPanel")   # never seen yet
-    shell.dock.openPanel("artwork")
-    settle()
-    art = shell.item("artworkPanel")
-    assert art.property("coverHash") == "a" * 64
-    shell.dock.openPanel("details")
-    shell.play(2)
-    assert art.property("coverHash") == "a" * 64
-    shell.dock.openPanel("artwork")
-    settle()
-    assert art.property("coverHash") == "b" * 64
-    shell.dock.closePanel("artwork")
-    settle()
     assert not shell.window.findChildren(QQuickItem, "artworkPanel")
-    shell.dock.openPanel("artwork")
-    settle()
-    assert shell.item("artworkPanel").property("coverHash") == "b" * 64
+    shell.show("artwork")
+    assert shell.item("artworkPanel").property("coverHash") == "a" * 64
+    for leave in (lambda: shell.show("details"), lambda: shell.close("artwork")):
+        leave()
+        assert not shell.window.findChildren(QQuickItem, "artworkPanel")
+        shell.play(2)
+        shell.show("artwork")
+        assert shell.item("artworkPanel").property("coverHash") == "b" * 64
 
 
 # -------------------------------------------------------------- unsaved work
@@ -291,7 +275,7 @@ def test_artwork_holds_its_cover_while_hidden_and_goes_when_closed(shell, backen
 
 def test_a_lyric_draft_outlives_every_move_and_saves_to_its_own_track(shell):
     pane = shell.item("lyricsEditor")
-    shell.window.go(0)
+    shell.show("lyrics")
     pane.beginEdit()
     draft = shell.window.findChild(QObject, "lyricsDraft")
     assert draft.rowCount() == 3
@@ -299,17 +283,15 @@ def test_a_lyric_draft_outlives_every_move_and_saves_to_its_own_track(shell):
     assert draft.setData(draft.index(0), "Changed", words)
     edited = ["Changed", "Two", "Three"]
 
-    shell.window.go(4)                                     # another page
-    shell.lay(["home"], ["lyrics"])               # its own panel
+    shell.show("songs")                                    # another page in its place
+    shell.lay(["home"], ["lyrics"])                        # a panel of its own
     assert shell.words() == edited and pane.property("editing")
-    shell.lay(["lyrics", "home"])                 # tabbed, in front
-    shell.lay(["home", "lyrics"])                 # tabbed, behind
+    shell.show("details")                                  # which shows another page
     shell.play(2)                                          # with the queue moving on
     shell.play(3)                                          # to a track without any
-    shell.dock.closePanel("lyrics")
-    settle()
-    shell.dock.openPanel("lyrics")
-    settle()
+    shell.show("lyrics")
+    shell.close("lyrics")                                  # and closes
+    shell.show("lyrics")
     assert shell.words() == edited and pane.property("editing")
     assert shell.item("draftNotice").isVisible()
     assert "Track 0" in shell.item("draftNotice").property("text")
@@ -323,7 +305,7 @@ def test_a_lyric_draft_outlives_every_move_and_saves_to_its_own_track(shell):
 
 def test_a_draft_for_a_deleted_track_stays_open(shell, backend):  # noqa: F811
     pane = shell.item("lyricsEditor")
-    shell.window.go(0)
+    shell.show("lyrics")
     pane.beginEdit()
     shell.play(2)
     backend.get_service("track_service").delete_track(1)
@@ -335,22 +317,19 @@ def test_a_draft_for_a_deleted_track_stays_open(shell, backend):  # noqa: F811
     assert shell.store.get(2) == "[00:02.00]Other"
 
 
-def test_a_metadata_edit_outlives_moving_and_hiding_main(shell, backend):  # noqa: F811
+def test_a_metadata_edit_outlives_moving_its_panel(shell, backend):  # noqa: F811
     edit = backend.get_service("track_edit_view_model")
     shell.content.editTrack(1)
     settle()
     edit.title = "Renamed, not saved"
-    shell.lay(['trackEditor', "queue"])
-    shell.dock.openPanel("queue")
-    settle()
-    assert not shell.item("trackEditView").isVisible()
+    shell.lay(["trackEditor"], ["queue"])
     # Another track's editor is the same editor, so it asks first.
     asked = []
     shell.content.replaceRequested.connect(lambda *args: asked.append(args))
     shell.content.editTrack(2)
     settle()
     assert asked and edit.trackId == 1
-    shell.lay(["queue"], ['trackEditor'])
+    shell.lay(["queue"], ["trackEditor"])
     assert edit.title == "Renamed, not saved" and edit.isDirty
     assert shell.item("trackEditView").isVisible()
 
@@ -362,8 +341,7 @@ def test_the_list_used_last_owns_the_details(shell):
     seen = []
     original = shell.sidebar._on_inputs_changed
     shell.sidebar._on_inputs_changed = lambda: (seen.append(list(shell.sidebar._selected_ids)), original())
-    shell.window.go(4)
-    settle()
+    shell.show("songs")
     library, songs = shell.item("libraryTable"), shell.window.findChild(QObject, "libraryTracks")
     library.handleClick(songs.uidAt(0), False, False)
     picked = list(shell.sidebar._selected_ids)
@@ -380,8 +358,7 @@ def test_the_list_used_last_owns_the_details(shell):
     assert len(seen) == 1
     assert songs.selectedUids()                            # each keeps its own
 
-    shell.dock.closePanel("queue")                         # falls back to the page
-    settle()
+    shell.close("queue")                                   # falls back to the page
     assert shell.sidebar._selected_ids == picked
     shell.lay(["songs"], ["queue"], ["details"])
     settle()
@@ -399,12 +376,11 @@ def test_the_track_editor_gets_the_details_back(shell):
               if t.property("listVM") is shell.queue]
     table.handleClick(shell.queue.uidAt(2), False, False)
     assert shell.sidebar._selected_ids == [3]
-    shell.dock.closePanel("queue")
-    settle()
+    shell.close("queue")
     assert shell.sidebar._selected_ids == [1]
 
 
-def test_details_stop_behind_a_tab_and_the_shortcut_raises_them(shell):
+def test_details_stop_while_away_and_the_shortcut_shows_them(shell):
     shell.lay(["home"], ["queue", "details"])
     assert not shell.sidebar.active
     QTest.keyClick(shell.window, Qt.Key_I, Qt.ControlModifier)
@@ -429,13 +405,12 @@ def test_playback_keys_work_from_a_panel_and_fire_once(shell):
         QTest.keyClick(shell.window, Qt.Key_Down)
     assert volumes == pytest.approx([0.45, 0.4])
     # Closing the panel with the focus must not leave the keyboard nowhere.
-    shell.dock.closePanel("lyrics")
-    settle()
+    shell.close("lyrics")
     QTest.keyClick(shell.window, Qt.Key_Down)
     assert volumes == pytest.approx([0.45, 0.4, 0.35])
 
 
-def test_typing_stops_when_the_draft_goes_behind_a_tab(shell):
+def test_typing_stops_when_another_page_takes_the_place_of_the_draft(shell):
     shell.lay(["home"], ["lyrics", "queue"])
     shell.item("lyricsEditor").beginEdit()
     settle()
@@ -445,8 +420,7 @@ def test_typing_stops_when_the_draft_goes_behind_a_tab(shell):
     QTest.keyClick(shell.window, Qt.Key_X)
     typed = shell.words()[0]
     assert len(typed) == 4
-    shell.dock.openPanel("queue")
-    settle()
+    shell.show("queue")
     QTest.keyClick(shell.window, Qt.Key_Y)
     assert not field.hasActiveFocus()
     assert shell.words() == [typed, "Two", "Three"]
@@ -464,15 +438,12 @@ def test_a_narrow_editor_shows_where_a_line_begins(shell):
     assert field.property("cursorPosition") == 0
 
 
-def test_home_rests_while_main_is_behind_a_tab(shell):
-    shell.window.go(13)
-    settle()
+def test_home_rests_while_another_page_has_its_place(shell):
     home = shell.item("homeView")
     assert home.property("active")
-    shell.lay(["queue", "home"])
-    assert not home.property("active")
-    shell.dock.openPanel("home")
-    settle()
+    shell.show("songs")
+    assert shell.pages == ["songs"] and not home.property("active")
+    shell.show("home")
     assert home.property("active") and home.isVisible()
 
 
@@ -494,11 +465,9 @@ def test_a_hidden_retime_does_not_take_the_space_bar(shell):
     shell.lay(["home"], ["lyrics", "queue"])
     shell.lyrics.beginRetime()
     assert shell.lyrics.is_retiming and shell.content.property("retiming")
-    shell.dock.openPanel("queue")
-    settle()
+    shell.show("queue")
     assert shell.lyrics.is_retiming and not shell.content.property("retiming")
-    shell.dock.openPanel("lyrics")
-    settle()
+    shell.show("lyrics")
     assert shell.content.property("retiming")
     shell.content.forceActiveFocus()
     QTest.keyClick(shell.window, Qt.Key_Escape)
@@ -530,11 +499,10 @@ def test_repeated_use_multiplies_nothing(shell):
         shell.lay(["home"], ["queue"], ["lyrics"], ["artwork"])
         shell.lay(["home"], ["queue", "lyrics", "artwork"])
         for name in MUSIC_PANELS:
-            shell.dock.openPanel(name)
-            settle()
+            shell.show(name)
+            assert shell.pages == ["home", name]
         shell.play(2)
-        for name in MUSIC_PANELS:
-            shell.dock.closePanel(name)
+        shell.close("artwork")
         shell.play(1)
 
     cycle()

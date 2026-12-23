@@ -29,19 +29,19 @@ can call is in [VIEWMODELS.md](../docs/VIEWMODELS.md).
   the original track when you navigate away or playback changes.
 - **Details** shows artwork and metadata for the selected track, totals for
   a multi-selection, or the playing track when nothing is selected. Open it
-  from navigation or press **Ctrl+I**. Ctrl-click Details to keep it beside a list.
+  from navigation or press **Ctrl+I**.
 - **Queue** — the queue and play history behind one toggle, with the playing
   row marked by an animated level meter.
-- **Live workspaces** — every page is a view that can sit beside others, share a
-  group with them, move or close. One tab is always for browsing: the sidebar
-  opens pages there, and moving a page out of it brings back the one before. The
-  sidebar, title bar and player stay put. See
-  [keeping a view in sight](../docs/quilt/shell/README.md#keep-a-view-in-sight).
-- **Browse panels** — *Open in new panel* on an artist, album or playlist shows
-  it in a view of its own, with its own selection and scroll position,
+- **Panels** — the window divides into as many as ten panels. All are equal, and
+  each always shows one page. A click opens a page in the panel it belongs in and
+  never adds one. Dragging, a panel's title and the layout menu arrange them. See
+  [where a page opens](../docs/quilt/shell/README.md#where-a-page-opens).
+- **Extra records** — *Open in new panel* on an artist, album or playlist shows
+  it beside what is there, with its own selection and scroll position,
   up to eight at a time.
-- **Workspaces** — the panel button in the title bar switches between Default,
-  Listening, Library Management and arrangements saved under a name. See
+- **Workspaces** — the panel button in the title bar divides the window into
+  columns or a grid, and switches between Default, Listening, Library Management
+  and arrangements saved under a name. See
   [named workspaces](../docs/quilt/shell/README.md#named-workspaces).
 - **Search** — the search box always searches your library, as you type:
   songs in a list, with the artists, albums and playlists whose name matched in
@@ -56,7 +56,7 @@ can call is in [VIEWMODELS.md](../docs/VIEWMODELS.md).
   there is no such button, and nothing else changes.
 - **Playlists** — a cover grid that opens into a detail page with its own hero.
 - **Songs, Albums, Artists** — the library's three faces. An album or artist
-  opens in the main browsing tab — see *Pages and the views they open in*
+  opens in the panel the click was in — see *Pages and the panels they open in*
   below.
 - **Library** — what is stored and how much space it takes. The import buttons
   live in its header, but the run itself happens on a page of its own.
@@ -91,11 +91,11 @@ The app logo follows that same live width, growing from 20px to 26px around the
 icon column's center as the wordmark fades out. Its texture stays at a fixed
 resolution while the scene graph scales it.
 
-The main browsing tab keeps session history for artist, album and playlist IDs,
+Every panel keeps its own session history of artist, album and playlist IDs,
 track editors, library sections and search context. Back and Forward sit at the
-top right of its heading. The title bar arrows and history list, Alt+Left and
-Alt+Right, and mouse Back and Forward navigate the same history regardless of
-focus. Choosing a new destination
+top right of its heading once there is somewhere to go, and a right click on them
+lists where it has been. Alt+Left and Alt+Right use the panel in use, and the
+mouse's Back and Forward the one under the pointer. Choosing a new destination
 after going back replaces the forward branch. Revisiting an already loaded editor
 preserves staged changes; replacing it with another item asks before discarding.
 
@@ -363,15 +363,20 @@ Rows arriving at the end of the import list get one thing further, since an
 append lands below the fold where a fade cannot be seen at all: `revealAdded`
 scrolls them into view wearing an accent wash that fades.
 
-**Pages and the views they open in.** Links, editor requests, the rail and
-the player navigate the main browsing tab, `mainViewId` in `DockShell`. Editing
-a track from a separate Queue panel leaves Queue open beside the editor.
-Secondary panels can be moved or closed and keep their own selection and scroll
-position. The rail lights the
-entry of that page, Artists for an artist, and puts a dot by the others on
-screen. `LiveRoutes` decides which view shows what, `DockShell` where it goes.
-Finishing an editor or a record returns to what it was opened from, or to its
-collection when there is nothing to return to.
+**Pages and the panels they open in.** Links, editor requests, the rail and the
+player all end in `navigate()` in `LiveRoutes`, which asks `DockShell` for the panel.
+The rule is `target()` in `Panels.js`: the panel that has the page, the one a library
+link is in, the one the page was last put in, the latest of its kind, the largest.
+An editor is a library page, so editing a track from Queue leaves Queue open when
+another panel has the library. The rail lights every page on screen, Artists for an artist. Finishing an editor or a
+record returns to what it was opened from, or to its collection when there is nothing
+to return to.
+
+**Any page fits any panel.** The minimum is 220 px, so a page has to work at that
+width. Take the side margin from the header's `sideMargin`, which gets smaller with the
+panel's heading at 420 px. Put buttons in the `ViewHeader`, which moves them under the
+words when they do not fit, and give an editor's fields an `EditRow`.
+`tests/test_narrow_pages.py` opens every page at 220 and 320 px, so add a new one there.
 
 For a fresh layout, launch with `--reset-layout`. Quilt opens the default
 workspace and preserves the previous layout until you change the arrangement.
@@ -434,8 +439,8 @@ components/           Reusable pieces, grouped by responsibility
   charts/               bars, an hour grid and ranked rows, drawn with rectangles
   controls/             tick rows, info rows, menu items, page headers, toast,
                         empty-page glyph
-  docking/              the Quilt shell, its headings, saved layouts, browse panels
-                        and theme, see docs/quilt/shell/README.md
+  docking/              the panels, their headings, saved layouts and extra record
+                        pages, see docs/quilt/shell/README.md
   dialogs/              shared prompts, playlists, backup/export, consent, updates
   editing/              metadata field rows and album split/unify dialogs
   importing/            import button, legend, options, ImportSources.js
@@ -641,7 +646,7 @@ in whichever `TrackTable` is on screen. The `TrackSelection` singleton is how
 they meet: the table registers itself there while it is `active`, so nothing in
 between has to forward a signal it has no other use for.
 
-A docked Queue puts a second list on screen. Each list keeps its own selection
+Queue in a panel puts a second list on screen. Each list keeps its own selection
 and both gestures clear all of them. The details panel can describe only one, so
 `TrackSelection.table` names the list used last and only that one reports to
 `sidebarVM`. Showing a panel does not count as using it. When the list in use

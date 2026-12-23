@@ -235,7 +235,6 @@ Item {
 
         C.IconButton {
             objectName: "searchShuffle"
-            anchors.verticalCenter: parent.verticalCenter
             iconName: "shuffle"
             tip: "Shuffle these songs"
             visible: root.showingSongs && searchVM.count > 1
@@ -304,8 +303,8 @@ Item {
         anchors.topMargin: visible ? 2 : 0
         anchors.left: parent.left
         anchors.right: parent.right
-        anchors.leftMargin: theme.metrics.spacingHuge
-        anchors.rightMargin: theme.metrics.spacingHuge
+        anchors.leftMargin: header.sideMargin
+        anchors.rightMargin: header.sideMargin
         spacing: theme.metrics.spacingSmall
         visible: root.showKinds || root.filtered
         height: visible ? implicitHeight : 0
@@ -367,8 +366,8 @@ Item {
         anchors.topMargin: visible ? theme.metrics.spacingSmall : 0
         anchors.left: parent.left
         anchors.right: parent.right
-        anchors.leftMargin: theme.metrics.spacingHuge
-        anchors.rightMargin: theme.metrics.spacingHuge
+        anchors.leftMargin: header.sideMargin
+        anchors.rightMargin: header.sideMargin
         spacing: 4
         visible: root.filtered && noteRepeater.count > 0
         height: visible ? implicitHeight : 0
@@ -376,28 +375,31 @@ Item {
         Repeater {
             id: noteRepeater
             model: root.filtered ? (root.summary.excluded || []) : []
-            delegate: Row {
+            delegate: Flow {
                 id: note
                 required property var modelData
                 readonly property var filter: root.filters[modelData.index]
+                width: notes.width
                 spacing: 6
                 visible: filter !== undefined
 
                 S.Icon {
                     theme: S.ThemeScope.instance
-                    anchors.verticalCenter: parent.verticalCenter
+                    height: showThem.implicitHeight
                     name: "info"
                     size: 14
                     color: theme.palette.textTertiary
                 }
                 C.Label {
-                    anchors.verticalCenter: parent.verticalCenter
+                    width: Math.min(implicitWidth, note.width - 14 - note.spacing)
+                    wrapMode: Text.WordWrap
                     text: note.filter ? Filters.excludedText(note.filter, note.modelData,
                         function (n) { return Filters.tally(n) + (n === 1 ? " song" : " songs") })
                         : ""
                     textStyle: "meta"
                 }
                 LinkText {
+                    id: showThem
                     visible: note.modelData.unknown > 0
                     text: "Show them instead"
                     onClicked: searchVM.replaceFilter(note.modelData.index,
@@ -417,7 +419,7 @@ Item {
         anchors.left: parent.left
         anchors.right: parent.right
         anchors.bottom: parent.bottom
-        sideMargin: theme.metrics.spacingHuge
+        sideMargin: header.sideMargin
 
         sourceType: "search"
         mode: "search"
@@ -456,7 +458,7 @@ Item {
             objectName: "searchTopMatches"
             width: table.width
             // The rows below are cards inset 8px from the table's margin.
-            sideMargin: theme.metrics.spacingHuge - 8
+            sideMargin: header.sideMargin - 8
             matches: root.topMatches
             onOpened: function (kind, id) { root._open(kind, id) }
         }

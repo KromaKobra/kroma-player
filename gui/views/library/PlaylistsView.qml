@@ -104,7 +104,7 @@ Item {
         onNotify: function (message, isError) { toast.show(message, isError) }
     }
 
-    // Deleted from somewhere else, a browse panel for one, while it is open here.
+    // Deleted from somewhere else, an extra page for one, while it is open here.
     Connections {
         target: playlistTracksVM
         function onPlaylist_changed() {

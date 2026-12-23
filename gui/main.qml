@@ -57,7 +57,7 @@ C.ApplicationWindow {
         settingsVM.setSessionValue("window.sidebarCollapsed", nav.collapsed)
     }
 
-    // Window entry points shared by chrome and automation. The panel owns
+    // Window entry points shared by chrome and automation. RouteScope owns
     // each route and keeps editor state across all navigation paths.
     property alias viewIndex: content.viewIndex
     function go(index) { content.go(index) }
@@ -135,16 +135,7 @@ C.ApplicationWindow {
             height: titleBar.height
             sidebarWidth: nav.width
             sidebarToggleControl: nav.headerToggle
-            historyOf: shell.panel(shell.mainViewId)?.title ?? ""
-            canGoBack: content.history.canGoBack
-            canGoForward: content.history.canGoForward
-            historyEntries: content.history.entries
-            historyCursor: content.history.cursor
             searchPlaceholder: content.search.searchPlaceholder
-            onBackRequested: content.step(-1)
-            onForwardRequested: content.step(1)
-            onHistoryRequested: function (index) { mainWindow.visitHistory(index) }
-            onHistoryOpened: content.routes.remember()
             onSearchEdited: function (text) { content.typeSearch(text) }
             onSearchAccepted: function (text) { content.submitSearch(text) }
             onSearchDismissed: shell.takeKeys()
@@ -273,10 +264,8 @@ C.ApplicationWindow {
     }
     Shortcut {
         sequence: "Escape"
-        enabled: !!mainWindow.workspace?.pending || !!mainWindow.workspace?.carried
-        onActivated: {
-            if (mainWindow.workspace) mainWindow.workspace.cancelPlacement()
-        }
+        enabled: !!mainWindow.workspace?.carried
+        onActivated: mainWindow.workspace.cancelDrag()
     }
     Shortcut {
         sequence: "Ctrl+F"
@@ -284,7 +273,7 @@ C.ApplicationWindow {
     }
     TapHandler {
         acceptedButtons: Qt.BackButton | Qt.ForwardButton
-        onTapped: (point, button) => content.step(button === Qt.BackButton ? -1 : 1)
+        onTapped: (point, button) => content.step(button === Qt.BackButton ? -1 : 1, shell.under(point.scenePosition))
     }
     Shortcut { sequence: "Alt+Left"; onActivated: content.step(-1) }
     Shortcut { sequence: "Alt+Right"; onActivated: content.step(1) }

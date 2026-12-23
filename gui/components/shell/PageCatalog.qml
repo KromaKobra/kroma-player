@@ -1,4 +1,6 @@
 import QtQuick
+import Quilt.Controls as C
+import Quilt.Style as S
 import App
 import "../controls"
 import "../tracks"
@@ -15,11 +17,12 @@ import "../../views/settings"
 import "../../views/statistics"
 import "../docking/Workspace.js" as Workspace
 
-// A single owner for stateful views. Each page has its own visual parent, which
-// is a dock panel's body.
+// A single owner for stateful views. Each page is drawn in the panel that shows it, and
+// waits out of sight when none does, with its scroll position and selection.
 // SizeWhileVisible avoids reflowing inactive pages during a split resize.
 Item {
     id: catalog
+    readonly property S.ThemeInstance theme: S.ThemeScope.instance
     required property var content
     readonly property alias searchPage: searchPage
     readonly property alias playlistsPage: playlistsPage
@@ -76,14 +79,26 @@ Item {
     }
     SizeWhileVisible { target: activityHistoryPage; width: activityHistoryPage.parent?.width ?? 0; height: activityHistoryPage.parent?.height ?? 0 }
 
-    // Built while it is on screen, which is hardly ever.
+    // Nothing to keep, so it is built while it is on screen.
     Loader {
-        parent: content.host("start")
+        parent: content.host("artwork")
         anchors.fill: parent
-        active: !!parent && parent.visible
-        sourceComponent: StartView {
-            objectName: "startView"
-            onDestinationRequested: (view, mode) => content.selectTab(view, mode)
+        anchors.margins: theme.metrics.spacing
+        active: content.shows("artwork")
+        sourceComponent: Item {
+            ArtworkPane {
+                objectName: "artworkPanel"
+                anchors.fill: parent
+                visible: playerVM.has_current_track
+                coverHash: playerVM.current_track_cover_hash
+                onDetailsRequested: content.from("artwork", () => content.openDetails())
+            }
+            C.Label {
+                anchors.centerIn: parent
+                visible: !playerVM.has_current_track
+                text: "Nothing playing"
+                textStyle: "tertiary"
+            }
         }
     }
 

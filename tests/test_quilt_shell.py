@@ -64,25 +64,23 @@ def test_live_placement(compiled):
         QTest.mouseClick(window, Qt.LeftButton, mods, item.mapToScene(item.boundingRect().center()).toPoint())
         wait(100)
 
-    def tree():
-        return dock.saveLayout().toVariant()["main"]
-
-    assert tree()["tabs"] == ["home"]
-    capture(window,"home")
+    assert pages(dock) == ["home"]
+    capture(window, "home")
     click("nav_Albums")
-    click("nav_Queue", Qt.ControlModifier)
-    assert [g["current"] for g in tree()["row"]] == ["albums","queue"]
+    assert pages(dock) == ["albums"]
+    dock.add({"view": 1})
+    wait(100)
+    assert pages(dock) == ["albums", "queue"]
     click("nav_Artists")
-    assert not dock.property("pending")
-    assert [g["current"] for g in tree()["row"]] == ["artists","queue"]
-    capture(window,"beside")
+    assert pages(dock) == ["artists", "queue"]
+    capture(window, "beside")
     click("close-queue")
-    assert tree()["tabs"] == ["artists"]
-    capture(window,"alone")
+    assert pages(dock) == ["artists"]
+    capture(window, "alone")
     dock.undo()
-    assert [g["current"] for g in tree()["row"]] == ["artists","queue"]
+    assert pages(dock) == ["artists", "queue"]
     dock.reset()
-    assert tree()["current"] == "home"
+    assert pages(dock) == ["home"]
     window.close()
     assert not compiled[3]
 
@@ -124,8 +122,11 @@ def test_page_margin_drag_keeps_selection_and_escape_clears_it(compiled):
 
 
 WORKSPACE = "window.workspace"
-# Closed until somebody adds them, and listed as closed in every saved layout.
 MUSIC_PANELS = ["queue", "lyrics", "artwork"]
+# Every page version 2 could have named.
+PAGES = ["lyrics", "queue", "search", "playlists", "songs", "settings", "backing", "trackEditor", "import",
+         "artist", "artistEditor", "album", "albumEditor", "home", "source", "history", "artists", "albums",
+         "details", "artwork"]
 
 
 def capture(window, name):
@@ -133,6 +134,12 @@ def capture(window, name):
         out = Path(location)
         out.mkdir(exist_ok=True, parents=True)
         assert window.grabWindow().save(str(out / f"{name}.png"))
+
+
+def pages(dock):
+    """The page of each panel in the main window, in order."""
+    shows = dock.property("shows").toVariant()
+    return [shows[one] for one in dock.property("order").toVariant()]
 
 
 def load_workspace(compiled):
@@ -148,18 +155,12 @@ def load_workspace(compiled):
 
 @pytest.mark.skipif(not (runtime_root() / "Quilt").exists(), reason="run scripts/fetch-quilt")
 def test_restart_of_an_empty_window(compiled):
-    """Which an earlier version could leave behind. It comes back with Home in it."""
-    window,dock = load_workspace(compiled)
-    window.close()
-    shiboken6.delete(window)
-    state = json.loads(compiled[2].sessionValue(WORKSPACE,""))
-    state["layout"]["closed"].append("home")
-    state["layout"]["main"] = None
-    del state["mainView"]
-    compiled[2].setSessionValue(WORKSPACE,json.dumps(state))
-    window,dock = load_workspace(compiled)
-    assert dock.saveLayout().toVariant()["main"]["tabs"] == ["home"]
-    assert dock.property("mainViewId") == "home"
+    """Which version 2 could leave behind for a while. It comes back with a page in it."""
+    state = dict(version=2, preset="", rail=240, collapsed=False, routes={}, panels=[],
+                 layout=dict(version=1, windows=[], main=None, closed=PAGES))
+    compiled[2].setSessionValue(WORKSPACE, json.dumps(state))
+    window, dock = load_workspace(compiled)
+    assert pages(dock) == ["queue"] and not dock.property("protectedSession")
     window.close()
     assert not compiled[3]
 
@@ -170,7 +171,7 @@ def test_workspace_recovery(compiled,raw):
     settings = compiled[2]
     settings.setSessionValue(WORKSPACE,raw)
     window,dock = load_workspace(compiled)
-    assert dock.saveLayout().toVariant()["main"]["current"] == "home"
+    assert pages(dock) == ["home"]
     window.close()
     assert settings.sessionValue(WORKSPACE,"") == raw
     assert not compiled[3]
@@ -192,59 +193,19 @@ def test_v1(compiled,index):
     window,dock = load_workspace(compiled)
     window.close()
     saved = settings.sessionValue(WORKSPACE,"")
-    assert json.loads(saved)["version"] == 2
-    assert json.loads(settings.sessionValue(WORKSPACE+".unsaved",""))["version"] == 2
+    assert json.loads(saved)["version"] == 3
+    assert json.loads(settings.sessionValue(WORKSPACE+".unsaved",""))["version"] == 3
     assert settings.sessionValue(WORKSPACE+".unsaved.v1","") == raw
     assert settings.value("workspaces.v1","") == named_raw
     converted = json.loads(settings.value("workspaces",""))
-    assert converted["version"] == 2 and converted["items"][0]["name"] == "Preserved"
-    assert converted["items"][0]["version"] == 2
+    assert converted["version"] == 3 and converted["items"][0]["name"] == "Preserved"
+    assert converted["items"][0]["version"] == 3
     assert settings.sessionValue(WORKSPACE+".v1","") == raw
     assert "nav" not in json.dumps(json.loads(saved)["layout"]["main"])
     shiboken6.delete(window)
     window,dock = load_workspace(compiled)
     window.close()
     assert json.loads(settings.sessionValue(WORKSPACE,"")) == json.loads(saved)
-    assert not compiled[3]
-
-
-@pytest.mark.skipif(not (runtime_root() / "Quilt").exists(), reason="run scripts/fetch-quilt")
-def test_stack_drag_keyboard_and_details(compiled):
-    from test_quilt_music_panels import below
-    from PySide6.QtCore import QPoint
-
-    window, dock = load_workspace(compiled)
-    window.resize(940,600)
-    wait(100)
-
-    def item(name):
-        return next(i for i in below(window.contentItem()) if i.isVisible() and i.objectName() == name)
-
-    def drag(name, dest):
-        target = item(name)
-        start = target.mapToScene(target.boundingRect().center()).toPoint()
-        QTest.mousePress(window,Qt.LeftButton,Qt.NoModifier,start)
-        for n in range(1,7):
-            QTest.mouseMove(window,start+((dest-start)*n/6))
-            wait(10)
-        assert dock.property("drop").toVariant()["side"] == "tab"
-        QTest.mouseRelease(window,Qt.LeftButton,Qt.NoModifier,dest)
-        wait(80)
-
-    drag("nav_Queue",QPoint(565,285))
-    drag("nav_Albums",QPoint(565,285))
-    assert dock.saveLayout().toVariant()["main"]["tabs"] == ["home","queue","albums"]
-    item("switch-albums-queue").forceActiveFocus()
-    QTest.keyClick(window,Qt.Key_Return)
-    wait(60)
-    assert item("queueView").isVisible()
-    capture(window,"narrow-stack")
-    assert len([i for i in below(window.contentItem()) if i.isVisible() and i.objectName().startswith("heading-")]) == 1
-    dock.reset()
-    QTest.keyClick(window,Qt.Key_I,Qt.ControlModifier)
-    wait(100)
-    assert item("infoPanel").isVisible() and window.property("viewIndex") == 18
-    window.close()
     assert not compiled[3]
 
 
@@ -260,7 +221,7 @@ def test_reset_layout_protects_saved_workspace_until_layout_changes(compiled, ch
 
     engine.setInitialProperties({"resetLayout": True})
     window, dock = load_workspace(compiled)
-    assert dock.saveLayout().toVariant()["main"]["current"] == "home"
+    assert pages(dock) == ["home"]
     rail = window.findChild(QQuickItem, "navRail")
     assert rail.property("expandedWidth") == 240
     window.goLibrary(0)

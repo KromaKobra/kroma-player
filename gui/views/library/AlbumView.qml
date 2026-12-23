@@ -36,7 +36,7 @@ Item {
     property var columnLayouts: null
 
     // Which album: the one the Albums tab has open, or a LibraryAlbum and
-    // AlbumTracks of somebody's own. See BrowsePanel.
+    // AlbumTracks of somebody's own. See BrowsePage.
     property var source: albumVM
     property var tracks: albumTracksVM
     property bool docked: false
@@ -345,7 +345,7 @@ Item {
         anchors.left: parent.left
         anchors.right: parent.right
         anchors.bottom: parent.bottom
-        sideMargin: root.docked ? theme.metrics.spacing : theme.metrics.spacingHuge
+        sideMargin: root.docked || hero.stacked ? theme.metrics.spacing : theme.metrics.spacingHuge
 
         mode: "album"
         playsAsCollection: true

@@ -66,7 +66,9 @@ Item {
     ListModel { id: chipModel }
 
     readonly property int chipCount: chipModel.count
-    readonly property int labelWidth: 116
+    // The name goes on top where there is no room beside it, as in EditRow.
+    readonly property bool stacked: width < 392
+    readonly property int labelWidth: stacked ? 0 : 116
 
     // The staged set changed. The page forwards it to its view model.
     signal changed(var entityIds, var entityNames)
@@ -74,7 +76,7 @@ Item {
     // owns, not this component.
     signal entityOpened(int entityId)
 
-    implicitHeight: Math.max(40, layout.implicitHeight)
+    implicitHeight: Math.max(40, layout.y + layout.implicitHeight)
 
     // ------------------------------------------------------------------ API
 
@@ -295,20 +297,18 @@ Item {
     // ------------------------------------------------------------------ view
 
     C.Label {
-        anchors.left: parent.left
-        anchors.top: parent.top
-        anchors.topMargin: 12
-        width: root.labelWidth - theme.metrics.spacingSmall
+        id: caption
+        y: root.stacked ? 0 : 12
+        width: root.stacked ? root.width : root.labelWidth - theme.metrics.spacingSmall
         text: root.label
         textStyle: "meta"
     }
 
     Column {
         id: layout
-        anchors.left: parent.left
-        anchors.leftMargin: root.labelWidth
-        anchors.right: parent.right
-        anchors.top: parent.top
+        x: root.labelWidth
+        y: root.stacked ? caption.height + theme.metrics.spacingTiny : 0
+        width: root.width - x
         spacing: theme.metrics.spacingSmall
 
         // The chips themselves. A Flow rather than a Row so a track with six
@@ -404,8 +404,12 @@ Item {
                             anchors.verticalCenter: parent.verticalCenter
                         }
 
+                        // As long as it likes, up to a chip that fills the line.
                         C.Label {
                             anchors.verticalCenter: parent.verticalCenter
+                            width: Math.min(implicitWidth, chipFlow.width - 10 - 24 - 22 - 2 * chipRow.spacing
+                                            - (primary.visible ? primary.implicitWidth + chipRow.spacing : 0))
+                            elide: Text.ElideRight
                             text: chip.name
                             textStyle: "small"
                         }
@@ -414,6 +418,7 @@ Item {
                         // this track carry". Drawn inside the chip so it travels
                         // with a drag rather than staying behind at slot zero.
                         C.Label {
+                            id: primary
                             anchors.verticalCenter: parent.verticalCenter
                             visible: chip.isPrimary
                             text: "PRIMARY"
@@ -556,10 +561,13 @@ Item {
                         }
                         C.Label {
                             anchors.verticalCenter: parent.verticalCenter
+                            width: Math.min(implicitWidth, parent.width - 24 - tracks.implicitWidth - 2 * parent.spacing)
+                            elide: Text.ElideRight
                             text: suggestion.modelData.name
                             textStyle: "small"
                         }
                         C.Label {
+                            id: tracks
                             anchors.verticalCenter: parent.verticalCenter
                             text: Fmt.count(suggestion.modelData.trackCount, "track")
                             color: theme.palette.textTertiary

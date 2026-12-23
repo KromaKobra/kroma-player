@@ -52,7 +52,6 @@ Item {
                      : "Nothing queued")
 
         C.SegmentedButton {
-            anchors.verticalCenter: parent.verticalCenter
             id: toggle
             model: ["Queue", "History"]
             value: model[0]
@@ -62,7 +61,6 @@ Item {
         C.Button {
             id: clearButton
             objectName: "clearQueue"
-            anchors.verticalCenter: parent.verticalCenter
             text: root.compact ? "" : "Clear"
             iconName: "trash"
             Accessible.role: Accessible.Button

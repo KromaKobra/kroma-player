@@ -152,8 +152,8 @@ Item {
 
         Column {
             id: form
-            x: theme.metrics.spacingHuge
-            width: flick.width - 2 * theme.metrics.spacingHuge
+            x: header.sideMargin
+            width: flick.width - 2 * x
             spacing: theme.metrics.spacing
 
             // ------------------------------------------- identity card
@@ -247,10 +247,11 @@ Item {
                 height: lookupRow.implicitHeight
                 visible: artistVM.canIdentify || artistVM.canRefresh
 
-                Row {
+                Flow {
                     id: lookupRow
                     anchors.left: parent.left
-                    anchors.leftMargin: 116     // EditFieldRow.labelWidth
+                    anchors.leftMargin: nameRow.labelWidth
+                    anchors.right: parent.right
                     spacing: theme.metrics.spacingSmall
 
                     C.Button {
@@ -287,7 +288,7 @@ Item {
                 Column {
                     id: splitBody
                     anchors.left: parent.left
-                    anchors.leftMargin: 116
+                    anchors.leftMargin: nameRow.labelWidth
                     anchors.right: parent.right
                     spacing: theme.metrics.spacingSmall
 
@@ -311,7 +312,8 @@ Item {
                         placeholderText: "Separate the artists with commas"
                     }
 
-                    Row {
+                    Flow {
+                        width: parent.width
                         spacing: theme.metrics.spacingSmall
 
                         C.Button {

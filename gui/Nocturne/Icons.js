@@ -6,9 +6,6 @@ var glyphs = {
     // Sidebar geometry from assets/gui-concept/scripts/icons.js. Separate
     // names preserve the established icon family elsewhere in the player.
     "nav-home": '<path d="M4 10.4 12 4l8 6.4V19a1.5 1.5 0 0 1-1.5 1.5H15v-5.25a1 1 0 0 0-1-1h-4a1 1 0 0 0-1 1V20.5H5.5A1.5 1.5 0 0 1 4 19Z"/>',
-    // The browsing tab behind another one: the same house, solid, since Home
-    // itself can be next to it.
-    "main-tab": '<path d="M4 10.4 12 4l8 6.4V19a1.5 1.5 0 0 1-1.5 1.5H15v-5.25a1 1 0 0 0-1-1h-4a1 1 0 0 0-1 1V20.5H5.5A1.5 1.5 0 0 1 4 19Z" fill="currentColor"/>',
     "nav-statistics": '<path d="M4 20.2h16"/><path d="M6.6 16.4v-4.6M12 16.4V4M17.4 16.4V8.2"/>',
     "nav-song": '<path d="M9 18.2V6.4l10-2.2v11.6"/><circle cx="6.6" cy="18.2" r="2.4"/><circle cx="16.6" cy="15.8" r="2.4"/>',
     "nav-album": '<rect x="3.5" y="3.5" width="17" height="17" rx="3"/><circle cx="12" cy="12" r="4.2"/><circle cx="12" cy="12" r="0.6" fill="currentColor" stroke="none"/>',
@@ -122,6 +119,13 @@ var glyphs = {
     "sparkle":  '<path d="M12 3l1.85 5.15L19 10l-5.15 1.85L12 17l-1.85-5.15L5 10l5.15-1.85z" fill="currentColor" stroke="none"/>',
     "panel":    '<rect x="3.4" y="4.4" width="17.2" height="15.2" rx="2.2"/>'
                   + '<path d="M14.6 4.4v15.2"/>',
+    // The layouts to choose from: the same frame, divided as each one is.
+    "layout-one":        '<rect x="3.4" y="4.4" width="17.2" height="15.2" rx="2.2"/>',
+    "layout-columns-2":  '<rect x="3.4" y="4.4" width="17.2" height="15.2" rx="2.2"/><path d="M12 4.4v15.2"/>',
+    "layout-columns-3":  '<rect x="3.4" y="4.4" width="17.2" height="15.2" rx="2.2"/><path d="M9.1 4.4v15.2M14.9 4.4v15.2"/>',
+    "layout-columns-4":  '<rect x="3.4" y="4.4" width="17.2" height="15.2" rx="2.2"/><path d="M7.7 4.4v15.2M12 4.4v15.2M16.3 4.4v15.2"/>',
+    "layout-wide-stack": '<rect x="3.4" y="4.4" width="17.2" height="15.2" rx="2.2"/><path d="M14.2 4.4v15.2M14.2 12h6.4"/>',
+    "layout-grid":       '<rect x="3.4" y="4.4" width="17.2" height="15.2" rx="2.2"/><path d="M12 4.4v15.2M3.4 12h17.2"/>',
     // The opposite action to `panel`: arrows opening outward to the edges
     // of the frame it draws, which is one half taking the whole width.
     "expand":   '<path d="M10.2 12H4.2"/><path d="M7.2 9L4.2 12l3 3"/>'

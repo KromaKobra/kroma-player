@@ -270,8 +270,8 @@ QtObject {
             }
         }
 
-        return { widths: w, titleWidth: Math.max(Catalog.TITLE_MIN,
-                                                 budget - _sum(w, keys)) };
+        // Below its minimum only where nothing is left to take the difference from.
+        return { widths: w, titleWidth: Math.max(40, budget - _sum(w, keys)) };
     }
 
     function _sameWidths(a, b) {

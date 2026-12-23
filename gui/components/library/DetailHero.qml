@@ -75,13 +75,23 @@ Item {
     // beside another can leave it this narrow.
     readonly property bool crowded: compact || width < (showExport ? 730 : 620)
 
+    // What the band needs for the picture with everything but Export beside it. With less,
+    // the words and the buttons go under the picture, and the menu, the marks and the
+    // credits beside it. Export goes before that: it is also in the menu.
+    readonly property real needed: 2 * sideMargin + (compact ? 84 : 152) + gap + playButton.implicitWidth
+        + shuffleButton.implicitWidth + marks.width + 2 * theme.metrics.spacingSmall + 32
+    readonly property bool stacked: width < needed
+    readonly property bool small: compact || stacked
+    readonly property real sideMargin: compact ? theme.metrics.spacing : theme.metrics.spacingHuge
+    readonly property real gap: compact ? theme.metrics.spacing : theme.metrics.spacingLarge
+
     signal backRequested()
     signal playRequested()
     signal shuffleRequested()
     signal exportRequested()
     signal menuRequested()
 
-    height: compact ? 150 : 232
+    height: stacked ? band.height + 2 * theme.metrics.spacing : compact ? 150 : 232
     clip: true
 
     S.Part {
@@ -116,18 +126,17 @@ Item {
         onClicked: root.backRequested()
     }
 
-    Row {
-        anchors.left: parent.left
-        anchors.leftMargin: root.compact ? theme.metrics.spacing : theme.metrics.spacingHuge
-        anchors.right: parent.right
-        anchors.rightMargin: root.compact ? theme.metrics.spacing : theme.metrics.spacingHuge
-        anchors.bottom: parent.bottom
-        anchors.bottomMargin: root.compact ? theme.metrics.spacing : theme.metrics.spacingLarge
-        spacing: root.compact ? theme.metrics.spacing : theme.metrics.spacingLarge
+    Item {
+        id: band
+        x: root.stacked ? theme.metrics.spacing : root.sideMargin
+        y: root.height - height - (root.small ? theme.metrics.spacing : theme.metrics.spacingLarge)
+        width: root.width - 2 * x
+        height: root.stacked ? heroArt.height + theme.metrics.spacingSmall + words.height
+                             : Math.max(heroArt.height, words.height)
 
         CoverArt {
             id: heroArt
-            width: root.compact ? 84 : 152
+            width: root.small ? 84 : 152
             height: width
             radius: root.artRadius * width / 152
             tier: 512
@@ -137,9 +146,11 @@ Item {
         }
 
         Column {
-            anchors.bottom: parent.bottom
-            width: parent.width - heroArt.width - parent.spacing
-            spacing: root.compact ? 4 : 8
+            id: words
+            x: root.stacked ? 0 : heroArt.width + root.gap
+            y: band.height - height
+            width: band.width - x
+            spacing: root.small ? 4 : 8
 
             C.Label {
                 width: parent.width
@@ -157,159 +168,158 @@ Item {
                 text: root.title
                 elide: Text.ElideRight
                 color: theme.palette.text
-                textStyle: root.compact ? "heading" : "hero"
+                textStyle: root.small ? "heading" : "hero"
                 font.weight: Font.DemiBold
-                font.letterSpacing: root.compact ? -0.3 : -1
+                font.letterSpacing: root.small ? -0.3 : -1
             }
 
-            // Transport on the left, export and the overflow menu on the right.
-            // The wrapper exists only so those can anchor to the far edge
-            // without the Row stretching the buttons apart.
+            Row {
+                id: transportRow
+                spacing: theme.metrics.spacingSmall
+
+                C.Button {
+                    id: playButton
+                    objectName: "heroPlay"
+                    text: "Play"
+                    iconName: root.compact ? "" : "play"
+                    horizontalPadding: root.compact ? 12 : 16
+                    primary: true
+                    enabled: root.canPlay
+                    onClicked: root.playRequested()
+                }
+                C.Button {
+                    id: shuffleButton
+                    objectName: "heroShuffle"
+                    text: "Shuffle"
+                    iconName: root.compact ? "" : "shuffle"
+                    horizontalPadding: root.compact ? 12 : 16
+                    enabled: root.canShuffle
+                    onClicked: root.shuffleRequested()
+                }
+            }
+        }
+
+        // The rest of the line the buttons are on, or of the space beside the picture.
+        // The line's own height is the buttons', so that nothing here moves them.
+        readonly property real line: root.stacked ? 0 : words.y + transportRow.y
+        readonly property real lineHeight: root.stacked ? rightRow.height : transportRow.height
+
+        // The count, and the two things that can be said about it.
+        // Tighter than the row's own spacing so the marks read as
+        // belonging to the number rather than as two more controls.
+        Row {
+            id: marks
+            x: root.stacked ? rightRow.x - theme.metrics.spacingSmall - width
+                            : words.x + transportRow.width + theme.metrics.spacingSmall
+            y: band.line + Math.floor((band.lineHeight - height) / 2)
+            spacing: 6
+
+            C.Button {
+                visible: !root.crowded
+                text: Fmt.count(root.trackCount, "track")
+                      + (root.trackCount > 0
+                         ? " · " + Fmt.longDuration(root.totalDuration) : "")
+                flat: true
+                enabled: false
+            }
+
+            CompleteMark {
+                anchors.verticalCenter: parent.verticalCenter
+                complete: root.complete
+            }
+
+            IdentifiedMark {
+                anchors.verticalCenter: parent.verticalCenter
+                label: root.identifiedLabel
+                iconSource: root.identifiedIcon
+            }
+        }
+
+        // The credits, in whatever room is left between the transport and the
+        // buttons on the far edge, or under those where the picture is on top.
+        // Either way the strip gets a gap that is there anyway, which is why
+        // the band's height never moves with it.
+        ContributorChips {
+            readonly property real edge: root.compact ? theme.metrics.spacingTiny : theme.metrics.spacingLarge
+            x: root.stacked ? heroArt.width + root.gap
+                : words.x + transportRow.width + (marks.width > 0 ? theme.metrics.spacingSmall + marks.width : 0) + edge
+            y: root.stacked ? heroArt.height - height : band.line + Math.floor((band.lineHeight - height) / 2)
+            width: root.stacked ? band.width - x : rightRow.x - edge - x
+            height: implicitHeight
+
+            // A narrow window leaves a gap that is nearly nothing, and a
+            // strip showing only "+7" is worse than no strip.
+            visible: width > 40
+
+            contributors: root.contributors
+            onArtistOpened: function (id) { root.contributorClicked(id) }
+        }
+
+        Row {
+            id: rightRow
+            x: band.width - width
+            y: root.stacked ? 0 : band.line + Math.floor((band.lineHeight - height) / 2)
+            spacing: theme.metrics.spacingTiny
+
+            C.Button {
+                id: exportButton
+                anchors.verticalCenter: parent.verticalCenter
+                text: "Export"
+                iconName: "download"
+                visible: root.showExport && !root.compact && root.width >= root.needed + implicitWidth + parent.spacing
+                enabled: root.canExport
+                onClicked: root.exportRequested()
+            }
+
             Item {
-                width: parent.width
-                height: transportRow.height
+                anchors.verticalCenter: parent.verticalCenter
+                width: 32
+                height: 32
 
-                Row {
-                    id: transportRow
-                    spacing: theme.metrics.spacingSmall
-
-                    C.Button {
-                        objectName: "heroPlay"
-                        text: "Play"
-                        iconName: root.compact ? "" : "play"
-                        horizontalPadding: root.compact ? 12 : 16
-                        primary: true
-                        enabled: root.canPlay
-                        onClicked: root.playRequested()
-                    }
-                    C.Button {
-                        objectName: "heroShuffle"
-                        text: "Shuffle"
-                        iconName: root.compact ? "" : "shuffle"
-                        horizontalPadding: root.compact ? 12 : 16
-                        enabled: root.canShuffle
-                        onClicked: root.shuffleRequested()
-                    }
-
-                    // The count, and the two things that can be said about it.
-                    // Tighter than the row's own spacing so the marks read as
-                    // belonging to the number rather than as two more controls.
-                    Row {
-                        spacing: 6
-
-                        C.Button {
-                            visible: !root.crowded
-                            text: Fmt.count(root.trackCount, "track")
-                                  + (root.trackCount > 0
-                                     ? " · " + Fmt.longDuration(root.totalDuration) : "")
-                            flat: true
-                            enabled: false
-                        }
-
-                        CompleteMark {
-                            anchors.verticalCenter: parent.verticalCenter
-                            complete: root.complete
-                        }
-
-                        IdentifiedMark {
-                            anchors.verticalCenter: parent.verticalCenter
-                            label: root.identifiedLabel
-                            iconSource: root.identifiedIcon
-                        }
-                    }
+                C.IconButton {
+                    anchors.fill: parent
+                    iconName: "more"
+                    implicitWidth: 32
+                    implicitHeight: implicitWidth
+                    tip: "More"
+                    onClicked: root.menuRequested()
                 }
 
-                // The credits, in whatever room is left between the transport
-                // and the buttons on the far edge.
-                //
-                // Anchored between the two rows rather than added as a fourth
-                // child of `transportRow`: that Row sizes itself to its
-                // children, so a child whose width came from the leftover space
-                // would be contributing to the width it was measuring. Anchoring
-                // left-to-right gives the strip exactly the gap without either
-                // row knowing it is there, which is also why the band's height
-                // never moves.
-                ContributorChips {
-                    anchors.left: transportRow.right
-                    anchors.leftMargin: root.compact ? theme.metrics.spacingTiny : theme.metrics.spacingLarge
-                    anchors.right: rightRow.left
-                    anchors.rightMargin: root.compact ? theme.metrics.spacingTiny : theme.metrics.spacingLarge
-                    anchors.verticalCenter: transportRow.verticalCenter
-
-                    // A narrow window leaves a gap that is nearly nothing, and a
-                    // strip showing only "+7" is worse than no strip.
-                    visible: width > 40
-
-                    contributors: root.contributors
-                    onArtistOpened: function (id) { root.contributorClicked(id) }
-                }
-
-                Row {
-                    id: rightRow
+                // Straddles the button's corner rather than sitting
+                // beside it: the point being made is that *this button*
+                // is where the answer is, and a pip floating next to it
+                // would be a second thing to read. The bed is the page
+                // background, which is what the hero's scrim is already
+                // pushing the artwork toward, so the glyph keeps its
+                // contrast over a bright cover.
+                Rectangle {
+                    id: alertPip
+                    objectName: "menuAlertPip"
                     anchors.right: parent.right
-                    anchors.verticalCenter: transportRow.verticalCenter
-                    spacing: theme.metrics.spacingTiny
+                    anchors.top: parent.top
+                    anchors.rightMargin: -2
+                    anchors.topMargin: -2
+                    width: 16
+                    height: 16
+                    radius: width / 2
+                    color: theme.palette.canvas
+                    visible: root.menuAlert
 
-                    C.Button {
-                        anchors.verticalCenter: parent.verticalCenter
-                        text: "Export"
-                        iconName: "download"
-                        visible: root.showExport && !root.compact
-                        enabled: root.canExport
-                        onClicked: root.exportRequested()
+                    S.Icon {
+                        theme: S.ThemeScope.instance
+                        anchors.centerIn: parent
+                        name: "warning"
+                        size: 11
+                        strokeWidth: 1.0
+                        color: theme.palette.warning
                     }
 
-                    Item {
-                        anchors.verticalCenter: parent.verticalCenter
-                        width: 32
-                        height: 32
+                    HoverHandler { id: alertHover }
 
-                        C.IconButton {
-                            anchors.fill: parent
-                            iconName: "more"
-                            implicitWidth: 32
-                            implicitHeight: implicitWidth
-                            tip: "More"
-                            onClicked: root.menuRequested()
-                        }
-
-                        // Straddles the button's corner rather than sitting
-                        // beside it: the point being made is that *this button*
-                        // is where the answer is, and a pip floating next to it
-                        // would be a second thing to read. The bed is the page
-                        // background, which is what the hero's scrim is already
-                        // pushing the artwork toward, so the glyph keeps its
-                        // contrast over a bright cover.
-                        Rectangle {
-                            id: alertPip
-                            objectName: "menuAlertPip"
-                            anchors.right: parent.right
-                            anchors.top: parent.top
-                            anchors.rightMargin: -2
-                            anchors.topMargin: -2
-                            width: 16
-                            height: 16
-                            radius: width / 2
-                            color: theme.palette.canvas
-                            visible: root.menuAlert
-
-                            S.Icon {
-                                theme: S.ThemeScope.instance
-                                anchors.centerIn: parent
-                                name: "warning"
-                                size: 11
-                                strokeWidth: 1.0
-                                color: theme.palette.warning
-                            }
-
-                            HoverHandler { id: alertHover }
-
-                            S.ToolTip {
-                                text: root.menuAlertTooltip
-                                visible: alertPip.visible && alertHover.hovered
-                                        && root.menuAlertTooltip !== ""
-                            }
-                        }
+                    S.ToolTip {
+                        text: root.menuAlertTooltip
+                        visible: alertPip.visible && alertHover.hovered
+                                && root.menuAlertTooltip !== ""
                     }
                 }
             }

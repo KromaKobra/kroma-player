@@ -7,7 +7,7 @@ from PySide6.QtQml import QQmlApplicationEngine
 from PySide6.QtQuick import QQuickItem
 from PySide6.QtTest import QTest
 from test_album_search_rows import backend, _load
-from test_tab_navigation import _call
+from test_tab_navigation import _call, trail
 from conftest import gui_engine
 
 GUI = Path(__file__).resolve().parents[1] / "gui"
@@ -39,14 +39,11 @@ C.ApplicationWindow {
     id: window
     width: 940; height: 400; visible: true
     frameless: true
-    property int backCount: 0
     menuBar: PlayerMenuBar {
         objectName: "titleBar"
         leading: NavigationTools {
             objectName: "navigationTools"
             width: window.width - 186
-            canGoBack: true
-            onBackRequested: window.backCount++
         }
         trailing: C.IconButton { iconName: "panel" }
     }
@@ -68,13 +65,10 @@ C.ApplicationWindow {
 def test_controls_and_search_do_not_start_window_drag(chrome):
     window, app = chrome
     position = window.position()
-    click(window, item(window, "navigationBackButton"))
-    assert window.property("backCount") == 1
     click(window, item(window, "globalSearchField"))
     QTest.keyClick(window, Qt.Key_A)
     assert item(window, "globalSearchField").property("text") == "a"
     assert window.position() == position
-    assert not item(window, "navigationForwardButton").isEnabled()
 
 
 def test_sidebar_header_is_draggable_and_double_click_maximizes(chrome):
@@ -141,7 +135,7 @@ def test_history_restores_specific_profiles_and_library_sections(application):
     _call(window, app, "goLibrary", 2)
     _call(window, app, "openArtist", 1)
     _call(window, app, "openArtist", 2)
-    history = item(window, "contentArea").property("history")
+    history = trail(window)
     cursor = history.property("cursor")
     _call(window, app, "visitHistory", cursor - 1)
     assert artist.artistId == 1
@@ -155,15 +149,13 @@ def test_history_restores_specific_profiles_and_library_sections(application):
 
 def test_history_branches_and_stays_bounded(application):
     window, app, registry, warnings = application
-    # Each destination has its own history and inherits the browsing trail.
-    content = item(window, "contentArea")
+    history = trail(window)
+    history.setProperty("limit", 6)
     for index in [1, 4, 5, 0, 1, 4, 5, 0]:
         _call(window, app, "go", index)
-        content.property("history").setProperty("limit", 6)
-    assert len(content.property("history").property("entries").toVariant()) == 6
+    assert len(history.property("entries").toVariant()) == 6
     _call(window, app, "visitHistory", 3)
     _call(window, app, "go", 13)
-    history = content.property("history")
     assert history.property("cursor") == 4
     assert not history.property("canGoForward")
 
@@ -175,7 +167,7 @@ def test_history_does_not_replace_unsaved_entity_edits(application):
     _call(window, app, "openArtist", 2)
     _call(window, app, "editArtist", 2)
     artist.name = "Unsaved artist"
-    history = item(window, "contentArea").property("history")
+    history = trail(window)
     cursor = history.property("cursor")
     _call(window, app, "visitHistory", cursor - 2)
     dialog = window.findChild(QObject, "closeGuard")
@@ -209,7 +201,7 @@ def test_global_search_restores_text_and_search_keyboard_focus(application):
         QTest.qWait(20)
     assert window.property("viewIndex") == 2
     assert search_vm.rowCount() > 0, (search.property("text"), search_vm.kind)
-    history = item(window, "contentArea").property("history")
+    history = trail(window)
     cursor = history.property("cursor")
     _call(window, app, "go", 4)
     item(window, "navigationTools").searchAccepted.emit("seven")
@@ -236,14 +228,14 @@ def test_history_restores_track_editors_and_albums(application):
     window, app, registry, warnings = application
     _call(window, app, "editTrack", 1)
     _call(window, app, "editTrack", 2)
-    history = item(window, "contentArea").property("history")
+    history = trail(window)
     track_cursor = history.property("cursor")
     _call(window, app, "visitHistory", track_cursor - 1)
     assert registry.get_service("track_edit_view_model").trackId == 1
     _call(window, app, "visitHistory", track_cursor)
     _call(window, app, "openAlbum", 1)
     _call(window, app, "openAlbum", 2)
-    history = item(window, "contentArea").property("history")
+    history = trail(window)
     _call(window, app, "visitHistory", history.property("cursor") - 1)
     assert registry.get_service("album_edit_view_model").albumId == 1
     assert registry.get_service("album_tracks_view_model").albumId == 1
@@ -255,7 +247,7 @@ def test_removed_history_item_keeps_current_route_and_profile(application):
     window, app, registry, warnings = application
     _call(window, app, "openArtist", 2)
     _call(window, app, "openArtist", 1)
-    history = item(window, "contentArea").property("history")
+    history = trail(window)
     cursor = history.property("cursor")
     session = registry.get_service("db_session")
     removed = session.get(Artist, 2)
@@ -265,18 +257,3 @@ def test_removed_history_item_keeps_current_route_and_profile(application):
     assert history.property("cursor") == cursor - 1
     assert window.property("viewIndex") == 9
     assert registry.get_service("artist_edit_view_model").artistId == 1
-
-
-def test_history_popup_supports_keyboard_destination_selection(application):
-    window, app, registry, warnings = application
-    _call(window, app, "go", 4)
-    _call(window, app, "go", 5)
-    click(window, item(window, "navigationHistoryButton"))
-    popup = window.findChild(QObject, "navigationHistoryPopup")
-    assert popup.property("visible")
-    QTest.keyClick(window, Qt.Key_Down)
-    QTest.keyClick(window, Qt.Key_Return)
-    app.processEvents()
-    assert window.property("viewIndex") == 4
-    assert not popup.property("visible")
-    assert not warnings, [w.toString() for w in warnings]

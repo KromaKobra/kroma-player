@@ -1,10 +1,7 @@
-"""Opt-in: what the dock's music panels cost. Run explicitly, once per process.
+"""Opt-in: what the pages about what is playing cost on panels. Run explicitly, once per process.
 
     CAPTURE=out.json QT_QUICK_BACKEND=software \\
         python -m pytest -q tests/nocturne_panels.py
-
-Without the variable, or on a revision that has no panels, it measures launch,
-playback and track changes in the familiar arrangement only.
 """
 import json
 import os
@@ -21,7 +18,7 @@ from app.gui.nocturne import gui_root
 from app.main import _build_engine, _register_qml_types
 from nocturne_capture import prepare, rss
 
-PANELS = ["queue", "lyrics", "artwork"]
+PAGES = {"queue": 1, "lyrics": 0, "artwork": 19}
 
 
 def test_panels(qt_app, db, isolated_library_root):
@@ -86,34 +83,28 @@ def test_panels(qt_app, db, isolated_library_root):
 
     sample("familiar")
     dock = window.findChild(QQuickItem, "nocturneDock")
-    if dock and any(i.property("panelId") == "queue" for i in window.findChildren(QQuickItem)):
-        def lay(*groups):
-            shown = [name for tabs in groups for name in tabs]
-            assert dock.restoreLayout(json.dumps(dict(
-                version=1, windows=[],
-                closed=[n for n in ("details", *PANELS) if n not in shown],
-                main={"row": [dict(tabs=tabs, current=tabs[0], size=1 / len(groups))
-                              for tabs in groups]})))
 
-        lay(["songs"])
-        sample("closed")
-        lay(["songs"], ["queue"], ["lyrics"], ["artwork"])
-        sample("visible")
-        # Behind Songs, not Details, which would do work of its own in front.
-        lay(["songs", *PANELS])
-        sample("hidden")
-        lay(["songs"])
-        sample("closedAgain")
-        memory = []
-        for _ in range(10):
-            for name in PANELS:
-                dock.openPanel(name)
-                QTest.qWait(15)
-            for name in PANELS:
-                dock.closePanel(name)
-            QTest.qWait(15)
-            memory.append([rss(), objects()])
-        results["cycles"] = memory
+    def open_():
+        made = [dock.add({"view": view}) for view in PAGES.values()]
+        assert all(made)
+        return made
+
+    def close(made):
+        for panel in made:
+            dock.dismiss(panel, False)
+
+    made = open_()
+    sample("visible")
+    close(made)
+    sample("closedAgain")
+    memory = []
+    for _ in range(int(os.environ.get("CYCLES", 10))):
+        made = open_()
+        QTest.qWait(15)
+        close(made)
+        QTest.qWait(15)
+        memory.append([rss(), objects()])
+    results["cycles"] = memory
     Path(os.environ["CAPTURE"]).write_text(json.dumps(results, indent=1) + "\n")
     window.close()
     import shiboken6

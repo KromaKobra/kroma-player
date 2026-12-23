@@ -7,7 +7,6 @@ not a row, so nothing but these tests keeps the two together.
 """
 from __future__ import annotations
 
-import json
 import random
 
 import pytest
@@ -20,7 +19,7 @@ from app.models.track import Album, Artist, Track
 from nocturne_shell import active, wait
 from test_album_search_rows import backend  # noqa: F401 (fixture)
 from test_player_bar import _below, _click, _run, _shown
-from test_quilt_music_panels import Shell, row as layout
+from test_quilt_music_panels import Shell
 from test_quilt_shell import compiled  # noqa: F401 (fixture)
 from test_tab_navigation import _call, app  # noqa: F401 (fixture)
 
@@ -954,10 +953,10 @@ def test_the_headings_fit_a_narrow_panel(backend, compiled):  # noqa: F811
     session = backend.get_service("db_session")
     session.get(Album, queue.album).name = "Discovery (Deluxe Anniversary Edition) [Remastered]"
     session.commit()
-    assert shell.dock.restoreLayout(json.dumps(layout(["home"], ["queue"])))
+    shell.lay("home", "details", "songs", "queue")
     queue.play(added=3)
     panel = shell.panel("queue")
-    assert panel.width() < 480
+    assert panel.width() < 320
 
     queue.check()
     assert set(queue.headings()) == {UP_NEXT, REST}

@@ -89,7 +89,7 @@ def test_narrow_header_stacks_actions_without_overlap(header):
     actions = item.findChild(QQuickItem, "songsActions")
     summary = item.findChild(QQuickItem, "songsSummary")
     assert not item.property("stacked")
-    window.setWidth(360)
+    window.setWidth(300)
     app.processEvents()
     assert item.property("stacked")
     assert actions.y() > summary.mapToItem(item, 0, summary.height()).y()
