@@ -243,6 +243,7 @@ Detail: [data-access](03-components/data-access.md),
     .data/
         tracks.db                 the library
         covers.db                 the thumbnail cache
+        loudness.db               how loud each song is, for the seek bar
         session.json              queue, history, window
         settings.json             preferences, the app's and Nocturne's
         vault.json                this library's identity and layout version

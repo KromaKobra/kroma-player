@@ -6,6 +6,6 @@ S.PartStyle {
 
     radius: 999
     rest { fill: look.palette.accent; fill2: look.palette.accent2 }
-    flat { fill: look.alpha(look.palette.text, 0.62); fill2: look.alpha(look.palette.text, 0.62) }
+    flat { fill: look.alpha(look.palette.text, 0.85); fill2: look.alpha(look.palette.text, 0.85) }
     hovered { fill: look.palette.accent; fill2: look.palette.accent }
 }

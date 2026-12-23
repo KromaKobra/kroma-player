@@ -51,7 +51,8 @@ def glyph_names():
 
 def test_the_theme_holds_no_colours_of_its_own():
     """Colours are defined in the palettes and the presets, and nowhere else."""
-    allowed = {THEME / name for name in ("NocturneDark.qml", "NocturneLight.qml", "NocturneColors.qml", "Accents.qml")}
+    allowed = {THEME / name for name in (
+        "NocturneDark.qml", "NocturneLight.qml", "NocturneCover.qml", "NocturneColors.qml", "Accents.qml")}
     assert all(path.is_file() for path in allowed)
     for path, text in sources(".qml", ".js", ".mjs"):
         source = code(text)

@@ -23,7 +23,7 @@ C.ApplicationWindow {
     S.ThemeScope.spec: Appearance.shell
 
     width: settingsVM.sessionValue("window.width", 1280)
-    height: settingsVM.sessionValue("window.height", 780)
+    height: settingsVM.sessionValue("window.height", 800)
     property bool resetLayout: Qt.application.arguments.includes("--reset-layout")
     // Added panels can ask for more than the screen has. They are squeezed
     // then, which beats a window whose far side cannot be reached.
@@ -36,13 +36,19 @@ C.ApplicationWindow {
     Binding {
         target: artworkPaletteVM
         property: "coverHash"
-        value: Appearance.followArtwork ? playerVM.current_track_cover_hash : ""
+        value: Appearance.followArtwork || Appearance.playerCoverColours ? playerVM.current_track_cover_hash : ""
     }
 
     Binding {
         target: Appearance
         property: "artworkPalette"
         value: artworkPaletteVM.palette
+    }
+
+    Binding {
+        target: Appearance
+        property: "artworkPanel"
+        value: artworkPaletteVM.panel
     }
 
     // ------------------------------------------------------------------ state

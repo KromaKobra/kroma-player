@@ -55,6 +55,7 @@ S.Colors {
     property color rimTop               // The rim around them
     property color rimBottom
     property color keyShadow            // Under every raised button. Never the accent
+    property color handleRing: primary   // Around the dot on the seek bar
     readonly property color keyInset: Qt.rgba(0, 0, 0, 0.4) // Inside one that is pressed
     readonly property color playTop: Qt.tint(primary, Qt.rgba(1, 1, 1, 0.09)) // The play button
     readonly property color playBottom: Qt.tint(primary, Qt.rgba(0, 0, 0, 0.05))

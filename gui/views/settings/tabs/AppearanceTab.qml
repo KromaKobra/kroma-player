@@ -94,6 +94,51 @@ SettingsPane {
     }
     SettingsGroup {
         width: parent.width
+        label: "Player"
+        ChoiceSetting {
+            objectName: "playerLayoutSetting"
+            width: parent.width
+            label: "Layout"
+            info: "How far the seek bar curves over the buttons. Compact puts everything in one low row."
+            keywords: "player panel bar seek arc curve straight compact small size"
+            segmented: true
+            controlWidth: 320
+            options: Appearance.playerLayoutLabels
+            currentIndex: Appearance.playerLayoutKeys.indexOf(Appearance.playerLayout)
+            onSelected: index => Appearance.playerLayout = Appearance.playerLayoutKeys[index]
+        }
+        ChoiceSetting {
+            objectName: "playerSeekBarSetting"
+            width: parent.width
+            label: "Seek bar"
+            info: "How the song is drawn. Bars show how loud it is along its length."
+            keywords: "player panel progress line wave straight waveform loudness volume"
+            segmented: true
+            options: Appearance.playerSeekBarLabels
+            currentIndex: Appearance.playerSeekBarKeys.indexOf(Appearance.playerSeekBar)
+            onSelected: index => Appearance.playerSeekBar = Appearance.playerSeekBarKeys[index]
+        }
+        C.Label {
+            objectName: "barsNeedFfmpeg"
+            width: parent.width
+            bottomPadding: theme.metrics.spacingSmall
+            visible: Appearance.playerSeekBar === "bars" && !loudnessVM.available
+            text: "Bars need ffmpeg, which is not installed. The straight line is shown instead."
+            wrapMode: Text.WordWrap
+            textStyle: "warningNote"
+        }
+        ToggleSwitch {
+            objectName: "playerCoverColoursSetting"
+            width: parent.width
+            label: "Cover colours"
+            info: "Fill the player with the colours of the playing track's cover."
+            keywords: "player panel artwork album art background tint color"
+            checked: Appearance.playerCoverColours
+            onToggled: value => Appearance.playerCoverColours = value
+        }
+    }
+    SettingsGroup {
+        width: parent.width
         label: "Motion"
         ToggleSwitch {
             width: parent.width

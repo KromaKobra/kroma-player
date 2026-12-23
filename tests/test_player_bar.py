@@ -8,17 +8,21 @@ keyboard away from the page.
 from __future__ import annotations
 
 import pytest
-from PySide6.QtCore import QCoreApplication, QEvent, QPointF, QRectF, Qt
+from PySide6.QtCore import QCoreApplication, QEvent, QPoint, QPointF, QRectF, Qt, QThreadPool
 from PySide6.QtGui import QKeyEvent
 from PySide6.QtQml import QQmlEngine, QQmlExpression
 from PySide6.QtQuick import QQuickItem
 from PySide6.QtTest import QTest
+from shiboken6 import isValid
 
 from app.models.track import Album, Artist
 from app.services.lyrics_service import SOURCE_MANUAL
+from app.viewmodels import loudness_view_model
+from conftest import GUI
 from nocturne_shell import active
 from test_album_search_rows import backend  # noqa: F401 (fixture)
-from test_tab_navigation import _call, _ids, _settle, app  # noqa: F401 (fixture)
+from test_artwork_palette import COVERS
+from test_tab_navigation import COVER, _call, _ids, _settle, app  # noqa: F401 (fixture)
 
 QUEUE, SEARCH, LYRICS, TRACK_EDITOR = 1, 2, 0, 7
 
@@ -54,8 +58,7 @@ class Bar:
         self.queue = registry.get_service("queue_view_model")
         self.shuffle = _shown(window, "shuffleButton")
         self.repeat = _shown(window, "repeatButton")
-        self.next = next(i for i in self.shuffle.parentItem().childItems()
-                         if i.property("tip") == "Next")
+        self.next = _shown(window, "nextButton")
 
     def says(self, button):
         """What a screen reader is told, whether it is lit, and whether it has its dot."""
@@ -78,6 +81,76 @@ def bar(app):  # noqa: F811
     _settle(qt_app, 0.1)
     yield made
     assert not [w.toString() for w in warnings]
+
+
+@pytest.fixture
+def appearance(bar):
+    made = _run(bar.shuffle, "Appearance")
+    before = {name: made.property(name) for name in ("reducedMotion", "themeMode", "accent", "playerLayout", "playerSeekBar",
+                                                   "followArtwork", "playerCoverColours")}
+    yield made
+    for name, value in before.items():
+        made.setProperty(name, value)
+
+
+LAYOUTS = ("none", "half", "full", "compact")
+
+
+@pytest.fixture(params=LAYOUTS)
+def layout(request, bar, appearance):
+    """The bar in each layout, with nothing still moving."""
+    _choose(bar, appearance, request.param)
+    return request.param
+
+
+def _choose(bar, appearance, layout):
+    appearance.setProperty("playerLayout", layout)
+    _settle(bar.qt_app, 0.3)
+
+
+def _rect(item):
+    return QRectF(item.mapToScene(QPointF()), item.size())
+
+
+def _panel(bar):
+    return _shown(bar.window, "playerPanel")
+
+
+# Everything in the panel that takes the pointer or says something, but for the seek bar.
+CONTROLS = ("shuffleButton", "previousButton", "playButton", "nextButton", "repeatButton", "favoriteButton",
+            "backingButton", "muteButton", "volumeSlider", "playerCover", "playerText", "elapsedTime", "songLength")
+
+
+def _controls(bar):
+    return {name: _rect(_shown(bar.window, name)) for name in CONTROLS}
+
+
+def _assert_clear(panel, places):
+    for name, place in places.items():
+        assert panel.contains(place), name
+        for other, at in places.items():
+            assert name == other or not place.intersects(at), (name, other)
+
+
+def _another_player(bar, width):
+    """As a window that panels were taken out into can have."""
+    folder = (GUI / "components/playback").as_uri()
+    return _run(_panel(bar), f'Qt.createQmlObject("import \\"{folder}\\"; PlayerBar {{ width: {width} }}", parent)')
+
+
+def _close(bar, player):
+    player.deleteLater()
+    bar.qt_app.sendPostedEvents(None, QEvent.DeferredDelete)
+    bar.qt_app.processEvents()
+    assert not isValid(player)
+
+
+def _on_line(bar, part, off=0):
+    """The point in the window at a part of the seek bar, *off* pixels out of the line."""
+    seek = _shown(bar.window, "seekBar")
+    x, y = (_run(seek, f"line.at({part} * line.length).{axis} + line.at({part} * line.length).n{axis} * {off}")
+            for axis in "xy")
+    return seek.mapToScene(QPointF(x, y + seek.property("lineY"))).toPoint()
 
 
 # ------------------------------------------------------------ the two buttons
@@ -192,21 +265,51 @@ def test_both_work_with_nothing_playing(bar):
     assert bar.player.shuffle and bar.player.repeatMode == "all"
 
 
-def test_the_buttons_keep_clear_of_each_other_in_the_smallest_window(bar):
+def test_the_buttons_keep_clear_of_each_other_in_the_smallest_window(bar, layout):
     bar.window.resize(bar.window.minimumWidth(), bar.window.minimumHeight())
     _settle(bar.qt_app, 0.2)
 
-    def rect(item):
-        return QRectF(item.mapToScene(QPointF()), item.size())
+    places = _controls(bar)
+    order = {"compact": ["previousButton", "playButton", "nextButton", "shuffleButton", "repeatButton"]}.get(
+        layout, ["shuffleButton", "previousButton", "playButton", "nextButton", "repeatButton"])
+    row = [places[name] for name in order]
+    assert all(a.right() <= b.left() for a, b in zip(row, row[1:]))
+    _assert_clear(_rect(_panel(bar)), places)
 
-    row = [i for i in bar.shuffle.parentItem().childItems() if i.width()]
-    assert [i.property("tip") for i in row] == [
-        "Shuffle is off", "Previous", "Play", "Next", "Repeat is off"]
-    places = [rect(i) for i in row]
-    assert all(a.right() <= b.left() for a, b in zip(places, places[1:]))
-    # Inside the column that holds the seek bar, so clear of the title and volume.
-    column = rect(bar.shuffle.parentItem().parentItem())
-    assert column.left() <= places[0].left() and places[-1].right() <= column.right()
+
+def test_a_player_in_a_narrow_window(bar, layout, panel_colours, appearance):
+    player = _another_player(bar, 320)
+    before = 0
+    for width in (320, 440, 600, 800, 960):
+        player.setWidth(width)
+        _settle(bar.qt_app, 0.05)
+        shown = {name: player.findChild(QQuickItem, name) for name in CONTROLS}
+        shown = {name: _rect(item) for name, item in shown.items() if item.isVisible()}
+        _assert_clear(_rect(player), shown)
+        assert len(shown) >= before and {"playerCover", "previousButton", "playButton", "nextButton"} <= set(shown)
+        before = len(shown)
+    assert set(shown) == set(CONTROLS)
+    _close(bar, player)
+
+
+def test_no_words_lie_on_the_cover(bar, layout, panel_colours, appearance):
+    """It may be white. In a narrow window with an arc there is no place without any, so it is a picture there."""
+    player = _another_player(bar, 320)
+    _colour_the_panel(bar, appearance, panel_colours)
+    words = [player.findChild(QQuickItem, name) for name in ("playerText", "elapsedTime", "songLength")]
+    backdrop, cover = (player.findChild(QQuickItem, name) for name in ("playerBackdrop", "playerCover"))
+    for width in (320, 440, 600, 800, 938, 940, 1280):
+        player.setWidth(width)
+        _settle(bar.qt_app, 0.05)
+        spills = backdrop.property("hash") == COVER
+        assert spills == (layout == "compact" or width >= 940) and spills != cover.isVisible()
+        assert _run(backdrop, "mid").name() == panel_colours.panel["mid"].lower(), "the colours are there either way"
+        for item in words:
+            # It has faded to a quarter by here: see PlayerBackdrop.qml.
+            assert not item.isVisible() or not spills or item.x() >= player.height() * 1.08, (width, item.objectName())
+        button = _rect(player.findChild(QQuickItem, "coverButton"))
+        assert 30 <= button.width() <= 120 and button.contains(QPointF(20, 52 if player.height() > 60 else 27) + _rect(player).topLeft())
+    _close(bar, player)
 
 
 # ------------------------------------------------------------ the play button
@@ -224,15 +327,6 @@ def _progress(play):
 @pytest.fixture
 def play(bar):
     return _shown(bar.window, "playButton")
-
-
-@pytest.fixture
-def appearance(bar):
-    made = _run(bar.shuffle, "Appearance")
-    before = {name: made.property(name) for name in ("reducedMotion", "themeMode", "accent")}
-    yield made
-    for name, value in before.items():
-        made.setProperty(name, value)
 
 
 def test_play_changes_shape_with_playback(bar, play):
@@ -314,7 +408,450 @@ def test_a_press_at_the_very_edge_of_a_button_counts(bar, play):
     assert clicked and _run(play, "background.scale") == 1
 
 
+# --------------------------------------------------------------- the layouts
+
+
+def test_the_layout_setting(bar, appearance):
+    """Chosen in settings, and there at once, with the page above given the room that is left."""
+    assert appearance.property("playerLayout") == "half"
+    panel, seek = _panel(bar), _shown(bar.window, "seekBar")
+    assert (panel.height(), seek.property("rise")) == (104, 21)
+
+    appearance.setProperty("playerLayout", "compact")
+    bar.qt_app.processEvents()
+    assert (panel.height(), seek.property("rise")) == (54, 0), "in one step, so pages are laid out once"
+    assert _rect(panel).bottom() == bar.window.height()
+
+    appearance.setProperty("playerLayout", "full")
+    bar.qt_app.processEvents()
+    assert (panel.height(), seek.property("rise")) == (104, 42)
+
+    appearance.setProperty("playerLayout", "none")
+    seen = []
+    for _ in range(20):
+        _settle(bar.qt_app, 0.02)
+        seen.append(seek.property("rise"))
+        assert panel.height() == 104
+    assert any(0 < rise < 42 for rise in seen), "the arc itself moves"
+    assert seen[-1] == 0
+
+
+def test_the_arc_jumps_with_reduced_motion(bar, appearance):
+    appearance.setProperty("reducedMotion", True)
+    appearance.setProperty("playerLayout", "full")
+    bar.qt_app.processEvents()
+    assert _shown(bar.window, "seekBar").property("rise") == 42
+
+
+def test_clicking_the_line_seeks_there(bar, layout):
+    asked = []
+    bar.player.seeked.connect(asked.append)
+    length = bar.player.duration
+    assert length > 0
+    for part in (0.1, 0.5, 0.9):
+        for off in (0, -6, 12):
+            QTest.mouseClick(bar.window, Qt.LeftButton, Qt.NoModifier, _on_line(bar, part, off))
+            assert asked.pop() == pytest.approx(part * length, abs=0.01 * length), (part, off)
+    assert not asked
+    # The middle of the line is the middle of the window, wherever the ends are.
+    middle = _on_line(bar, 0.5)
+    if layout != "compact":
+        assert middle.x() == pytest.approx(bar.window.width() / 2, abs=1)
+        assert middle.y() - _rect(_panel(bar)).top() == pytest.approx(25, abs=1)
+
+
+def test_dragging_shows_the_time_and_seeks_once(bar, layout):
+    asked = []
+    bar.player.seeked.connect(asked.append)
+    before = bar.player.position
+    elapsed = _shown(bar.window, "elapsedTime")
+    QTest.mousePress(bar.window, Qt.LeftButton, Qt.NoModifier, _on_line(bar, 0.2))
+    for part in (0.3, 0.45, 0.6):
+        QTest.mouseMove(bar.window, _on_line(bar, part, 3))
+        bar.qt_app.processEvents()
+    minutes, seconds = elapsed.property("text").split(":")
+    assert int(minutes) * 60 + int(seconds) == pytest.approx(0.6 * bar.player.duration, abs=2)
+    assert not asked and bar.player.position == before
+    QTest.mouseRelease(bar.window, Qt.LeftButton, Qt.NoModifier, _on_line(bar, 0.6, 3))
+    assert asked == [pytest.approx(0.6 * bar.player.duration, abs=0.01 * bar.player.duration)]
+
+
+def test_a_drag_far_above_the_line_stays_under_the_pointer(bar, appearance):
+    _choose(bar, appearance, "full")
+    asked = []
+    bar.player.seeked.connect(asked.append)
+    far = _on_line(bar, 0.8) - QPoint(0, 300)
+    QTest.mousePress(bar.window, Qt.LeftButton, Qt.NoModifier, _on_line(bar, 0.5))
+    QTest.mouseMove(bar.window, far)
+    QTest.mouseRelease(bar.window, Qt.LeftButton, Qt.NoModifier, far)
+    assert asked == [pytest.approx(0.8 * bar.player.duration, abs=0.02 * bar.player.duration)]
+
+
+def test_saving_the_song_during_a_drag_does_not_drop_it(bar):
+    """As lyrics that arrive or an edit do: it is still the same song."""
+    asked = []
+    bar.player.seeked.connect(asked.append)
+    QTest.mousePress(bar.window, Qt.LeftButton, Qt.NoModifier, _on_line(bar, 0.4))
+    QTest.mouseMove(bar.window, _on_line(bar, 0.6))
+    bar.player.event_bus.emit("track.updated", bar.player._current_track)
+    bar.qt_app.processEvents()
+    QTest.mouseRelease(bar.window, Qt.LeftButton, Qt.NoModifier, _on_line(bar, 0.6))
+    assert asked == [pytest.approx(0.6 * bar.player.duration, abs=0.01 * bar.player.duration)]
+
+
+def test_the_space_under_the_arc_does_not_seek(bar, appearance):
+    asked = []
+    bar.player.seeked.connect(asked.append)
+    for layout in ("half", "full"):
+        _choose(bar, appearance, layout)
+        seek, shuffle = _rect(_shown(bar.window, "seekBar")), _rect(bar.shuffle)
+        between = QPointF((seek.left() + shuffle.left()) / 2 + 40, shuffle.bottom()).toPoint()
+        QTest.mouseClick(bar.window, Qt.LeftButton, Qt.NoModifier, between)
+        QTest.mouseClick(bar.window, Qt.LeftButton, Qt.NoModifier, _on_line(bar, 0.25, -14))
+    assert not asked
+
+
+def test_a_song_that_ends_during_a_drag_is_not_seeked(bar, layout):
+    """Letting go after it used to seek in the next song, which nobody had asked for."""
+    asked = []
+    song = bar.player.current_track_id
+    QTest.mousePress(bar.window, Qt.LeftButton, Qt.NoModifier, _on_line(bar, 0.4))
+    QTest.mouseMove(bar.window, _on_line(bar, 0.8))
+    bar.player._on_track_finished()
+    bar.qt_app.processEvents()
+    assert bar.player.current_track_id != song
+    bar.player.seeked.connect(asked.append)
+    QTest.mouseMove(bar.window, _on_line(bar, 0.9))
+    QTest.mouseRelease(bar.window, Qt.LeftButton, Qt.NoModifier, _on_line(bar, 0.9))
+    bar.qt_app.processEvents()
+    assert not asked
+    assert _shown(bar.window, "elapsedTime").property("text") == "0:00"
+
+
+def test_nothing_playing(bar, layout):
+    bar.player.stop_player()
+    bar.queue.clearAll()
+    _settle(bar.qt_app, 0.1)
+    asked = []
+    bar.player.seeked.connect(asked.append)
+    seek = _shown(bar.window, "seekBar")
+    assert not seek.findChild(QQuickItem, "seekHandle").isVisible()
+    QTest.mouseClick(bar.window, Qt.LeftButton, Qt.NoModifier, _on_line(bar, 0.5))
+    assert not asked
+
+
+# --------------------------------------------------------------- the wave
+
+
+@pytest.fixture
+def seek(bar):
+    return _shown(bar.window, "seekBar")
+
+
+def test_the_seek_bar_setting(bar, appearance, seek):
+    assert appearance.property("playerSeekBar") == seek.property("look") == "straight"
+    appearance.setProperty("playerSeekBar", "wave")
+    assert seek.property("look") == "wave"
+
+
+def test_the_wave_rests(bar, appearance, seek):
+    """Nothing is redrawn for a wave nobody sees moving."""
+    def moving():
+        bar.qt_app.processEvents()
+        before = seek.property("slide")
+        _settle(bar.qt_app, 0.15)
+        assert (seek.property("slide") != before) == seek.property("moving")
+        return seek.property("moving")
+
+    _playback(bar, True)
+    assert not moving(), "another seek bar"
+    appearance.setProperty("playerSeekBar", "wave")
+    assert moving()
+    appearance.setProperty("reducedMotion", True)
+    assert not moving() and seek.property("strength") == 1, "a wave that stands still"
+    appearance.setProperty("reducedMotion", False)
+    bar.window.showMinimized()
+    assert not moving()
+    bar.window.hide()
+    assert not moving()
+    bar.window.show()
+    assert active(bar.window) and moving()
+    _playback(bar, False)
+    assert not moving()
+
+
+def test_the_wave_settles_when_the_song_stops(bar, appearance, seek):
+    appearance.setProperty("playerSeekBar", "wave")
+    assert seek.property("strength") == 0
+    for playing in (True, False):
+        _playback(bar, playing)
+        seen = []
+        for _ in range(25):
+            _settle(bar.qt_app, 0.02)
+            seen.append(seek.property("strength"))
+        assert any(0 < value < 1 for value in seen) and seen[-1] == playing
+
+
+@pytest.mark.parametrize("arc", ["none", "full"])
+def test_the_wave_is_drawn_where_it_should_be(bar, appearance, seek, arc):
+    """Its middle is one drawing that slides, and its ends are drawn anew. They have to meet."""
+    _choose(bar, appearance, arc)
+    appearance.setProperty("playerSeekBar", "wave")
+    appearance.setProperty("reducedMotion", True)
+    _playback(bar, True)
+    seek.setProperty("dragFraction", 0.7)
+    seek.setProperty("dragging", True)
+    try:
+        for slide in (0, 6, 20):
+            seek.setProperty("slide", slide)
+            _settle(bar.qt_app, 0.05)
+            picture = bar.window.grabWindow()
+            spots = _run(seek, """Array.from({length: 60}, (_, i) => {
+                const s = 3 + i / 60 * (reached - 14), p = line.at(s), out = outAt(s)
+                const at = mapToItem(null, p.x + p.nx * out, lineY + p.y + p.ny * out)
+                return [at.x, at.y] })""")
+            spots = spots.toVariant() if hasattr(spots, "toVariant") else spots
+            scale = picture.devicePixelRatio()
+            for x, y in spots:
+                color = picture.pixelColor(int(x * scale), int(y * scale))
+                assert color.blue() > 200, (slide, x, y, color.name())
+    finally:
+        seek.setProperty("dragging", False)
+
+
+# --------------------------------------------------------------- the bars
+
+
+@pytest.fixture
+def loudness(bar, appearance, monkeypatch):
+    """The songs' loudness: a quiet start, and loud from there on."""
+    made = bar.registry.get_service("loudness_view_model")
+    monkeypatch.setattr(loudness_view_model, "measure", lambda path, cancelled: bytes([25] * 100 + [255] * 300))
+    monkeypatch.setattr(made._store, "get", lambda *_: None)
+    monkeypatch.setattr(made._store, "put", lambda *_: None)
+    yield made
+    appearance.setProperty("playerSeekBar", "straight")
+    bar.qt_app.processEvents()
+    made._pool.waitForDone()
+    bar.qt_app.processEvents()
+
+
+def _measured(bar, loudness):
+    loudness._pool.waitForDone()
+    bar.qt_app.processEvents()
+
+
+def test_bars_are_asked_for_and_there_when_the_song_is_measured(bar, appearance, seek, loudness):
+    assert not loudness.wanted and not seek.property("barred")
+    appearance.setProperty("playerSeekBar", "bars")
+    bar.qt_app.processEvents()
+    assert loudness.wanted and seek.property("look") == "bars"
+    _measured(bar, loudness)
+    assert seek.property("barred")
+    seen = []
+    for _ in range(25):
+        _settle(bar.qt_app, 0.02)
+        seen.append(seek.property("growth"))
+    assert any(0 < value < 1 for value in seen) and seen[-1] == 1, "they grow out of the line"
+
+    bar.player.next()
+    bar.qt_app.processEvents()
+    if not loudness.levels:
+        assert not seek.property("barred"), "a plain line until the next song is measured"
+    _measured(bar, loudness)
+    assert seek.property("barred")
+    appearance.setProperty("playerSeekBar", "wave")
+    bar.qt_app.processEvents()
+    assert not loudness.wanted and not seek.property("barred")
+
+
+def test_a_second_player_that_closes_does_not_switch_the_bars_off(bar, appearance, seek, loudness):
+    """As a window with a player of its own does."""
+    appearance.setProperty("playerSeekBar", "bars")
+    other = _another_player(bar, 960)
+    _measured(bar, loudness)
+    assert loudness.wanted and other.findChild(QQuickItem, "seekBar").property("barred")
+    _close(bar, other)
+    assert loudness.wanted and seek.property("barred")
+
+
+def test_a_song_that_cannot_be_measured_has_a_plain_line(bar, appearance, seek, loudness, monkeypatch):
+    monkeypatch.setattr(loudness_view_model, "measure", lambda path, cancelled: b"")
+    appearance.setProperty("playerSeekBar", "bars")
+    bar.qt_app.processEvents()
+    _measured(bar, loudness)
+    assert not seek.property("barred") and appearance.property("playerSeekBar") == "bars"
+    assert seek.findChild(QQuickItem, "seekHandle").isVisible()
+
+
+def test_installing_ffmpeg_and_looking_again_brings_the_bars(bar, appearance, seek, loudness, monkeypatch):
+    """Settings, Dependencies has a button for it. The song does not have to change."""
+    monkeypatch.setattr(loudness_view_model, "ffmpeg_path", lambda: None)
+    monkeypatch.setattr(loudness_view_model, "measure", lambda path, cancelled: b"")
+    appearance.setProperty("playerSeekBar", "bars")
+    bar.qt_app.processEvents()
+    _measured(bar, loudness)
+    assert not loudness.available and not seek.property("barred")
+    monkeypatch.setattr(loudness_view_model, "ffmpeg_path", lambda: "/usr/bin/ffmpeg")
+    monkeypatch.setattr(loudness_view_model, "measure", lambda path, cancelled: bytes([255] * 400))
+    bar.registry.get_service("dependencies_view_model").refresh()
+    _measured(bar, loudness)
+    assert loudness.available and seek.property("barred")
+
+
+@pytest.mark.parametrize("arc", ["none", "full", "compact"])
+def test_the_bars_are_drawn_where_they_should_be(bar, appearance, seek, loudness, arc):
+    appearance.setProperty("reducedMotion", True)
+    _choose(bar, appearance, arc)
+    appearance.setProperty("playerSeekBar", "bars")
+    bar.qt_app.processEvents()
+    _measured(bar, loudness)
+    seek.setProperty("dragFraction", 0.6)
+    seek.setProperty("dragging", True)
+    try:
+        _settle(bar.qt_app, 0.1)
+        picture = bar.window.grabWindow()
+        scale = picture.devicePixelRatio()
+        at = _run(seek, """bars.map(([x1, y1, x2, y2]) => [0.1, 0.5, 0.9].map(part => {
+            const p = mapToItem(null, x1 + (x2 - x1) * part, lineY + y1 + (y2 - y1) * part); return [p.x, p.y] }))""")
+        at = at.toVariant() if hasattr(at, "toVariant") else at
+        assert len(at) > 40
+        for i, points in enumerate(at):
+            played = (i + 0.5) / len(at)
+            if abs(played - 0.6) < 0.02:
+                continue    # under the mark
+            for x, y in points:
+                color = picture.pixelColor(int(x * scale), int(y * scale))
+                assert (color.blue() > 200) == (played < 0.6), (i, len(at), color.name())
+                assert color.blue() > 40, "drawn at all"
+        mark = seek.findChild(QQuickItem, "seekMark")
+        assert mark.isVisible() and not seek.findChild(QQuickItem, "seekHandle").isVisible()
+        assert _rect(_panel(bar)).contains(mark.mapRectToScene(mark.boundingRect()))
+    finally:
+        seek.setProperty("dragging", False)
+
+
+# --------------------------------------------------------- the cover's colours
+
+
+@pytest.fixture
+def panel_colours(bar, appearance, monkeypatch):
+    """The panel's colours, once the first song has a cover: a red disc on cream. The next has none."""
+    picture = COVERS["red disc on cream"]
+    monkeypatch.setattr(bar.registry.get_service("cover_store"), "get",
+                        lambda key, size: picture if key == COVER else None)
+    made = bar.registry.get_service("artwork_palette_view_model")
+    appearance.setProperty("followArtwork", False)
+    bar.qt_app.processEvents()
+    assert bar.player.current_track_cover_hash == COVER and made.coverHash == ""
+    yield made
+    appearance.setProperty("playerCoverColours", False)
+    bar.qt_app.processEvents()
+    QThreadPool.globalInstance().waitForDone()
+    bar.qt_app.processEvents()
+    made._cache.clear()
+
+
+def _colour_the_panel(bar, appearance, made):
+    appearance.setProperty("playerCoverColours", True)
+    QThreadPool.globalInstance().waitForDone()
+    bar.qt_app.processEvents()
+    assert made.panel
+
+
+def _palette(item, role):
+    return _run(item, f"theme.palette.{role}").name()
+
+
+def test_cover_colours_do_not_need_follow_the_artwork(bar, appearance, panel_colours):
+    """And the rest of the app keeps the accent that was chosen."""
+    rail, panel = _shown(bar.window, "navRail"), _panel(bar)
+    chosen = _palette(rail, "accent")
+    assert _palette(panel, "accent") == chosen
+    _colour_the_panel(bar, appearance, panel_colours)
+    assert _palette(panel, "accent") == panel_colours.panel["warm"] != chosen
+    assert _palette(bar.next, "accent") == panel_colours.panel["warm"], "the buttons follow"
+    assert _palette(rail, "accent") == chosen
+    appearance.setProperty("playerCoverColours", False)
+    bar.qt_app.processEvents()
+    assert _palette(panel, "accent") == chosen and panel_colours.panel == {}
+
+
+def test_a_song_without_a_cover_uses_the_normal_panel(bar, appearance, panel_colours):
+    panel, rail = _panel(bar), _shown(bar.window, "navRail")
+    _colour_the_panel(bar, appearance, panel_colours)
+    warm = panel_colours.panel["warm"]
+    for song, coloured in ((2, False), (1, True), (2, False)):
+        bar.player.playCollection([{"id": i} for i in range(1, 5)], song - 1, False)
+        assert (bar.player.current_track_cover_hash == COVER) == coloured
+        QThreadPool.globalInstance().waitForDone()
+        bar.qt_app.processEvents()
+        assert _palette(panel, "accent") == (warm if coloured else _palette(rail, "accent"))
+        cover = panel.findChild(QQuickItem, "playerCover")
+        backdrop = panel.findChild(QQuickItem, "playerBackdrop")
+        assert (cover.isVisible(), backdrop.isVisible()) == (not coloured, coloured)
+
+
+def test_light_mode_looks_the_same_with_cover_colours(bar, appearance, panel_colours):
+    _colour_the_panel(bar, appearance, panel_colours)
+    seen = []
+    for mode in ("dark", "light"):
+        appearance.setProperty("themeMode", mode)
+        bar.qt_app.processEvents()
+        title, played = _shown(bar.window, "playerTitle"), _shown(bar.window, "elapsedTime")
+        assert title.property("color").name() == played.property("color").name() == "#ffffff"
+        seen.append([_palette(_panel(bar), role) for role in ("text", "accent", "accentInk", "border")])
+    assert seen[0] == seen[1]
+
+
+def test_the_cover_opens_lyrics_with_and_without_its_colours(bar, appearance, panel_colours, layout):
+    for coloured in (False, True):
+        if coloured:
+            _colour_the_panel(bar, appearance, panel_colours)
+        _call(bar.window, bar.qt_app, "go", SEARCH)
+        _click(bar.window, _shown(bar.window, "coverButton"))
+        bar.qt_app.processEvents()
+        assert bar.window.property("viewIndex") == LYRICS, coloured
+        assert not _rect(_shown(bar.window, "coverButton")).intersects(_rect(_shown(bar.window, "playerText")))
+
+
+def test_a_long_title_and_a_private_session(bar, layout):
+    window = bar.window
+    window.resize(window.minimumWidth(), window.minimumHeight())
+    activity = bar.registry.get_service("activity_view_model")
+    text = _shown(window, "playerText")
+    title, artist = (text.findChild(QQuickItem, name) for name in ("playerTitle", "playerArtist"))
+    track = bar.player._current_track
+    before = track.title
+    try:
+        activity.privateSession = True
+        track.title = "A song with a name that goes on and on and never seems to come to an end"
+        bar.player.current_track_changed.emit()
+        _settle(bar.qt_app, 0.2)
+        assert title.property("truncated")
+        private = _shown(window, "privateSessionIndicator")
+        assert artist.isVisible() == (layout != "compact"), "one row has no room for a third line"
+        for line in (title, private):
+            assert _rect(text).adjusted(-0.5, -0.5, 0.5, 0.5).contains(_rect(line))
+        assert _rect(_panel(bar)).contains(_rect(text))
+    finally:
+        activity.privateSession = False
+        track.title = before
+
+
 # ------------------------------------------------------------------- the keys
+
+
+def test_tab_order(bar, layout):
+    """The same in every layout, though Compact draws Shuffle and Repeat elsewhere."""
+    bar.shuffle.forceActiveFocus(Qt.TabFocusReason)
+    seen = [bar.window.activeFocusItem().objectName()]
+    for _ in range(7):
+        bar.key(Qt.Key_Tab)
+        seen.append(bar.window.activeFocusItem().objectName())
+    # The song has no backing track, so that button cannot be pressed and is passed over.
+    assert seen[:7] == ["shuffleButton", "previousButton", "playButton", "nextButton", "repeatButton",
+                        "favoriteButton", "muteButton"]
 
 
 def test_tab_and_space_work_the_buttons(bar):

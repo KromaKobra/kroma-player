@@ -3,14 +3,14 @@ import io
 import time
 
 import pytest
-from PIL import Image
+from PIL import Image, ImageDraw
 from PySide6.QtCore import QThreadPool, QUrl
 from PySide6.QtGui import QColor
 from PySide6.QtQml import QQmlComponent, QQmlEngine
 
 from app.artwork import THUMB_SIZE
 from app.artwork.cover_store import CoverStore
-from app.artwork.palette import extract_palette, luminance
+from app.artwork.palette import extract_palette, extract_panel, luminance
 from app.viewmodels.artwork_palette_view_model import ArtworkPaletteViewModel
 from conftest import gui_engine
 
@@ -52,6 +52,111 @@ def test_colour_region_wins_over_white_border():
 @pytest.mark.parametrize("data", [b"broken", image_bytes((255, 0, 0, 0))])
 def test_unusable_art_has_no_palette(data):
     assert extract_palette(data) == {}
+
+
+# ------------------------------------------------------ the player's colours
+
+
+def picture(background, *patches):
+    """A cover with squares or discs on it: (shape, colour, box)."""
+    image = Image.new("RGB", (300, 300), background)
+    draw = ImageDraw.Draw(image)
+    for shape, color, box in patches:
+        getattr(draw, shape)(box, fill=color)
+    output = io.BytesIO()
+    image.save(output, format="PNG")
+    return output.getvalue()
+
+
+def contrast(one, other):
+    one, other = sorted((luminance(one), luminance(other)))
+    return (other + .05) / (one + .05)
+
+
+COVERS = {name: image_bytes(name) for name in ("red", "blue", "yellow", "black", "white", "gray")} | {
+    "two colours": picture("#1d3a8a", ("rectangle", "#f59e0b", (0, 150, 300, 300))),
+    "red disc on cream": picture("#f3ead2", ("ellipse", "#c81e1e", (60, 60, 240, 240))),
+    "almost grey": picture("#767878", ("rectangle", "#8a8686", (0, 0, 150, 300))),
+}
+
+
+ACCENTS = {
+    "red": "#ff4545", "blue": "#7c7cff", "yellow": "#909000", "black": "#8b8b8b", "white": "#8b8b8b",
+    "gray": "#8b8b8b", "two colours": "#c27d08", "red disc on cream": "#a9872d", "almost grey":
+    "#8e8b8b",
+}
+
+
+@pytest.mark.parametrize("name", COVERS)
+def test_panel_colours_are_readable(name):
+    """White text goes anywhere on the background, and the play icon on the light colour."""
+    panel = extract_panel(COVERS[name])
+    assert set(panel) == {"deep", "mid", "hot", "warm"}
+    steps = [rgb(panel[key]) for key in ("deep", "mid", "hot")]
+    for one, other in zip(steps, steps[1:]):
+        for part in range(11):
+            mixed = tuple(a + (b - a) * part / 10 for a, b in zip(one, other))
+            assert contrast((1, 1, 1), mixed) >= 4.5
+    assert contrast(rgb(panel["warm"]), rgb(panel["deep"])) >= 7
+    # What is lit has to show on the lightest part of the panel too.
+    assert contrast(rgb(panel["warm"]), rgb(panel["hot"])) >= 3
+
+
+def test_the_main_colour_wins():
+    panel = extract_panel(COVERS["red disc on cream"])
+    r, g, b = rgb(panel["mid"])
+    assert r > 3 * g and r > 3 * b, panel
+    r, g, b = rgb(panel["warm"])
+    assert r > b and min(r, g, b) > .6 * r, panel
+
+
+@pytest.mark.parametrize("name", ["black", "white", "gray", "almost grey"])
+def test_a_grey_cover_gives_a_grey_panel(name):
+    for color in extract_panel(COVERS[name]).values():
+        assert max(rgb(color)) - min(rgb(color)) < .01
+
+
+@pytest.mark.parametrize("data", [b"broken", b"", image_bytes((255, 0, 0, 0))])
+def test_unusable_art_has_no_panel_colours(data):
+    assert extract_panel(data) == {}
+
+
+def test_the_accent_is_unchanged():
+    """What each cover gave before the player had colours of its own."""
+    assert {name: extract_palette(data)["a"] for name, data in COVERS.items()} == ACCENTS
+
+
+def test_the_panel_keeps_its_colours_until_the_next_are_ready(qt_app, tmp_path, monkeypatch):
+    """Without this the player would blink to its plain look between two songs."""
+    jobs = []
+
+    class Pool:
+        def start(self, job):
+            jobs.append(job)
+
+    monkeypatch.setattr(QThreadPool, "globalInstance", lambda: Pool())
+    store = CoverStore(tmp_path / "covers.db")
+    vm = ArtworkPaletteViewModel(store)
+    for name in ("red", "blue"):
+        store.put(name, THUMB_SIZE, COVERS[name])
+    vm.coverHash = "red"
+    jobs.pop().run()
+    red = vm.panel
+    assert red == extract_panel(COVERS["red"]) and vm.palette == extract_palette(COVERS["red"])
+
+    vm.coverHash = "blue"
+    assert vm.panel == red
+    late = jobs.pop()
+    vm.coverHash = "missing"
+    late.run()
+    assert vm.panel == red, "a late result is not the current cover's"
+    jobs.pop().run()
+    assert vm.panel == {}, "a cover that cannot be read has none"
+    vm.coverHash = "blue"
+    assert vm.panel == extract_panel(COVERS["blue"]), "kept from its late result"
+    vm.coverHash = ""
+    assert vm.panel == {}
+    store.close()
 
 
 def test_late_results_do_not_replace_current_cover(qt_app, tmp_path, monkeypatch):

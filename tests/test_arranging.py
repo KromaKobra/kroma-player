@@ -244,7 +244,7 @@ def test_a_layout_that_is_too_wide_still_opens(live):
 
 
 def test_adding_without_room_says_so(live):
-    live.window.resize(1128, 600)
+    live.window.resize(1128, 618)
     live.lay("songs", "queue", "lyrics", "details")
     assert live.window.width() == 1128 and live.dock.roomToAdd()
     live.window.openAlbum(1)

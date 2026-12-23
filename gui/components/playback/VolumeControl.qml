@@ -9,21 +9,23 @@ Row {
     readonly property S.ThemeInstance theme: S.ThemeScope.instance
 
     property real volume: 0.5
-    property int sliderWidth: 84
+    property int sliderWidth: 84    // 0 for the button alone
+    property int buttonSize: 30
     property real _restore: 0.5
 
     signal volumeRequested(real value)
 
     spacing: 2
-    height: 32
+    height: Math.max(32, buttonSize)
 
     readonly property string glyph: volume <= 0.001 ? "volume-mute"
                                   : (volume < 0.5 ? "volume-low" : "volume-high")
 
     C.IconButton {
+        objectName: "muteButton"
         anchors.verticalCenter: parent.verticalCenter
         iconName: root.glyph
-        implicitWidth: 30
+        implicitWidth: root.buttonSize
         implicitHeight: implicitWidth
         focusPolicy: Qt.TabFocus    // As in PlayerBar: a click leaves the keyboard alone
         tip: root.volume <= 0.001 ? "Unmute" : "Mute"
@@ -38,6 +40,8 @@ Row {
     }
 
     Item {
+        objectName: "volumeSlider"
+        visible: width > 0
         width: root.sliderWidth
         height: root.height
         anchors.verticalCenter: parent.verticalCenter
@@ -50,7 +54,7 @@ Row {
             anchors.left: parent.left
             anchors.right: parent.right
             anchors.verticalCenter: parent.verticalCenter
-            height: slideMouse.containsMouse || slideMouse.pressed ? 5 : theme.metrics.trackThickness
+            height: slideMouse.containsMouse || slideMouse.pressed ? 5 : 3
 
             Behavior on height { NumberAnimation { duration: theme.motion.durationFast } }
 
@@ -76,8 +80,8 @@ Row {
 
             anchors.verticalCenter: groove.verticalCenter
             x: groove.width * Math.min(1, Math.max(0, root.volume)) - width / 2
-            opacity: slideMouse.containsMouse || slideMouse.pressed ? 1 : 0
-            Behavior on opacity { NumberAnimation { duration: theme.motion.durationFast } }
+            scale: slideMouse.containsMouse || slideMouse.pressed ? 1.2 : 1
+            Behavior on scale { NumberAnimation { duration: theme.motion.durationFast } }
         }
 
         MouseArea {

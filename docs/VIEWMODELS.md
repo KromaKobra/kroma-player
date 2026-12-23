@@ -37,6 +37,7 @@ import is needed. `CONTEXT_PROPERTIES` in `app/main.py` is the list.
 | `activityVM` | Listening history, private sessions and diagnostics |
 | `playerVM` | Playback: transport, position, volume, current track |
 | `artworkPaletteVM` | Asynchronous cover colours for artwork-following themes |
+| `loudnessVM` | How loud the playing song is along its length |
 | `queueVM` | The play queue (list model) |
 | `historyVM` | Play history (list model) |
 | `searchVM` | Library search (list model) |
@@ -598,6 +599,34 @@ use the theme's own colours. Results are cached by cover hash, and a late
 result for an older cover cannot replace the current cover's palette.
 Nocturne's Appearance → Follow the artwork preference enables this binding
 and leaves its selected accent preset available as the fallback.
+
+The read-only map `panel` holds the colours for a surface that the cover spills
+into, such as the player with **Cover colours** on. They are the same in light and
+dark mode:
+
+| Key | Colour |
+|---|---|
+| `deep`, `mid`, `hot` | The surface, from its dark side to its bright one. White text is readable on all three |
+| `warm` | What is lit on it, such as the played line. Use `deep` for anything drawn on it |
+
+`panel` has a signal of its own, `panelChanged`. Unlike `palette`, it keeps the last
+cover's colours until the next ones are ready, so the panel fades from one to the
+other and does not blink. It is empty when there is no artwork or it is unreadable.
+
+### `loudnessVM` — the bars on the seek bar
+
+| Property | Type | |
+|---|---|---|
+| `wanted` | bool **(writable)** | Set it while something shows the bars. Nothing is measured otherwise |
+| `levels` | list | 400 numbers from 0 to 1, from the song's start to its end |
+| `available` | bool | False when ffmpeg is missing. It is checked with every song while `wanted` is true, and after `dependenciesVM.refresh()` |
+
+`levels` is empty while nothing is wanted or known yet, and for a song that is
+silent, very short or unreadable. Show a plain line then. It follows the version
+that is playing: a backing track has levels of its own.
+
+A song is measured once, by ffmpeg on a worker thread, and kept in `loudness.db`
+in the vault. A file that changes is measured again.
 
 ### `playerVM` — playback
 

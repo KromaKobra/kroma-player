@@ -81,6 +81,7 @@ S.Look {
     Parts.SeekTrackStyle { name: "seekTrack"; look: themeLook }
     Parts.SeekFillStyle { name: "seekFill"; look: themeLook }
     Parts.SeekThumbStyle { name: "seekThumb"; look: themeLook }
+    Parts.SeekHandleStyle { name: "seekHandle"; look: themeLook }
     Parts.RemoveBedStyle { name: "removeBed"; look: themeLook }
     Parts.WarningBadgeStyle { name: "warningBadge"; look: themeLook }
     Parts.ImageScrimStyle { name: "imageScrim"; look: themeLook }

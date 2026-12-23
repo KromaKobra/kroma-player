@@ -24,6 +24,7 @@ Window {
     // palettes extracted from them, in the shape of artworkPaletteVM.palette.
     property var covers: []
     property var palettes: []
+    property var panels: []        // and those of artworkPaletteVM.panel
     property int cover: -1
 
     // Both themes Quilt was given have Nocturne's colours. Read by the smoke test.
@@ -42,6 +43,12 @@ Window {
         target: Appearance
         property: "artworkPalette"
         value: window.palettes[window.cover] || ({})
+    }
+
+    Binding {
+        target: Appearance
+        property: "artworkPanel"
+        value: window.panels[window.cover] || ({})
     }
 
     Binding {

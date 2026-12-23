@@ -18,6 +18,7 @@ Bauhaus to keep it that way.
 | --- | --- |
 | A colour in dark mode | `NocturneDark.qml` |
 | A colour in light mode | `NocturneLight.qml` |
+| A colour of the player while it follows the cover | `NocturneCover.qml` |
 | An accent preset, or add one | `Accents.qml` |
 | A colour only Nocturne uses, and what it is for | `NocturneColors.qml` |
 | The typeface, base font sizes, spacing, radii, control sizes, timings | `Nocturne.qml` |
@@ -64,8 +65,8 @@ and `NocturneLight.qml`. If only Nocturne needs it, declare it in
 `NocturneColors.qml` with a comment saying what it is for, give it a value in
 both modes, and read it in a style file as `look.tokens.<name>`. A component
 never reads it: it names the kind that draws it. Colour literals are allowed
-only in `NocturneDark.qml`, `NocturneLight.qml`, `NocturneColors.qml` and
-`Accents.qml`.
+only in `NocturneDark.qml`, `NocturneLight.qml`, `NocturneCover.qml`,
+`NocturneColors.qml` and `Accents.qml`.
 
 ## Adding an icon
 

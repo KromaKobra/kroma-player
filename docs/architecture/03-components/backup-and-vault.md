@@ -355,8 +355,8 @@ because the writer needs the same answers.
 <vault>/.data/vault.json           the vault's identity and layout version
 ```
 
-Excluded always: `mpris-art/` and any folder named `.cache` (both can be made
-again), and anything ending `.part`, `-wal`, `-shm` or `-journal`. `backup.json`
+Excluded always: `loudness.db`, `mpris-art/` and any folder named `.cache` (all can
+be made again), and anything ending `.part`, `-wal`, `-shm` or `-journal`. `backup.json`
 and `backup.lock` are the backup's own bookkeeping and are never treated as
 content.
 

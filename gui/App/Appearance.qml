@@ -53,6 +53,26 @@ QtObject {
     property bool playerInWindows: SettingsStore.value("playerInWindows", false)
     onPlayerInWindowsChanged: if (root._ready) SettingsStore.setValue("playerInWindows", playerInWindows)
 
+    // The player panel. A stored word this version does not know counts as the
+    // starting one, and stays in the file: a newer version may have written it.
+    readonly property var playerLayoutKeys: ["none", "half", "full", "compact"]
+    readonly property var playerLayoutLabels: ["No arc", "Half arc", "Full arc", "Compact"]
+    property string playerLayout: _choice("playerLayout", playerLayoutKeys, "half")
+    onPlayerLayoutChanged: if (root._ready) SettingsStore.setValue("playerLayout", playerLayout)
+
+    readonly property var playerSeekBarKeys: ["straight", "wave", "bars"]
+    readonly property var playerSeekBarLabels: ["Straight", "Wave", "Bars"]
+    property string playerSeekBar: _choice("playerSeekBar", playerSeekBarKeys, "straight")
+    onPlayerSeekBarChanged: if (root._ready) SettingsStore.setValue("playerSeekBar", playerSeekBar)
+
+    property bool playerCoverColours: SettingsStore.value("playerCoverColours", false)
+    onPlayerCoverColoursChanged: if (root._ready) SettingsStore.setValue("playerCoverColours", playerCoverColours)
+
+    function _choice(key, keys, start) {
+        const stored = SettingsStore.value(key, start)
+        return keys.includes(stored) ? stored : start
+    }
+
     // ----------------------------------------------------------------- mode
 
     readonly property var modeKeys: ["system", "light", "dark"]
@@ -123,6 +143,11 @@ QtObject {
     readonly property var _pair: followArtwork && artworkPalette.a
         ? artworkPalette : (Accents.presets[accent] || Accents.presets.aurora)
 
+    // The player's colours from the cover, `{ deep, mid, hot, warm }` or empty. The
+    // window bridges the backend into it, like the accent pair above.
+    property var artworkPanel: ({})
+    readonly property bool playerIsColoured: playerCoverColours && !!artworkPanel.mid
+
     // Keep specs alive for the engine's lifetime. A window can be destroyed
     // before the controls that still read its theme.
     readonly property Component _theme: Nocturne {
@@ -137,6 +162,15 @@ QtObject {
     readonly property Nocturne page: _quilt && _theme.createObject(root, { drawCanvas: false })
     readonly property Nocturne shell: _quilt && _theme.createObject(root, { windowDividers: true })
     readonly property Nocturne sidebar: _quilt && _theme.createObject(root, { sidebar: true, drawCanvas: false })
+
+    // The player's own, the same in dark and light mode, or the window's.
+    readonly property Component _coverTheme: Nocturne {
+        drawCanvas: false
+        dark: NocturneCover { cover: root.artworkPanel }
+        light: NocturneCover { cover: root.artworkPanel }
+    }
+    readonly property Nocturne _cover: _quilt && _coverTheme.createObject(root)
+    readonly property Nocturne player: playerIsColoured ? _cover : shell
 
     readonly property list<QtObject> _bindings: [
         Binding { target: root._quilt; property: "spec"; value: root.page },

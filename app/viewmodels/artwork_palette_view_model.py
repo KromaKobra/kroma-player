@@ -1,4 +1,4 @@
-"""Asynchronous, bounded cover-palette cache for GUI themes."""
+"""Asynchronous, bounded cache of the colours the GUI takes from covers."""
 from collections import OrderedDict
 
 from PySide6.QtCore import QObject, Property, QRunnable, QThreadPool, Signal, Slot
@@ -6,11 +6,11 @@ from PySide6.QtCore import QObject, Property, QRunnable, QThreadPool, Signal, Sl
 from app.artwork import LARGE_SIZE, THUMB_SIZE
 from app.artwork.cover_store import CoverStore
 from app.artwork.image_ops import ensure_avif_support
-from app.artwork.palette import extract_palette
+from app.artwork.palette import extract_palette, extract_panel
 
 
 class _Result(QObject):
-    done = Signal(str, "QVariantMap")
+    done = Signal(str, "QVariantMap", "QVariantMap")
 
 
 class _Extract(QRunnable):
@@ -19,20 +19,28 @@ class _Extract(QRunnable):
         self.store, self.cover_hash, self.result = store, cover_hash, result
 
     def run(self):
-        palette = {}
+        palette, panel = {}, {}
         try:
             data = (self.store.get(self.cover_hash, THUMB_SIZE)
                     or self.store.get(self.cover_hash, LARGE_SIZE))
             if data:
-                palette = extract_palette(data)
+                palette, panel = extract_palette(data), extract_panel(data)
         except Exception:
             # A damaged cache must not interfere with playback or the theme.
             pass
-        self.result.done.emit(self.cover_hash, palette)
+        self.result.done.emit(self.cover_hash, palette, panel)
 
 
 class ArtworkPaletteViewModel(QObject):
+    """The current cover's colours: `palette` for the accent, `panel` for the player.
+
+    While a new cover is being read `palette` is empty, which means the chosen
+    accent. `panel` keeps the last cover's until then: it fills the whole player,
+    and going to the plain look for a moment would be a blink between two songs.
+    """
+
     paletteChanged = Signal()
+    panelChanged = Signal()
     coverHashChanged = Signal()
 
     def __init__(self, store: CoverStore):
@@ -41,6 +49,7 @@ class ArtworkPaletteViewModel(QObject):
         self._store = store
         self._hash = ""
         self._palette = {}
+        self._panel = {}
         self._cache = OrderedDict()
         self._pending = {}
 
@@ -53,6 +62,15 @@ class ArtworkPaletteViewModel(QObject):
             self._palette = palette
             self.paletteChanged.emit()
 
+    @Property("QVariantMap", notify=panelChanged)
+    def panel(self):
+        return self._panel
+
+    def _set_panel(self, panel):
+        if self._panel != panel:
+            self._panel = panel
+            self.panelChanged.emit()
+
     def _get_hash(self):
         return self._hash
 
@@ -61,7 +79,10 @@ class ArtworkPaletteViewModel(QObject):
             return
         self._hash = cover_hash
         self.coverHashChanged.emit()
-        self._set_palette(self._cache.get(cover_hash, {}))
+        palette, panel = self._cache.get(cover_hash, ({}, {}))
+        self._set_palette(palette)
+        if panel or not cover_hash:
+            self._set_panel(panel)
         if cover_hash in self._cache:
             self._cache.move_to_end(cover_hash)
         elif cover_hash and cover_hash not in self._pending:
@@ -72,15 +93,16 @@ class ArtworkPaletteViewModel(QObject):
 
     coverHash = Property(str, _get_hash, _set_hash, notify=coverHashChanged)
 
-    @Slot(str, "QVariantMap")
-    def _finished(self, cover_hash, palette):
+    @Slot(str, "QVariantMap", "QVariantMap")
+    def _finished(self, cover_hash, palette, panel):
         self._pending.pop(cover_hash).deleteLater()
         # Don't cache misses: a cover backfill may make this hash available later.
         if palette:
-            self._cache[cover_hash] = palette
+            self._cache[cover_hash] = palette, panel
             self._cache.move_to_end(cover_hash)
             while len(self._cache) > 128:
                 self._cache.popitem(last=False)
         # A previous track's late result must never recolour the current one.
         if cover_hash == self._hash:
             self._set_palette(palette)
+            self._set_panel(panel)

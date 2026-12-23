@@ -40,14 +40,16 @@ from app.viewmodels.track_edit_view_model import TrackEditViewModel
 from app.viewmodels.library_view_model import LibraryViewModel
 from app.viewmodels.import_view_model import ImportViewModel
 from app.viewmodels.settings_view_model import SettingsViewModel
+from app.viewmodels.loudness_view_model import LoudnessViewModel
 from app.viewmodels.lyrics_view_model import LyricsViewModel
 from app.viewmodels.playlists_view_model import PlaylistsViewModel
 from app.viewmodels.playlist_tracks_view_model import PlaylistTracksViewModel
 from app.artwork.cover_store import CoverStore
+from app.audio.loudness_store import LoudnessStore
 from app.artwork.cover_service import CoverService
 from app.artwork.cover_provider import CoverImageProvider
 from app.viewmodels.artwork_palette_view_model import ArtworkPaletteViewModel
-from app.utils.library_paths import covers_db_path, data_root, tracks_db_path
+from app.utils.library_paths import covers_db_path, data_root, loudness_db_path, tracks_db_path
 from app.system.mpris import MprisService
 from app.system.mpris_art import CACHE_DIR_NAME
 from app.system.smtc import SmtcService
@@ -292,6 +294,7 @@ def create_service_registry() -> ServiceRegistry:
         backing_settings=backing_track_settings,
     )
     registry.register('player_view_model', player_vm)
+    registry.register('loudness_view_model', LoudnessViewModel(player_vm, LoudnessStore(loudness_db_path())))
 
     from app.activity.recorder import create_recorder
     from app.activity.playback_tracker import PlaybackTracker
@@ -489,7 +492,10 @@ def create_service_registry() -> ServiceRegistry:
     # Whether ffmpeg and every program an enabled plugin needs are installed. A
     # release does not ship them, so the answer comes from the machine; the
     # host says which plugins are on and so which programs to ask about.
-    registry.register('dependencies_view_model', DependenciesViewModel(plugin_host))
+    dependencies_vm = DependenciesViewModel(plugin_host)
+    registry.register('dependencies_view_model', dependencies_vm)
+    # A listener who installs ffmpeg and looks again gets the bars at once.
+    dependencies_vm.changed.connect(registry.get_service('loudness_view_model').look_again)
 
     # Whether there is a newer Kroma, and installing it. Beside the dependency
     # view model for the same reason it is: it depends on no service. What it
@@ -530,6 +536,11 @@ def persist_app_state(registry: ServiceRegistry) -> None:
     export_vm = registry.get_service('export_view_model')
     if export_vm is not None:
         export_vm.shutdown()
+
+    # And the song being measured for the seek bar, or its ffmpeg outlives the app.
+    loudness_vm = registry.get_service('loudness_view_model')
+    if loudness_vm is not None:
+        loudness_vm.shutdown()
 
     # And a backup, for the same reason twice over: it writes outside the vault,
     # and it holds a lock file inside the backup that nothing else will clear.

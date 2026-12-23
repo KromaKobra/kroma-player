@@ -368,12 +368,13 @@ def test_both_persistence_documents_are_copied(vault):
 def test_scratch_and_sidecar_files_are_never_in_a_plan(vault, backup):
     (vault / ".data" / "mpris-art").mkdir(parents=True, exist_ok=True)
     (vault / ".data" / "mpris-art" / "now.jpg").write_bytes(b"art")
+    (vault / ".data" / "loudness.db").write_bytes(b"measured again when it is missing")
     (vault / "mix" / "0001-0100" / "0009.opus.part").write_bytes(b"junk")
 
     paths = _relpaths(build_plan(vault, backup, ALL).actions)
 
     assert "mix/0001-0100/0001.opus" in paths
-    assert not any("mpris-art" in p for p in paths)
+    assert not any("mpris-art" in p or "loudness" in p for p in paths)
     assert not any(p.endswith(".part") for p in paths)
     assert not any(p.endswith(("-wal", "-shm")) for p in paths)
 

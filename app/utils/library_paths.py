@@ -85,6 +85,11 @@ def covers_db_path(vault: Path | None = None) -> Path:
     return data_root(vault) / "covers.db"
 
 
+def loudness_db_path(vault: Path | None = None) -> Path:
+    """Return the SQLite path for the songs' loudness, a disposable cache like the covers'."""
+    return data_root(vault) / "loudness.db"
+
+
 def normalize_local_id(value: str | int) -> str:
     """Return a zero-padded four-digit uppercase hexadecimal identifier."""
     numeric = _coerce_local_id(value)

@@ -39,6 +39,7 @@ Window {
     // palettes extracted from them, in the shape of artworkPaletteVM.palette.
     property var covers: []
     property var palettes: []
+    property var panels: []        // and those of artworkPaletteVM.panel
     property int cover: -1
 
     // Both themes Quilt was given have Nocturne's colours. Read by the tests.
@@ -62,6 +63,12 @@ Window {
         target: Appearance
         property: "artworkPalette"
         value: window.palettes[window.cover] || ({})
+    }
+
+    Binding {
+        target: Appearance
+        property: "artworkPanel"
+        value: window.panels[window.cover] || ({})
     }
 
     // ------------------------------------------------------------- the document
@@ -338,6 +345,7 @@ Window {
                 Repeater {
                     model: [["followArtwork", "Follow the artwork"],
                             ["ambient", "Ambient backdrop"],
+                            ["playerCoverColours", "Cover colours in the player"],
                             ["reducedMotion", "Reduce motion"]]
                     delegate: C.Switch {
                         required property var modelData

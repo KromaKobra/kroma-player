@@ -8,12 +8,16 @@ track, on demand, so the flashing became impossible to ignore.
 
 The two halves live here together because they are only ever correct together:
 :func:`no_window` is what makes a child process invisible, and :func:`run_ffmpeg`
-is the only reason most callers spawn one.
+is the only reason most callers spawn one. :func:`read_ffmpeg` is for the caller
+that wants what ffmpeg writes, and may have to stop it halfway.
 """
 from __future__ import annotations
 
+import os
 import subprocess
 import sys
+import threading
+import time
 
 # The message is the same wherever ffmpeg turns out to be missing, and it needs
 # to distinguish "you are running a release build and something is broken" from
@@ -37,6 +41,22 @@ def no_window() -> dict:
             "creationflags": subprocess.CREATE_NO_WINDOW}
 
 
+def _environment() -> dict[str, str] | None:
+    """What ffmpeg is started with: this process's environment, but for one thing.
+
+    A Linux release starts with its own libraries in front of the system's. The
+    user's ffmpeg would load those, and stop when they are not the ones it was
+    built with. PyInstaller keeps what the variable was before.
+    """
+    if not getattr(sys, "frozen", False):
+        return None
+    environment = dict(os.environ)
+    environment.pop("LD_LIBRARY_PATH", None)
+    if "LD_LIBRARY_PATH_ORIG" in environment:
+        environment["LD_LIBRARY_PATH"] = environment["LD_LIBRARY_PATH_ORIG"]
+    return environment
+
+
 def run_ffmpeg(command: list[str]) -> None:
     """Run ffmpeg to completion, surfacing a readable error on failure.
 
@@ -45,9 +65,37 @@ def run_ffmpeg(command: list[str]) -> None:
     """
     try:
         subprocess.run(command, check=True, capture_output=True, text=True,
-                       **no_window())
+                       env=_environment(), **no_window())
     except FileNotFoundError as exc:
         raise RuntimeError(FFMPEG_MISSING) from exc
     except subprocess.CalledProcessError as exc:
         message = (exc.stderr or exc.stdout or str(exc)).strip()
         raise RuntimeError(f"ffmpeg failed: {message}") from exc
+
+
+def read_ffmpeg(command: list[str], cancelled: threading.Event | None = None, timeout: float = 60) -> bytes:
+    """Run ffmpeg and return what it writes to its output.
+
+    Fails as :func:`run_ffmpeg` does. ffmpeg is ended, and that is a failure too,
+    when *cancelled* is set or after *timeout* seconds.
+    """
+    try:
+        process = subprocess.Popen(command, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE,
+                                   stderr=subprocess.PIPE, env=_environment(), **no_window())
+    except FileNotFoundError as exc:
+        raise RuntimeError(FFMPEG_MISSING) from exc
+    deadline = time.monotonic() + timeout
+    with process:
+        while True:
+            try:
+                output, errors = process.communicate(timeout=0.1)
+                break
+            except subprocess.TimeoutExpired:
+                if time.monotonic() > deadline or (cancelled is not None and cancelled.is_set()):
+                    process.kill()
+                    process.communicate()
+                    raise RuntimeError("ffmpeg was stopped") from None
+    if process.returncode:
+        message = errors.decode(errors="replace").strip() or f"exit code {process.returncode}"
+        raise RuntimeError(f"ffmpeg failed: {message}")
+    return output

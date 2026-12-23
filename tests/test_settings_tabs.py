@@ -309,6 +309,77 @@ def test_listening_history_says_what_it_records_and_what_clearing_leaves(setting
     assert "Favorites and Suggest less stay" in found["Clear history"].property("info")
 
 
+@pytest.mark.parametrize("name", ["playerLayoutSetting", "playerSeekBarSetting"])
+def test_every_choice_for_the_player_can_be_read(settings, name):
+    from PySide6.QtCore import QObject
+
+    window, app = settings
+    width = window.width()
+    row = window.findChild(QObject, name)
+    options = [str(option) for option in _list(row.property("options"))]
+    try:
+        for size in (width, window.minimumWidth()):
+            window.setWidth(size)
+            _settle(app)
+            labels = [i for i in _below(row) if i.property("text") in options
+                      and i.property("truncated") is not None]
+            assert {i.property("text") for i in labels} == set(options)
+            assert not [i.property("text") for i in labels
+                        if i.property("truncated") or i.property("contentWidth") > i.width() + 0.5]
+    finally:
+        window.setWidth(width)
+        _settle(app)
+
+
+def test_the_player_takes_the_covers_colours_with_one_switch(settings):
+    window, app = settings
+    assert "Cover colours" in _search(window, app, "color"), "however it is spelled"
+    toggle = _search(window, app, "album art")["Cover colours"]
+    assert toggle.property("checked") is False
+    for on in (True, False):
+        toggle.toggled.emit(on)
+        app.processEvents()
+        assert toggle.property("checked") is on
+
+
+def test_bars_without_ffmpeg_say_why_there_are_none(settings, monkeypatch):
+    from PySide6.QtCore import QObject
+    from PySide6.QtQml import QQmlEngine
+
+    from app.viewmodels import loudness_view_model
+
+    window, app = settings
+    loudness = QQmlEngine.contextForObject(window).contextProperty("loudnessVM")
+    choice, note = (window.findChild(QObject, name) for name in ("playerSeekBarSetting", "barsNeedFfmpeg"))
+    monkeypatch.setattr(loudness_view_model, "ffmpeg_path", lambda: None)
+    try:
+        assert not note.isVisible()
+        choice.selected.emit(2)
+        app.processEvents()
+        assert note.isVisible() and choice.property("currentIndex") == 2
+        assert "Bars need ffmpeg" in note.property("text")
+        choice.selected.emit(1)
+        app.processEvents()
+        assert not note.isVisible()
+        monkeypatch.setattr(loudness_view_model, "ffmpeg_path", lambda: "ffmpeg")
+        choice.selected.emit(2)
+        app.processEvents()
+        assert loudness.available and not note.isVisible()
+    finally:
+        choice.selected.emit(0)
+        app.processEvents()
+
+
+def _list(value):
+    return value.toVariant() if hasattr(value, "toVariant") else value
+
+
+def _below(item):
+    for child in item.childItems():
+        yield child
+        yield from _below(child)
+
+
 def test_the_queue_is_remembered_or_not_with_one_switch(settings):
     from PySide6.QtCore import QObject
     from PySide6.QtQml import QQmlEngine

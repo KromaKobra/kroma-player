@@ -36,6 +36,9 @@ can call is in [VIEWMODELS.md](../docs/VIEWMODELS.md).
   each always shows one page. A click opens a page in the panel it belongs in and
   never adds one. Dragging, a heading's menu and the layout menu arrange them. See
   [where a page opens](../docs/quilt/shell/README.md#where-a-page-opens).
+- **Player** — the panel at the bottom. Settings → Appearance has its layout (no arc,
+  half, full or compact), what the seek bar looks like (straight, a wave, or bars as
+  tall as the song is loud there) and whether it takes the colours of the cover.
 - **Extra records** — *Open in new panel* on an artist, album or playlist shows
   it beside what is there, with its own selection and scroll position,
   up to eight at a time.
@@ -157,6 +160,27 @@ in [the plan](../docs/plans/SHUFFLE_AND_REPEAT_PLAN.md).
 The desktop's media widget shows and sets the same two switches, so either can
 change without a click in the window. Bind to them and keep no copy.
 
+**The player is laid out by a function.** `PlayerLayout.place()` takes a layout, a
+width and the arc's height, and says where the buttons, the seek bar, the times and
+the song's name go. `PlayerBar` reads its places from there and anchors nothing, so
+the arc can change its height while everything follows. The seek bar is the same: all
+that is drawn along the line, and where the pointer is on it, comes from
+`SeekLine.js`. In a window narrower than 940 px, which the main one never is, the
+line gets a flatter arc and the least important buttons leave first. What has no
+room has no width, and `PlayerBar` hides it. In cover colours the cover stays a small
+picture there: the time is at the panel's left end, and a cover can be white.
+
+**What moves in the player is drawn once.** Working out the wave's curves again for
+every frame took up to 12 % of a processor core. So the seek bar draws the whole line, and a song that
+plays on only moves the edge it is cut off at. The wave is one drawing that slides.
+It moves 24 times a second, and stands still with *Reduce motion* and while the
+window is hidden.
+
+**In cover colours the player has a theme of its own.** `Appearance.player` is the
+app's theme with `NocturneCover` as its palette, set on `PlayerBar` through
+`S.ThemeScope.spec`. Nothing in the player asks which of the two it has. The colours
+are dark in light mode too, and white is readable on all of them.
+
 **The window is frameless.** Nocturne draws its own title bar so it can be part
 of the layout. Dragging, double-click-to-maximise, and all eight resize edges
 are wired to the system window manager, and maximising respects the taskbar.
@@ -173,7 +197,8 @@ transform when the gradient changes.
 **Preferences are Nocturne's own, and the backend stores them.** The theme mode,
 accent, ambient toggle, sort orders, how big the tiles on the artist and album
 walls are (`artistTileSize`, `albumTileSize`), whether the album page shows
-artwork on its rows (`albumArtwork`) and column widths go to `settings.json`;
+artwork on its rows (`albumArtwork`), the player's layout, seek bar and colours
+(`playerLayout`, `playerSeekBar`, `playerCoverColours`) and column widths go to `settings.json`;
 the last section,
 the current settings tab, window size and workspace layout go to
 `session.json`. Both under `gui.nocturne`, apart from the backend's own keys.
@@ -436,12 +461,13 @@ Nocturne/             QML module — the Quilt theme and nothing else; see Noctu
   NocturneLook.qml      which style draws each kind of part; the text styles
   NocturneColors.qml    colours only Nocturne's Look uses
   NocturneDark.qml, NocturneLight.qml  each mode's colours
+  NocturneCover.qml     the player's colours, from the playing track's cover
   Accents.qml           six accent presets, in both modes
   Icons.js              every glyph, as SVG markup on a 24-unit grid
   look/, fonts/         part styles, painters and bundled Barlow family
 App/                  QML module — the app's own singletons and helpers
   Appearance.qml        owns the Quilt specs and the choices for mode, accent, artwork, ambient,
-                        reduced motion
+                        reduced motion and the player
   ViewPrefs.qml         sort orders, tile sizes, grid or list, compact rows, Home's widgets
   Session.qml           last page, settings tab, library face
   Fmt.qml               duration/date/count formatting
@@ -464,8 +490,8 @@ components/           Reusable pieces, grouped by responsibility
   editing/              metadata field rows and album split/unify dialogs
   importing/            import button, legend, options, ImportSources.js
   library/              collection layouts, cards, heroes, badges, display options
-  playback/             transport, seek/volume, lyrics and artwork panes, meters,
-                        focus handle
+  playback/             the player and its layouts, seek/volume, lyrics and artwork panes,
+                        meters, focus handle
   search/               chips, filter popup, top-matches strip, messages, Filters.js
   settings/             searchable controls, pane, tab bar, SettingsSearch.js, vault
                         move guide

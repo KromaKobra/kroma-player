@@ -1,13 +1,13 @@
 # Persistence
 
 Read this if you need to store something across restarts and want to know which
-of the six stores it belongs in, and who writes it.
+of the eight stores it belongs in, and who writes it.
 
 **Prerequisites:** [Containers](../02-containers.md).
 
 ---
 
-## Six stores
+## Eight stores
 
 ```mermaid
 flowchart TB
@@ -18,6 +18,7 @@ flowchart TB
   subgraph vault["&lt;vault&gt;/.data/"]
     tracks[("tracks.db<br/><i>SQLite · durable · the library</i>")]
     covers[("covers.db<br/><i>SQLite · disposable · content-addressed</i>")]
+    loudness[("loudness.db<br/><i>SQLite · disposable · how loud each song is</i>")]
     session[("session.json<br/><i>queue, history, window</i>")]
     settings[("settings.json<br/><i>every preference, the app's and Nocturne's</i>")]
     vaultid[("vault.json<br/><i>this library's identity</i>")]
@@ -30,12 +31,13 @@ flowchart TB
 |---|---|---|---|
 | `tracks.db` | `app/repositories/` through one shared session | **Durable.** This is the library | The library is gone. Audio files remain, named only by ids nothing maps any more |
 | `covers.db` | `CoverStore`, from several threads | **Disposable cache** | Album art rebuilds from the Opus files. Artist portraits rebuild over the network from the artist's external id, through a plugin with artist artwork, and a portrait for an artist with no external id is genuinely lost |
+| `loudness.db` | `LoudnessStore`, from one worker thread | **Disposable cache** | Each song is measured again the next time it plays with the seek bar set to **Bars**. Backups leave it out |
 | `session.json` | `SettingsStore.flush()`, debounced | Convenience | Queue, history, window geometry and which page was open go back to defaults. Preferences are untouched. Nothing about the library changes |
 | `settings.json` | `SettingsStore.flush()`, debounced, written atomically | Convenience, but the expensive kind | Every preference goes back to its default: accent, sort orders, column widths, export format, the backup destination, the separation interpreter, and the download agreement — which is re-asked, because it fails closed |
 | `kord-config.json` | `save_config()` | Convenience | The user is asked for their vault again on next launch |
 | `vault.json` | `ensure_vault_id()`, once | **Durable, and the one thing that must not be regenerated** | The vault would invent a new id and refuse to sync with its own backups |
 
-The sixth thing that persists is not a store at all: the **Opus files
+The ninth thing that persists is not a store at all: the **Opus files
 themselves** carry their metadata as Vorbis comments, including the embedded
 cover as a `METADATA_BLOCK_PICTURE`. That is why `covers.db` can be disposable
 and why an exported library is still tagged.
@@ -221,7 +223,7 @@ both.
   "gui": {
     "nocturne": {
       "window.width": 1280,
-      "window.height": 780,
+      "window.height": 800,
       "navIndex": 5
     }
   }
@@ -382,7 +384,7 @@ Two things deliberately are **not** stored, and both are decisions:
 
 ## Activity history
 
-The sixth store is `.data/activity.db`, owned by ActivityWriter on its own thread.
+The eighth store is `.data/activity.db`, owned by ActivityWriter on its own thread.
 It stores stable items, timestamped plays, lifetime item and daily totals, and what
 Home suggested. It is local, independently clearable, versioned, and included in SQLite backup snapshots.
 See [activity](../03-components/activity.md).

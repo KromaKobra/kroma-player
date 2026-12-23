@@ -57,6 +57,7 @@ CONTEXT_PROPERTIES = {
     "feedbackVM":       "feedback_view_model",
     "playerVM":         "player_view_model",
     "artworkPaletteVM": "artwork_palette_view_model",
+    "loudnessVM":       "loudness_view_model",
     "searchVM":         "search_view_model",
     # A plugin's track sources, and the rows they answer with. Apart from
     # searchVM: the library is searched here, a source is asked over there.

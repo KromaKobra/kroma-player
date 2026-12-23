@@ -49,6 +49,7 @@ flowchart TB
 | `cover_service.py` | The single entry point for populating the cache. Knows nothing about Qt or the database |
 | `cover_provider.py` | `QQuickImageProvider` for `image://cover/<hash>` |
 | `playlist_artwork.py` | Coalesced background generation and retirement of four-track playlist grids |
+| `palette.py` | A cover's colours: `extract_palette()` for the accent and `extract_panel()` for the player. Pillow only. `artworkPaletteVM` runs both on a worker thread — see [its reference](../../VIEWMODELS.md) |
 | `local_art_provider.py` | `QQuickImageProvider` for `image://localart/<path>` — art embedded in files not yet in the library |
 
 Sizes are fixed tiers: `THUMB_SIZE` (128) for list rows, `LARGE_SIZE` (512) for
@@ -206,6 +207,7 @@ the writer proceed concurrently.
 | The provider's LRU is byte-bounded | `DEFAULT_LRU_BYTES` | Scroll lag on any library with more distinct covers than the entry bound |
 | Each thread has its own SQLite connection | `CoverStore._conn()` and `threading.local` | SQLite raises, or corrupts |
 | A failed decode returns a placeholder, never raises | Both providers | A broken image takes a paint down with it |
+| White text is readable on the player in any cover's colours | `extract_panel()` keeps the cover's hues and sets the brightness itself | A pale cover hides the buttons and the song's name |
 | `image_ops` imports nothing from the app | Convention, stated in its docstring | It stops being trivially testable |
 
 ---
@@ -228,6 +230,7 @@ the writer proceed concurrently.
 | File | What it pins |
 |---|---|
 | `tests/test_cover_cache.py` | The store, dedup, retirement across all three referencing tables |
+| `tests/test_artwork_palette.py` | Both sets of colours, their contrast, and a quick change of covers |
 | `tests/test_cover_masks.py` | Square-crop and tier sizing |
 | `tests/test_cover_prefetch.py` | The prefetch worker that runs beside a stash |
 | `tests/test_artist_artwork.py` | Portraits sharing the store with album art |

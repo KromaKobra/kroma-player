@@ -1,6 +1,6 @@
 # A new player panel
 
-> **Status: phase 1 built (2026-12-22).** Phases 2 to 6 are not. [What turned out differently](#what-turned-out-differently) is at the end.
+> **Status: built (2026-12-23).** Left to do: a Windows release, 20 real covers, and listening to a few songs in Bars. [What turned out differently](#what-turned-out-differently) is at the end.
 
 Read this if you are changing the panel at the bottom of the window, its settings, or the colours and loudness it shows.
 
@@ -194,8 +194,8 @@ New colours in the palettes:
 | Mute | W − 148, 34, 36, 36 | W − 126, 12, 30, 30 |
 | Volume | W − 108, 45, 88, 14 | W − 94, 20, 78, 14 |
 
-- [ ] Let `load()` in `tests/js_library.py` take a `folder`, with today's as the default.
-- [ ] Write the failing tests:
+- [x] Let `load()` in `tests/js_library.py` take a `folder`, with today's as the default.
+- [x] Write the failing tests:
   - `test_nothing_overlaps_at_any_width`: the four layouts, from 940 to 3840 px in steps of 10. Every item is inside the panel, and none touches another.
   - `test_the_line_clears_the_buttons`: at least 8 px at those widths.
   - `test_the_line_goes_through_its_ends_and_middle`, for a rise of 0, 21 and 42.
@@ -207,14 +207,14 @@ New colours in the palettes:
   - `test_a_long_title_and_a_private_session`: at 940 px, in every layout, the text is cut off with "…" and nothing leaves the panel.
   - `test_the_layout_setting`: it changes the panel at once, lasts over a restart, and an unknown value gives Half arc without being overwritten.
   - `test_tab_order`: Shuffle, Previous, Play, Next, Repeat, heart, backing track, Mute in every layout, though Compact draws Shuffle elsewhere.
-- [ ] See them fail, then add the two scripts. The line is part of a circle through its ends and middle, and a straight line when `rise` is 0.
-- [ ] Rebuild `SeekBar`. The rail is 2.5 px, the played part 3.5 px in the accent gradient with a soft glow, and the handle 9 px, growing on hover. A `containmentMask` lets it take the mouse only from 8 px below the line to 4 px above the tallest bar. Hovering shows the time under the pointer in a tooltip.
-- [ ] Cancel a drag when the song changes. Today it would seek in the new one.
-- [ ] Place everything in `PlayerBar.qml` from `place()`. In Compact, "Private session" replaces the artist, because there is no third line. The volume slider gets a visible 11 px handle.
-- [ ] Changing the arc animates over `durationLayout`. Changing to or from Compact happens at once, so the pages above are laid out only once.
-- [ ] Add the **Player** section with **Layout**, segmented. Check that all four names fit, and widen the control if not.
-- [ ] Change `test_the_buttons_keep_clear_of_each_other_in_the_smallest_window`, which expects the old rows. It has to check the same things.
-- [ ] Run the tests. Look at each layout at 940, 1280 and 1920 px, in both modes.
+- [x] See them fail, then add the two scripts. The line is part of a circle through its ends and middle, and a straight line when `rise` is 0.
+- [x] Rebuild `SeekBar`. The rail is 2.5 px, the played part 3.5 px in the accent gradient with a soft glow, and the handle 9 px, growing on hover. A `containmentMask` lets it take the mouse only from 8 px below the line to 4 px above the tallest bar. Hovering shows the time under the pointer in a tooltip.
+- [x] Cancel a drag when the song changes. Today it would seek in the new one.
+- [x] Place everything in `PlayerBar.qml` from `place()`. In Compact, "Private session" replaces the artist, because there is no third line. The volume slider gets a visible 11 px handle.
+- [x] Changing the arc animates over `durationLayout`. Changing to or from Compact happens at once, so the pages above are laid out only once.
+- [x] Add the **Player** section with **Layout**, segmented. Check that all four names fit, and widen the control if not.
+- [x] Change `test_the_buttons_keep_clear_of_each_other_in_the_smallest_window`, which expects the old rows. It has to check the same things.
+- [x] Run the tests. Look at each layout at 940, 1280 and 1920 px, in both modes.
 
 **Done when** all four layouts work, and nothing that could be done from the old panel is missing.
 
@@ -226,13 +226,13 @@ New colours in the palettes:
 
 At distance `s` along the line, the wave is `5 × strength × sin(s / 4.6 − phase)` px away from it. It fades in over the first 16 px and out over the last 20 px before the handle. `phase` grows by 3.2 a second. `strength` goes from 0 to 1 in a quarter of a second when playback starts, and back when it stops.
 
-- [ ] Write the failing tests:
+- [x] Write the failing tests:
   - `test_the_wave_starts_and_ends_on_the_line`, and is never more than 5 px from it, for each arc.
   - `test_a_song_just_started`: no error and no spike with less than 36 px played.
   - `test_the_wave_rests`: nothing is animated when paused, with another seek bar, with **Reduce motion** on, or while the window is minimized or hidden.
   - `test_the_seek_bar_setting`: as for the layout.
-- [ ] See them fail and implement, with one `FrameAnimation`.
-- [ ] **Measure before going on.** Compare the processor use of a playing song with Straight and with Wave, for 60 s each, on the user's desktop. **Ask first, since it opens a window.** If Wave adds more than 3 % of one core, draw it 30 times a second and measure again. If that is not enough, stop and talk about the shader.
+- [x] See them fail and implement, with one `FrameAnimation`.
+- [x] **Measure before going on.** Compare the processor use of a playing song with Straight and with Wave, for 60 s each, on the user's desktop. **Ask first, since it opens a window.** If Wave adds more than 3 % of one core, draw it 30 times a second and measure again. If that is not enough, stop and talk about the shader.
 - [ ] The user looks at it in motion.
 
 **Done when** the wave is smooth and within that limit.
@@ -281,7 +281,7 @@ def extract_panel(data):
 | Cover | As tall as the panel and 2.4 times as wide, cropped. Solid to 14 % of its width, half gone at 34 %, gone at 60 % |
 | Text position | 22 px further right, or 12 px in Compact, and that much narrower |
 
-- [ ] Write the failing tests:
+- [x] Write the failing tests:
   - `test_panel_colours_are_readable`: for plain red, blue, yellow, black, white and grey, and a cover of two colours. White on every step from `deep` to `hot` is at least 4.5 to 1, and `warm` on `deep` at least 7 to 1.
   - `test_the_main_colour_wins`: a red disc on cream gives a red `mid` and a cream `warm`.
   - `test_unusable_art_has_no_panel_colours`, and a late result does not replace the current cover's.
@@ -289,11 +289,11 @@ def extract_panel(data):
   - `test_cover_colours_do_not_need_follow_the_artwork`, and the rest of the app keeps its accent.
   - `test_a_song_without_a_cover_uses_the_normal_panel`, also going from one with a cover to one without and back.
   - `test_light_mode_looks_the_same_with_cover_colours`: the panel's text is white.
-- [ ] See them fail, then add `extract_panel()` and the `panel` map. One background job makes both maps.
-- [ ] In `main.qml`, ask for colours when `followArtwork` **or** `playerCoverColours` is on.
-- [ ] Add `NocturneCover.qml`, a `NocturneColors` built from the map. Add it to the files that may hold colours in `test_theme_guards.py`. `Appearance.player` is a `Nocturne` that uses it for both modes, or is `Appearance.shell` when the setting is off or there are no colours. `PlayerBar` sets `S.ThemeScope.spec: Appearance.player`, so every label and button follows. Check that tooltips and menus from the panel are still readable.
-- [ ] Add `PlayerBackdrop`, with the mask made as in `CoverArt.qml`. Clicking the cover still opens Lyrics. The colours fade over `durationSlow` when the song changes.
-- [ ] Add the **Cover colours** switch. Its explanation: "Fill the player with the colours of the playing track's cover."
+- [x] See them fail, then add `extract_panel()` and the `panel` map. One background job makes both maps.
+- [x] In `main.qml`, ask for colours when `followArtwork` **or** `playerCoverColours` is on.
+- [x] Add `NocturneCover.qml`, a `NocturneColors` built from the map. Add it to the files that may hold colours in `test_theme_guards.py`. `Appearance.player` is a `Nocturne` that uses it for both modes, or is `Appearance.shell` when the setting is off or there are no colours. `PlayerBar` sets `S.ThemeScope.spec: Appearance.player`, so every label and button follows. Check that tooltips and menus from the panel are still readable.
+- [x] Add `PlayerBackdrop`, with the mask made as in `CoverArt.qml`. Clicking the cover still opens Lyrics. The colours fade over `durationSlow` when the song changes.
+- [x] Add the **Cover colours** switch. Its explanation: "Fill the player with the colours of the playing track's cover."
 - [ ] The user looks at it with 20 real covers, including a black and white one and a very bright one. Correct the rule here if some look wrong.
 
 **Done when** the user is happy with those covers.
@@ -319,7 +319,7 @@ def extract_panel(data):
 
 Bars are 3 px wide, one every 5 px, and at least 2 px tall. Each shows the loudest level in its part of the song. In the arc layouts they stand on the line and lean with it. In Compact they are centred on it.
 
-- [ ] Write the failing tests:
+- [x] Write the failing tests:
   - `test_a_loud_middle_gives_tall_bars_in_the_middle`: a made file, quiet, loud, quiet.
   - `test_silent_short_and_damaged_files`: `b""`, and no error reaches the player.
   - `test_without_ffmpeg`: the line is straight, and the setting stays on Bars.
@@ -329,20 +329,21 @@ Bars are 3 px wide, one every 5 px, and at least 2 px tall. Each shows the loude
   - `test_nothing_is_measured_unless_bars_are_chosen`.
   - `test_closing_while_measuring`: the app closes without waiting for ffmpeg, and no process is left.
   - `test_bars_follow_the_line`: each one starts on it, for each arc, and none leaves the panel.
-- [ ] See them fail, then build it from `proc.py` upwards. Shut the view model down in `app/bootstrap.py` with the others, and close the store in `_release_vault()`, or Windows cannot delete the smoke test's vault. Give the preview a stand-in for `loudnessVM`.
-- [ ] Draw the bars as two shapes, played and unplayed, rebuilt only when the position reaches the next bar.
-- [ ] Add **Bars** to the setting. If ffmpeg is missing, say so under it: "Bars need ffmpeg, which is not installed. The straight line is shown instead."
+- [x] See them fail, then build it from `proc.py` upwards. Shut the view model down in `app/bootstrap.py` with the others, and close the store in `_release_vault()`, or Windows cannot delete the smoke test's vault. Give the preview a stand-in for `loudnessVM`.
+- [x] Draw the bars as two shapes, played and unplayed, rebuilt only when the position reaches the next bar.
+- [x] Add **Bars** to the setting. If ffmpeg is missing, say so under it: "Bars need ffmpeg, which is not installed. The straight line is shown instead."
 - [ ] The user listens to a quiet, a loud and a varied song. If loud songs look like a solid block, raise the power of 1.5.
 
 **Done when** the bars match what is heard, and playback does not stutter while a song is measured.
 
 ## Phase 6: Finish
 
-- [ ] Update `gui/README.md`, `docs/VIEWMODELS.md` (`panel` and `loudnessVM`), `docs/architecture/cross-cutting/persistence.md` (`loudness.db`), `docs/architecture/cross-cutting/degradation.md` (no ffmpeg), `docs/architecture/03-components/interface.md` and `artwork.md`, and the changelog.
-- [ ] Backups leave `loudness.db` out. Add a test that says so, since it can always be made again.
-- [ ] Run every test, the smoke test (`--smoke-test`), and `scripts/check-docs`, which must report nothing new.
-- [ ] Try each setting once in a release build, on Linux and on Windows. It has to include `QtQuick.Shapes`.
-- [ ] Set the status at the top of this plan, and write down what turned out differently.
+- [x] Update `gui/README.md`, `docs/VIEWMODELS.md` (`panel` and `loudnessVM`), `docs/architecture/cross-cutting/persistence.md` (`loudness.db`), `docs/architecture/cross-cutting/degradation.md` (no ffmpeg), `docs/architecture/03-components/interface.md` and `artwork.md`. The changelog has no file for the next version yet: its text is at the end of this plan.
+- [x] Backups leave `loudness.db` out. Add a test that says so, since it can always be made again.
+- [x] Run every test, the smoke test (`--smoke-test`), and `scripts/check-docs`, which must report nothing new.
+- [x] Try each setting once in a release build on Linux. It has to include `QtQuick.Shapes`.
+- [ ] The same on Windows.
+- [x] Set the status at the top of this plan, and write down what turned out differently.
 
 ## Decided for you
 
@@ -362,3 +363,49 @@ Say so if you want any of these otherwise.
 - A `Shape` sizes itself to what it draws, which put the pause icon 2 px off centre. It sits in an item of a fixed size. The seek bar in phase 2 needs the same care.
 - The Play button gets a visible focus ring, in the text colour. It had none before.
 - This branch needs the local Quilt build (`scripts/build-quilt --source ../quilt`). The pinned release does not have `panelsPulledShut`, and the window does not load with it.
+
+**Phase 2**
+
+- The seek bar is drawn with strokes. Qt smooths a filled outline badly along an edge that is nearly level, and the half arc showed steps. A stroke has one colour, so the played line is 16 strips side by side, each a little nearer to the second accent.
+- All of the line is drawn once, and a song that plays on only moves the edge it is cut off at.
+- `place()` takes the height of the arc as a third value, which is how changing the arc animates.
+- New windows open 800 px tall, not 780. The panel is 18 px taller than the old one, and the sidebar's last entry no longer fitted.
+
+**Phase 3**
+
+- The wave is not drawn anew as it drifts. Rebuilding its curves cost 4 to 5 % of a core at 30 times a second. Now one drawing of it slides along the line, or turns round the middle of the arc's circle, and only its two short ends are drawn again.
+- What is left is the cost of redrawing the window at all, so it moves 24 times a second with a `Timer`, about 0.6 px at a time. A `FrameAnimation` would redraw at the screen's full rate.
+- Measured in the real window, on a virtual desktop with the real graphics card, so no window opened on the user's: Straight 0.7 % of a core and Wave 3.7 % on a page where nothing else moves. Next to the song list, whose playing row is animated already, 5.9 % and 6.9 %.
+- With **Reduce motion** the wave is there and stands still.
+- `SeekLine.wave(s, reached, slide)` gives one distance from the line, and `SeekLine.path()` turns it into a drawing. `Appearance` offers Bars from phase 5.
+
+**Phase 4**
+
+- `artworkPaletteVM.panel` has a signal of its own, `panelChanged`. While a new cover is read `palette` is empty and `panel` still holds the last cover's colours. Emptying both made the whole player blink to its plain look between two songs.
+- The seek handle's ring has a colour of its own, `handleRing`: the accent, or the cover's `deep`. A cream ring on a cream line could not be seen.
+- In cover colours the whole left end of the panel opens Lyrics, and pointing at it shows a small arrow. The cover has no edge there.
+- Tried with 12 made covers, among them black and white, bright yellow, white with a small red mark, neon on black, and a patchwork. Not with real ones.
+
+**Phase 5**
+
+- The store closes its connection after every song it is asked about, so `_release_vault()` did not have to change. Windows can always delete the vault.
+- The loud level is the 95th percentile, or a tenth of the peak if that is more. In a song that is nearly all silence, the 95th percentile is the silence, and its noise filled the panel.
+- A song with nothing to show is not kept in `loudness.db`. It is read again the next time, in case the file could not be read just then.
+- An upright mark takes the place of the round handle, and there is no line under the bars, as in the mockup.
+- The bars are drawn again only when the position reaches the next one. Dragging across all of them at 1920 px keeps the full frame rate, at 18 % of a core.
+- `loudnessVM.available` says whether ffmpeg is there. The note under the setting uses it.
+
+**Phase 6**
+
+- Panels got windows of their own on `unstable` while this was built, and those can have a player too and be 320 px wide. Below 940 px, `place()` now leaves out what has no room, from the volume slider first to the heart last. The arc is a quarter as high there. The main window is never that narrow.
+- The first Linux release build showed no bars. PyInstaller puts the app's own libraries in `LD_LIBRARY_PATH`, and a system ffmpeg of the same library version loads those and stops. `run_ffmpeg()`, which imports and MP3 export use, had the same fault before. Both now start ffmpeg without them. Plugins still get that variable.
+- Every player sets `loudnessVM.wanted`. One that closes does not switch the bars off for the others.
+- In a narrow window with an arc, the cover does not spill into the panel. The time is at the left end there, and could not be read on a white cover. The colours stay, and the cover is a small picture.
+- A drag that leaves the seek bar goes on by where the pointer is across it. Measured from the middle of the arc's circle, a pointer 300 px below the line was at the end of the song.
+- A drag is dropped when another song starts, and no longer when the details of this one are saved.
+- After ffmpeg is installed, **Re-check** in Settings → Dependencies brings the bars at once.
+- No changelog is open for the version after 1.4.0, and its number is not decided here. This is for whoever writes it:
+
+  > ### New player
+  >
+  > The panel at the bottom has been redrawn. The seek bar arches over raised buttons, and play turns into pause. Settings → Appearance → Player has four layouts, from no arc to a low compact row. The seek bar can be a straight line, a wave that drifts while music plays, or bars that show how loud the song is along its length. **Cover colours** fills the player with the colours of what is playing.

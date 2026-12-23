@@ -27,6 +27,7 @@ The theme lives in `gui/Nocturne/`, laid out like the themes Quilt ships (`quilt
 |---|---|
 | [Nocturne.qml](../../gui/Nocturne/Nocturne.qml) | The `ThemeSpec`: both palettes, type, sizes, timings, fonts, glyphs, and which Look draws the parts. |
 | [NocturneDark.qml](../../gui/Nocturne/NocturneDark.qml), [NocturneLight.qml](../../gui/Nocturne/NocturneLight.qml) | Every colour in each mode. |
+| [NocturneCover.qml](../../gui/Nocturne/NocturneCover.qml) | Every colour of the player while it follows the cover, the same in both modes. |
 | [NocturneColors.qml](../../gui/Nocturne/NocturneColors.qml) | What both palettes share: the colours worked out from others, and the ones only Nocturne's Look uses (`look.tokens`). |
 | [Accents.qml](../../gui/Nocturne/Accents.qml) | The six accent presets, each as a pair for dark and a pair for light. |
 | [NocturneLook.qml](../../gui/Nocturne/NocturneLook.qml) | The index: which style file draws each of Quilt's kinds and each of Nocturne's named kinds, and the text styles. |

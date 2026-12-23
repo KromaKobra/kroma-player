@@ -33,6 +33,7 @@ live in services or in `app/settings/`) and no SQL (that lives in repositories).
 | `activityVM` | `ActivityViewModel` | State object |
 | `playerVM` | `PlayerViewModel` | State object |
 | `artworkPaletteVM` | `ArtworkPaletteViewModel` | State object |
+| `loudnessVM` | `LoudnessViewModel` | State object |
 | `queueVM` | `QueueViewModel` | Track list |
 | `historyVM` | `HistoryViewModel` | Track list |
 | `searchVM` | `SearchViewModel` | Track list |
@@ -88,7 +89,7 @@ flowchart TB
     d["exportVM · backupVM · backingVM · updatesVM"]
   end
   subgraph so["State objects — properties over a service"]
-    e["homeVM · statsVM · feedbackVM · activityVM · playerVM · artworkPaletteVM · sidebarVM · pinsVM<br/>lyricVM · libraryVM · dependenciesVM · pluginsVM"]
+    e["homeVM · statsVM · feedbackVM · activityVM · playerVM · artworkPaletteVM · loudnessVM · sidebarVM · pinsVM<br/>lyricVM · libraryVM · dependenciesVM · pluginsVM"]
   end
   subgraph sf["Store façades"]
     f["settingsVM"]

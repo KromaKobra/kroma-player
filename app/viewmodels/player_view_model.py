@@ -678,6 +678,13 @@ class PlayerViewModel(QObject):
             return BACKING_CATEGORY
         return DEFAULT_CATEGORY
 
+    def current_audio(self) -> tuple[int, str] | None:
+        """The current track and which variant of it plays, for whoever reads the same file."""
+        if self._current_track is None:
+            return None
+        track_id = cast(int, self._current_track.id)
+        return track_id, self._category_for(track_id)
+
     @Slot()
     def toggleBackingTrack(self) -> None:  # noqa: N802  (Qt slot, camelCase for QML)
         """Flip between the instrumental and the mix.

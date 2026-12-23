@@ -151,6 +151,9 @@ All main thread.
 | I want to… | Do this |
 |---|---|
 | Add a QML file | Put it under `gui/`. A type in the `App` or `Nocturne` module also needs a line in that folder's `qmldir`. Track it in git, or the release check fails |
+| Change where things are in the player | `place()` in `gui/components/playback/PlayerLayout.js`. It has every size and place, for all four layouts |
+| Change what the seek bar draws | `gui/components/playback/SeekLine.js` for the line, the wave and the bars, and `SeekBar.qml` for their strokes and colours |
+| Change the player in cover colours | `extract_panel()` in `app/artwork/palette.py` for the colours, and `gui/Nocturne/NocturneCover.qml` for where they go |
 | Give QML something new to call | A property or slot on a view model — see [viewmodels](viewmodels.md) |
 | Add a QML type written in Python | `_register_qml_types()` in `app/main.py`, beside the others |
 | Change what is packaged | `in_the_interface()` in `kroma-player.spec`, and `compare_with_checkout()` in `scripts/smoke-quilt` with it |
@@ -163,6 +166,7 @@ All main thread.
 | File | What it pins |
 |---|---|
 | `tests/test_nocturne_loads.py` | Every QML file finds its imports, and the window loads against the real backend without a warning |
+| `tests/test_player_layout.py` · `tests/test_player_bar.py` | The player: its places and lines in numbers, and the real panel in every layout |
 | `tests/test_startup.py` | The real `main()`: a fresh vault, everything older versions left, a missing file, a broken import, an edited file, and state kept over a restart |
 | `tests/test_smoke_mode.py` | The `--smoke-test` run that CI makes of every frozen build |
 | `tests/test_apprun.py` | The AppImage saves no compiled QML |

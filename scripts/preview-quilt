@@ -80,6 +80,19 @@ QtObject {
 }
 """
 BACKING = b"import QtQuick\nQtObject { property bool available: false }"
+# A song with a quiet start, two verses and choruses, and an end that fades.
+LOUDNESS = b"""
+import QtQuick
+QtObject {
+    property bool wanted: false
+    property bool available: true
+    readonly property var levels: !wanted ? [] : Array.from({ length: 400 }, (_, i) => {
+        const at = i / 400, chorus = (at > 0.3 && at < 0.5) || (at > 0.7 && at < 0.9)
+        const part = at < 0.08 ? at * 5 : at > 0.93 ? (1 - at) * 9 : chorus ? 0.92 : 0.55
+        return Math.min(1, part * (0.72 + 0.28 * Math.sin(i * 1.7) * Math.cos(i * 0.61)))
+    })
+}
+"""
 
 
 def stand_ins(engine):
@@ -89,7 +102,7 @@ def stand_ins(engine):
 
     for name, source in (("playerVM", PLAYER), ("queueVM", QUEUE),
                          ("activityVM", ACTIVITY), ("backingVM", BACKING),
-                         ("feedbackVM", FEEDBACK)):
+                         ("feedbackVM", FEEDBACK), ("loudnessVM", LOUDNESS)):
         component = QQmlComponent(engine)
         component.setData(source, QUrl())
         made = component.create()
@@ -105,7 +118,7 @@ def build_engine(*, dock=False, showcase=False):
     from PySide6.QtQml import QQmlApplicationEngine
     from PySide6.QtQuick import QQuickImageProvider
 
-    from app.artwork.palette import extract_palette
+    from app.artwork.palette import extract_palette, extract_panel
     from app.gui.nocturne import gui_root
     from app.gui.quilt import DOCK_ENTRY, PREVIEW_ENTRY, SHOWCASE_ENTRY
     from app.main import _load_qml
@@ -122,6 +135,7 @@ def build_engine(*, dock=False, showcase=False):
     engine.setInitialProperties({} if dock else {
         "covers": [str(hue) for hue in HUES],
         "palettes": [extract_palette(cover(hue)) for hue in HUES],
+        "panels": [extract_panel(cover(hue)) for hue in HUES],
     })
     if showcase:
         stand_ins(engine)
