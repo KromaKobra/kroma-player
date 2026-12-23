@@ -69,13 +69,13 @@ def test_hover_reveals_header_control_from_sidebar_and_header(sidebar_header):
     QTest.mouseMove(window, QPoint(100, 350))
     QTest.qWait(180)
     assert toggle.opacity() == 1
-    assert point(toggle).y() == 32
+    assert point(toggle).y() == 24
     assert toggle.x() + toggle.width() == rail.width() - 12
-    QTest.mouseMove(window, QPoint(80, 32))
+    QTest.mouseMove(window, QPoint(80, 24))
     QTest.qWait(180)
     assert toggle.opacity() == 1
     # Hover observation leaves ordinary header presses to native dragging.
-    QTest.mouseClick(window, Qt.LeftButton, Qt.NoModifier, QPoint(80, 32))
+    QTest.mouseClick(window, Qt.LeftButton, Qt.NoModifier, QPoint(80, 24))
     assert not rail.property("collapsed")
     QTest.mouseMove(window, QPoint(800, 300))
     QTest.qWait(180)
@@ -98,7 +98,7 @@ def test_collapse_moves_control_to_its_own_entry_and_expands_again(sidebar_heade
     QTest.mouseClick(window, Qt.LeftButton, Qt.NoModifier, point(toggle))
     QTest.qWait(650)
     assert not rail.property("collapsed")
-    assert point(toggle).y() == 32
+    assert point(toggle).y() == 24
 
 
 def test_keyboard_focus_reveals_control_and_survives_relocation(sidebar_header):
@@ -110,11 +110,11 @@ def test_keyboard_focus_reveals_control_and_survives_relocation(sidebar_header):
     assert toggle.opacity() == 1
     QTest.keyClick(window, Qt.Key_Space)
     assert rail.width() == 64
-    assert toggle.y() == 72
+    assert toggle.y() == 56
     assert toggle.hasActiveFocus()
     QTest.keyClick(window, Qt.Key_Space)
     assert rail.width() == 240
-    assert toggle.y() == 14
+    assert toggle.y() == 6
     assert toggle.hasActiveFocus()
 
 
@@ -124,13 +124,13 @@ def test_reversing_relocation_continues_from_displayed_position(sidebar_header):
     QTest.keyClick(window, Qt.Key_Space)
     QTest.qWait(60)
     midpoint = toggle.y()
-    assert 14 < midpoint < 72
+    assert 6 < midpoint < 56
     QTest.keyClick(window, Qt.Key_Space)
     assert abs(toggle.y() - midpoint) < 8
     for _ in range(25):
         QTest.qWait(20)
-        assert 14 <= toggle.y() <= 72
-    assert toggle.y() == 14
+        assert 6 <= toggle.y() <= 56
+    assert toggle.y() == 6
     assert not rail.property("collapsed")
 
 
@@ -157,7 +157,7 @@ def test_held_resize_moves_toggle_before_release_in_both_directions(sidebar_head
     move_resize(window, start, 180)
     first_y = toggle.y()
     move_resize(window, start, 170)
-    assert 14 < first_y < toggle.y() < 72
+    assert 6 < first_y < toggle.y() < 56
     assert not rail.property("collapsed")
     for _ in range(2):
         move_resize(window, start, handle.property("effectiveCollapseThreshold") - 10)
@@ -165,7 +165,7 @@ def test_held_resize_moves_toggle_before_release_in_both_directions(sidebar_head
         assert handle.property("pressed")
         assert handle.property("previewCollapsed")
         assert not rail.property("collapsed")
-        assert toggle.y() == 72
+        assert toggle.y() == 56
         # The collapsed entry gets space before release, so it cannot cover Home.
         home = _visual_item(rail, "nav_Home")
         assert toggle.y() + toggle.height() < home.mapToScene(QPointF(0, 0)).y()
@@ -175,7 +175,7 @@ def test_held_resize_moves_toggle_before_release_in_both_directions(sidebar_head
         assert handle.property("pressed")
         assert not handle.property("previewCollapsed")
         assert not rail.property("collapsed")
-        assert toggle.y() == 14
+        assert toggle.y() == 6
     before_release = toggle.y()
     QTest.mouseRelease(window, Qt.LeftButton, Qt.NoModifier, end)
     assert toggle.y() == before_release
@@ -186,12 +186,12 @@ def test_cancelling_held_collapse_returns_toggle_with_sidebar(sidebar_header):
     handle, start = start_resize(window, rail)
     move_resize(window, start, 130)
     QTest.qWait(350)
-    assert toggle.y() == 72
+    assert toggle.y() == 56
     assert not rail.property("collapsed")
     handle.setEnabled(False)
     QTest.qWait(650)
     assert rail.width() == 240
-    assert toggle.y() == 14
+    assert toggle.y() == 6
     assert not rail.property("collapsed")
 
 
@@ -201,7 +201,7 @@ def test_expanding_closed_sidebar_moves_toggle_up_while_mouse_is_held(sidebar_he
     rail.setProperty("reducedMotion", True)
     rail.setProperty("collapsed", True)
     rail.setProperty("reducedMotion", reduced_motion)
-    assert toggle.y() == 72
+    assert toggle.y() == 56
     handle, start = start_resize(window, rail)
     end = move_resize(window, start, handle.property("effectiveExpansionThreshold") + 1)
     if not reduced_motion:
@@ -209,13 +209,13 @@ def test_expanding_closed_sidebar_moves_toggle_up_while_mouse_is_held(sidebar_he
         # animation frame can arrive after 40 ms on a loaded machine.
         for _ in range(25):
             QTest.qWait(10)
-            if toggle.y() < 72:
+            if toggle.y() < 56:
                 break
-        assert 14 < toggle.y() < 72
+        assert 6 < toggle.y() < 56
     QTest.qWait(350)
     assert handle.property("pressed")
     assert rail.property("collapsed")
-    assert toggle.y() == 14
+    assert toggle.y() == 6
     QTest.mouseRelease(window, Qt.LeftButton, Qt.NoModifier, end)
     assert not rail.property("collapsed")
-    assert toggle.y() == 14
+    assert toggle.y() == 6

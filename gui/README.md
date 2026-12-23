@@ -158,6 +158,15 @@ change without a click in the window. Bind to them and keep no copy.
 **The window is frameless.** Nocturne draws its own title bar so it can be part
 of the layout. Dragging, double-click-to-maximise, and all eight resize edges
 are wired to the system window manager, and maximising respects the taskbar.
+The bar is Quilt's, but the window buttons are Nocturne's: each is as tall as the
+bar, and close reaches the corner, so a maximised window closes with the pointer
+thrown there. What goes beside them is `tools`, not Quilt's `trailing`.
+
+**The search box is small until it is used.** It opens to the right while it has
+the keyboard or text in it, and always leaves 60 px to drag the window by. Its
+glass is the `searchPill` style. The two lights on its rim must move by their
+transform and dim by their opacity: without a graphics card, Qt drops the
+transform when the gradient changes.
 
 **Preferences are Nocturne's own, and the backend stores them.** The theme mode,
 accent, ambient toggle, sort orders, how big the tiles on the artist and album

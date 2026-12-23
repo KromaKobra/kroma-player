@@ -27,6 +27,14 @@ NocturneColors {
     warningInk: "#FFFFFF"
     removeBed: "#C62222"
     removeBedInk: "#FFFFFF"
+    glass: Qt.rgba(1, 1, 1, 0.30)
+    glassEnd: Qt.rgba(1, 1, 1, 0.10)
+    glassHover: Qt.rgba(1, 1, 1, 0.62)
+    glassHoverEnd: Qt.rgba(1, 1, 1, 0.36)
+    glassRim: Qt.rgba(0.157, 0.180, 0.329, 0.17)
+    glassLight: Qt.rgba(1, 1, 1, 0.95)
+    glassLightFar: Qt.rgba(1, 1, 1, 0.75)
+    glassLightFocus: Qt.rgba(1, 1, 1, 0.72)
     ambientBrightness: 0.30
     ambientSaturation: 0.42
 }

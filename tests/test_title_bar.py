@@ -2,8 +2,8 @@
 from pathlib import Path
 
 import pytest
-from PySide6.QtCore import QObject, QPointF, QUrl, Qt
-from PySide6.QtQml import QQmlApplicationEngine
+from PySide6.QtCore import QObject, QPoint, QPointF, QUrl, Qt
+from PySide6.QtQml import QQmlApplicationEngine, QQmlComponent, qmlEngine
 from PySide6.QtQuick import QQuickItem
 from PySide6.QtTest import QTest
 from test_album_search_rows import backend, _load
@@ -40,12 +40,13 @@ C.ApplicationWindow {
     width: 940; height: 400; visible: true
     frameless: true
     menuBar: PlayerMenuBar {
+        id: bar
         objectName: "titleBar"
         leading: NavigationTools {
             objectName: "navigationTools"
-            width: window.width - 186
+            width: window.width - bar.trailingWidth
         }
-        trailing: C.IconButton { iconName: "panel" }
+        tools: C.IconButton { iconName: "panel" }
     }
 }
 ''', QUrl.fromLocalFile(str(GUI / "title-bar-test.qml")))
@@ -78,7 +79,7 @@ def test_sidebar_header_is_draggable_and_double_click_maximizes(chrome):
     QTest.qWait(150)
     assert item(window, "titleBar").property("maximized")
     assert not item(window, "resizeFrame").isVisible()
-    maximize = item(window, "windowButtons").childItems()[1]
+    maximize = item(window, "windowControls").childItems()[1]
     assert maximize.property("glyph") == "restore"
     click(window, maximize)
     QTest.qWait(150)
@@ -88,7 +89,7 @@ def test_sidebar_header_is_draggable_and_double_click_maximizes(chrome):
 
 def test_window_controls(chrome):
     window, app = chrome
-    minimize, maximize, close = item(window, "windowButtons").childItems()
+    minimize, maximize, close = item(window, "windowControls").childItems()
     click(window, minimize)
     QTest.qWait(100)
     # Wayland leaves minimization state private to the compositor.
@@ -102,16 +103,106 @@ def test_window_controls(chrome):
     assert not window.isVisible()
 
 
+def test_enter_presses_a_window_control(chrome):
+    window, app = chrome
+    maximize = item(window, "windowControls").childItems()[1]
+    maximize.forceActiveFocus(Qt.TabFocusReason)
+    for shown in (True, False):
+        QTest.keyClick(window, Qt.Key_Return)
+        QTest.qWait(150)
+        assert item(window, "titleBar").property("maximized") == shown
+
+
+def test_the_corner_closes_a_maximized_window(chrome):
+    window, app = chrome
+    window.showMaximized()
+    QTest.qWait(150)
+    QTest.mouseClick(window, Qt.LeftButton, Qt.NoModifier, QPoint(window.width() - 1, 0))
+    assert not window.isVisible()
+
+
+def test_window_controls_fill_the_bar(chrome):
+    window, app = chrome
+    controls = item(window, "windowControls").childItems()
+    assert [control.height() for control in controls] == [48] * 3
+    edges = [control.mapToScene(QPointF()).x() for control in controls]
+    assert edges == [940 - 116, 940 - 80, 940 - 44]
+
+
+@pytest.fixture
+def wide(chrome):
+    """A window with room for the whole search box."""
+    window, app = chrome
+    window.resize(1280, 400)
+    QTest.qWait(100)
+    return chrome
+
+
+def outside(window):
+    QTest.mouseClick(window, Qt.LeftButton, Qt.NoModifier, QPoint(470, 300))
+
+
+def test_the_search_box_opens_for_the_keyboard_and_closes_when_left(wide):
+    window, app = wide
+    pill, search = item(window, "searchPill"), item(window, "globalSearchField")
+    # Its left end and the arrows stay where they are.
+    left = pill.x()
+    assert (pill.width(), pill.height()) == (168, 34)
+    assert search.property("placeholderText") == "Search"
+    click(window, search)
+    assert search.hasActiveFocus()
+    QTest.qWait(500)
+    assert pill.width() == 420 and pill.x() == left
+    assert search.property("placeholderText") == "Search music\u2026"
+    outside(window)
+    QTest.qWait(400)
+    assert not search.hasActiveFocus() and pill.width() == 168
+
+
+def test_the_search_box_stays_open_with_text(wide):
+    window, app = wide
+    pill, search = item(window, "searchPill"), item(window, "globalSearchField")
+    click(window, search)
+    QTest.keyClick(window, Qt.Key_A)
+    outside(window)
+    QTest.qWait(500)
+    assert not search.hasActiveFocus() and pill.width() == 420
+    # The clear button, which leaves the keyboard where it was.
+    at = search.mapToScene(QPointF(search.width() - 12, search.height() / 2)).toPoint()
+    QTest.mouseClick(window, Qt.LeftButton, Qt.NoModifier, at)
+    QTest.qWait(400)
+    assert search.property("text") == "" and pill.width() == 168
+
+
+def test_every_part_of_the_search_box_takes_the_press(chrome):
+    window, app = chrome
+    pill, search = item(window, "searchPill"), item(window, "globalSearchField")
+    for x in (1, pill.width() - 2):
+        QTest.mouseClick(window, Qt.LeftButton, Qt.NoModifier, pill.mapToScene(QPointF(x, 17)).toPoint())
+        assert search.hasActiveFocus(), x
+        outside(window)
+        QTest.qWait(400)
+
+
+def test_text_from_elsewhere_opens_the_search_box(wide):
+    window, app = wide
+    item(window, "navigationTools").setProperty("searchText", "seven")
+    QTest.qWait(500)
+    assert item(window, "searchPill").width() == 420
+
+
 def test_toolbar_fits_at_minimum_window_width_and_expanded_sidebar(chrome):
     window, app = chrome
     bar = item(window, "navigationTools")
     bar.setProperty("sidebarWidth", 360)
     app.processEvents()
-    search = item(window, "globalSearchField")
-    minimize = item(window, "windowButtons").childItems()[0]
-    assert bar.height() == 64
-    assert search.width() >= 180
-    assert search.x() + search.width() + 60 <= minimize.mapToItem(bar, 0, 0).x()
+    pill = item(window, "searchPill")
+    minimize = item(window, "windowControls").childItems()[0]
+    assert bar.height() == 48
+    click(window, item(window, "globalSearchField"))
+    QTest.qWait(500)
+    assert pill.width() >= 180
+    assert pill.x() + pill.width() + 60 <= minimize.mapToItem(bar, 0, 0).x()
 
 
 @pytest.fixture
@@ -217,11 +308,33 @@ def test_global_search_restores_text_and_search_keyboard_focus(application):
     assert not warnings, [w.toString() for w in warnings]
 
 
+def test_find_opens_the_search_box_and_escape_closes_it(application):
+    window, app, registry, warnings = application
+    pill = item(window, "searchPill")
+    QTest.keyClick(window, Qt.Key_F, Qt.ControlModifier)
+    QTest.qWait(500)
+    assert pill.width() == 420
+    QTest.keyClick(window, Qt.Key_Escape)
+    QTest.qWait(400)
+    assert not item(window, "globalSearchField").hasActiveFocus() and pill.width() == 168
+    assert not warnings, [w.toString() for w in warnings]
+
+
+def test_reduced_motion_opens_the_search_box_at_once(application):
+    window, app, registry, warnings = application
+    probe = QQmlComponent(qmlEngine(window))
+    probe.setData(b"import QtQuick\nimport App\nQtObject { Component.onCompleted: Appearance.reducedMotion = true }", QUrl())
+    assert probe.create() is not None, probe.errorString()
+    QTest.keyClick(window, Qt.Key_F, Qt.ControlModifier)
+    app.processEvents()
+    assert item(window, "searchPill").width() == 420
+
+
 def test_navigation_material_reaches_header_and_follows_panel_width(application):
     window, app, registry, warnings = application
     surface, panel = item(window, "navigationSurface"), item(window, "navRail")
     assert surface.y() == 0
-    assert panel.mapToScene(QPointF()).y() == 64
+    assert panel.mapToScene(QPointF()).y() == 48
     assert surface.width() == panel.width()
 
 

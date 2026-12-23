@@ -57,7 +57,7 @@ S.ThemeSpec {
     metrics {
         controlHeight: 36
         tabHeight: 36
-        titleBarHeight: 64
+        titleBarHeight: 48
         controlPadding: 12
         gap: 0
         spacingTiny: 4

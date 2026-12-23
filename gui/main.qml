@@ -152,8 +152,8 @@ C.ApplicationWindow {
         leading: NavigationTools {
             id: tools
             objectName: "navigationTools"
-            // Reserve Quilt’s three window buttons, slot padding, and the layout menu.
-            width: titleBar.width - 3 * 44 - 18 - workspaceButton.width
+            // Up to the layout menu and the window buttons.
+            width: titleBar.width - titleBar.trailingWidth - 8
             height: titleBar.height
             sidebarWidth: nav.width
             sidebarToggleControl: nav.headerToggle
@@ -166,7 +166,7 @@ C.ApplicationWindow {
             onSearchAccepted: function (text) { content.submitSearch(text) }
             onSearchDismissed: shell.takeKeys(false, "main")
         }
-        trailing: C.IconButton {
+        tools: C.IconButton {
             id: workspaceButton
             objectName: "workspacesButton"
             iconName: "panel"

@@ -39,6 +39,15 @@ S.Colors {
     property color warningInk           // Text on a warning badge
     property color removeBed            // Surface exposed beneath a swiped row
     property color removeBedInk         // Removal action on that surface
+    // The search box in the title bar: clear glass, and light along its rim.
+    property color glass                // Its fill at the top, thinning to glassEnd
+    property color glassEnd
+    property color glassHover           // The same under the pointer or with the keyboard
+    property color glassHoverEnd
+    property color glassRim             // All the way round
+    property color glassLight           // Where the rim catches the light
+    property color glassLightFar        // The weaker light opposite
+    property color glassLightFocus      // The first one, over an accent rim
     property real ambientBrightness     // Lightness adjustment for blurred artwork
     property real ambientSaturation     // Colour adjustment for blurred artwork
     readonly property color imageScrim: Qt.rgba(0, 0, 0, 0.55) // Wash over arbitrary covers

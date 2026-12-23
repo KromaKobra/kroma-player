@@ -226,7 +226,7 @@ def test_the_window_has_no_sidebar_search_or_player(live):
     live.lay("songs", "queue")
     win = live.detach("queue")
     names = {i.objectName() for i in below(win.contentItem()) if i.isVisible()}
-    assert names >= {"appLogo", "navigationBackButton", "navigationForwardButton", "windowButtons", "heading-queue"}
+    assert names >= {"appLogo", "navigationBackButton", "navigationForwardButton", "windowControls", "heading-queue"}
     assert not names & {"navRail", "globalSearchField", "playerBar", "workspacesButton", "navigationSurface"}
     assert win.flags() & Qt.FramelessWindowHint and win.color().alpha() == 0
     assert win.title() == "Queue — Kroma Player"
@@ -251,7 +251,7 @@ def test_the_size_is_the_panels(live):
 def test_the_window_buttons(live):
     live.lay("songs", "queue")
     win = live.detach("queue")
-    small, large, close = live.find(win, "windowButtons").childItems()[:3]
+    small, large, close = live.find(win, "windowControls").childItems()[:3]
     live.press(win, large)
     assert win.visibility() == win.Visibility.Maximized
     large.forceActiveFocus()

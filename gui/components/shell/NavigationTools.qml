@@ -23,7 +23,7 @@ Item {
     signal searchDismissed()
     implicitHeight: theme.metrics.titleBarHeight
 
-    function focusSearch() { search.forceActiveFocus(); search.selectAll() }
+    function focusSearch() { search.takeKeys() }
     Keys.onEscapePressed: root.searchDismissed()
     // Align with the rail across Quilt's leading slot inset.
     transform: Translate { x: -6 }
@@ -94,19 +94,14 @@ Item {
         onHistoryRequested: (by, arrow) => root.historyRequested(by, arrow)
     }
 
-    C.TextField {
-        live: true
+    SearchPill {
         id: search
-        objectName: "globalSearchField"
         x: arrows.x + arrows.width + theme.metrics.spacing
         anchors.verticalCenter: parent.verticalCenter
         // Reserve a useful native drag strip even at the minimum width.
-        width: Math.max(120, Math.min(480, root.width - x - 60))
-        height: 36
-        search: true
-        Accessible.name: "Search music"
-        placeholderText: root.searchPlaceholder
-        onEdited: function (text) { root.searchEdited(text) }
-        onAccepted: root.searchAccepted(text)
+        room: root.width - x - 60
+        placeholder: root.searchPlaceholder
+        onEdited: text => root.searchEdited(text)
+        onAccepted: text => root.searchAccepted(text)
     }
 }

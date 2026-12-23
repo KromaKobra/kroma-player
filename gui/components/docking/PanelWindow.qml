@@ -69,7 +69,7 @@ Q.DockWindow {
                 onHistoryRequested: (by, arrow) => historyMenu.createObject(arrow, { by: by }).popup(arrow, 0, arrow.height)
             }
         ]
-        trailing: C.IconButton {
+        tools: C.IconButton {
             objectName: "returnButton"
             iconName: "window-return"
             tip: "Return to main window"

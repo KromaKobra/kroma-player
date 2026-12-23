@@ -2,22 +2,33 @@ import QtQuick
 import Quilt.Controls as C
 import App
 
-// Keep the rail on the left on every platform. Quilt supplies the window
-// controls and native move/resize gestures. The canvas extends behind the bar.
+// Keep the rail on the left on every platform. Quilt supplies the native
+// move/resize gestures. The canvas extends behind the bar.
 C.TitleBar {
     id: bar
     title: ""
     color: "transparent"
     buttonsOnLeft: false
+    windowButtons: false    // WindowButtons, below, in their place
 
-    // Quilt's window buttons expose clicked() for accessibility. Keep them
-    // reachable from the keyboard, alongside the navigation controls.
-    Keys.onPressed: event => {
-        const button = bar.window.activeFocusItem
-        if (button?.parent?.objectName === "windowButtons"
-                && [Qt.Key_Space, Qt.Key_Return, Qt.Key_Enter].includes(event.key)) {
-            event.accepted = true
-            if (!event.isAutoRepeat) button.clicked()
+    // What goes beside the window buttons. `trailing` is taken by the two together.
+    property alias tools: toolSlot.data
+    readonly property real trailingWidth: right.width
+    trailing: Row {
+        id: right
+        height: bar.height
+        // Quilt keeps 12 px clear at the end of the bar. The last button reaches it.
+        transform: Translate { x: 12 }
+        Row {
+            id: toolSlot
+            anchors.verticalCenter: parent.verticalCenter
+            spacing: 4
+            rightPadding: 8
+        }
+        WindowButtons {
+            bar: bar
+            height: bar.height
+            visible: bar.frameless
         }
     }
 
@@ -32,10 +43,6 @@ C.TitleBar {
         }
     }
     Component.onCompleted: {
-        for (const child of children) {
-            if (child.objectName === "windowButtons")
-                for (const button of child.children) button.activeFocusOnTab = true
-        }
         for (const child of Window.contentItem.children) {
             if (child.objectName !== "resizeFrame") continue
             for (const grip of child.children)

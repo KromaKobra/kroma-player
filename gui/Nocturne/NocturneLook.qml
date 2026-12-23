@@ -85,6 +85,7 @@ S.Look {
     Parts.NoticeStyle { name: "errorNotice"; look: themeLook; tone: themeLook.palette.error; edge: 1 }
 
     Parts.NavigationStyle { name: "navigation"; look: themeLook }
+    Parts.SearchPillStyle { name: "searchPill"; look: themeLook }
     Parts.SettingsTabStyle { name: "settingsTab"; look: themeLook }
 
     Parts.PrimaryButtonStyle { name: "headerPrimary"; look: themeLook; radius: 999 }
