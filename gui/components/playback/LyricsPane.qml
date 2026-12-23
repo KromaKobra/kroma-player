@@ -380,21 +380,30 @@ Item {
     Item {
         objectName: "lyricsPane"
         anchors.fill: parent
-        anchors.margins: theme.metrics.spacing
         visible: root.occupied
 
-        // The column is honestly half the window; the *text* is not.
-        // Long lyric lines are unreadable at full width, so the lyrics
-        // keep a readable measure and sit centred in the space. Up Next
-        // is deliberately not wrapped — a queue row wants it all.
+        // To the panel's edges, because how much of it the words take is the reader's to say.
+        LyricsReader {
+            anchors.fill: parent
+            anchors.topMargin: theme.metrics.spacing + lyricsHeader.height
+            visible: root.hasLyrics && !root.editing && !root.retiming
+            synced: lyricVM.is_synced
+            lines: lyricVM.synced_lines
+            times: lyricVM.synced_timestamps
+            text: lyricVM.plain_text
+            current: lyricVM.current_line_index
+            song: playerVM.current_track_id
+            onSeekRequested: seconds => playerVM.seek(seconds)
+        }
+
+        // The rest: the row of icons, and the editors under it.
         Item {
             id: lyricsMeasure
             anchors.top: parent.top
             anchors.bottom: parent.bottom
+            anchors.margins: theme.metrics.spacing
             anchors.horizontalCenter: parent.horizontalCenter
-            // Wider than it was, because the reading type is larger:
-            // the measure is a line-length budget, not a pixel one.
-            width: Math.min(parent.width, 680)
+            width: Math.min(parent.width - 2 * theme.metrics.spacing, 680)
 
             Item {
                 id: lyricsHeader
@@ -615,11 +624,9 @@ Item {
                     theme.metrics.spacing + (retimeHint.visible ? retimeHint.height + 6 : 0)
             }
 
-            // Synced, and the retime session: one line per row, the
-            // active line lifted and coloured. During a retime the
-            // lines come from the session rather than the stored
-            // document, because an unsynced document being given
-            // timings has no `synced_lines` at all.
+            // The retime session, one line per row with the active one lit. Its lines
+            // come from the session rather than the stored document, because an unsynced
+            // document being given timings has no `synced_lines` at all.
             ListView {
                 id: lyricsList
                 maximumFlickVelocity: 6000
@@ -630,12 +637,11 @@ Item {
                 anchors.left: parent.left
                 anchors.right: parent.right
                 anchors.bottom: parent.bottom
-                visible: !root.editing && (lyricVM.is_synced || root.retiming)
+                visible: root.retiming
                 clip: true
-                model: root.retiming ? lyricVM.retime_lines : lyricVM.synced_lines
-                readonly property var timestamps: lyricVM.synced_timestamps
+                model: root.retiming ? lyricVM.retime_lines : []
                 spacing: 14
-                currentIndex: lyricVM.current_line_index
+                currentIndex: root.retiming ? lyricVM.current_line_index : -1
                 preferredHighlightBegin: height * 0.36
                 preferredHighlightEnd: height * 0.52
                 highlightRangeMode: ListView.ApplyRange
@@ -653,43 +659,19 @@ Item {
                     readonly property bool isPast: index < lyricVM.current_line_index
 
                     width: ListView.view.width
-                    implicitHeight: Math.max(lyricText.implicitHeight,
-                                             stampText.visible ? stampText.implicitHeight : 0)
+                    implicitHeight: Math.max(lyricText.implicitHeight, stampText.implicitHeight)
                     height: implicitHeight
 
-                    AbstractButton {
-                        id: seekLine
-                        anchors.fill: parent
-                        visible: !root.retiming && lyricRow.index >= 0
-                                 && lyricRow.index < lyricsList.timestamps.length
-                        text: lyricRow.modelData
-                        hoverEnabled: true
-                        onClicked: playerVM.seek(lyricsList.timestamps[lyricRow.index])
-
-                        HoverHandler { cursorShape: Qt.PointingHandCursor }
-                        background: S.Part {
-                            name: "lyricLine"
-                            kind: S.Part.Item
-                            theme: S.ThemeScope.instance
-                            hovered: seekLine.hovered
-                            focused: seekLine.visualFocus
-                            pressed: seekLine.down
-                        }
-                    }
-
-                    // The timings as they stand, shown only while a
-                    // retime is running. A line already stamped shows
-                    // its new time; one not yet reached shows the time
-                    // it arrived with, dimmed, so the difference the
-                    // session is making is visible as it happens.
+                    // The timings as they stand. A line already stamped shows its new
+                    // time; one not yet reached shows the time it arrived with, dimmed,
+                    // so the difference the session is making is visible as it happens.
                     C.Label {
                         id: stampText
                         anchors.left: parent.left
                         anchors.top: parent.top
                         width: 66
-                        visible: root.retiming
                         readonly property real stamped:
-                            root.retiming && lyricRow.index < lyricVM.retime_times.length
+                            lyricRow.index < lyricVM.retime_times.length
                             ? lyricVM.retime_times[lyricRow.index] : -1
                         readonly property real original:
                             lyricRow.index < lyricVM.synced_timestamps.length
@@ -702,60 +684,18 @@ Item {
 
                     C.Label {
                         id: lyricText
-                        anchors.left: parent.left
-                        anchors.leftMargin: stampText.visible ? stampText.width + theme.metrics.spacingSmall : 0
+                        anchors.left: stampText.right
+                        anchors.leftMargin: theme.metrics.spacingSmall
                         anchors.right: parent.right
                         anchors.top: parent.top
                         text: lyricRow.modelData
                         wrapMode: Text.WordWrap
-                        // Three states, pulled well apart: the line
-                        // being sung carries the eye, what is coming is
-                        // legible, and what has gone is nearly out of
-                        // the way.
-                        color: seekLine.visible && (seekLine.hovered || seekLine.down || seekLine.visualFocus)
-                               ? Ink.accent(theme) : lyricRow.isCurrent ? theme.palette.text
-                             : (lyricRow.isPast ? theme.alpha(theme.palette.text, 0.16)
-                                                : theme.alpha(theme.palette.text, 0.55))
-                        textStyle: lyricRow.isCurrent ? "pageTitle" : "heading"
-                        font.weight: lyricRow.isCurrent ? Font.Bold
-                                   : (lyricRow.isPast ? Font.Normal : Font.DemiBold)
-                        font.letterSpacing: lyricRow.isCurrent ? -0.3 : 0
-                        lineHeight: 1.3
+                        color: lyricRow.isCurrent ? theme.palette.text
+                             : theme.alpha(theme.palette.text, lyricRow.isPast ? 0.16 : 0.55)
+                        textStyle: "heading"
 
                         Behavior on color { ColorAnimation { duration: theme.motion.duration } }
-                        Behavior on font.pixelSize { NumberAnimation { duration: theme.motion.duration } }
                     }
-                }
-            }
-
-            // Unsynced: plain scrolling text.
-            Flickable {
-                id: plainLyricsFlick
-                maximumFlickVelocity: 6000
-                flickDeceleration: 3000
-                ScrollGesture { target: plainLyricsFlick }
-                anchors.top: lyricsHeader.bottom
-                anchors.topMargin: paneTop.margin
-                anchors.left: parent.left
-                anchors.right: parent.right
-                anchors.bottom: parent.bottom
-                visible: !root.editing && !root.retiming && !lyricVM.is_synced
-                contentHeight: plainLyrics.implicitHeight
-                clip: true
-                boundsBehavior: Flickable.StopAtBounds
-
-                ScrollBar.vertical: PaneScrollBar {}
-
-                C.Label {
-                    id: plainLyrics
-                    width: parent.width
-                    text: lyricVM.plain_text
-                    wrapMode: Text.WordWrap
-                    // Unsynced lyrics have no current line, so all of them sit a little
-                    // below full strength, between a synced line to come and the one sung.
-                    color: theme.alpha(theme.palette.text, 0.8)
-                    textStyle: "heading"
-                    lineHeight: 1.5
                 }
             }
 

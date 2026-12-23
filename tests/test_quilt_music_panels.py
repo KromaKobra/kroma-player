@@ -6,12 +6,13 @@ and what does not pile up when that is done over and over.
 """
 import json
 
-from PySide6.QtCore import SIGNAL, QCoreApplication, QEvent, QObject, Qt
+from PySide6.QtCore import SIGNAL, QCoreApplication, QEvent, QObject, QPointF, Qt
 from PySide6.QtQuick import QQuickItem
 from PySide6.QtTest import QTest
 import pytest
 import shiboken6
 
+import js_library
 from app.gui.quilt import runtime_root
 from nocturne_shell import edited, wait
 from test_quilt_shell import MUSIC_PANELS, WORKSPACE, compiled, load_workspace  # noqa: F401
@@ -238,6 +239,55 @@ def test_lyrics_stop_while_hidden_and_catch_up(shell):
     assert not shell.lyrics.active
     shell.show("lyrics")
     assert shell.pages == ["lyrics"] and shell.lyrics.active
+
+
+def test_lyrics_follow_the_song_until_someone_scrolls(shell):
+    shell.store.save(1, "\n".join(f"[00:{i:02}.00]Line {i}" for i in range(1, 40)), "manual", write_tag=False)
+    shell.store.save(3, "Only\nwords", "manual", write_tag=False)
+    shell.lay(["home"], ["lyrics"])
+    shell.play(1)
+    scroller, sync = shell.item("lyricsScroller"), shell.item("lyricsSync")
+    reader = scroller.parentItem()
+
+    def lines():
+        return [item for item in below(scroller) if item.objectName() == "lyricsLine"]
+
+    def words():
+        return [item.property("text") for item in lines()]
+
+    def click(item):
+        QTest.mouseClick(shell.window, Qt.LeftButton, Qt.NoModifier,
+                         item.mapToScene(QPointF(item.width() / 2, item.height() / 2)).toPoint())
+        wait(700)
+
+    assert words()[:2] == ["Line 1", "Line 2"]
+    size, = {item.property("font").pixelSize() for line in lines() for item in line.childItems()
+             if item.inherits("QQuickText")}
+    room = js_library.load("LyricsLayout", folder="components/playback")(
+        "LyricsLayout.measure", shell.panel("lyrics").width(), reader.height(), True)
+    assert size == room["size"] > 25
+    assert scroller.width() == shell.panel("lyrics").width(), "the whole panel, to its edges"
+
+    scroller.setProperty("contentY", scroller.property("contentY") + 600)
+    wait(700)
+    left = scroller.property("contentY")
+    shell.player.seek(12)
+    wait(700)
+    assert lines()[11].property("isCurrent")
+    assert scroller.property("contentY") == left and sync.isVisible()
+
+    near = min(lines(), key=lambda line: abs(line.mapToItem(scroller, QPointF(0, 0)).y() - scroller.height() / 3))
+    number = int(near.property("text").split()[1])
+    click(near)
+    assert shell.player.position == number and near.property("isCurrent")
+    assert reader.property("following") and not sync.isVisible()
+
+    scroller.setProperty("contentY", 0)
+    assert not reader.property("following")
+    shell.play(2)
+    assert words() == ["Other"] and reader.property("following")
+    shell.play(3)
+    assert words() == ["Only", "words"] and scroller.isVisible()
 
 
 def test_lyrics_uses_the_whole_page_even_without_words(shell):

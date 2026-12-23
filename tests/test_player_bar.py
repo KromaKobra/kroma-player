@@ -1274,10 +1274,7 @@ def test_a_repeating_song_leaves_its_lyrics_and_artwork_standing(bar):
     assert list(view.synced_lines) == ["One", "Two", "Three"]
 
     def rows():
-        editor = _shown(window, "lyricsEditor")
-        lines = next(i for i in _below(editor) if i.property("timestamps") is not None)
-        return [i for i in lines.property("contentItem").childItems()
-                if i.property("isCurrent") is not None and i.isVisible()]
+        return [i for i in _below(_shown(window, "lyricsScroller")) if i.property("isCurrent") is not None]
 
     before = rows()
     assert len(before) == 3

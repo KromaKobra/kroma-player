@@ -102,6 +102,7 @@ S.Look {
     Parts.ColumnHandleStyle { name: "columnHandle"; look: themeLook }
     Parts.LyricLineStyle { name: "lyricLine"; look: themeLook }
     Parts.LyricBlockStyle { name: "lyricBlock"; look: themeLook }
+    Parts.LyricSyncStyle { name: "lyricSync"; look: themeLook }
     Parts.EmptyGlyphStyle { name: "emptyGlyph"; look: themeLook }
     Parts.NoticeStyle { name: "notice"; look: themeLook; edge: 0.35 }
     Parts.NoticeStyle { name: "warningNotice"; look: themeLook; tone: themeLook.palette.warning; edge: 0.45 }
