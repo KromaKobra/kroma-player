@@ -1,16 +1,21 @@
 #!/usr/bin/env python3
 """Drag panels between windows with a real pointer.
 
-    python scripts/check-window-drag [--shots FOLDER]
+    python scripts/check-window-drag                  # on X11 and on Wayland
+    python scripts/check-window-drag wayland --shots FOLDER
 
-tests/test_window_drag.py sends the events a desktop would. This has a desktop send them:
-a virtual X11 display of its own, which nobody sees. Kroma runs there with an empty
-library in a temporary folder. It needs Xvfb and xdotool.
+tests/test_window_drag.py sends the events a desktop would. This has a desktop send them,
+one of its own that nobody sees: Xvfb with xdotool, which has no window manager, and KWin
+without a screen. Kroma runs there with an empty library in a temporary folder.
 """
 import argparse
+import json
 import os
 from pathlib import Path
 import shutil
+import signal
+import socket
+import struct
 import subprocess
 import sys
 import tempfile
@@ -18,35 +23,149 @@ import threading
 import time
 
 ROOT = Path(__file__).resolve().parents[1]
+NEEDS = {"x11": ["Xvfb", "xdotool"], "wayland": ["kwin_wayland", "dbus-run-session"]}
+SIZE = 2560, 1200
 
 
-def start(shots):
-    """Runs this file again on a display of its own."""
-    if missing := [name for name in ("Xvfb", "xdotool") if not shutil.which(name)]:
-        sys.exit(f"Install {' and '.join(missing)} first")
+def start(desktop, shots):
+    """Runs this file again on a desktop of its own, with none of the way to the real one."""
+    with tempfile.TemporaryDirectory() as work:
+        env = {key: value for key, value in os.environ.items()
+               if key not in ("DISPLAY", "WAYLAND_DISPLAY", "WAYLAND_SOCKET", "XAUTHORITY", "DBUS_SESSION_BUS_ADDRESS")}
+        env.update(QT_QUICK_BACKEND="software", KROMA_TESTING="1", HOME=work, KROMA_DATA_DIR=work,
+                   PYTHONFAULTHANDLER="1", XDG_RUNTIME_DIR=f"{work}/run",
+                   **{f"XDG_{name}_HOME": f"{work}/{name.lower()}" for name in ("CONFIG", "DATA", "CACHE", "STATE")})
+        for name in ("run", "config"):
+            Path(work, name).mkdir(mode=0o700)
+        here = [sys.executable, __file__, desktop, "--here", *(["--shots", shots] if shots else [])]
+        if desktop == "x11":
+            return on_xvfb(here, env)
+        # Without this the bus starts parts of the real desktop, which crash here.
+        bus = Path(work, "bus.conf")
+        bus.write_text(f"""<busconfig><type>session</type><listen>unix:dir={work}/run</listen><auth>EXTERNAL</auth>
+            <policy context="default"><allow send_destination="*"/><allow receive_sender="*"/><allow own="*"/></policy>
+            </busconfig>""")
+        session = subprocess.Popen(["dbus-run-session", f"--config-file={bus}", "--", *here], env=env,
+                                   start_new_session=True)
+        try:
+            return session.wait(150)
+        finally:
+            os.killpg(session.pid, signal.SIGTERM)      # KWin, however it ended
+            time.sleep(.5)
+
+
+def on_xvfb(command, env):
     read, write = os.pipe()
-    display = subprocess.Popen(["Xvfb", "-displayfd", str(write), "-screen", "0", "2560x1200x24", "-nolisten", "tcp"],
-                               pass_fds=[write], stderr=subprocess.DEVNULL)
+    display = subprocess.Popen(["Xvfb", "-displayfd", str(write), "-screen", "0", "{}x{}x24".format(*SIZE),
+                                "-nolisten", "tcp"], pass_fds=[write], stderr=subprocess.DEVNULL, env=env)
     os.close(write)
     try:
         with os.fdopen(read) as said:
             number = said.readline().strip()
         if not number:
             sys.exit("Xvfb did not start")
-        with tempfile.TemporaryDirectory() as work:
-            env = {key: value for key, value in os.environ.items()
-                   if key not in ("WAYLAND_DISPLAY", "WAYLAND_SOCKET", "XAUTHORITY", "DBUS_SESSION_BUS_ADDRESS")}
-            env.update(DISPLAY=f":{number}", QT_QPA_PLATFORM="xcb", QT_QUICK_BACKEND="software", KROMA_TESTING="1",
-                       HOME=work, KROMA_DATA_DIR=work, PYTHONFAULTHANDLER="1",
-                       **{f"XDG_{name}_HOME": f"{work}/{name.lower()}" for name in ("CONFIG", "DATA", "CACHE", "STATE")})
-            return subprocess.run([sys.executable, __file__, "--here", *(["--shots", shots] if shots else [])],
-                                  env=env, timeout=150).returncode
+        return subprocess.run(command, env={**env, "DISPLAY": f":{number}", "QT_QPA_PLATFORM": "xcb"},
+                              timeout=150).returncode
     finally:
         display.terminate()
         display.wait()
 
 
-def check(shots):
+class XHand:
+    """The pointer and one key, and where windows are. On X11 a window says that itself."""
+
+    def do(self, *words):
+        subprocess.run(["xdotool", *map(str, words)], check=True)
+
+    def move(self, x, y):
+        self.do("mousemove", x, y)
+
+    def button(self, down):
+        self.do("mousedown" if down else "mouseup", 1)
+
+    def escape(self):
+        self.do("key", "Escape")
+
+    def place(self, win, x, y):
+        win.setPosition(x, y)
+
+
+class KWinHand:
+    """The same for KWin, in its own protocol for test input, which has no program for it."""
+
+    INPUT = "org_kde_kwin_fake_input"
+
+    def __init__(self):
+        self.runtime, self.scripts = Path(os.environ["XDG_RUNTIME_DIR"]), 0
+        with open(self.runtime / "kwin.log", "w") as log:
+            self.kwin = subprocess.Popen(
+                ["kwin_wayland", "--virtual", "--no-lockscreen", "--no-global-shortcuts", "--socket", "check",
+                 "--width", str(SIZE[0]), "--height", str(SIZE[1])],
+                env={**os.environ, "KWIN_WAYLAND_NO_PERMISSION_CHECKS": "1"}, stdout=log, stderr=log)
+        self.wire = socket.socket(socket.AF_UNIX)
+        self.wire.settimeout(10)
+        for _ in range(100):
+            try:
+                self.wire.connect(str(self.runtime / "check"))
+                break
+            except OSError:
+                time.sleep(.1)
+        else:
+            sys.exit("KWin did not start")
+        os.environ.update(WAYLAND_DISPLAY="check", QT_QPA_PLATFORM="wayland")
+        self.send(1, 1, struct.pack("<I", 2))       # the list of what there is, as object 2
+        self.send(1, 0, struct.pack("<I", 3))       # and word once it is complete, from object 3
+        name = self.find()
+        self.send(2, 0, struct.pack("<I", name) + self.text(self.INPUT) + struct.pack("<II", 4, 4))
+        self.send(4, 0, self.text("Kroma") + self.text("scripts/check-window-drag"))
+
+    def find(self):
+        left, name = b"", None
+        while True:
+            left += self.wire.recv(65536)
+            while len(left) >= 8:
+                sender, word = struct.unpack("<II", left[:8])
+                if len(left) < word >> 16:
+                    break
+                body, left = left[8:word >> 16], left[word >> 16:]
+                if sender == 2 and self.INPUT.encode() in body:
+                    name = struct.unpack("<I", body[:4])[0]
+                if sender == 3:
+                    return name if name is not None else sys.exit("This KWin takes no test input")
+
+    def text(self, words):
+        data = words.encode() + b"\0"
+        return struct.pack("<I", len(data)) + data + b"\0" * (-len(data) % 4)
+
+    def send(self, to, what, body):
+        self.wire.sendall(struct.pack("<II", to, 8 + len(body) << 16 | what) + body)
+
+    def move(self, x, y):
+        self.send(4, 9, struct.pack("<ii", x * 256, y * 256))
+
+    def button(self, down):
+        self.send(4, 2, struct.pack("<II", 0x110, down))
+
+    def escape(self):
+        self.send(4, 10, struct.pack("<II", 1, 1))
+        self.send(4, 10, struct.pack("<II", 1, 0))
+
+    def place(self, win, x, y):
+        from PySide6.QtDBus import QDBusInterface
+
+        self.scripts += 1
+        file = self.runtime / f"place-{self.scripts}.js"
+        file.write_text(f"""for (const one of workspace.windowList()) if (one.caption === {json.dumps(win.title())})
+            one.frameGeometry = {{ x: {x}, y: {y}, width: {win.width()}, height: {win.height()} }}""")
+        scripting = QDBusInterface("org.kde.KWin", "/Scripting", "org.kde.kwin.Scripting")
+        for call in ("loadScript", str(file), file.stem), ("start",):
+            reply = scripting.call(*call)
+            if reply.errorMessage():
+                sys.exit(reply.errorMessage())
+
+
+def check(desktop, shots):
+    hand = XHand() if desktop == "x11" else KWinHand()
     sys.path[:0] = [str(ROOT), str(ROOT / "tests")]
     from PySide6.QtCore import QPoint
     from PySide6.QtWidgets import QApplication
@@ -76,26 +195,37 @@ def check(shots):
         """Moves the real one. Kroma is in the desktop's hands meanwhile, so this waits outside."""
         def go():
             for step in steps:
-                words = ["mousemove", str(step.x()), str(step.y())] if isinstance(step, QPoint) else step.split()
-                subprocess.run(["xdotool", *words], check=True)
+                hand.move(step.x(), step.y()) if isinstance(step, QPoint) else step()
                 time.sleep(.06)
-        hand = threading.Thread(target=go)
-        hand.start()
-        while hand.is_alive():
+        moving = threading.Thread(target=go)
+        moving.start()
+        while moving.is_alive():
             wait(20)
         wait(400)
 
+    corners = {}
+
+    def put(win, x, y):
+        hand.place(win, x, y)
+        corners[win] = QPoint(x, y)         # Wayland does not tell the window
+
     def at(win, place, x=.5, y=.5):
         item = live.find(win, place) if isinstance(place, str) else place
-        return win.mapToGlobal(live.at(item, x, y))
+        return corners[win] + live.at(item, x, y)
 
-    def drag(win, what, *to, end="mouseup 1"):
+    def press():
+        hand.button(True)
+
+    def let_go():
+        hand.button(False)
+
+    def drag(win, what, *to, end=let_go):
         first = at(win, what, .3)
         # Two moves in each place: Qt starts its drag with the second.
-        pointer(first, "mousedown 1", first + QPoint(20, 3), first + QPoint(40, 6),
+        pointer(first, press, first + QPoint(20, 3), first + QPoint(40, 6),
                 *(one for place in to for one in (place + QPoint(-6, -4), place)), end)
-        if end != "mouseup 1":
-            pointer("mouseup 1")
+        if end != let_go:
+            pointer(let_go)
 
     def lay():
         """Songs and Home in the main window, Queue in one beside it."""
@@ -103,10 +233,12 @@ def check(shots):
         for win in live.apart:
             live.dock.sendBack(win.property("windowId"))
         main.resize(1200, 800)
-        main.setPosition(40, 40)
+        wait(100)
+        put(main, 40, 40)
         win = live.detach("queue")
         win.resize(900, 800)
-        win.setPosition(1300, 40)
+        wait(100)
+        put(win, 1300, 40)
         wait(300)
         return win
 
@@ -146,7 +278,7 @@ def check(shots):
     drag(main, "heading-songs", nowhere, at(main, live.panel("home"), .9))
     expect("a panel out of its window and back", ["home", "songs"], [["queue"]])
     win = lay()
-    win.setPosition(500, 200)
+    put(win, 500, 200)
     wait(200)
     drag(main, "heading-songs", at(win, live.panel("queue"), .1))
     expect("a panel into a window in front of its own", "home", [["songs", "queue"]])
@@ -157,15 +289,20 @@ def check(shots):
     drag(main, "heading-home", at(win, "appLogo"))
     expect("a panel let go of on a title bar", ["songs", "home"], [["queue"]])
     win = lay()
-    drag(main, "heading-home", at(win, live.panel("queue"), .9), end="key Escape")
+    drag(main, "heading-home", at(win, live.panel("queue"), .9), end=hand.escape)
     expect("Escape over another window", ["songs", "home"], [["queue"]])
     win = lay()
-    drag(main, "heading-home", at(main, live.panel("songs"), .1), end="key Escape")
+    drag(main, "heading-home", at(main, live.panel("songs"), .1), end=hand.escape)
     expect("Escape over its own window", ["songs", "home"], [["queue"]])
-    # With another window X11 cannot tell this from letting go. See DockShell.land().
     live.lay("songs", "home")
-    drag(main, "heading-home", nowhere, end="key Escape")
-    expect("Escape outside of the only window", ["songs", "home"], [])
+    drag(main, "heading-home", nowhere)
+    expect("a panel let go of outside of the only window", "songs", [["home"]])
+    # Wayland cannot tell this from letting go, nor can X11 with another window. See
+    # DockShell.land().
+    if desktop == "x11":
+        live.lay("songs", "home")
+        drag(main, "heading-home", nowhere, end=hand.escape)
+        expect("Escape outside of the only window", ["songs", "home"], [])
 
     main.setProperty("quitApproved", True)
     main.close()
@@ -176,7 +313,18 @@ def check(shots):
 
 
 parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+parser.add_argument("desktop", nargs="?", choices=NEEDS, help="only this one")
 parser.add_argument("--shots", help="folder for pictures of the windows after each")
 parser.add_argument("--here", action="store_true", help=argparse.SUPPRESS)
 args = parser.parse_args()
-sys.exit(check(args.shots) if args.here else start(args.shots))
+if args.here:
+    check(args.desktop, args.shots)
+failed = False
+for desktop in [args.desktop] if args.desktop else NEEDS:
+    if missing := [name for name in NEEDS[desktop] if not shutil.which(name)]:
+        print(f"{desktop}: not checked, there is no {' and no '.join(missing)}")
+        failed = True
+        continue
+    print(f"{desktop}:", flush=True)
+    failed |= bool(start(desktop, args.shots))
+sys.exit(failed)

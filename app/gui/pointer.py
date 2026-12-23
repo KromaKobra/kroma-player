@@ -28,13 +28,17 @@ class Pointer(QObject):
 
     @Slot(result=bool)
     def held(self):
-        """Whether a button is down, also right after a drag that the desktop had.
+        """Whether a button is surely down, also right after a drag that the desktop had.
 
         Windows runs those itself, so it is asked and not Qt. Buttons can be swapped there.
+        Wayland does not say that one was let go of, so to Qt it is down until the pointer
+        is back over a window. That is no answer.
         """
         if sys.platform == "win32":
             import ctypes
 
             down = ctypes.windll.user32.GetAsyncKeyState
             return any(down(button) & 0x8000 for button in (VK_LBUTTON, VK_RBUTTON))
+        if QGuiApplication.platformName().startswith("wayland"):
+            return False
         return QGuiApplication.mouseButtons() != QGuiApplication.mouseButtons().NoButton

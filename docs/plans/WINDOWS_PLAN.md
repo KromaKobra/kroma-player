@@ -305,7 +305,7 @@ Nothing to see. It makes the next phases small.
   - `test_the_guides_show_only_in_the_window_under_the_pointer`.
   - `test_a_drag_from_another_program_is_ignored`.
 - [x] See them fail and implement. Quilt's own drag is no longer used by Kroma.
-- [x] `check-window-drag` does the same with a real pointer on a private virtual X11 display. It is a script and not a test, so tests stay offscreen.
+- [x] `check-window-drag` does the same with a real pointer on a private X11 display and a private KWin on Wayland. It is a script and not a test, so tests stay offscreen.
 - [ ] You try it on your desktop.
 
 ## Phase 7: The player in every window
@@ -339,6 +339,7 @@ Needs only phase 3.
 | New windows are at least 420 × 480 px | 480 × 520 px | Otherwise a second panel has no room |
 | The desktop gets a drag when the pointer leaves the window | Also at once, when there is another window | One in front of the first could not be dropped on |
 | On X11, Escape outside can be told from letting go | Only while Kroma has one window | Qt loses count of the buttons once a drag has left a window. Ctrl+Z takes the new window back |
+| Letting go outside can be told by the button | Not on Wayland, where every drag that ends outside opens a window | The desktop keeps the release, so Qt says the button is still down |
 | Closing Lyrics with an unsaved draft asks | It does not, in any window | The draft is kept, as before |
 | Random actions in `tests/test_panels_random.py`, drags in `tests/test_windows.py` | `tests/test_windows_random.py` and `tests/test_window_drag.py` | They are slow, and files run side by side |
 | The changelog | Not touched | There is none yet for the version after 1.4.0 |

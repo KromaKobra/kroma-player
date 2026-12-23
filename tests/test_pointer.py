@@ -23,6 +23,18 @@ def test_a_button_is_held(qt_app, monkeypatch):
     window.close()
 
 
+def test_wayland_cannot_say(qt_app, monkeypatch):
+    """The desktop keeps the end of a drag to itself, so to Qt the button stays down."""
+    monkeypatch.setattr("sys.platform", "linux")
+    monkeypatch.setattr("app.gui.pointer.QGuiApplication.platformName", lambda: "wayland")
+    window = QQuickWindow()
+    window.show()
+    QTest.mousePress(window, Qt.LeftButton, Qt.NoModifier, QPoint(5, 5))
+    assert not Pointer().held()
+    QTest.mouseRelease(window, Qt.LeftButton, Qt.NoModifier, QPoint(5, 5))
+    window.close()
+
+
 @pytest.mark.parametrize("down, held", [(None, False), (VK_LBUTTON, True), (VK_RBUTTON, True)])
 def test_windows_is_asked_itself(qt_app, monkeypatch, down, held):
     # The low bit says that it was pressed since the last time, which is no matter here.

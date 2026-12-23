@@ -184,7 +184,7 @@ python scripts/smoke-quilt --shell
 
 Paths are under `gui/components`. Quilt owns the tree, panel geometry and windows.
 
-Offscreen tests cannot certify a compositor. `scripts/check-window-drag` drags on a virtual X11 display of its own, without a window manager. On X11, Wayland and Windows, check cross-window drags, snapping, monitor removal, mixed scaling, native close, keyboard traversal, menus, dialogs, screen readers, reduced motion and high contrast.
+Offscreen tests cannot certify a compositor. `scripts/check-window-drag` drags on two desktops of its own: X11 without a window manager, and KWin on Wayland. On X11, Wayland and Windows, check cross-window drags, snapping, monitor removal, mixed scaling, native close, keyboard traversal, menus, dialogs, screen readers, reduced motion and high contrast.
 
 ## Historical pre-redesign Linux results on 2026-12-18
 
