@@ -112,7 +112,7 @@ Q.DockPanel {
 
     function takeKeys() {
         if (covered) return shell.pages.editing.sheet.takeKeys()
-        const inner = shell.browserAt(page)
+        const inner = shell.browserAt(page) ?? shell.commands?.keeperOf(page)
         if (inner) inner.takeKeys()
         else forceActiveFocus(Qt.OtherFocusReason)
     }

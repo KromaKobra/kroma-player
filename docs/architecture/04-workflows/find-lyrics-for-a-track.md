@@ -114,132 +114,99 @@ core feature, and agreeing to a plugin's terms is about obtaining a *recording*,
 not reading public text about one. It is also the same search the fetch path
 makes unprompted.
 
-### Editing — `LyricsViewModel.saveLyricsFor()`
+### Editing — three screens over one document
+
+The ⋮ menu says which one opens. All of them hold a draft until Save, and Cancel asks first
+if the draft is not what it was when it opened. The buttons are in the panel's heading
+(`LyricsHeading.qml`).
+
+| Entry | Opens | The draft is in |
+|---|---|---|
+| *Edit words* | `gui/components/playback/LyricsWordsEditor.qml`, one page of text | the page itself |
+| *Edit timings* | `gui/components/playback/LyricsTimingEditor.qml`, with the timeline in `LyricsTimeline.qml` | `LyricsTimingViewModel` |
+| *Add timings* | the same, but it begins with `LyricsTapAlong.qml` | `LyricsTimingViewModel` |
+
+A draft remembers the track it was opened on and is stored for that one. The queue can move
+on underneath an open editor, and the draft stays when its page or panel is hidden, so "the
+playing track" is not a safe answer by then.
+
+### Edit words — `LyricsViewModel.saveWordsFor()`
 
 | Step | Where | What |
 |---|---|---|
-| 1 | `gui/components/playback/LyricsPane.qml` | `beginEdit()` seeds a **local** `ListModel` from `synced_lines` and `synced_timestamps`. The draft lives in the GUI, and the view model hears about it exactly once |
-| 2 | `LyricsViewModel._read_times()` | Turns whatever QML handed over into seconds-or-`None`, via `parse_timecode()`. A field that is not a timecode raises, and the save is **refused** rather than treating the typo as a request to clear the field — the rule `docs/VIEWMODELS.md` states for the track editor |
-| 3 | `app/lyrics/parse.py` | `format_lrc()` serialises the parallel lists back into a document, with the `[ar:]` block `parse_lrc_header()` set aside at load time put back on the front |
-| 4 | `LyricsViewModel._store()` | `LyricsService.save()` with source `manual` — or `LyricsService.delete()` when the document came back empty, because `save("")` is a deliberate no-op and clearing the editor has to be heard somewhere |
+| 1 | `gui/components/playback/LyricsPane.qml` | Opens the page with `words_sheet`: every line without its time, blank ones too |
+| 2 | `LyricsViewModel.checkWords()` | Says what a save would do: `estimated`, `losesTimings`, `deletes`. The pane asks before the last two |
+| 3 | `app/lyrics/editing.py` | `carry_times()` finds out which line is which again and gives each the time it had |
+| 4 | `LyricsViewModel._store()` | `LyricsService.save()` with source `manual`, or `LyricsService.delete()` for an empty page, because `save("")` is a deliberate no-op |
 
-The draft remembers the track it was opened on and names it when it saves. The
-queue can move on underneath an open editor, and Nocturne keeps the draft when
-its page or panel is hidden, so "the playing track" is not a safe answer by
-then.
+A page of text has no times in it, so step 3 compares the words. In order:
 
-The one-call shape is not an optimisation. A per-line setter would have to
-rewrite the `QVariantList` the editor's own fields are reading, and Qt drops a
-text field's binding the moment somebody types into it.
+1. A line that was pasted with a timecode has that time.
+2. A line that is the same, or alike enough, keeps its time. `_ALIKE` is how alike. Lower, and
+   unrelated lines match by accident.
+3. As many other lines in the place of some take the times of those, and count as estimates.
+4. What is left gets a time between its neighbours from `times_for_insert()`, and is an
+   estimate too.
 
-### The row operations — `app/lyrics/editing.py`
+If fewer than a quarter of the lines match (`_SAME_SHEET`), it is taken for another song's words
+and no time is kept. That is what `losesTimings` reports.
 
-Everything *structural* the editor does — split a paste into rows, insert
-beneath, drag one somewhere else, re-sort a row whose time was retyped — is a
-change to the draft, not to the library, so it never reaches
-`LyricsService`. What it does reach is a set of rules that have to be the same
-wherever lyrics are edited, and those live in a pure module of their own.
+`LyricsService.estimated()` remembers which lines were estimated until something else is saved
+for the track. It is in memory only. *Edit timings* marks those lines.
 
-| Step | Where | What |
-|---|---|---|
-| 1 | `gui/components/playback/LyricsPane.qml` | The draft is a `ListModel`, and `insertLines()`, `retimeMoved()`, `resortLine()` and `splitPaste()` are the four ways it changes shape. Each asks the view model what timecodes the affected rows should carry rather than working one out |
-| 2 | `LyricsViewModel.insertionTimes()` / `sortedIndex()` / `splitPastedLines()` / `parseTimes()` | Thin slots over the module below, taking the raw text of the timecode fields so a GUI carries no copy of the parser. Called on a *commit* — a drop, a button, a paste, Enter — never per keystroke |
-| 3 | `app/lyrics/editing.py` | `times_for_insert()` finds the nearest **timed** neighbours and hands them to `insertion_times()`; `sorted_index()` places one re-timed line and disturbs nothing else; `split_pasted()` breaks a block on any newline flavour |
-| 4 | `LyricsViewModel.saveLyricsFor()` | Unchanged. However the rows got there, the document leaves by the one door |
-
-The two ends of a document are deliberately not interpolated: a line inserted
-above everything takes 00:00.00, because a line put there starts where the track
-does, and one inserted below everything takes a second after the last, because
-there is nothing beneath it to aim at. Only a line landing *between* two timed
-lines is a midpoint.
-
-### The two editors — where to change what
-
-A draft opens in one of two editors. The menu entry says which, and `timelineDraft`
-holds it, so the draft cannot change editor underneath somebody as they type times
-into it.
-
-| Entry | opens | because |
-|---|---|---|
-| *Edit words* | the rows in `gui/components/playback/LyricsPane.qml` | retyping a batch of words is faster in a list |
-| *Edit timings* | `gui/components/playback/LyricsTimeline.qml` | every line is a block as tall as it is long, and judging a timing is looking at it |
-| *Add timings* | the retime pass | there is nothing to lay out in proportion yet |
-
-Cancel and Save are in the panel's heading (`LyricsHeading.qml`). Cancel asks first if
-the draft is not what it was when it opened.
-
-Both edit the same `ListModel` and both leave by `saveLyricsFor()`. The split is
-where to look when something is wrong:
+### Edit timings — `LyricsTimingViewModel`
 
 | If the thing that is wrong is… | it is in… |
 |---|---|
-| what a timecode *becomes* — an insert, a re-sort, a paste, a boundary release | `LyricsPane.qml`. The timeline never computes a timecode; it reports a gesture and the draft functions apply it, exactly as the rows do |
-| where a block *is*, or how tall — the playhead, the zoom, a drag's clamp | `LyricsTimeline.qml`. One scale rule, `y = t * pxPerSec`, and `clampBoundary()` is the whole of what a drag is allowed to do |
-| the numbers the layout reads | `refreshSeconds()` and `LyricsViewModel.parseTimes()`. The draft stores timecodes as the text of a field; this is the parallel numeric column, refreshed on structural changes only |
+| what a drag, a typed time or an undo does to the lyrics | `TimingDraft` in `app/lyrics/timing_draft.py`. No Qt, and tested without a window |
+| when it opens, saves or refuses | `LyricsTimingViewModel` |
+| where a line is drawn, the zoom, following the song | `LyricsTimeline.qml`. One rule, `y = time * pxPerSec`, with no least height |
+| the buttons and the keys | `LyricsTimingEditor.qml` |
 
-A boundary is the start time of the block beneath it, so dragging one grows one
-block, shrinks the other and touches nothing else — `moveBoundary()` writes the
-number and the text together. It clamps short of both neighbours rather than
-reordering: in a timeline the order *is* the time, and a line that has to move
-that far is a line to retype in the gutter, where `resortLine()` already handles
-the re-sort.
+The top of a line is when it starts, so dragging it makes one line longer and the other shorter
+and touches nothing else. It stops short of its neighbours instead of passing them. A line that
+has to go further is given a time by typing it, and `TimingDraft.retype()` puts it in order.
 
-**Ctrl held, the same drag is the other gesture entirely.** `shiftBoundary()`
-moves the line under the pointer *and everything below it*, each keeping the gap
-it had — which is the correction for a document whose timings are right relative
-to each other and wrong relative to the track. Grab the top boundary and the
-whole sheet slides; grab the boundary where a document starts running late and
-only the part from there on does. It keeps the same lower limit as an ordinary
-drag, because the line above is still standing still, and has no upper one at
-all, because everything below is coming with it and there is nothing down there
-to run into.
+With Ctrl, or with *Move later lines too* on, `TimingDraft.shift()` takes every later line along
+at the distance it had. That is for lyrics which are right by themselves and late for the
+song. It has no upper limit, because nothing down there stands still.
 
-Which of the two a drag is, is latched at the press — a gesture that changed its
-mind halfway would leave part of the document already shifted. Both are stated
-as the *new absolute time* of the boundary rather than as a delta, which is what
-makes a cancelled drag a repeat of the same call with the time it started at
-rather than a second code path. A line with no time is left alone by a shift:
-there is nothing to offset, and offsetting it anyway would quietly sync a
-document nobody asked to sync.
+`beginDrag()` and `endDrag(keep)` go around a drag and make it one step to undo. The timeline's
+repeaters count the lines and look their values up. Given the lists themselves, they would make
+every line again on each step of a drag, and the mouse would lose what it holds.
 
-Reaching the clipboard at all is the awkward part. QML has no clipboard API, and
-the outbound half of the app already works around that with a hidden read-only
-`TextInput` whose own copy action is the whole mechanism. `Clipboard.qml` is the
-same trick inbound — with a **`TextEdit`**, because a single-line input is
-exactly what cannot be trusted to carry the newlines this exists to find.
+The window undoes the arrangement of its panels with Ctrl+Z as well. The editor claims the
+key with `Keys.onShortcutOverride` or it would never see it. `RouteScope.keeperOf()` tells the
+panel to hand the keyboard to it.
 
-### Retiming — `LyricsViewModel.markLine()`
+### Tap along — `LyricsTimingViewModel.tap()`
 
-The session lives in the view model rather than in the GUI, because it drives
-playback and a GUI holds no playback logic.
+It drives playback, so it is in the view model.
 
 | Step | Where | What |
 |---|---|---|
-| 1 | `LyricsViewModel.beginRetime()` | Snapshots the lines — from `synced_lines`, or from `_plain_lines()` when the document is unsynced, which is one of the two cases the feature exists for. Then `pause()` and `seek(0.0)`: **armed at the top, not playing, nothing lit**, so the session starts on the user's beat rather than in a race between hitting play and hearing the first lyric |
-| 2 | `LyricsViewModel.markLine()` | "The next line starts now": advances the index, stamps `PlayerViewModel.position` against the line it is about to light, and lights it. The first call also starts the track. Marking the last line calls `finishRetime()` itself |
-| 3 | `LyricsViewModel.undoMark()` | Clears the lit line's mark, steps back, and **seeks to where the line now lit began**. Un-marking alone would leave the playhead past the moment that has to be caught. Taking back the first press undoes the opening gesture whole — paused, back to 0:00, nothing lit |
-| 4 | `LyricsViewModel.finishRetime()` | Refuses unless `can_finish_retime` — a line the user never reached keeps the time it arrived with, so a synced document can be half-retimed, and an unsynced one has to be carried to the end. Then through `_store()`, exactly as an edit does |
+| 1 | `beginTap(index)` | Pauses and seeks to a little before that line (`LEAD_IN`). Nothing is marked, so a pass starts on the listener's beat and not in a race |
+| 2 | `tap()` | Plays, if the song is paused. If it plays, the next line starts now. The last line ends the pass |
+| 3 | `untap()` | Takes the last one back and **seeks to where the line before it began**. Without that the playhead would be past the moment that has to be caught |
+| 4 | `endTap()` / `dropTap()` | Keeps what was tapped as one step in the draft, or puts the old times back. Neither stores anything |
 
-While a session runs `_on_position_changed()` returns early and
-`current_line_index` answers the line last marked instead: the user is stamping the
-line they can hear, and the stored timings are the ones being replaced.
+The keys are in `gui/components/shell/RouteScope.qml`, which has them for the player the rest of the
+time, and `lyricTimingVM.tapping` decides. They count only while the lines can be seen.
 
-**A press marks a line's start, not its end**, and that is the whole of what
-makes a session and the playback agree:
+**A tap marks a line's start, not its end**, and that is the whole of what makes a pass and the
+playback agree:
 
-> the line highlighted at time *t* during a session is the line highlighted at
-> time *t* on playback.
+> the line that is lit at a moment while tapping is the line that is lit at that moment when the
+> song is played.
 
-It is worth being precise about why the other reading fails, because it is the
-plausible one and it shipped twice. A press does land on the moment the lit line
-*stops* — but a stored timestamp is a line's **start**, so stamping the outgoing
-line gives every line the time of the one after it, and playback then runs a
-line behind the session. The fix is not an offset applied somewhere; it is that
-the line a press stamps and the line a press lights have to be the same line.
+The other reading is plausible and it shipped twice. A tap does land on the moment the lit line
+*stops*. But a stored time is a line's **start**, so giving it to the outgoing line gives every
+line the time of the one after it, and playback runs a line behind. The fix is not an offset. The
+line a tap marks and the line a tap lights have to be the same line. `tests/test_lyrics_timing.py`
+pins that sentence.
 
-`tests/test_lyrics_edit.py` pins that sentence directly: it marks a session at
-0s, 12s and 20s, then replays the stored document and asks which line is lit at
-5s, 13s and 21s.
+A line that was not reached keeps its time. One that is now before the last tapped line gets an
+estimate after it, in `TimingDraft.settle()`.
 
 ### Filling the table — `LyricsTagSweepWorker`
 
@@ -280,9 +247,10 @@ files are never the thing that goes missing — see
 | A file in the walk is missing or unreadable | `read_lyrics_tag()` swallows it and returns `None`. One bad file does not stop a library-wide walk |
 | The settings marker is lost | One redundant walk, which reads only, finds nothing new and sets it again. This is why it does not need a durable home |
 | A track is deleted | Its lyrics row goes with it, by `ON DELETE CASCADE`, with no service involved |
-| A timecode in the editor is not a timecode | `_read_times()` raises, `edit_failed` names the line, and **nothing is written**. The GUI keeps the editor open on top of the text that was refused |
-| The track ends, or is skipped, during a retime | `_on_track_changed()` cancels the session. Nothing is stored — a session belongs to one track, and stamping the next song's playhead onto the last song's words is worse than losing the pass |
-| The window closes during a retime | `shutdown()` cancels it, for the opposite reason it lets the walk keep what it wrote: this is unfinished work nobody approved |
+| A typed time cannot be read | `LyricsTimingViewModel.retype()` refuses it with `failed`, and the line stays where it was |
+| The track was deleted while its lyrics were being edited | `edit_failed` or `failed` says so, nothing is written, and the editor stays open |
+| The track ends, or is skipped, while tapping | `_on_track_changed()` ends the pass, or the next song would be tapped onto these words. What was tapped stays in the draft |
+| The window closes with unsaved lyrics | `LyricsPane.dirty` makes it ask first |
 | The file cannot be retagged | Logged, and nothing else. On Windows the audio backend holds the playing track's file open — and the playing track is exactly what the mic button targets — so the row is committed first and `save()` still reports success. The table is what the app reads; the file catches up on the next write |
 
 ---
@@ -293,11 +261,10 @@ files are never the thing that goes missing — see
 |---|---|
 | Use a different lyrics provider | `lookup_lyrics()` in `app/lyrics/lookup.py`. One function, three callers, and they cannot drift |
 | Support another lyric format | `is_synced()`, `parse_lrc()` and `format_lrc()` in `app/lyrics/parse.py`. Pure functions — add a case and a test in `tests/test_lyrics_parse.py`. Remember the writing side: a format that can be read and not written is one the editor silently converts away from |
-| Change what the editor can do | `saveLyricsFor()` on `LyricsViewModel` is the editor's only write, and it takes a whole document. The row-by-row part is the local `ListModel` in `gui/components/playback/LyricsPane.qml` — adding a column means adding it there, to `draftTimes()`/`draftWords()`, and to the delegate |
-| Change how a new line is timed | `insertion_times()` in `app/lyrics/editing.py`, and a case in `tests/test_lyrics_editing.py`. Every path that creates a row — the plus button, a paste, a drop — comes through it, so there is one place to change and one place it can go wrong |
-| Change how a row is dragged | `dragTo()` and `endDrag()` in `gui/components/playback/LyricsPane.qml`. Hand-rolled on a plain `MouseArea` like every other drag in the package; `components/ArtistChips.qml` is the one to match, not `components/TrackTable.qml` |
-| Let another field take a multi-line paste | Do what each row's field in `gui/components/playback/LyricsPane.qml` does: in `Keys.onPressed`, take `StandardKey.Paste` when `Clipboard.lines()` has more than one line, and hand them to `splitPaste()`. `Clipboard.qml` is what reads it, and it is a `TextEdit` for a reason |
-| Change how a retime behaves | The five slots on `LyricsViewModel` (`beginRetime()` … `cancelRetime()`). The keys that reach them are the focus-scope `Keys.onPressed` in `gui/main.qml`, which checks `is_retiming` before deciding what space means |
+| Change which line keeps which time after *Edit words* | `carry_times()` in `app/lyrics/editing.py`, and a case in `tests/test_lyrics_editing.py` |
+| Change what an estimate is | `insertion_times()` in the same module. Every estimate comes through it |
+| Change what a drag may do | `TimingDraft.move()` and `TimingDraft.shift()`, and a case in `tests/test_lyrics_timing_draft.py` |
+| Change how tapping behaves | The five slots on `LyricsTimingViewModel` (`beginTap()` … `dropTap()`). The keys that reach them are the `Keys.onPressed` in `gui/components/shell/RouteScope.qml` |
 | Delete a track's lyrics | `LyricsService.delete()` exists and announces itself; it clears the file's tag too, and has no caller yet |
 | Rebuild the table from the files | Drop the `lyrics` rows and clear `app.lyrics_tag_sweep_done`. The walk is idempotent and read-only, and only ever looks at tracks with no row |
 | Show progress while the walk runs | `LyricsTagSweepWorker` already emits per batch; add a signal on the view model and bind it |
@@ -313,9 +280,11 @@ files are never the thing that goes missing — see
 |---|---|
 | `tests/test_lyrics_store.py` | The table appearing on a database that predates it, the upsert, `track_ids_without_lyrics()`, the cascade, and one event per write |
 | `tests/test_lyrics_parse.py` | `is_synced()` and `parse_lrc()` against LRC, plain text, empty and malformed documents; and the writing side — the round trip, the header block surviving it, and every shape a typed timecode arrives in |
-| `tests/test_lyrics_edit.py` | A refused timecode leaving the document alone, an emptied editor deleting, the highlight staying off until the first line is sung, and the retime session end to end: arming paused at zero, the opening press stamping nothing, an undo rewinding, finishing early keeping the old timings, and an unsynced retime refusing to finish early |
-| `tests/test_lyrics_editing.py` | The insertion rule at both ends of a document and between two lines, a re-timed line moving and nothing else moving with it, and a pasted block breaking on every newline flavour |
-| `tests/test_lyrics_editor_qml.py` | The editor's rows, through the real QML: a paste becoming rows, insert and remove, a drag re-timing only what moved, a cancelled drag reverting, and a half-typed timecode not moving anything |
+| `tests/test_lyrics_edit.py` | Saving a page of words: the times and the header surviving it, an empty page deleting, a deleted track refused, estimates remembered until the next save, and the highlight staying off until the first line is sung |
+| `tests/test_lyrics_editing.py` | Which line keeps which time once the words were edited, and the insertion rule at both ends of a document and between two lines |
+| `tests/test_lyrics_timing_draft.py` | What a drag, a typed time and tapping do to a draft, and one step of undo for each |
+| `tests/test_lyrics_timing.py` | The timing view model: opening, refusing, saving, and tapping end to end |
+| `tests/test_lyrics_words_qml.py`, `tests/test_lyrics_timeline_qml.py`, `tests/test_lyrics_tap_qml.py` | The three screens, with real input in the real window: focus, keys, dragging, zoom, and every width |
 | `tests/test_lyrics_export.py` | Exporting: the suggested name for each type, an `.lrc` written as stored and a `.txt` with only the words, the track staying the one the dialog was opened on, and a failed write being reported |
 | `tests/test_lyrics_menu_qml.py` | The panel's heading: what the ⋮ menu offers and does, and Cancel and Save while something is edited |
 | `tests/test_lyrics_backfill.py` | A tagged library swept in, a second sweep skipped, an interrupted sweep keeping what it wrote, and the lazy per-track fallback |
@@ -332,9 +301,8 @@ Writing a `LYRICS` tag from anywhere but `LyricsService.save()`.
 write the file would be reachable without the row, and the whole guarantee in
 [ADR 0008](../decisions/0008-lyrics-are-mirrored-into-the-database.md) is that
 the row is written first, every time. The editor changed who can supply the
-text, not who writes it: `saveLyricsFor()` and `finishRetime()` both end at
-`LyricsService.save()` like everything else.
+text, not who writes it: `LyricsViewModel.saveWordsFor()` and
+`LyricsTimingViewModel.save()` both end at `LyricsService.save()` like everything else.
 
-Also not here: an undo history for the editor. A draft lives in the GUI until it
-is saved, and cancelling drops it whole — which is the only state worth having,
-because the thing being edited is one document rather than a session of changes.
+Also not here: an undo across a save. The page of words and the timings each undo their own
+steps while they are open, and closing them ends that.

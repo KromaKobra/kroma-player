@@ -69,6 +69,7 @@ CONTEXT_PROPERTIES = {
     "importVM":         "import_view_model",
     "settingsVM":       "settings_view_model",
     "lyricVM":          "lyrics_view_model",
+    "lyricTimingVM":    "lyrics_timing_view_model",
     "playlistsVM":      "playlists_view_model",
     "playlistTracksVM": "playlist_tracks_view_model",
     "playlistEditVM":   "playlist_edit_view_model",

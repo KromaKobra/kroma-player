@@ -85,6 +85,9 @@ var glyphs = {
     // Crosshair rings: "put the thing back in the middle and keep it
     // there". The follow toggle over the lyric timeline's playhead.
     "target":   '<circle cx="12" cy="12" r="7.2"/><circle cx="12" cy="12" r="1.8"/>',
+    // A line, and those after it moving down.
+    "later":    '<path d="M4 5h16"/><path d="M4 12h8.5M4 19h8.5"/><path d="M17.5 11v8.4"/>'
+                  + '<path d="m14.4 16.4 3.1 3.1 3.1-3.1"/>',
     "x":        '<path d="M6.2 6.2l11.6 11.6"/><path d="M17.8 6.2L6.2 17.8"/>',
     "trash":    '<path d="M3.8 6.8h16.4"/><path d="M9.4 6.8V4.4h5.2v2.4"/>'
                   + '<path d="M6.4 6.8l.9 13.1h9.4l.9-13.1"/>',

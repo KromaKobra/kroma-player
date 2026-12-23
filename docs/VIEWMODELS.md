@@ -47,6 +47,7 @@ import is needed. `CONTEXT_PROPERTIES` in `app/main.py` is the list.
 | `sidebarVM` | Formatted metadata for the selected or playing track |
 | `pinsVM` | Ordered, persistent sidebar shortcuts for library content |
 | `lyricVM` | Lyrics for the playing track |
+| `lyricTimingVM` | The timings of one track's lyrics, while someone changes them |
 | `importVM` | Local file, CSV and plugin-source import (list model) |
 | `settingsVM` | Keep anything the interface wants to remember |
 | `libraryVM` | The field catalog, and where the vault is |
@@ -1243,15 +1244,11 @@ check `mode` and `selectionCount`. Signals: `info_changed`, `active_changed`.
 ### `lyricVM` — lyrics
 
 `active` **(writable)**, `has_lyrics`, `is_synced`, `edited_by_hand`, `plain_text`,
-`synced_lines`, `synced_timestamps`, `current_line_index`, `is_fetching`,
-`is_retiming`, `retime_lines`, `retime_times`, `can_finish_retime`. Slots:
-`fetchLyrics()`, `saveLyricsFor(trackId, times, lines)`,
-`insertionTimes(times, index, count)`, `sortedIndex(times, index)`,
-`splitPastedLines(text)`, `parseTimes(times)`, `beginRetime()`, `markLine()`, `undoMark()`,
-`finishRetime()`, `cancelRetime()`, `suggestedExportFile(synced)`,
-`exportLyricsFor(trackId, destination, synced)`. Signals: `lyrics_changed`, `current_line_changed`,
-`active_changed`, `fetching_changed`, `fetch_failed(message)`,
-`retime_changed`, `edit_failed(message)`, `lyrics_exported(path)`,
+`words_sheet`, `synced_lines`, `synced_timestamps`, `current_line_index`, `is_fetching`. Slots:
+`fetchLyrics()`, `checkWords(trackId, text)`, `saveWordsFor(trackId, text)`,
+`suggestedExportFile(synced)`, `exportLyricsFor(trackId, destination, synced)`. Signals:
+`lyrics_changed`, `current_line_changed`, `active_changed`, `fetching_changed`,
+`fetch_failed(message)`, `edit_failed(message)`, `lyrics_exported(path)`,
 `export_failed(message)`.
 
 `synced_lines` is a list of plain strings — one line of lyrics each, with the
@@ -1324,133 +1321,73 @@ in `.lrc` with `synced` and in `.txt` without, in the folder of the last export.
 track id when you open the dialog, since another track may be playing by the time
 it is accepted.
 
-#### Editing lyrics
+#### Editing the words
 
-`saveLyricsFor(trackId, times, lines)` stores a whole document at once. `lines` is the
-words; `times` is one entry per line, either a number of seconds or the raw text
-of a timecode field — `"1:23.45"`, `"1:23"`, `"83.4"`, with or without the
-square brackets. An empty string or a negative number means "this line has no
-time", and a document where *every* line is untimed is stored as plain text.
+`words_sheet` is every line of the lyrics without its time, blank lines too, whether they are
+synced or not. Put it in a text area when the editor opens and keep the draft there.
 
-**Hand the whole document over in one call. Do not report each keystroke.** A
-per-line setter would have to rewrite the list your fields are reading from, and
-Qt drops a text field's binding the moment somebody types into it — the same
-rule that governs `editVM`. Seed a local `ListModel` from `synced_lines` and
-`synced_timestamps` when the editor opens, edit that, and call `saveLyricsFor` once
-when the user is done.
+`saveWordsFor(trackId, text)` stores the edited text. The lines keep the times they had, as far
+as they can be recognized, and new ones get an estimate. A line pasted with a timecode has that
+time. An empty page deletes the lyrics.
 
-Two outcomes worth handling:
+Call `checkWords(trackId, text)` first. It changes nothing and says what would happen:
 
-- **A timecode that cannot be read is refused, not discarded.** `edit_failed`
-  carries a message naming the line, and nothing is written. Keep the editor
-  open on top of the text that was refused. `saveLyricsFor` is a direct call, so
-  the signal has already arrived by the time it returns.
-- **A document with nothing in it deletes the lyrics** rather than saving an
-  empty one, so clearing the editor does what it looks like it does.
-
-`trackId` is the track the draft was opened on, not whichever is playing when it
-is saved: an editor stays open while the queue moves on. Remember
-`playerVM.current_track_id` when the draft is opened. A track that has since been
-deleted is refused the same way as a bad timecode.
-
-#### The editor's rules
-
-Four questions come up while a draft is open. The backend answers them, so the
-QML does no arithmetic of its own:
-
-```qml
-lyricVM.insertionTimes(times, index, count)  // timecodes for new lines
-lyricVM.sortedIndex(times, index)            // where a re-timed line belongs
-lyricVM.splitPastedLines(text)               // where a pasted block breaks
-lyricVM.parseTimes(times)                    // the whole column, as numbers
-```
-
-`times` is the draft's whole column of timecodes. Entries may be numbers or the
-raw text of a timecode field — the same latitude `saveLyricsFor` allows — so the QML
-needs no copy of the timecode parser. `-1` means "no time" throughout, the
-same convention `retime_times` uses.
-
-`insertionTimes` places new lines against their nearest *timed* neighbours, not
-simply the adjacent ones, and the two ends of a document are deliberately not
-interpolated:
-
-| Where the lines land | What they get |
+| Key | Means |
 |---|---|
-| Between two timed lines | spread evenly across the gap — one line between 0:10 and 0:20 lands at 0:15, three land at 0:12.50 / 0:15 / 0:17.50 |
-| Above everything timed | 00:00.00, then spreading up to the line below |
-| Below everything timed | one second after the last, then two, then three |
-| A document with no timings at all | `-1` — an unsynced document is not quietly synced by editing it |
+| `estimated` | How many lines would get an estimated time. Offer to check them |
+| `losesTimings` | These look like another song's words, so the lyrics would no longer be synced. Ask first |
+| `deletes` | There are no words left. Ask first |
 
-A line being *moved* would otherwise be its own neighbour, so blank its time
-before asking. And call `sortedIndex` on commit — Enter, or the field losing
-focus — never per keystroke: `0` on its way to becoming `01:30` would fling the
-row out from under the cursor.
+`trackId` is the track the page was opened on, not whichever is playing when it is saved. If
+that track has been deleted, `edit_failed` says so and nothing is written. `saveWordsFor` is a
+direct call, so the signal has already arrived by the time it returns.
 
-A single-line text field will take a multi-line paste and render it as one
-unreadable run, so intercept the paste yourself and ask `splitPastedLines` where
-it breaks. `gui/components/playback/LyricsPane.qml` does this: each row's field takes the paste key
-itself when the clipboard holds more than one line.
+### `lyricTimingVM` — when each line starts
 
-`parseTimes` is the fourth for editors that *draw* the timings rather than only
-listing them — a timeline that lays each line out as tall as it is long needs
-the whole column as numbers, live, while the draft still holds it as the raw
-text of a field. It is the same parser as the other three, applied to every
-entry at once:
+`is_open`, `track_id`, `playing`, `times`, `lines`, `estimated`, `shown`, `changed`, `complete`,
+`can_undo`, `can_redo`, `tapping`, `tap_next`, `tap_index`. Slots: `open(trackId)`, `save()`,
+`close()`, `beginDrag()`, `endDrag(keep)`, `move(index, seconds)`, `shift(index, seconds)`,
+`retype(index, text)`, `undo()`, `redo()`, `beginTap(index)`, `tap()`, `untap()`, `endTap()`,
+`dropTap()`. Signals: `draft_changed`, `failed(message)`.
+
+This holds the draft itself, so an editor keeps no copy. `open(trackId)` starts one from the
+stored lyrics, and nothing is stored before `save()`. Both answer whether it worked, and
+`failed` says why not.
+
+`times` and `lines` run parallel. A time of `-1` means none. `estimated` and `shown` are indexes
+into them: the times nobody has checked yet, and the lines to draw. A blank line without a time
+is only spacing and is not in `shown`. `playing` is whether the draft's song is the one in the
+player, so whether a playhead has a place in it. `complete` is whether every line has a time.
+`save()` refuses until then.
+
+- `move` starts one line at another moment and stops short of its neighbours. `shift` does that
+  and takes every later line along. Both take the new time, not a difference.
+- Call `beginDrag()` before the first step of a drag and `endDrag(true)` after the last one. The
+  whole drag is then one step for `undo()`. `endDrag(false)` puts everything back.
+- `retype` takes what was typed, like `"1:23.45"`, `"1:23"` or `"83.4"`. The line goes to where
+  that time belongs, and its new index is returned. `-1` means it could not be read.
+- While a list shows `times`, give it their number as its model and look the values up. Every
+  step of a drag changes the list, and a view would make all of its items again.
+
+#### Tapping along
+
+A pass plays the song, and each tap starts the next line. It is the only practical way to give
+lyrics without timings some.
 
 ```qml
-// Parallel to the draft, refreshed wherever the draft changes structurally.
-property var draftSeconds: []
-function refreshSeconds() { draftSeconds = lyricVM.parseTimes(draftTimes()) }
+lyricTimingVM.beginTap(index)  // pauses a little before that line. -1: the first without a time
+lyricTimingVM.tap()            // plays, or: "the next line starts now"
+lyricTimingVM.untap()          // takes the last one back and rewinds to the line before it
+lyricTimingVM.endTap()         // keeps what was tapped, as one step to undo
+lyricTimingVM.dropTap()        // puts back what there was
 ```
 
-Call it on the same commits as `sortedIndex` — an insert, a remove, a drop, a
-paste — and **never on a keystroke**: `0` on its way to becoming `01:30` reads
-as "no time", which would collapse a proportional layout under the cursor.
+`tap_index` is the line to light and `tap_next` the one that the next tap starts, `-1` for none.
+**A tap marks a line's start, not its end**, so the line that is lit at a moment while tapping is
+the line that is lit at that moment when the song is played.
 
-#### Retiming
-
-A retime plays the track through and stamps each line as the listener reaches
-it. It is the only practical way to give an unsynced document timings, and the
-least painful way to fix a synced one that drifts.
-
-```qml
-lyricVM.beginRetime()   // pauses, seeks to 0:00, nothing highlighted yet
-lyricVM.markLine()      // "the next line starts now": marks it and lights it.
-                        // The first call also starts the track
-lyricVM.undoMark()      // un-marks the lit line and rewinds to where the one
-                        // before it began
-lyricVM.finishRetime()  // stores the result and leaves the mode
-lyricVM.cancelRetime()  // leaves the mode, stores nothing
-```
-
-**A press marks a line's start, not its end.** That is what makes the session
-and the playback agree, and it is worth stating as one sentence: *the line
-highlighted at time t during a session is the line highlighted at time t on
-playback.* So a press stamps the line it is about to light, rather than the one
-already lit — whose time that press would be the *end* of.
-
-Nothing is highlighted until the first press, which starts the track and marks
-line one together. `undoMark()` takes that opening press back whole: paused,
-returned to 0:00, nothing lit.
-
-`markLine()` is bound to space in Nocturne, which means
-the transport binding has to check `is_retiming` first. While a session runs:
-
-- `retime_lines` is the model to draw. It is usually the same as `synced_lines`,
-  but for an unsynced document being timed it is the *only* source of the lines,
-  because `synced_lines` is empty.
-- `retime_times` holds the marks so far, `-1` for a line not yet reached.
-- `current_line_index` is the line most recently marked — the one to light — or
-  `-1` before the first press, so an existing highlight binding carries the mode
-  with no change.
-- `can_finish_retime` is whether every line has a time, either a new stamp or the
-  one it arrived with. That is what lets a synced document be half-retimed and
-  finished; an unsynced one has no fallback and must be carried to the last
-  line. `finishRetime()` refuses otherwise, through `edit_failed`.
-
-Marking the last line finishes the session by itself. Playing a different track
-or closing the window cancels it — a session belongs to one track, and it holds
-unsaved work.
+Tapping the last line ends the pass. So does another song. Nocturne taps with the space bar, so
+whatever handles that key has to look at `tapping` first, and ignore a key that repeats.
 
 ### `importVM` — bringing music in
 

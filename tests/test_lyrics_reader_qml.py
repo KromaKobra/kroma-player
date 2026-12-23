@@ -6,7 +6,7 @@ the lyrics panel gives it the right ones is `test_quilt_music_panels.py`'s busin
 import time
 
 import pytest
-from PySide6.QtCore import QPointF, Qt, QUrl
+from PySide6.QtCore import QObject, QPointF, Qt, QUrl
 from PySide6.QtQml import QQmlApplicationEngine
 from PySide6.QtQuick import QQuickItem
 from PySide6.QtTest import QTest
@@ -227,8 +227,11 @@ def test_what_was_sung_can_be_read_by_someone_who_scrolled_back(reader):
 @pytest.mark.parametrize("how", ["notch", "touchpad"])
 def test_scrolling_stops_it_while_it_moves_to_a_line(reader, how):
     """The movement writes the position too, and would have the last word over a wheel."""
+    # A slow one, or a busy computer would have it there before the wheel turns.
+    glide, = [i for i in reader.item.findChildren(QObject) if i.property("easing") is not None and i.property("to") is not None]
+    glide.setProperty("duration", 3000)
     reader.set(current=30, wait=60)         # on its way there
-    assert reader.middle() < 30
+    assert 0 < reader.top and reader.middle() < 30
     if how == "notch":
         wheel(reader.window, reader.scroller, angle=120)
         QTest.qWait(SETTLED)

@@ -28,8 +28,8 @@ SETTINGS = ["Appearance", "Playback", "Backing", "Library", "Plugins", "System",
 EDITING = dict(songs="editTrack", artist="editArtist", album="editAlbum", playlist="editPlaylist")
 # A page, or a page and what is done on it first.
 PAGES = ["home", "home editing", "search", "search results", "search filtered", "songs", "albums", "albums list",
-         "artists", "playlists", "playlist", "statistics", "history", "queue", "lyrics", "lyrics editor", "lyrics rows",
-         "details", "artwork", "import", "import list", "backing", "backing jobs", "source", "source results", "artist",
+         "artists", "playlists", "playlist", "statistics", "history", "queue", "lyrics", "lyrics words", "lyrics timings",
+         "lyrics tapping", "details", "artwork", "import", "import list", "backing", "backing jobs", "source", "source results", "artist",
          "album", "extra artist", "extra album", "extra playlist", *(f"{page} editing" for page in EDITING),
          *(f"settings {tab}" for tab in SETTINGS)]
 CONTROLS = "QQuickAbstractButton", "QQuickTextInput", "QQuickTextEdit"
@@ -91,9 +91,9 @@ def show(live, page, width, source):  # noqa: F811
             assert live.vm("searchVM").addFilter(dict(field="bpm", op="gt", value="1")) == ""
             assert live.vm("searchVM").addFilter(dict(field="duration", op="gt", value="1:00")) == ""
     if name == "lyrics" and more:
-        live.item("lyricsEditor").beginEdit()
-        # A panel this narrow has only the rows.
-        live.item("lyricsEditor").setProperty("timelineDraft", more == "editor")
+        live.item("lyricsEditor").open("words" if more == "words" else "timings")
+        if more == "tapping":
+            live.vm("lyricTimingVM").beginTap(0)
     if page == "import list":
         _add_fetched(live.vm("importVM"), *[_row(f"A Song With A Rather Long Title {n}", f"vid{n:08}", "") for n in range(6)])
     if page == "backing jobs":

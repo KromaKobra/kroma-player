@@ -1,6 +1,6 @@
 # The lyrics panel, rebuilt
 
-> **Status: approved (2026-12-23). Phases 1 and 2 are built, phases 3 to 6 are not.**
+> **Status: approved (2026-12-23). Phases 1 to 5 are built, phase 6 is not finished.**
 
 Read this if you are changing how lyrics are shown, edited, timed or exported.
 
@@ -58,7 +58,8 @@ Timings follow the words when a synced sheet is saved:
 | A line that is | Gets |
 | --- | --- |
 | Unchanged, or recognisably the same | The time it had |
-| New, or rewritten past recognition | An estimate between its neighbors. *Edit timings* marks it |
+| Rewritten past recognition, in the same place | The time that was there, as an estimate. *Edit timings* marks it |
+| New | An estimate between its neighbors, marked too |
 | Blank | The time it had, if it is an instrumental break that was there before. Otherwise none, and it stays in the file and on this page |
 | Pasted with a timecode, such as `[00:12.50]Words` | That time, without the timecode in the words |
 
@@ -231,7 +232,7 @@ Run these side by side. They share nothing.
 
 ## Phase 3: Edit words
 
-**Files:** `app/lyrics/editing.py`, `app/viewmodels/lyrics_view_model.py`, `LyricsWordsEditor.qml` (new), `gui/components/playback/LyricsPane.qml`. Tests: `tests/test_lyrics_editing.py`, `tests/test_lyrics_edit.py`, `test_lyrics_words_qml.py` (new), `tests/test_quilt_music_panels.py`. The row editor goes, and `tests/test_lyrics_editor_qml.py` with it.
+**Files:** `app/lyrics/editing.py`, `app/viewmodels/lyrics_view_model.py`, `LyricsWordsEditor.qml` (new), `gui/components/playback/LyricsPane.qml`. Tests: `tests/test_lyrics_editing.py`, `tests/test_lyrics_edit.py`, `test_lyrics_words_qml.py` (new), `tests/test_quilt_music_panels.py`. The row editor goes, and the file with its tests.
 
 **Produces**
 
@@ -244,8 +245,8 @@ Run these side by side. They share nothing.
 
 1. Take pasted timecodes off first. Those lines are settled.
 2. Compare lines without case, punctuation or extra spaces, using `difflib.SequenceMatcher` over the whole sheet. Equal lines keep their times, so a repeated chorus stays in order.
-3. Within a replaced stretch, pair lines in order for the greatest total likeness. A pair needs a likeness of at least 0.5.
-4. Give the rest `times_for_insert` between their settled neighbors, and list them as estimated.
+3. Within a replaced stretch, pair lines in order for the greatest total likeness. A pair needs a likeness of at least 0.6.
+4. As many other lines in the place of some take their times, and are listed as estimated. Give the rest `times_for_insert` between their settled neighbors, and list them as estimated.
 5. A timed blank line belongs to the line above it, and keeps its time while that line is there.
 
 A trial of steps 2 to 4 did what is wanted for typos, added, split, joined and removed lines, and a rewritten verse. It took 2.7 seconds for 400 rewritten lines, so stretches of more than 2,500 pairs skip step 3 and are estimated.
@@ -256,10 +257,20 @@ A trial of steps 2 to 4 did what is wanted for typos, added, split, joined and r
 - The page uses `measure(width, height, false)`, so it is as wide as plain lyrics.
 - The draft belongs to the track it was opened on. The notice about a track that is not playing stays.
 
-- [ ] Tests of `carry_times`: each row of the table under *Edit words*, each edit named above, a chorus sung three times with the second one removed, and a break that keeps its time. 400 rewritten lines take under 0.3 seconds, marked `speed`.
-- [ ] Tests of saving: a sheet without timings stays without. Estimated lines are reported, and forgotten when something else is saved. A pasted `.lrc` makes one synced. The `[ar:]` block survives. `test_words_that_match_nothing_ask_first`, and `test_an_empty_page_asks_first`.
-- [ ] Tests of the page: it opens with the sheet, blank lines included. Undo takes back a paste. A draft outlives moving, closing and the next song, and saves to its own track. Marks show only while a line wraps, one for each real line.
-- [ ] See them fail, implement, see them pass. Remove the rows, and `split_pasted` and its slot.
+- [x] Tests of `carry_times`: each row of the table under *Edit words*, each edit named above, a chorus sung three times with the second one removed, and a break that keeps its time. 400 rewritten lines take under 0.3 seconds, marked `speed`.
+- [x] Tests of saving: a sheet without timings stays without. Estimated lines are reported, and forgotten when something else is saved. A pasted `.lrc` makes one synced. The `[ar:]` block survives. `test_words_that_match_nothing_ask_first`, and `test_an_empty_page_asks_first`.
+- [x] Tests of the page: it opens with the sheet, blank lines included. Undo takes back a paste. A draft outlives moving, closing and the next song, and saves to its own track. Marks show only while a line wraps, one for each real line.
+- [x] See them fail, implement, see them pass. Remove the rows, and `split_pasted` and its slot.
+
+**What building it showed**
+
+- With a likeness of 0.5, 19 to 28% of the lines of two unrelated sheets matched by accident, so Kroma would never have asked. With 0.6 it is 3 to 8%. A sheet counts as another song's words when under a quarter of its lines match.
+- A short line changes a lot with one word added. So as many other lines in the place of some take their times, marked as estimates.
+- `[Intro: Someone]` and `[Chorus: Someone]` are lines to read. They were taken for a header like `[ar:]`, and a pasted sheet lost its first line.
+- The header of a pasted `.lrc` replaces the stored one.
+- Saving while the song was paused left the wrong line lit, because it was only looked up as the song moved. It is looked up after every load now.
+- Page Up and Page Down work, which a plain `TextArea` leaves out.
+- Qt cuts the text of a `TextArea` off where its padding begins. With room below the text as padding, the last lines were missing in a short panel.
 
 ## Phase 4: Edit timings
 
@@ -279,9 +290,18 @@ A trial of steps 2 to 4 did what is wanted for typos, added, split, joined and r
 - Blank lines without a time are kept and not drawn. A timed one is drawn as ♪. In a sheet that has timings, a line with words and no time gets an estimate when the editor opens.
 - Times are 66 px wide beside the words. Below 320 px the bar shows icons.
 
-- [ ] Tests of the draft: the rules `test_lyrics_timeline_qml.py` has for drags and Ctrl+drags, now without a window. One undo step for each drag. A drag that is cancelled leaves none. Undo back to the start is not a change. Saving keeps blank lines and the header.
-- [ ] Tests of the screen: the words cannot be edited. A typed time moves its line. An unreadable one is refused, and says so. *Move later lines too* and Ctrl do the same. `test_ctrl_z_undoes_a_timing_and_not_the_panels`. Estimated lines are marked, and not after saving. All of it can be reached at 220 px.
-- [ ] See them fail, implement, see them pass. Remove `saveLyricsFor`, `insertionTimes`, `sortedIndex` and `parseTimes` from `lyricVM` once nothing calls them.
+- [x] Tests of the draft: the rules `test_lyrics_timeline_qml.py` has for drags and Ctrl+drags, now without a window. One undo step for each drag. A drag that is cancelled leaves none. Undo back to the start is not a change. Saving keeps blank lines and the header.
+- [x] Tests of the screen: the words cannot be edited. A typed time moves its line. An unreadable one is refused, and says so. *Move later lines too* and Ctrl do the same. `test_ctrl_z_undoes_a_timing_and_not_the_panels`. Estimated lines are marked, and not after saving. All of it can be reached at 220 px.
+- [x] See them fail, implement, see them pass. Remove `saveLyricsFor`, `insertionTimes`, `sortedIndex` and `parseTimes` from `lyricVM` once nothing calls them.
+
+**What building it showed**
+
+- A line stops being marked as an estimate once it was dragged, typed or tapped. Undo brings the mark back.
+- The first line can start at 0:00. The old timeline stopped it 0.05 seconds later.
+- A line is held where it was taken hold of, and no longer jumps to the pointer.
+- The time beside the playhead is gone. It covered the times of the lines, and the player shows it.
+- The timeline stops following the song while a line is held or a time is typed. After a typed time, the line is brought into view.
+- A panel gives the keyboard to its page as a whole, so after another page was shown in it Ctrl+Z was the window's again. `RouteScope.keeperOf` names the page that wants its keys back.
 
 ## Phase 5: Tap along
 
@@ -301,14 +321,20 @@ A trial of steps 2 to 4 did what is wanted for typos, added, split, joined and r
 - Marking the last line ends the pass. So does the song changing, and what was tapped stays in the draft.
 - There is also a large button that does what Space does, for a mouse or a touch screen.
 
-- [ ] Tests: each rule. `test_space_plays_first_and_then_marks`. `test_a_held_space_marks_one_line`. A pass from the middle leaves the lines above alone. Stored lyrics do not change before Save. One undo takes back a whole pass. Without timings: Save is off until every line has one, and a pass can go on from where the last stopped.
-- [ ] See them fail, implement, see them pass.
+- [x] Tests: each rule. `test_space_plays_first_and_then_marks`. `test_a_held_space_marks_one_line`. A pass from the middle leaves the lines above alone. Stored lyrics do not change before Save. One undo takes back a whole pass. Without timings: Save is off until every line has one, and a pass can go on from where the last stopped.
+- [x] See them fail, implement, see them pass.
+
+**What building it showed**
+
+- The lines to tap are shown by `LyricsReader`, as they will look when the song is played, with the next one in the accent color.
+- Seeking back during a pass takes back what was tapped later than that. So does a song that repeats.
+- Lyrics where some lines have no time yet have no timeline. They show the page to tap along on, and a pass goes on from the first line without a time. It begins at the line before that one, to hear it coming.
 
 ## Phase 6: Finish
 
-- [ ] Update the [workflow document](../architecture/04-workflows/find-lyrics-for-a-track.md), `docs/VIEWMODELS.md`, `docs/architecture/03-components/viewmodels.md` and `gui/components/README.md`. In `VIEWMODELS.md`, change only the part about lyrics, because the queue's part is being changed on `unstable`.
-- [ ] `tests/test_narrow_pages.py` opens reading, words, timings and tapping at 220 and 320 px.
-- [ ] Look at pictures of each screen at 220, 420, 620 and 1200 px, and in a short panel, in light and dark mode.
+- [x] Update the [workflow document](../architecture/04-workflows/find-lyrics-for-a-track.md), `docs/VIEWMODELS.md`, `docs/architecture/03-components/viewmodels.md` and `gui/components/README.md`. In `VIEWMODELS.md`, change only the part about lyrics, because the queue's part is being changed on `unstable`.
+- [x] `tests/test_narrow_pages.py` opens reading, words, timings and tapping at 220 and 320 px.
+- [x] Look at pictures of each screen at 220, 420, 620 and 1200 px, and in a short panel, in light and dark mode.
 - [ ] Every test that is not a GUI test, and `scripts/test-gui` for all that are. `scripts/check-docs` reports nothing new.
 - [ ] Set this plan's status, and note what changed while building.
 - [ ] **You try it** on your desktop, with a real song you know the words to.

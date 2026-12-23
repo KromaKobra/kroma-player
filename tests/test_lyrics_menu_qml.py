@@ -55,11 +55,10 @@ def wide(live, width, page="lyrics"):  # noqa: F811
     assert live.panel(page).width() == pytest.approx(width, abs=6)
 
 
-def change(live, words="Changed"):  # noqa: F811
-    """What typing in the first line does."""
-    draft = live.window.findChild(QObject, "lyricsDraft")
-    role = next(role for role, name in draft.roleNames().items() if bytes(name) == b"words")
-    assert draft.setData(draft.index(0), words, role)
+def change(live, words="Once"):  # noqa: F811
+    """Other words in the first line of the page."""
+    page = live.item("lyricsPage")
+    page.setProperty("text", "\n".join([words, *page.property("text").split("\n")[1:]]))
 
 
 def dialog(live, name):  # noqa: F811
@@ -201,10 +200,13 @@ def test_the_heading_becomes_the_editors(lyrics, entry):
     assert "Close panel" in rows(lyrics)
     shut(lyrics)
 
-    change(lyrics)
+    if entry == "Edit words":
+        change(lyrics)
+    else:
+        lyrics.vm("lyricTimingVM").move(0, 2.5)
     lyrics.click("lyricsSave")
     assert lyrics.text("title-lyrics") == "Lyrics" and lyrics.there("lyricsMenuButton")
-    assert "[00:01.00]Changed" in lyrics.store.get(1)
+    assert ("[00:01.00]Once" if entry == "Edit words" else "[00:02.50]One") in lyrics.store.get(1)
     assert lyrics.there("close-lyrics")
 
 
@@ -212,10 +214,10 @@ def test_adding_timings_has_the_heading_of_an_editor(lyrics):
     lyrics.play(2)
     menu(lyrics)
     pick(lyrics, "Add timings")
-    assert lyrics.lyrics.is_retiming and lyrics.text("title-lyrics") == "Add timings"
+    assert lyrics.vm("lyricTimingVM").tapping and lyrics.text("title-lyrics") == "Add timings"
     assert not lyrics.seen("lyricsSave").isEnabled(), "no line has a time yet"
     lyrics.click("lyricsCancel")
-    assert not lyrics.lyrics.is_retiming and lyrics.store.get(2) == PLAIN
+    assert not lyrics.vm("lyricTimingVM").is_open and lyrics.store.get(2) == PLAIN
     assert lyrics.text("title-lyrics") == "Lyrics"
 
 

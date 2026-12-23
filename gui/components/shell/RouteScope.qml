@@ -14,7 +14,7 @@ FocusScope {
     readonly property QtObject routes: live
     readonly property alias search: pages.searchPage
     readonly property int playlistId: pages.playlistsPage?.openId ?? -1
-    readonly property bool dirty: live.editing.anyDirty || !!pages.lyrics?.editing
+    readonly property bool dirty: live.editing.anyDirty || !!pages.lyrics?.dirty
 
     signal backupRequested(bool thenUpdate)
     signal findRequested()                  // the search box
@@ -46,6 +46,8 @@ FocusScope {
     function host(key) { return workspace?.hostOf(key) ?? null }
     function heading(key) { return workspace?.headingOf(key) ?? null }
     function shows(key) { return host(key)?.visible ?? false }
+    // The page that has keys of its own while its panel has the keyboard, if this one does.
+    function keeperOf(page) { return page === "lyrics" && pages.lyrics?.timing ? pages.lyrics : null }
     // A link opens in the panel it is in, and a page that is done is left there. Both
     // go by the page they came from.
     function from(id, action) {
@@ -219,16 +221,14 @@ FocusScope {
     // field it is typed in and only reaches the page once that field is
     // already empty.
     //
-    // A retime session borrows four of these keys for as long as it runs.
-    // It is the one moment in the application where a transport key is not
-    // a transport key, and it belongs here rather than in LyricsPane
-    // because a field the user is typing in still has to win first — which
-    // is exactly what putting it on the focus scope buys.
+    // Tapping along with the lyrics borrows four of these keys for as long as it
+    // runs. That is here rather than on the lyrics' page because a field the user is
+    // typing in still has to win first, and because the keyboard may be anywhere
+    // else in the window by then.
     //
-    // Only while the lines can be seen. A session outlives being hidden, and a
-    // space bar that stamps lines nobody is looking at is just a broken one.
-    readonly property bool retiming: lyricVM.is_retiming
-                                     && pages.lyrics.visible
+    // Only while the lines can be seen. A pass outlives being hidden, and a space
+    // bar that times lines nobody is looking at is just a broken one.
+    readonly property bool tapping: lyricTimingVM.tapping && pages.lyrics.visible
 
     // Ctrl+S means save to anyone who is editing, so shuffle stays off it then. WindowKeys
     // has it in the window with the editor.
@@ -250,26 +250,27 @@ FocusScope {
         }
         switch (event.key) {
         case Qt.Key_Escape:
-            if (scope.retiming)
-                lyricVM.cancelRetime()
+            if (scope.tapping)
+                lyricTimingVM.dropTap()
             else
                 TrackSelection.clear()
             event.accepted = true; break
         case Qt.Key_Space:
-            if (scope.retiming)
-                lyricVM.markLine()
-            else
+            // One press is one line, however long it is held.
+            if (scope.tapping) {
+                if (!event.isAutoRepeat) lyricTimingVM.tap()
+            } else
                 playerVM.toggle_playback()
             event.accepted = true; break
         case Qt.Key_Backspace:
-            if (scope.retiming) {
-                lyricVM.undoMark(); event.accepted = true
+            if (scope.tapping) {
+                lyricTimingVM.untap(); event.accepted = true
             }
             break
         case Qt.Key_Return:
         case Qt.Key_Enter:
-            if (scope.retiming) {
-                lyricVM.finishRetime(); event.accepted = true
+            if (scope.tapping) {
+                lyricTimingVM.endTap(); event.accepted = true
             }
             break
         case Qt.Key_Right:

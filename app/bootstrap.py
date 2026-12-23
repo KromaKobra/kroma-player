@@ -41,6 +41,7 @@ from app.viewmodels.library_view_model import LibraryViewModel
 from app.viewmodels.import_view_model import ImportViewModel
 from app.viewmodels.settings_view_model import SettingsViewModel
 from app.viewmodels.loudness_view_model import LoudnessViewModel
+from app.viewmodels.lyrics_timing_view_model import LyricsTimingViewModel
 from app.viewmodels.lyrics_view_model import LyricsViewModel
 from app.viewmodels.playlists_view_model import PlaylistsViewModel
 from app.viewmodels.playlist_edit_view_model import PlaylistEditViewModel
@@ -467,6 +468,9 @@ def create_service_registry() -> ServiceRegistry:
 
     lyrics_vm = LyricsViewModel(player_vm, lyrics_service, lyrics_settings)
     registry.register('lyrics_view_model', lyrics_vm)
+
+    lyrics_timing_vm = LyricsTimingViewModel(player_vm, lyrics_service)
+    registry.register('lyrics_timing_view_model', lyrics_timing_vm)
 
     # Playlist view models: the grid of all playlists, and the track list shown
     # when one playlist is opened. The grid VM is also the hub the queue/history/

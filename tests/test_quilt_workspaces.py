@@ -683,11 +683,9 @@ def test_typing_and_playback_carry_on(shell, library):
     settle()
     editor.title = "Half typed"
     shell.go("listening")
-    shell.item("lyricsEditor").beginEdit()
+    shell.item("lyricsEditor").open("words")
     settle()
-    lines = shell.window.findChild(QObject, "lyricsDraft")
-    words = next(role for role, name in lines.roleNames().items() if bytes(name) == b"words")
-    assert lines.setData(lines.index(0), "Uno", words)
+    shell.item("lyricsPage").setProperty("text", "Uno\nTwo\nThree")
     draft = shell.words()
     assert draft[0] == "Uno"
     heard = []

@@ -75,6 +75,7 @@ class LyricsService:
     def __init__(self, repository: LyricsRepository, event_bus: EventBus) -> None:
         self.repository = repository
         self.event_bus = event_bus
+        self._estimated: dict[int, list[int]] = {}
 
     # -- reading --------------------------------------------------------
 
@@ -97,6 +98,14 @@ class LyricsService:
         row = self.repository.get(int(track_id))
         return row.source if row is not None else None
 
+    def estimated(self, track_id: int) -> list[int]:
+        """The lines whose time is a guess, as indexes into what ``parse_document`` gives.
+
+        They were estimated when the words were edited, and nobody has listened
+        to them yet. Only kept while Kroma runs: a document has no place for them.
+        """
+        return list(self._estimated.get(int(track_id), ()))
+
     def has_track(self, track_id: int) -> bool:
         """Whether the library still has this track to hang lyrics on."""
         return bool(track_id) and track_id > 0 and self.repository.has_track(int(track_id))
@@ -109,7 +118,7 @@ class LyricsService:
 
     def save(
         self, track_id: int, content: str, source: str, *,
-        write_tag: Optional[bool] = None,
+        write_tag: Optional[bool] = None, estimated: Sequence[int] = (),
     ) -> bool:
         """Store *content* as this track's lyrics: database, then file, then say so.
 
@@ -131,6 +140,9 @@ class LyricsService:
         is the one case, because its audio is still in a temporary directory and
         gets its whole tag block written a moment later.
 
+        *estimated* is what :meth:`estimated` gives until these lyrics are
+        replaced or removed.
+
         Returns:
             True if the row was written. The file write is best effort and does
             **not** change this: the database is the read path, so a track whose
@@ -146,6 +158,9 @@ class LyricsService:
 
         track_id = int(track_id)
         self.repository.set(track_id, content, source)
+        self._estimated.pop(track_id, None)
+        if estimated:
+            self._estimated[track_id] = list(estimated)
 
         if _mirrors_to_file(source, write_tag):
             self._write_tag(track_id, content)
@@ -182,6 +197,8 @@ class LyricsService:
             return 0
 
         written = self.repository.set_many(usable, source)
+        for track_id, _content in usable:
+            self._estimated.pop(track_id, None)
 
         if _mirrors_to_file(source, write_tag):
             for track_id, content in usable:
@@ -200,6 +217,7 @@ class LyricsService:
             return False
         track_id = int(track_id)
         removed = self.repository.remove(track_id)
+        self._estimated.pop(track_id, None)
         if removed:
             # An empty value *removes* the comment rather than writing a blank
             # one — see `update_opus_tags`.

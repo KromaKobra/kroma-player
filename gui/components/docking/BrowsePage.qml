@@ -109,9 +109,9 @@ FocusScope {
 
     function takeKeys() { if (!activeFocus) forceActiveFocus(Qt.OtherFocusReason) }
     // Deselecting stays with the list in use, where elsewhere it clears them all.
-    // A retime session borrows this key for as long as it runs.
+    // Tapping along with the lyrics borrows this key for as long as it runs.
     Keys.onEscapePressed: event => {
-        event.accepted = !pages.retiming
+        event.accepted = !pages.tapping
         if (event.accepted && page) page.table.clearSelection()
     }
 

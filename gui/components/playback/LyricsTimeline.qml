@@ -1,612 +1,418 @@
 import QtQuick
-import Quilt.Style as S
-import Quilt.Controls as C
 import QtQuick.Controls
+import Quilt.Controls as C
+import Quilt.Style as S
 import App
 import "../controls"
 
 /*
- * The lyrics editor for a document that already has timings: a vertical
- * timeline whose geometry *is* the timing.
+ * Synced lyrics where a line is as tall as it is long, so that a wrong timing can be seen
+ * and dragged right:
  *
- * The row editor beside this one edits timings as numbers, which means the
- * only way to judge whether one is right is to read it and imagine the song.
- * Here every line occupies a block as tall as it is long, the boundaries
- * between blocks are draggable, and a live playhead shows where playback has
- * reached — so judging a timing is looking at it and fixing one is dragging it.
+ *     y(time) = time * pxPerSec
  *
- * The scale rule, with no exceptions and no clamping:
+ * There is no least height, at any zoom. A line that is too short for its words does not
+ * show them until someone zooms in.
  *
- *     y(t)          = t * pxPerSec
- *     t(y)          = y / pxPerSec
- *     contentHeight = extent * pxPerSec
- *
- * There is no minimum block height and no clamping, at any zoom. A line too
- * short to hold a text field is *drawn* too short to hold one — that is the
- * honest picture, and the zoom is how you get at it. Because nothing is
- * clamped, the playhead, the hit testing and the drag arithmetic are all the
- * two multiplications above rather than a walk over a list of block heights.
- *
- * Every draft mutation leaves by a signal. This component owns geometry and
- * gesture and nothing else — it never computes a timecode, exactly as the row
- * editor never does, so the draft's rules stay in one place in
- * `LyricsPane.qml`.
+ * This is the drawing and the mouse. What a drag or a typed time does to the lyrics is
+ * asked for with signals. The words are only here to tell the lines apart.
  */
 Item {
     id: root
     readonly property S.ThemeInstance theme: S.ThemeScope.instance
 
-    property var model                  // the draft's ListModel
-    property var seconds: []            // its timecodes as numbers, -1 for none
-    property real extent: 1             // how long the timeline is, in seconds
-    property real position: 0           // playerVM.position
-    property bool live: true            // whether that is a position in this draft
+    property list<real> times       // When each line starts, in seconds, or -1
+    property list<string> lines
+    property list<int> estimated    // The lines whose time is a guess
+    property real extent: 1         // How long it all is, in seconds
+    property real position: 0       // Where the song is...
+    property bool live: true        // ...if it is the song these lyrics are of
+    property bool later: false      // Whether a drag takes every later line along, as Ctrl does
 
-    // Height is time. 25 is where the editor opens — a three-minute song is
-    // ~4500px, which is a long scroll but the one that keeps a four-second
-    // line big enough to read. 10 is the far end, where a whole verse fits on
-    // screen and the shape of the timing is what you are looking at rather
-    // than the words; 400 is the near end, a hundredth of a second per four
-    // pixels.
-    property real pxPerSec: 25
-    readonly property real minPxPerSec: 10
-    readonly property real maxPxPerSec: 400
-
-    // Wide enough for a timecode field to show a whole stamp without
-    // scrolling it. `C.TextField` spends 26px of its width on its own
-    // padding, and "00:23.75" at the body size needs the rest — anything
-    // narrower silently shows the tail of the number, which in a column of
-    // timecodes reads as a different time rather than as a clipped one.
-    readonly property real gutter: 106
-
-    // Whether the view keeps the playhead in sight. Switched off by the user
-    // scrolling, back on by the target button or by a seek.
-    property bool follow: true
-
-    // While a Ctrl+drag is running, the first line it is carrying — every
-    // boundary from here down lights up, because every one of them is moving.
-    // -1 when nothing is being shifted.
-    property int shiftFrom: -1
+    property int selected: -1       // The line that was clicked
 
     signal seekRequested(real seconds)
-    signal boundaryMoved(int index, real seconds)
-    signal boundaryShifted(int index, real seconds)
-    signal insertRequested(int index)
-    signal removeRequested(int index)
-    signal wordsEdited(int index, string text)
-    signal wordsPasted(int index, string before, string after, var lines)
-    signal timeEdited(int index, string text)
-    signal timeCommitted(int index)
+    // Around a drag, and each step of it. A press alone is not one.
+    signal dragBegan()
+    signal dragged(int index, real seconds, bool later)
+    signal dragEnded(bool keep)
+    signal typed(int index, string text)
 
-    // ------------------------------------------------------- the scale rule
+    readonly property real gutter: 66       // For the times
+    property real pxPerSec: 25              // Shows a line of four seconds with room to read it
+    readonly property real minPxPerSec: 10  // A verse at a time
+    readonly property real maxPxPerSec: 400 // A pixel is less than anyone can hear
 
-    readonly property int count: root.seconds ? root.seconds.length : 0
-
-    // The raw column, -1 for "no time". A blanked timecode field is an
-    // ordinary thing to find mid-edit, so everything below reads through here
-    // rather than indexing `seconds` directly.
-    function timeAt(index) {
-        if (!root.seconds || index < 0 || index >= root.seconds.length)
-            return -1
-        var v = Number(root.seconds[index])
-        return isFinite(v) ? v : -1
-    }
-
-    // Where a block starts. An untimed line has nowhere of its own to be, so
-    // it sits at the top where it is still reachable and still editable —
-    // typing a time into it is what moves it.
-    function startOf(index) {
-        var v = root.timeAt(index)
-        return v >= 0 ? v : 0
-    }
-
-    // Where it ends: the next *timed* line, or the end of the timeline.
-    function endOf(index) {
-        for (var j = index + 1; j < root.count; j++) {
-            var v = root.timeAt(j)
-            if (v >= 0)
-                return Math.max(v, root.startOf(index))
+    // When each line ends: when the next one with a time starts.
+    readonly property var _ends: {
+        const ends = new Array(times.length)
+        let next = extent
+        for (let index = times.length - 1; index >= 0; index--) {
+            ends[index] = next
+            if (times[index] >= 0) next = times[index]
         }
-        return Math.max(root.extent, root.startOf(index))
+        return ends
     }
 
-    function blockY(index) { return root.startOf(index) * root.pxPerSec }
-    function blockHeight(index) {
-        return Math.max(0, (root.endOf(index) - root.startOf(index)) * root.pxPerSec)
+    // --------------------------------------------------------------- the zoom
+
+    function zoomIn() { zoomAt(1, flick.height / 2) }
+    function zoomOut() { zoomAt(-1, flick.height / 2) }
+    // The moment that is this far down stays there.
+    function zoomAt(way, down) {
+        const was = pxPerSec, now = Math.max(minPxPerSec, Math.min(maxPxPerSec, way > 0 ? was * 1.25 : was / 1.25))
+        if (now === was) return
+        const moment = (flick.contentY + down) / was
+        _adjusting += 1
+        pxPerSec = now
+        flick.contentY = _bounded(moment * now - down)
+        _written = flick.contentY
+        _adjusting -= 1
     }
 
-    // Where a boundary drag is allowed to land. Arithmetic rather than
-    // gesture, so it is testable without a pointer — and the whole of why a
-    // drag never reorders: in a timeline the order *is* the time, and a line
-    // that needs to move far is a line to retype in the gutter, where the
-    // draft's own re-sort already handles it.
-    function clampBoundary(index, t) {
-        var lo = (index > 0 ? root.startOf(index - 1) : 0) + 0.05
-        var hi = (index + 1 < root.count ? root.startOf(index + 1) : root.extent) - 0.05
-        return Math.max(lo, Math.min(hi, t))
-    }
+    // ---------------------------------------------------- following the song
 
-    // Where a Ctrl+drag is allowed to land. The same lower limit — the line
-    // above is still standing still — and no upper one at all, because
-    // everything below is coming too and there is nothing down there to run
-    // into. That asymmetry is the feature: a document that drifts from some
-    // point on is fixed by grabbing the boundary where it starts drifting and
-    // pulling, and a document that is offset from the first word is fixed by
-    // grabbing the very top one.
-    function clampShift(index, t) {
-        return Math.max((index > 0 ? root.startOf(index - 1) : 0) + 0.05, t)
-    }
+    // Whether the playhead is kept in sight. Scrolling ends it, a seek starts it again.
+    property bool follow: true
+    onFollowChanged: _keepUp()
+    // Not while something is held or typed, or it would move away from under the hand.
+    readonly property bool _busy: _dragging >= 0 || _typing >= 0
+    on_BusyChanged: _keepUp()
+    property int _dragging: -1
+    property bool _taking: false            // whether that drag takes later lines along
 
-    // ------------------------------------------------------------- the zoom
-
-    function clampZoom(value) {
-        return Math.max(root.minPxPerSec, Math.min(root.maxPxPerSec, value))
-    }
-
-    function zoomIn()  { root.zoomAt(1, flick.height / 2) }
-    function zoomOut() { root.zoomAt(-1, flick.height / 2) }
-
-    // Anchored: the moment under `viewportY` stays under `viewportY`, which is
-    // what makes Ctrl+wheel usable on a dense section instead of a way to lose
-    // your place. Both writes are made behind `_adjusting` so the scroll they
-    // cause is not mistaken for the user's — see `_setContentY`.
-    function zoomAt(direction, viewportY) {
-        var was = root.pxPerSec
-        var next = root.clampZoom(direction > 0 ? was * 1.25 : was / 1.25)
-        if (next === was)
-            return
-        var t = (flick.contentY + viewportY) / was
-        root._adjusting += 1
-        // Re-places the playhead, which re-runs the follow — hence the depth
-        // count rather than a flag, or that nested write would clear the guard
-        // and this one would come back as the user's.
-        root.pxPerSec = next
-        flick.contentY = root._boundedY(t * next - viewportY)
-        root._lastWritten = flick.contentY
-        root._adjusting -= 1
-    }
-
-    // ------------------------------------------------------- the playhead
-
-    // Written rather than bound, because a seek has to be able to put it
-    // somewhere without the crawl below carrying it there.
+    // The song says where it is a few times a second. In between the playhead glides there.
+    // A seek has to stop that, so it is not a Behavior.
     property real playheadY: 0
-
-    // `playerVM.position` arrives a few times a second, which at 50px/s is a
-    // visible step. Interpolating between updates turns the steps into a
-    // continuous crawl — the same thing SeekBar's Behavior does to its fill,
-    // written out longhand here because a Behavior's animation is not a root
-    // animation node and so cannot be stopped, and stopping it is exactly what
-    // a seek has to do: a jump should read as one.
+    onPlayheadYChanged: _keepUp()
     NumberAnimation {
-        id: crawl
+        id: glide
         target: root
         property: "playheadY"
         duration: 260
-        easing.type: Easing.Linear
     }
-
-    function _placePlayhead(glideThere) {
-        var y = root.position * root.pxPerSec
-        crawl.stop()
-        if (!glideThere) {
-            root.playheadY = y
-            return
-        }
-        crawl.from = root.playheadY
-        crawl.to = y
-        crawl.start()
+    function _place(gliding) {
+        glide.stop()
+        const to = position * pxPerSec
+        if (!gliding) return playheadY = to
+        glide.from = playheadY
+        glide.to = to
+        glide.start()
     }
-
-    // Called from the view when `playerVM` reports a seek. Jumping the
-    // playhead is a statement about where you want to be looking, so it turns
-    // following back on as well.
     function snap() {
-        root._placePlayhead(false)
-        root.follow = true
-        root._followNow()
+        _place(false)
+        follow = true
+        _keepUp()
     }
+    // Out of sight a glide would still make the whole window draw.
+    onPositionChanged: if (visible) _place(true)
+    onPxPerSecChanged: _place(false)
+    onVisibleChanged: {
+        _place(false)
+        _keepUp()
+    }
+    Component.onCompleted: _place(false)
 
-    // Hidden, the crawl would keep the whole window drawing frames for a line
-    // nobody can see. Coming back puts the playhead straight where it belongs.
-    onPositionChanged: if (root.visible) root._placePlayhead(true)
-    onPxPerSecChanged: root._placePlayhead(false)
-    onVisibleChanged: { root._placePlayhead(false); root._followNow() }
-    Component.onCompleted: root._placePlayhead(false)
-
-    // ------------------------------------------------------------ following
-    //
-    // Native scrolling, scrollbar input and programmatic changes converge in
-    // contentY. Record every value this component writes, and treat any other
-    // value as the user's.
-
-    property real _lastWritten: 0
+    // Wheels, touchpads and the scroll bar all end up in contentY. So whatever is not
+    // written here is a person scrolling.
+    property real _written: 0
     property int _adjusting: 0
-
-    function _boundedY(y) {
-        return Math.max(0, Math.min(Math.max(0, flick.contentHeight - flick.height), y))
-    }
-
+    function _bounded(y) { return Math.max(0, Math.min(y, flick.contentHeight - flick.height)) }
     function _setContentY(y) {
-        var v = root._boundedY(y)
-        root._adjusting += 1
-        root._lastWritten = v
-        flick.contentY = v
-        root._adjusting -= 1
+        _adjusting += 1
+        flick.contentY = _bounded(y)
+        _written = flick.contentY
+        _adjusting -= 1
+    }
+    // A third of the way down, to see what a drag just did and what comes next.
+    function _keepUp() {
+        if (follow && live && visible && !_busy) _setContentY(playheadY - flick.height * 0.35)
     }
 
-    // 35% down the viewport: enough of what is coming to read ahead, enough of
-    // what has gone to see what a drag just did.
-    function _followNow() {
-        if (!root.follow || !root.visible || !root.live)
-            return
-        root._setContentY(root.playheadY - flick.height * 0.35)
+    // Puts a line where it can be seen, if it is not.
+    function reveal(index) {
+        const top = times[index] * pxPerSec
+        if (top >= flick.contentY && top + 40 <= flick.contentY + flick.height) return
+        follow = false
+        _setContentY(top - flick.height * 0.35)
     }
 
-    onPlayheadYChanged: root._followNow()
-    onFollowChanged: if (root.follow) root._followNow()
+    // -------------------------------------------------------- typing a time
 
-    // ----------------------------------------------------------- the surface
+    property int _typing: -1
+    function _type(index) {
+        _typing = index
+        field.text = Fmt.timecode(times[index])
+        field.activate()
+    }
+    function _typed() {
+        _typing = -1
+        field.focus = false     // The keyboard goes back to the editor this is in
+    }
+
+    FontMetrics {
+        id: metrics
+        font.family: root.theme.type.fontFamily
+        font.pixelSize: root.theme.type.fontSize
+    }
 
     Flickable {
         id: flick
-        maximumFlickVelocity: 6000
-        flickDeceleration: 3000
-        ScrollGesture { target: flick }
         objectName: "lyricsTimelineFlick"
         anchors.fill: parent
-        clip: true
+        maximumFlickVelocity: 6000
+        flickDeceleration: 3000
         boundsBehavior: Flickable.StopAtBounds
+        clip: true
         contentWidth: width
         contentHeight: root.extent * root.pxPerSec
-
+        ScrollGesture { target: flick }
         ScrollBar.vertical: PaneScrollBar {}
-
-        onContentYChanged: {
-            if (root._adjusting > 0)
-                return
-            if (Math.abs(flick.contentY - root._lastWritten) < 0.5)
-                return
-            root.follow = false
-        }
+        onContentYChanged: if (root._adjusting === 0 && Math.abs(contentY - root._written) >= 0.5) root.follow = false
 
         Item {
             id: content
             width: flick.width
             height: flick.contentHeight
 
-            // The column the blocks sit in, drawn whole so the stretch above
-            // the first line reads as part of the timeline rather than as the
-            // end of it — it is a click target like any other, and clicking it
-            // seeks into the intro.
+            // Fainter than a line, so that they stand on it, and the time before the first
+            // one is seen to be there.
             Rectangle {
                 anchors.fill: parent
                 anchors.leftMargin: root.gutter
-                // Fainter than a block (lyricBlock), so the lines stand on it.
-                color: theme.alpha(theme.palette.text, 0.02)
+                color: root.theme.alpha(root.theme.palette.text, 0.02)
             }
 
-            // Seek and scrub, beneath everything else. One area for the whole
-            // timeline rather than one per block, because the region above the
-            // first line wants exactly the same gesture — clicking the intro
-            // seeks into it — and because a block's own fields and buttons sit
-            // above this and take their own presses first.
+            // Anywhere but on an edge or a time, a click goes to that moment.
             MouseArea {
-                id: seekArea
                 anchors.fill: parent
-                acceptedButtons: Qt.LeftButton
-                // The Flickable would otherwise spend this gesture scrolling.
                 preventStealing: true
-
-                property real pressY: 0
+                property real from: 0
                 property bool scrubbing: false
+                function go(y) { root.seekRequested(Math.max(0, y / root.pxPerSec)) }
 
-                function _seek(y) {
-                    root.seekRequested(Math.max(0, y / root.pxPerSec))
+                onPressed: mouse => {
+                    from = mouse.y
+                    scrubbing = false
+                    const at = mouse.y / root.pxPerSec
+                    root.selected = root.times.findIndex((time, line) => time >= 0 && time <= at && at < root._ends[line])
                 }
-
-                onPressed: function (mouse) {
-                    seekArea.pressY = mouse.y
-                    seekArea.scrubbing = false
+                onPositionChanged: mouse => {
+                    scrubbing = scrubbing || Math.abs(mouse.y - from) >= 5
+                    if (scrubbing) go(mouse.y)
                 }
-                onPositionChanged: function (mouse) {
-                    if (!seekArea.pressed)
-                        return
-                    // The same 5px the column header and the artist chips
-                    // wait for before calling a press a drag.
-                    if (!seekArea.scrubbing) {
-                        if (Math.abs(mouse.y - seekArea.pressY) < 5)
-                            return
-                        seekArea.scrubbing = true
-                    }
-                    seekArea._seek(mouse.y)
-                }
-                onReleased: function (mouse) {
-                    if (!seekArea.scrubbing)
-                        seekArea._seek(mouse.y)
-                    seekArea.scrubbing = false
-                }
-                onCanceled: seekArea.scrubbing = false
+                onReleased: mouse => { if (!scrubbing) go(mouse.y) }
             }
 
-            // ------------------------------------------------------ blocks
-
+            // Both of these count the lines and look them up. Given the lists, they would
+            // make every line again on each step of a drag, and drop what is held.
             Repeater {
-                id: blocks
-                model: root.model
+                model: root.times.length
 
                 delegate: Item {
                     id: block
-
+                    objectName: "lyricsBlock"
                     required property int index
-                    required property string time
-                    required property string words
+                    readonly property int line: index
+                    readonly property real start: root.times[index] ?? -1
+                    readonly property real end: root._ends[index] ?? start
+                    readonly property bool current: root.live && root.position >= start && root.position < end
+                    readonly property bool guess: root.estimated.includes(index)
+                    // How many lines of text there is room for.
+                    readonly property int room: Math.floor((height - 4) / metrics.lineSpacing)
 
-                    readonly property real startTime: root.startOf(index)
-                    readonly property real endTime: root.endOf(index)
-                    // Whether the playhead is inside this block — which is the
-                    // whole of what a timing *means*, so it is worth showing.
-                    readonly property bool current: root.live && root.position >= startTime
-                                                    && root.position < endTime
-                    readonly property bool roomy: block.height >= 22
-
-                    x: 0
-                    y: root.blockY(index)
+                    y: start * root.pxPerSec
                     width: content.width
-                    height: root.blockHeight(index)
-                    clip: true
+                    height: Math.max(0, (end - start) * root.pxPerSec)
+                    // A blank line without a time is only space between two verses.
+                    visible: start >= 0
 
-                    HoverHandler { id: blockHover }
-
+                    HoverHandler { id: over }
                     S.Part {
                         anchors.fill: parent
                         anchors.leftMargin: root.gutter
                         name: "lyricBlock"
                         kind: S.Part.Item
                         theme: root.theme
-                        hovered: blockHover.hovered
+                        hovered: over.hovered
                         checked: block.current
+                        focused: block.index === root.selected
                     }
 
-                    // Pushed, never bound, and re-pushed only when the model
-                    // moves underneath — a paste and a boundary drag both do
-                    // that. See `onTimeChanged`/`onWordsChanged` below.
-                    C.TextField {
-                        live: true
-                        id: timeField
-                        anchors.left: parent.left
-                        anchors.top: parent.top
-                        anchors.topMargin: 6
-                        width: root.gutter - 6
-                        height: Math.max(14, Math.min(26, block.height - 6))
-                        visible: block.roomy
-                        placeholderText: "--:--.--"
-                        Component.onCompleted: text = block.time
-                        onEdited: function (value) { root.timeEdited(block.index, value) }
-                        // On commit, not on every keystroke: `0` on its way to
-                        // becoming `01:30` would collapse the layout under the
-                        // cursor.
-                        onAccepted: root.timeCommitted(block.index)
-                        onActiveFocusChanged: if (!activeFocus) root.timeCommitted(block.index)
-                    }
-
-                    C.TextField {
-                        live: true
-                        id: wordsField
-                        anchors.left: parent.left
-                        anchors.leftMargin: root.gutter
-                        anchors.right: actions.left
-                        anchors.rightMargin: theme.metrics.spacingTiny
-                        anchors.top: parent.top
-                        anchors.topMargin: 6
-                        height: Math.max(14, Math.min(26, block.height - 6))
-                        visible: block.roomy
-                        placeholderText: "…"
-
-                        // A long line in a narrow panel reads from its beginning.
-                        Component.onCompleted: { text = block.words; cursorPosition = 0 }
-                        onEdited: function (value) { root.wordsEdited(block.index, value) }
-                        Keys.onPressed: function (event) {
-                            if (!event.matches(StandardKey.Paste)) return
-                            const lines = Clipboard.lines()
-                            if (lines.length < 2) return
-                            event.accepted = true
-                            var at = cursorPosition
-                            root.wordsPasted(block.index,
-                                             text.slice(0, at), text.slice(at), lines)
+                    AbstractButton {
+                        id: time
+                        objectName: "lyricsTime"
+                        readonly property int line: block.index
+                        y: Math.min(4, (block.height - height) / 2)
+                        width: root.gutter
+                        height: metrics.lineSpacing + 2
+                        visible: block.room > 0
+                        focusPolicy: Qt.TabFocus
+                        hoverEnabled: true
+                        text: (block.guess ? "~" : "") + Fmt.timecode(block.start)
+                        Accessible.description: "Type another time"
+                        onClicked: root._type(block.index)
+                        HoverHandler { cursorShape: Qt.IBeamCursor }
+                        background: S.Part {
+                            anchors.fill: parent
+                            anchors.margins: 1
+                            name: "lyricLine"
+                            kind: S.Part.Item
+                            theme: root.theme
+                            hovered: time.hovered
+                            focused: time.visualFocus
+                        }
+                        contentItem: C.Label {
+                            text: time.text
+                            textStyle: "small"
+                            horizontalAlignment: Text.AlignRight
+                            verticalAlignment: Text.AlignVCenter
+                            rightPadding: 6
+                            font.features: ({ "tnum": 1 })
+                            color: block.guess ? root.theme.palette.warning
+                                 : block.current || time.hovered ? root.theme.palette.text : root.theme.palette.textSecondary
                         }
                     }
 
-                    // Kept laid out even while hidden, so the words field does
-                    // not reflow the moment the pointer arrives.
-                    Row {
-                        id: actions
-                        anchors.right: parent.right
-                        anchors.rightMargin: 2
-                        anchors.top: parent.top
-                        anchors.topMargin: 5
-                        spacing: 0
-                        visible: block.roomy && (blockHover.hovered
-                                                 || timeField.activeFocus
-                                                 || wordsField.activeFocus)
+                    Column {
+                        x: root.gutter + 10
+                        y: Math.min(5, (block.height - metrics.lineSpacing) / 2)
+                        width: block.width - x - 14
+                        visible: block.room > 0
 
-                        C.IconButton {
-                            iconName: "plus"
-                            implicitWidth: 26
-                            implicitHeight: implicitWidth
-                            tip: "Add a line beneath this one"
-                            onClicked: root.insertRequested(block.index + 1)
+                        C.Label {
+                            objectName: "lyricsBlockWords"
+                            readonly property int line: block.index
+                            width: parent.width
+                            text: (root.lines[block.index] ?? "").trim() || "♪"
+                            textFormat: Text.PlainText
+                            wrapMode: Text.Wrap
+                            elide: Text.ElideRight
+                            maximumLineCount: Math.max(1, block.room - (guess.visible ? 1 : 0))
                         }
-                        C.IconButton {
-                            iconName: "trash"
-                            implicitWidth: 26
-                            implicitHeight: implicitWidth
-                            tip: "Remove this line"
-                            onClicked: root.removeRequested(block.index)
+                        C.Label {
+                            id: guess
+                            objectName: "lyricsGuess"
+                            readonly property int line: block.index
+                            width: parent.width
+                            visible: block.guess && block.room > 1
+                            elide: Text.ElideRight
+                            text: "Estimated, check it"
+                            textStyle: "small"
+                            color: root.theme.palette.warning
                         }
-                    }
-
-                    onTimeChanged: if (!timeField.activeFocus) timeField.text = block.time
-                    onWordsChanged: if (!wordsField.activeFocus) {
-                        wordsField.text = block.words
-                        wordsField.cursorPosition = 0
                     }
                 }
             }
 
-            // ---------------------------------------------------- playhead
-            //
-            // Above the blocks, below the boundary handles, and takes no
-            // pointer events at all.
-
-            Item {
-                id: playhead
+            Rectangle {
+                objectName: "lyricsPlayhead"
                 visible: root.live
-                y: root.playheadY
-                width: content.width
+                x: root.gutter
+                y: root.playheadY - 1
+                width: content.width - x
                 height: 2
-                z: 4
-
-                Rectangle {
-                    anchors.left: parent.left
-                    anchors.leftMargin: root.gutter
-                    anchors.right: parent.right
-                    height: 2
-                    color: theme.palette.accent
-                }
-
-                C.Label {
-                    anchors.left: parent.left
-                    anchors.verticalCenter: parent.verticalCenter
-                    width: root.gutter - 6
-                    horizontalAlignment: Text.AlignRight
-                    text: Fmt.timecode(root.position)
-                    color: Ink.accent(theme)
-                    textStyle: "fine"
-                    font.features: ({ "tnum": 1 })
-                }
+                color: root.theme.palette.accent
             }
 
-            // -------------------------------------------------- boundaries
-            //
-            // A boundary *is* the start time of the block beneath it, so
-            // dragging one grows one block, shrinks the other, and touches
-            // nothing else. Above everything, so an 11px strip either side of
-            // an edge is unambiguously a retime and not a seek.
-            //
-            // Held with Ctrl it is the other gesture entirely: everything from
-            // here down keeps the size it has and moves with the pointer, so a
-            // document that runs late from some point on is corrected in one
-            // drag rather than a line at a time. Which of the two it is, is
-            // latched at the press — a gesture that changed its mind halfway
-            // would leave half the document already shifted.
-
+            // The top of a line is when it starts. On top of the rest, so that a few pixels
+            // around it always take hold of it.
             Repeater {
-                id: boundaries
-                model: root.model
+                model: root.times.length
 
                 delegate: MouseArea {
-                    id: handle
-
+                    id: edge
+                    objectName: "lyricsBoundary"
                     required property int index
+                    readonly property int line: index
+                    readonly property real start: root.times[index] ?? -1
+                    readonly property bool lit: containsMouse || pressed
+                        || root._dragging === index || root._taking && root._dragging >= 0 && index > root._dragging
 
                     x: root.gutter
-                    y: root.blockY(index) - height / 2
-                    width: Math.max(0, content.width - root.gutter)
+                    y: start * root.pxPerSec - height / 2
+                    width: content.width - x
                     height: 11
-                    z: 6
+                    visible: start >= 0
                     hoverEnabled: true
-                    acceptedButtons: Qt.LeftButton
                     preventStealing: true
                     cursorShape: Qt.SizeVerCursor
 
-                    // Every boundary a running Ctrl+drag is carrying, not just
-                    // the one under the pointer — which is the only way to see
-                    // what the gesture is doing before letting go of it.
-                    readonly property bool carried:
-                        root.shiftFrom >= 0 && handle.index >= root.shiftFrom
-                    readonly property bool lit:
-                        handle.containsMouse || handle.pressed || handle.carried
+                    // Held where it was taken hold of, not by its middle.
+                    property real grip: 0
+                    property real from: 0
 
-                    property real origin: 0
-                    property bool armed: false
-                    property bool shifting: false
-
-                    onPressed: function (mouse) {
-                        handle.origin = root.startOf(handle.index)
-                        handle.shifting = (mouse.modifiers & Qt.ControlModifier) !== 0
-                        handle.armed = true
-                        if (handle.shifting)
-                            root.shiftFrom = handle.index
+                    onPressed: mouse => {
+                        from = mapToItem(content, 0, mouse.y).y
+                        grip = from - start * root.pxPerSec
+                        root._taking = root.later || !!(mouse.modifiers & Qt.ControlModifier)
                     }
-                    onPositionChanged: function (mouse) {
-                        if (!handle.pressed || !handle.armed)
-                            return
-                        // Into the content item rather than through the screen:
-                        // the content can scroll under a drag, and mapping into
-                        // the thing that scrolls is already scroll-proof — no
-                        // `contentY` compensation of the kind TrackTable
-                        // carries.
-                        var t = handle.mapToItem(content, mouse.x, mouse.y).y / root.pxPerSec
-                        if (handle.shifting)
-                            root.boundaryShifted(handle.index,
-                                                 root.clampShift(handle.index, t))
-                        else
-                            root.boundaryMoved(handle.index,
-                                               root.clampBoundary(handle.index, t))
-                    }
-                    onReleased: handle._finish()
-                    onCanceled: {
-                        if (handle.armed) {
-                            // Absolute, both of them, so putting the boundary
-                            // back where it started puts everything it was
-                            // carrying back too.
-                            if (handle.shifting)
-                                root.boundaryShifted(handle.index, handle.origin)
-                            else
-                                root.boundaryMoved(handle.index, handle.origin)
+                    onPositionChanged: mouse => {
+                        if (!pressed) return
+                        const y = mapToItem(content, 0, mouse.y).y
+                        if (root._dragging < 0) {
+                            if (Math.abs(y - from) < 2) return
+                            root._dragging = index
+                            root.selected = index
+                            root.dragBegan()
                         }
-                        handle._finish()
+                        root.dragged(index, (y - grip) / root.pxPerSec, root._taking)
                     }
-
-                    function _finish() {
-                        if (handle.shifting && root.shiftFrom === handle.index)
-                            root.shiftFrom = -1
-                        handle.armed = false
-                        handle.shifting = false
+                    onReleased: {
+                        if (root._dragging >= 0) return drop(true)
+                        root.selected = index
+                        root.seekRequested(start)
+                    }
+                    onCanceled: if (root._dragging >= 0) drop(false)
+                    function drop(keep) {
+                        root.dragEnded(keep)
+                        root._dragging = -1
                     }
 
                     Rectangle {
-                        anchors.left: parent.left
-                        anchors.right: parent.right
                         anchors.verticalCenter: parent.verticalCenter
-                        height: handle.lit ? 2 : 1
-                        color: handle.lit ? theme.palette.accent : theme.palette.border
-
-                        Behavior on color { ColorAnimation { duration: theme.motion.durationFast } }
+                        width: parent.width
+                        height: edge.lit ? 2 : 1
+                        color: edge.lit ? root.theme.palette.accent : root.theme.palette.border
+                        Behavior on color { ColorAnimation { duration: root.theme.motion.durationFast } }
                     }
-
                     S.ToolTip {
-                        text: "Drag to retime this line · Ctrl+drag to move it "
-                              + "and everything below together"
-                        visible: handle.containsMouse && !handle.pressed
+                        text: root.later ? "Drag to move this line and every later one"
+                                         : "Drag to change when this line starts. Hold Ctrl to move every later line too"
+                        visible: edge.containsMouse && !edge.pressed
                     }
+                }
+            }
+
+            C.TextField {
+                id: field
+                objectName: "lyricsTimeField"
+                visible: root._typing >= 0
+                x: 2
+                y: Math.max(0, Math.min((root.times[root._typing] ?? 0) * root.pxPerSec, content.height - height))
+                width: 100      // Less than this would show only the end of a time
+                font.features: ({ "tnum": 1 })
+                onEdited: value => { if (root._typing >= 0) root.typed(root._typing, value) }
+                onAccepted: root._typed()
+                onActiveFocusChanged: if (!activeFocus && root._typing >= 0) root._typed()
+                Keys.onEscapePressed: event => {
+                    event.accepted = true
+                    root._typed()
                 }
             }
         }
     }
 
-    // Only zoom is intercepted; ordinary wheel and trackpad input goes to Qt.
+    // Only zooming. A plain wheel is Qt's.
     Item {
         anchors.fill: flick
         WheelHandler {
             target: null
             acceptedModifiers: Qt.ControlModifier
             acceptedDevices: PointerDevice.Mouse | PointerDevice.TouchPad
-            onWheel: function (event) {
-                var up = event.angleDelta.y !== 0 ? event.angleDelta.y : event.pixelDelta.y
-                if (up !== 0)
-                    root.zoomAt(up > 0 ? 1 : -1, event.y)
+            onWheel: event => {
+                const by = event.angleDelta.y || event.pixelDelta.y
+                if (by) root.zoomAt(by, event.y)
             }
         }
     }

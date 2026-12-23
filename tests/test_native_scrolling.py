@@ -269,15 +269,9 @@ import QtQuick
 import "components/playback"
 Window {
     width: 600; height: 400; visible: true
-    ListModel {
-        id: rows
-        ListElement { words: "one"; time: "00:10.00" }
-        ListElement { words: "two"; time: "00:16.00" }
-        ListElement { words: "three"; time: "00:24.00" }
-    }
     LyricsTimeline {
         objectName: "timeline"; anchors.fill: parent
-        model: rows; seconds: [10, 16, 24]; extent: 29; pxPerSec: 100
+        times: [10, 16, 24]; lines: ["one", "two", "three"]; extent: 29; pxPerSec: 100
     }
 }
 ''', QUrl.fromLocalFile(str(directory / '__wheel_zoom.qml')))

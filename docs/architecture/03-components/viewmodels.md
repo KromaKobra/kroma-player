@@ -54,6 +54,7 @@ live in services or in `app/settings/`) and no SQL (that lives in repositories).
 | `sidebarVM` | `SidebarViewModel` | State object |
 | `pinsVM` | `PinsViewModel` | State object |
 | `lyricVM` | `LyricsViewModel` | State object |
+| `lyricTimingVM` | `LyricsTimingViewModel` | State object, with a draft |
 | `libraryVM` | `LibraryViewModel` | State object |
 | `settingsVM` | `SettingsViewModel` | Store façade |
 | `pluginsVM` | `PluginsViewModel` | State object, over the plugin host |
@@ -92,7 +93,7 @@ flowchart TB
     d["exportVM · backupVM · backingVM · updatesVM"]
   end
   subgraph so["State objects — properties over a service"]
-    e["homeVM · statsVM · feedbackVM · activityVM · playerVM · artworkPaletteVM · loudnessVM · sidebarVM · pinsVM<br/>lyricVM · libraryVM · dependenciesVM · pluginsVM"]
+    e["homeVM · statsVM · feedbackVM · activityVM · playerVM · artworkPaletteVM · loudnessVM · sidebarVM · pinsVM<br/>lyricVM · lyricTimingVM · libraryVM · dependenciesVM · pluginsVM"]
   end
   subgraph sf["Store façades"]
     f["settingsVM"]

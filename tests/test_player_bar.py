@@ -1183,14 +1183,14 @@ def test_ctrl_s_is_not_shuffle_while_something_is_being_edited(bar):
 
     _call(window, qt_app, "go", LYRICS)
     lyrics = _shown(window, "lyricsEditor")
-    lyrics.setProperty("editing", True)
+    lyrics.setProperty("writing", True)
     bar.key(Qt.Key_S, Qt.ControlModifier)
     assert bar.player.shuffle is False
     # An editor left open on a page out of sight is no reason to ignore it.
     _call(window, qt_app, "go", QUEUE)
     bar.key(Qt.Key_S, Qt.ControlModifier)
     assert bar.player.shuffle is True
-    lyrics.setProperty("editing", False)
+    lyrics.setProperty("writing", False)
 
 
 # ------------------------------------------------- Play and Shuffle on a page

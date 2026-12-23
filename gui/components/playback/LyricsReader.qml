@@ -25,6 +25,8 @@ Item {
     property int current: -1        // The line being sung, or -1 before the first
     property string text            // Lyrics without timings
     property int song: -1           // Whose they are
+    property bool seekable: true    // Whether a click on a synced line goes there
+    property int next: -1           // A line to point out, which the next tap starts
 
     signal seekRequested(real seconds)
 
@@ -173,11 +175,12 @@ Item {
                     required property string modelData
                     readonly property bool isCurrent: root.synced && index === root.current
                     readonly property bool isPast: root.synced && index < root.current
+                    readonly property bool isNext: index === root.next
 
                     objectName: "lyricsLine"
                     width: column.width
                     implicitHeight: words.implicitHeight
-                    enabled: root.synced
+                    enabled: root.synced && root.seekable
                     focusPolicy: Qt.TabFocus    // A click leaves the space bar to the player
                     hoverEnabled: true
                     text: modelData
@@ -210,7 +213,7 @@ Item {
                         font.weight: root.synced ? Font.DemiBold : Font.Medium
                         lineHeight: root.synced ? 1.04 : 1.25
                         // What has been sung is out of the way, until someone scrolls to read it.
-                        color: line.hovered || line.visualFocus ? Ink.accent(theme)
+                        color: line.hovered || line.visualFocus || line.isNext ? Ink.accent(theme)
                              : theme.alpha(theme.palette.text, !root.synced ? 0.82 : line.isCurrent ? 1
                                                              : line.isPast && root.following ? 0.24 : 0.5)
                         Behavior on color { ColorAnimation { duration: theme.motion.duration } }

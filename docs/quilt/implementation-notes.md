@@ -17,7 +17,7 @@ The [original brief](implementation-handoff.md) defines the scope. The [workspac
 | Settings 5 | settings page | Ctrl+6, rail, plugin notices, backup | settings |
 | Import 8 and Backing tracks 6 | import and backing services | rail, source pairing, player and selection commands. Done returns, jobs survive | import, backing |
 | Details, Lyrics, Artwork | sidebarVM, lyricVM and pane draft, player | Ctrl+I, cover, workspace menu. Keep drafts | quilt windows, music |
-| Track pin, transport and retime keys | player and lyricVM | commands only. Text gets first refusal | playback, lyrics |
+| Track pin, transport and tapping keys | player and lyricTimingVM | commands only. Text gets first refusal | playback, lyrics |
 | Title history, Alt+arrows, Ctrl+B | navigation history and sidebar | history visits and rail collapse | tab navigation, sidebar |
 
 ## What changed

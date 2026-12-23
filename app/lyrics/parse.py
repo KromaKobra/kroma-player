@@ -19,6 +19,11 @@ from __future__ import annotations
 import re
 from typing import Optional, Sequence
 
+# Any newline a clipboard can carry. A block copied out of a browser on Windows
+# arrives with CRLF and one copied off a very old Mac with bare CR, and both
+# have to break in the same places as the LF the rest of the app assumes.
+_NEWLINE_RE = re.compile(r'\r\n|\r|\n')
+
 # One LRC line: `[mm:ss.xx] the words`. The fractional part is optional because
 # plenty of providers emit whole seconds, and the trailing group is allowed to
 # be empty — an instrumental break is a real timestamped line with no words.
@@ -32,8 +37,11 @@ _LRC_DETECT_RE = re.compile(r'\[\d+:\d+')
 
 # An LRC metadata tag: `[ar:Someone]`, `[ti:Something]`, `[offset:+500]`. The
 # key is alphabetic, which is the whole thing that tells it apart from a
-# timestamp — `[00:12.34]` starts with digits and cannot match this.
-_LRC_HEADER_RE = re.compile(r'\[[a-zA-Z#][a-zA-Z0-9_#]*:.*\]$')
+# timestamp — `[00:12.34]` starts with digits and cannot match this. A lyric
+# sheet can begin with `[Chorus: Someone]`, which looks the same and is a line.
+_LRC_HEADER_RE = re.compile(
+    r'\[(?!(?i:intro|verse|pre|chorus|post|hook|refrain|bridge|interlude|solo|break|drop|part|outro)\w*:)'
+    r'[a-zA-Z#][a-zA-Z0-9_#]*:.*\]$')
 
 # What a human may type into a timecode field. Either `mm:ss` with optional
 # fraction, or a bare number of seconds. Surrounding brackets are tolerated
@@ -73,15 +81,13 @@ def parse_lrc(text: str) -> tuple[list[float], list[str]]:
     return timestamps, lines
 
 
-def parse_document(text: str) -> tuple[list[Optional[float]], list[str]]:
+def split_document(text: str) -> tuple[list[Optional[float]], list[str]]:
     """Every line after the header as ``(times, lines)``, ``None`` for no time.
 
-    What an editor needs, where :func:`parse_lrc` is what a playhead needs: a
-    blank line between two verses, or a line nobody has timed yet, is part of
-    the document and has to come back out of a save. :func:`format_lrc` is the
-    exact inverse. Blank lines at either end are only spacing, and are left out.
+    The blank lines at either end are there too. In a page of text that someone
+    typed, one of them can stand for a break that has a time.
     """
-    rest = (text or "").strip().split('\n')
+    rest = _NEWLINE_RE.sub('\n', text or "").split('\n')
     for _ in parse_lrc_header(text).splitlines():
         while not rest[0].strip():
             rest.pop(0)
@@ -98,13 +104,26 @@ def parse_document(text: str) -> tuple[list[Optional[float]], list[str]]:
         else:
             times.append(None)
             lines.append(line.rstrip())
-    while lines and times[-1] is None and not lines[-1]:
-        times.pop()
-        lines.pop()
-    while lines and times[0] is None and not lines[0]:
-        times.pop(0)
-        lines.pop(0)
     return times, lines
+
+
+def spacing(times: Sequence[Optional[float]], lines: Sequence[str]) -> tuple[int, int]:
+    """Where a document begins and ends, without the blank lines around it."""
+    kept = [index for index, line in enumerate(lines) if line.strip() or times[index] is not None]
+    return (kept[0], kept[-1] + 1) if kept else (0, 0)
+
+
+def parse_document(text: str) -> tuple[list[Optional[float]], list[str]]:
+    """Every line of a document as ``(times, lines)``, ``None`` for no time.
+
+    What an editor needs, where :func:`parse_lrc` is what a playhead needs: a
+    blank line between two verses, or a line nobody has timed yet, is part of
+    the document and has to come back out of a save. :func:`format_lrc` is the
+    exact inverse. Blank lines at either end are only spacing, and are left out.
+    """
+    times, lines = split_document(text)
+    first, end = spacing(times, lines)
+    return times[first:end], lines[first:end]
 
 
 def plain_words(text: str) -> str:

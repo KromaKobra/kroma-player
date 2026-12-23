@@ -139,15 +139,18 @@ typing a space into the search box types a space. The buttons in the player bar
 take the keyboard from Tab but not from a click, so these keys go on working
 after one is pressed with the mouse.
 
-While a **retime** is running and its lines are on screen, four of them mean
-something else — the one place in the interface where that is true:
+While you **tap along** with lyrics and can see them, four of them mean something else. It is
+the one place in the interface where that is true:
 
 | Key | Action |
 |---|---|
-| `Space` | Mark where the next line starts, and highlight it (the first press also starts the track) |
-| `Backspace` | Take back the last mark and rewind to where the line before it began |
-| `Enter` | Finish and save the new timings |
-| `Esc` | Cancel; nothing is stored |
+| `Space` | Play, then start the next line |
+| `Backspace` | Take the last one back and rewind to the line before it |
+| `Enter` | Stop and keep what was tapped |
+| `Esc` | Stop and keep nothing |
+
+In the lyric editors `Ctrl + Z` and `Ctrl + Shift + Z` undo and redo, `Ctrl + S` saves and `Esc`
+cancels.
 
 ---
 

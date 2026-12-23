@@ -99,8 +99,8 @@ class Shell:
         settle()
 
     def words(self):
-        draft = self.item("lyricsEditor").draftWords()
-        return draft.toVariant() if hasattr(draft, "toVariant") else draft
+        """The lines on the page of *Edit words*."""
+        return self.item("lyricsPage").property("text").split("\n")
 
 
 def below(item):
@@ -326,12 +326,10 @@ def test_artwork_is_only_made_while_it_is_on_a_panel(shell, backend):  # noqa: F
 def test_a_lyric_draft_outlives_every_move_and_saves_to_its_own_track(shell):
     pane = shell.item("lyricsEditor")
     shell.show("lyrics")
-    pane.beginEdit()
-    draft = shell.window.findChild(QObject, "lyricsDraft")
-    assert draft.rowCount() == 3
-    words = next(role for role, name in draft.roleNames().items() if bytes(name) == b"words")
-    assert draft.setData(draft.index(0), "Changed", words)
-    edited = ["Changed", "Two", "Three"]
+    pane.open("words")
+    assert shell.words() == ["One", "Two", "Three"]
+    shell.item("lyricsPage").setProperty("text", "One more\nTwo\nThree")
+    edited = ["One more", "Two", "Three"]
 
     shell.show("songs")                                    # another page in its place
     shell.lay(["home"], ["lyrics"])                        # a panel of its own
@@ -346,9 +344,9 @@ def test_a_lyric_draft_outlives_every_move_and_saves_to_its_own_track(shell):
     assert shell.item("draftNotice").isVisible()
     assert "Track 0" in shell.item("draftNotice").property("text")
 
-    pane.saveDraft()
+    pane.save()
     assert not pane.property("editing")
-    assert "Changed" in shell.store.get(1)
+    assert "One more" in shell.store.get(1)
     assert shell.store.get(2) == "[00:02.00]Other"
     assert not shell.store.get(3)
 
@@ -356,14 +354,15 @@ def test_a_lyric_draft_outlives_every_move_and_saves_to_its_own_track(shell):
 def test_a_draft_for_a_deleted_track_stays_open(shell, backend):  # noqa: F811
     pane = shell.item("lyricsEditor")
     shell.show("lyrics")
-    pane.beginEdit()
+    pane.open("words")
+    shell.item("lyricsPage").setProperty("text", "One more\nTwo\nThree")
     shell.play(2)
     backend.get_service("track_service").delete_track(1)
     refused = []
     shell.lyrics.edit_failed.connect(refused.append)
-    pane.saveDraft()
+    pane.save()
     assert len(refused) == 1 and "library" in refused[0]
-    assert pane.property("editing") and shell.words() == ["One", "Two", "Three"]
+    assert pane.property("editing") and shell.words() == ["One more", "Two", "Three"]
     assert shell.store.get(2) == "[00:02.00]Other"
 
 
@@ -467,30 +466,17 @@ def test_playback_keys_work_from_a_panel_and_fire_once(shell):
 
 def test_typing_stops_when_another_page_takes_the_place_of_the_draft(shell):
     shell.lay(["home"], ["lyrics", "queue"])
-    shell.item("lyricsEditor").beginEdit()
+    shell.item("lyricsEditor").open("words")
     settle()
-    field = next(i for i in below(shell.item("lyricsTimeline"))
-                 if i.inherits("QQuickTextInput") and i.property("text") == "One")
-    field.forceActiveFocus()
+    page = shell.item("lyricsPage")
+    assert page.hasActiveFocus()
     QTest.keyClick(shell.window, Qt.Key_X)
     typed = shell.words()[0]
     assert len(typed) == 4
     shell.show("queue")
     QTest.keyClick(shell.window, Qt.Key_Y)
-    assert not field.hasActiveFocus()
+    assert not page.hasActiveFocus()
     assert shell.words() == [typed, "Two", "Three"]
-
-
-def test_a_narrow_editor_shows_where_a_line_begins(shell):
-    shell.store.save(1, "[00:01.00]" + "A long line of words " * 8 + "\n[00:06.00]Two",
-                     "manual", write_tag=False)
-    shell.lay(["home"], ["lyrics"])
-    shell.item("lyricsEditor").beginEdit()
-    settle()
-    field = next(i for i in below(shell.item("lyricsTimeline"))
-                 if i.inherits("QQuickTextInput") and str(i.property("text")).startswith("A long"))
-    assert field.property("contentWidth") > field.width()
-    assert field.property("cursorPosition") == 0
 
 
 def test_home_rests_while_another_page_has_its_place(shell):
@@ -514,19 +500,6 @@ def test_wheel_visits_visible_peers(shell):
     stepper.stepped.emit(1)
     settle()
     assert shell.window.property("viewIndex") == 0
-
-
-def test_a_hidden_retime_does_not_take_the_space_bar(shell):
-    shell.lay(["home"], ["lyrics", "queue"])
-    shell.lyrics.beginRetime()
-    assert shell.lyrics.is_retiming and shell.content.property("retiming")
-    shell.show("queue")
-    assert shell.lyrics.is_retiming and not shell.content.property("retiming")
-    shell.show("lyrics")
-    assert shell.content.property("retiming")
-    shell.content.forceActiveFocus()
-    QTest.keyClick(shell.window, Qt.Key_Escape)
-    assert not shell.lyrics.is_retiming
 
 
 # ----------------------------------------------------------------- piling up

@@ -1,14 +1,19 @@
 import QtQuick
 import Quilt.Style as S
 import Quilt.Controls as C
-import QtQuick.Controls
 import QtQuick.Dialogs
 import App
 import "../controls"
 import "../dialogs"
 
-// The playing track's words: reading them, editing them, retiming them. Which of those
-// it is, is chosen in the panel's heading. See LyricsHeading.
+/*
+ * The playing track's lyrics: to read, or open in one of two editors. Which of those it
+ * is, is chosen in the panel's heading. See LyricsHeading.
+ *
+ * What is being edited belongs to the track it was opened on. It stays open while the
+ * queue moves on, the panel is moved or another page is shown in it, and it is stored for
+ * that track. The words are kept by their editor and the timings by `lyricTimingVM`.
+ */
 Item {
     id: root
     readonly property S.ThemeInstance theme: S.ThemeScope.instance
@@ -17,103 +22,105 @@ Item {
     property Item headingHost: null
 
     readonly property bool hasLyrics: lyricVM.has_lyrics
+    property bool writing: false
+    readonly property bool timing: lyricTimingVM.is_open
+    readonly property bool editing: writing || timing
     readonly property bool occupied: hasLyrics || editing
+    // Whether there is anything to lose. The window asks before it closes then.
+    readonly property bool dirty: writing && words.changed || timing && lyricTimingVM.changed
 
-    // Edit mode is GUI-local state on purpose. The backend holds the stored
-    // document and hears from the editor exactly once, on save — a per-keystroke
-    // conversation would mean rewriting the list the fields are reading from,
-    // and Qt drops a text field's binding the moment somebody types into it.
-    // Same rule docs/VIEWMODELS.md states for editVM.
-    //
-    // A retime is the opposite: the session lives in the view model, because it
-    // drives playback and a GUI holds no playback logic.
-    property bool editing: false
-    readonly property bool retiming: lyricVM.is_retiming
-
-    // Set by the edit_failed handler below, read back synchronously by
-    // saveDraft(). saveLyricsFor() is a direct call, so a refusal has already
-    // arrived by the time it returns.
-    property bool editRefused: false
-
-    // Whether the draft is open for its timings or for its words. Decided as it opens
-    // rather than bound to `lyricVM.is_synced`, so a document cannot change editor
-    // underneath somebody as they type times into it.
-    property bool timelineDraft: false
-    // Too narrow for the words beside their times, the timeline waits and the rows show.
-    readonly property bool timelineFits: lyricsMeasure.width >= 260
-    readonly property bool timelineShown: timelineDraft && timelineFits
-    // Whether there were timings to edit when it opened.
-    property bool draftSynced: false
-    // The draft as it opened, to tell whether there is anything to lose.
-    property string _opened: ""
-
-    // Opens the lyrics for editing: "words" or "timings". Lyrics without timings are
-    // given some by playing the song.
-    function open(mode) {
-        if (mode === "timings" && !lyricVM.is_synced) return lyricVM.beginRetime()
-        beginEdit()
-        timelineDraft = mode === "timings"
-    }
-    function save() {
-        if (retiming) lyricVM.finishRetime()
-        else saveDraft()
-    }
-    // Closes it again, and asks first if that loses something. `then` runs once it has.
-    function cancel(then) {
-        const drop = () => {
-            editing = false
-            lyricVM.cancelRetime()
-            if (then) then()
-        }
-        if (retiming ? lyricVM.current_line_index < 0 : _draft() === _opened) return drop()
-        discardDialog.proceed = drop
-        discardDialog.open()
-    }
-    function _draft() { return JSON.stringify([draftTimes(), draftWords()]) }
-
-    // Whose words the draft holds. Playback moves on underneath an open editor,
-    // and a draft can be left and come back to, so the playing track is not the
-    // answer by the time it is saved.
+    // Whose lyrics are being edited.
     property int draftTrackId: -1
     property string draftTitle: ""
     property real draftDuration: 0
     readonly property bool draftPlaying: draftTrackId === playerVM.current_track_id
+    // Whether they had no timings to edit yet.
+    property bool _adding: false
 
-    // Seed the editor from whatever is on screen. Pushed once, never bound —
-    // from here the local model is the draft and the view model knows nothing
-    // about it until saveDraft().
-    function beginEdit() {
-        draftModel.clear()
-        if (lyricVM.is_synced) {
-            var lines = lyricVM.synced_lines
-            var times = lyricVM.synced_timestamps
-            for (var i = 0; i < lines.length; i++)
-                draftModel.append({ time: Fmt.timecode(times[i]), words: String(lines[i]) })
+    // Opens the lyrics on screen: "words" or "timings".
+    function open(mode) {
+        _begin(mode, playerVM.current_track_id, playerVM.current_track_title, playerVM.duration)
+        // Without timings there is nothing to do but to play the song.
+        if (timing && _adding) lyricTimingVM.beginTap(-1)
+    }
+    function _begin(mode, trackId, title, duration) {
+        if (mode === "timings" && !lyricTimingVM.open(trackId)) return
+        toast.dismiss()
+        draftTrackId = trackId
+        draftTitle = title
+        draftDuration = duration
+        if (timing) {
+            _adding = !lyricTimingVM.complete
+            timings.open()
         } else {
-            var plain = String(lyricVM.plain_text).split("\n")
-            for (var j = 0; j < plain.length; j++)
-                draftModel.append({ time: "", words: plain[j] })
+            writing = true
+            words.open(lyricVM.words_sheet)
         }
-        if (draftModel.count === 0)
-            draftModel.append({ time: "", words: "" })
-        root.draftTrackId = playerVM.current_track_id
-        root.draftTitle = playerVM.current_track_title
-        root.draftDuration = playerVM.duration
-        root.draftSynced = lyricVM.is_synced
-        root.timelineDraft = root.draftSynced
-        root._opened = root._draft()
-        root.refreshSeconds()
-        root.editing = true
     }
 
-    function saveDraft() {
-        root.editRefused = false
-        // Handed over as the raw field text. The view model parses it, so a
-        // typo is refused with the line number rather than silently becoming
-        // zero.
-        lyricVM.saveLyricsFor(root.draftTrackId, root.draftTimes(), root.draftWords())
-        if (!root.editRefused)
-            root.editing = false
+    // The timings undo with the window's own keys. The words wait for a click, so that
+    // nothing is typed into them by accident.
+    function takeKeys() { timings.forceActiveFocus(Qt.OtherFocusReason) }
+
+    function save() {
+        if (timing) return lyricTimingVM.save()
+        if (!words.changed) return _close()
+        const what = lyricVM.checkWords(draftTrackId, words.text)
+        if (what.deletes) deleteDialog.open()
+        else if (what.losesTimings) otherWordsDialog.open()
+        else _store(what.estimated)
+    }
+    function _store(estimated) {
+        _refused = false
+        lyricVM.saveWordsFor(draftTrackId, words.text)
+        if (_refused) return
+        _close()
+        if (!estimated) return
+        const id = draftTrackId, title = draftTitle, duration = draftDuration
+        toast.show(estimated === 1 ? "1 timing estimated" : estimated + " timings estimated", false,
+                   "Check", () => _begin("timings", id, title, duration))
+    }
+    // Set by onEdit_failed, before saveWordsFor returns.
+    property bool _refused: false
+
+    function cancel() {
+        if (dirty) discardDialog.open()
+        else _close()
+    }
+    function _close() {
+        writing = false
+        lyricTimingVM.close()
+    }
+
+    ConfirmDialog {
+        id: discardDialog
+        objectName: "discardLyricsDialog"
+        title: "Discard unsaved edits?"
+        body: "Your changes to these lyrics haven't been saved. Closing them throws them away."
+        confirmText: "Discard"
+        cancelText: "Keep editing"
+        danger: true
+        onConfirmed: root._close()
+    }
+    ConfirmDialog {
+        id: otherWordsDialog
+        objectName: "otherWordsDialog"
+        title: "Save without timings?"
+        body: "These look like the words of another song, so the timings there are don't fit them. You can add new ones after saving."
+        confirmText: "Save without timings"
+        cancelText: "Keep editing"
+        danger: true
+        onConfirmed: root._store(0)
+    }
+    ConfirmDialog {
+        id: deleteDialog
+        objectName: "deleteLyricsDialog"
+        title: "Delete these lyrics?"
+        body: "There are no words left on the page. Saving it removes the lyrics of this track."
+        confirmText: "Delete"
+        cancelText: "Keep editing"
+        danger: true
+        onConfirmed: root._store(0)
     }
 
     // Everything about the track is settled as a dialog opens, because playback can move
@@ -153,26 +160,14 @@ Item {
         danger: true
         onConfirmed: if (trackId === playerVM.current_track_id) lyricVM.fetchLyrics()
     }
-    ConfirmDialog {
-        id: discardDialog
-        objectName: "discardLyricsDialog"
-        property var proceed
-        title: "Discard unsaved edits?"
-        body: "Your changes to these lyrics haven't been saved. Closing them throws them away."
-        confirmText: "Discard"
-        cancelText: "Keep editing"
-        danger: true
-        onConfirmed: proceed()
-    }
 
     LyricsHeading {
         parent: root.headingHost
         visible: root.visible && root.occupied
-        title: root.retiming ? (lyricVM.is_synced ? "Edit timings" : "Add timings")
-             : root.editing ? (root.timelineDraft ? "Edit timings" : "Edit words") : ""
+        title: root.timing ? (root._adding ? "Add timings" : "Edit timings") : root.writing ? "Edit words" : ""
         synced: lyricVM.is_synced
         searching: lyricVM.is_fetching
-        savable: !root.retiming || lyricVM.can_finish_retime
+        savable: !root.timing || lyricTimingVM.complete
         narrow: root.width < 300
         song: playerVM.current_track_id
         onEditRequested: mode => root.open(mode)
@@ -180,231 +175,6 @@ Item {
         onExportRequested: synced => root.beginExport(synced)
         onSaveRequested: root.save()
         onCancelRequested: root.cancel()
-    }
-
-    // ---------------------------------------------------------- the draft
-    //
-    // Structural edits — insert, remove, move, split a paste — all end up
-    // asking the view model what timecodes the affected rows should carry, so
-    // that rule lives in one place and a GUI is not carrying its own copy of
-    // it. Text edits stay entirely local; see saveDraft().
-
-    ListModel { id: draftModel; objectName: "lyricsDraft" }
-
-    // The draft's two columns, as plain arrays. Everything that reads the
-    // whole draft — the save, the insertion rule, the re-sort — goes through
-    // these rather than walking the model itself, so `ListModel.get()` is
-    // called in one place.
-    function draftTimes() {
-        var out = []
-        for (var i = 0; i < draftModel.count; i++)
-            out.push(String(draftModel.get(i).time))
-        return out
-    }
-
-    function draftWords() {
-        var out = []
-        for (var i = 0; i < draftModel.count; i++)
-            out.push(String(draftModel.get(i).words))
-        return out
-    }
-
-    // ------------------------------------------------- the numeric column
-    //
-    // A timeline lays its lines out in proportion, so it needs the draft's
-    // timings as numbers rather than as the raw text of a field. Parsed by the
-    // view model, like every other question the draft asks, so the GUI carries
-    // no copy of the timecode parser — see lyricVM.parseTimes().
-    //
-    // Refreshed wherever the draft changes *structurally*, and never on a
-    // keystroke: `0` on its way to becoming `01:30` would collapse the layout
-    // under the cursor, which is the same reason resortLine() waits for a
-    // commit.
-
-    property var draftSeconds: []
-
-    function refreshSeconds() {
-        root.draftSeconds = lyricVM.parseTimes(root.draftTimes())
-    }
-
-    // The last moment the draft knows about. The timeline needs somewhere to
-    // end even for a track whose duration the backend has not got — a file
-    // with no audio reports 0, and dividing a layout by that is a warning at
-    // best.
-    readonly property real lastDraftTime: {
-        var last = 0
-        for (var i = 0; i < root.draftSeconds.length; i++) {
-            var t = Number(root.draftSeconds[i])
-            if (isFinite(t) && t > last)
-                last = t
-        }
-        return last
-    }
-
-    // A boundary was dragged. Both columns move together, live: the numbers so
-    // the two blocks either side resize under the pointer, and the text so the
-    // gutter counts as it goes and the save path sees it. The array is
-    // replaced rather than written into — a `var` property announces an
-    // assignment and not a mutation.
-    function moveBoundary(index, seconds) {
-        if (index < 0 || index >= draftModel.count)
-            return
-        var next = root.draftSeconds.slice()
-        next[index] = seconds
-        root.draftSeconds = next
-        draftModel.setProperty(index, "time", Fmt.timecode(seconds))
-    }
-
-    // A boundary was Ctrl+dragged: the line at `index` goes to `seconds` and
-    // everything below it comes along, keeping the gap it had. Which is the
-    // whole of "the song drifts from here on" — the timings are right relative
-    // to each other and wrong relative to the track, so the fix is one number
-    // applied to all of them rather than a line-by-line pass.
-    //
-    // Stated as the new absolute time of `index` rather than as a delta, the
-    // same currency moveBoundary() takes, so a cancelled drag puts everything
-    // back by asking for the time it started at.
-    //
-    // Lines with no time are left alone. There is nothing to offset, and
-    // giving them one would quietly sync a document nobody asked to sync.
-    function shiftBoundary(index, seconds) {
-        if (index < 0 || index >= draftModel.count)
-            return
-        var next = root.draftSeconds.slice()
-        var from = Number(next[index])
-        if (!isFinite(from) || from < 0)
-            return
-        var delta = seconds - from
-        if (delta === 0)
-            return
-        for (var i = index; i < next.length; i++) {
-            var t = Number(next[i])
-            if (!isFinite(t) || t < 0)
-                continue
-            next[i] = Math.max(0, t + delta)
-            draftModel.setProperty(i, "time", Fmt.timecode(next[i]))
-        }
-        root.draftSeconds = next
-    }
-
-    // Insert `words` (an array) at `at`, timed by the backend's rule. The one
-    // path every structural insert goes through — the plus button hands it one
-    // empty string, a paste hands it the rest of the block.
-    function insertLines(at, words) {
-        if (!words || words.length === 0)
-            return
-        var times = lyricVM.insertionTimes(root.draftTimes(), at, words.length)
-        for (var i = 0; i < words.length; i++)
-            draftModel.insert(at + i, {
-                time: Fmt.timecode(times[i]),
-                words: String(words[i])
-            })
-        root.refreshSeconds()
-    }
-
-    function removeLine(index) {
-        draftModel.remove(index)
-        // The list is never empty: an editor with no rows has no way back to
-        // having one, and clearing the last row's text and saving is already
-        // how lyrics get deleted.
-        if (draftModel.count === 0)
-            draftModel.append({ time: "", words: "" })
-        root.refreshSeconds()
-    }
-
-    // Commit a drag. The row has already been moved in the model so the list
-    // could show where it would land; this is what re-times it once it is
-    // there. Its own time is blanked first, or it would be its own neighbour.
-    function retimeMoved(index) {
-        draftModel.setProperty(index, "time", "")
-        var times = lyricVM.insertionTimes(root.draftTimes(), index, 1)
-        draftModel.setProperty(index, "time", Fmt.timecode(times[0]))
-        root.refreshSeconds()
-    }
-
-    // A timecode was typed and committed. Only the one row moves — a typed
-    // time is a statement about a single line, not a request to reflow.
-    function resortLine(index) {
-        var to = lyricVM.sortedIndex(root.draftTimes(), index)
-        if (to !== index)
-            draftModel.move(index, to, 1)
-        root.refreshSeconds()
-    }
-
-    // ------------------------------------------------------- dragging a row
-    //
-    // The row index being dragged, -1 for none, and how far past its current
-    // slot the pointer has travelled. The model is moved *live* as the pointer
-    // crosses each row boundary — so the list shows where the row would land
-    // rather than describing it — and only the timecode waits for the release.
-
-    property int dragRow: -1
-    property real dragOffset: 0
-    property int dragOrigin: -1
-
-    // One row plus the list's spacing. Rows are a fixed height, which is what
-    // makes this a division rather than TrackTable's arithmetic.
-    readonly property real dragRowPitch: editRowHeight + 4
-    // Too narrow for both of a line's fields side by side, the words go underneath.
-    readonly property bool narrowRows: lyricsMeasure.width < 300
-    readonly property real editRowHeight: narrowRows ? 78 : 40
-
-    function dragTo(delta) {
-        if (root.dragRow < 0)
-            return
-        if (root.dragOrigin < 0)
-            root.dragOrigin = root.dragRow
-
-        var steps = Math.round(delta / root.dragRowPitch)
-        var target = Math.max(0, Math.min(draftModel.count - 1,
-                                          root.dragOrigin + steps))
-        if (target !== root.dragRow) {
-            draftModel.move(root.dragRow, target, 1)
-            root.dragRow = target
-        }
-        // Whatever is left over after the whole-row moves, so the row tracks
-        // the pointer between crossings instead of jumping a row at a time.
-        root.dragOffset = delta - (root.dragRow - root.dragOrigin) * root.dragRowPitch
-    }
-
-    function endDrag(commit) {
-        var row = root.dragRow
-        var origin = root.dragOrigin
-        root.dragRow = -1
-        root.dragOffset = 0
-        root.dragOrigin = -1
-        if (row < 0)
-            return
-        if (!commit) {
-            if (origin >= 0 && origin !== row)
-                draftModel.move(row, origin, 1)
-            return
-        }
-        if (row !== origin)
-            root.retimeMoved(row)
-    }
-
-    // A multi-line paste landed in row `index`. The text before the cursor
-    // keeps the row along with the first pasted line; the rest become rows
-    // beneath it, and whatever was after the cursor rides on the last one —
-    // which is what any text editor does with a paste, spread over rows
-    // instead of over lines.
-    function splitPaste(index, before, after, lines) {
-        var parts = lyricVM.splitPastedLines(lines.join("\n"))
-        if (parts.length === 0)
-            return
-        draftModel.setProperty(index, "words", before + String(parts[0]))
-        if (parts.length === 1) {
-            draftModel.setProperty(index, "words",
-                                   before + String(parts[0]) + after)
-            root.refreshSeconds()
-            return
-        }
-        var rest = []
-        for (var i = 1; i < parts.length; i++)
-            rest.push(String(parts[i]))
-        rest[rest.length - 1] = rest[rest.length - 1] + after
-        root.insertLines(index + 1, rest)
     }
 
     // ---------------------------------------------------------------- nothing
@@ -453,7 +223,7 @@ Item {
         // To the panel's edges, because how much of it the words take is the reader's to say.
         LyricsReader {
             anchors.fill: parent
-            visible: root.hasLyrics && !root.editing && !root.retiming
+            visible: root.hasLyrics && !root.editing
             synced: lyricVM.is_synced
             lines: lyricVM.synced_lines
             times: lyricVM.synced_timestamps
@@ -463,445 +233,42 @@ Item {
             onSeekRequested: seconds => playerVM.seek(seconds)
         }
 
-        // The editors, and what is said above them.
-        Item {
-            id: lyricsMeasure
-            anchors.top: parent.top
-            anchors.bottom: parent.bottom
-            anchors.margins: theme.metrics.spacing
-            anchors.horizontalCenter: parent.horizontalCenter
-            width: Math.min(parent.width - 2 * theme.metrics.spacing, 680)
-            visible: root.editing || root.retiming
+        // Everything else in the window is about another track by now.
+        C.Label {
+            id: notice
+            objectName: "draftNotice"
+            anchors { left: parent.left; right: parent.right; top: parent.top }
+            leftPadding: theme.metrics.spacing
+            rightPadding: theme.metrics.spacing
+            bottomPadding: theme.metrics.spacingSmall
+            visible: root.editing && !root.draftPlaying
+            elide: Text.ElideRight
+            text: "For “" + root.draftTitle + "”, which is not playing"
+            textStyle: "caption"
+        }
 
-            Column {
-                id: lyricsHeader
-                width: parent.width
-                spacing: theme.metrics.spacingSmall
-                bottomPadding: height > 0 ? theme.metrics.spacingSmall : 0
-
-                // Everything else in the window is about another track by now.
-                C.Label {
-                    objectName: "draftNotice"
-                    width: parent.width
-                    visible: root.editing && !root.draftPlaying
-                    elide: Text.ElideRight
-                    text: "For “" + root.draftTitle + "”, which is not playing"
-                    textStyle: "caption"
-                }
-                C.Label {
-                    width: parent.width
-                    visible: root.retiming
-                    wrapMode: Text.WordWrap
-                    text: "Space marks where the next line starts "
-                          + "· Backspace steps back · Enter finishes · Esc cancels"
-                    textStyle: "fine"
-                }
-                // A document with no timings has nothing to lay out in proportion, so
-                // this says where its timings come from.
-                C.Label {
-                    width: parent.width
-                    visible: root.editing && !root.draftSynced
-                    wrapMode: Text.WordWrap
-                    text: "No timings yet. Save these words, then choose Add timings to set them by ear."
-                    textStyle: "fine"
-                }
-
-                // Height is time on the timeline, so its zoom is how a half-second line
-                // becomes big enough to take hold of. Ctrl+wheel does the same thing
-                // anchored under the pointer.
-                Row {
-                    anchors.right: parent.right
-                    visible: root.editing && root.timelineShown
-                    spacing: 2
-
-                    C.IconButton {
-                        objectName: "lyricsRetimeButton"
-                        iconName: "clock"
-                        implicitWidth: 28
-                        implicitHeight: implicitWidth
-                        enabled: root.draftPlaying
-                        tip: "Retime: play the track and tap space on each line"
-                        onClicked: root.cancel(() => lyricVM.beginRetime())
-                    }
-                    C.IconButton {
-                        iconName: "minus"
-                        implicitWidth: 28
-                        implicitHeight: implicitWidth
-                        enabled: editTimeline.pxPerSec > editTimeline.minPxPerSec
-                        tip: "Zoom out"
-                        onClicked: editTimeline.zoomOut()
-                    }
-                    C.Label {
-                        anchors.verticalCenter: parent.verticalCenter
-                        text: Math.round(editTimeline.pxPerSec) + " px/s"
-                        textStyle: "fine"
-                        font.features: ({ "tnum": 1 })
-                    }
-                    C.IconButton {
-                        iconName: "plus"
-                        implicitWidth: 28
-                        implicitHeight: implicitWidth
-                        enabled: editTimeline.pxPerSec < editTimeline.maxPxPerSec
-                        tip: "Zoom in"
-                        onClicked: editTimeline.zoomIn()
-                    }
-                    C.IconButton {
-                        iconName: "target"
-                        implicitWidth: 28
-                        implicitHeight: implicitWidth
-                        checked: editTimeline.follow
-                        styleName: "transportButton"    // its ink reads on the page in both modes
-                        tip: editTimeline.follow
-                                 ? "Following the playhead"
-                                 : "Follow the playhead again"
-                        onClicked: editTimeline.follow = true
-                    }
-                }
-            }
-
-            // The retime session, one line per row with the active one lit. Its lines
-            // come from the session rather than the stored document, because an unsynced
-            // document being given timings has no `synced_lines` at all.
-            ListView {
-                id: lyricsList
-                maximumFlickVelocity: 6000
-                flickDeceleration: 3000
-                ScrollGesture { target: lyricsList }
-                anchors.top: lyricsHeader.bottom
-                anchors.left: parent.left
-                anchors.right: parent.right
-                anchors.bottom: parent.bottom
-                visible: root.retiming
-                clip: true
-                model: root.retiming ? lyricVM.retime_lines : []
-                spacing: 14
-                currentIndex: root.retiming ? lyricVM.current_line_index : -1
-                preferredHighlightBegin: height * 0.36
-                preferredHighlightEnd: height * 0.52
-                highlightRangeMode: ListView.ApplyRange
-                highlightMoveDuration: theme.motion.durationSlow
-                highlightMoveVelocity: -1
-
-                ScrollBar.vertical: PaneScrollBar {}
-
-                delegate: Item {
-                    id: lyricRow
-                    required property int index
-                    required property var modelData
-
-                    readonly property bool isCurrent: index === lyricVM.current_line_index
-                    readonly property bool isPast: index < lyricVM.current_line_index
-
-                    width: ListView.view.width
-                    implicitHeight: Math.max(lyricText.implicitHeight, stampText.implicitHeight)
-                    height: implicitHeight
-
-                    // The timings as they stand. A line already stamped shows its new
-                    // time; one not yet reached shows the time it arrived with, dimmed,
-                    // so the difference the session is making is visible as it happens.
-                    C.Label {
-                        id: stampText
-                        anchors.left: parent.left
-                        anchors.top: parent.top
-                        width: 66
-                        readonly property real stamped:
-                            lyricRow.index < lyricVM.retime_times.length
-                            ? lyricVM.retime_times[lyricRow.index] : -1
-                        readonly property real original:
-                            lyricRow.index < lyricVM.synced_timestamps.length
-                            ? lyricVM.synced_timestamps[lyricRow.index] : -1
-                        text: Fmt.timecode(stamped >= 0 ? stamped : original)
-                        color: stamped >= 0 ? Ink.accent(theme) : theme.alpha(theme.palette.text, 0.22)
-                        textStyle: "small"
-                        font.features: ({ "tnum": 1 })
-                    }
-
-                    C.Label {
-                        id: lyricText
-                        anchors.left: stampText.right
-                        anchors.leftMargin: theme.metrics.spacingSmall
-                        anchors.right: parent.right
-                        anchors.top: parent.top
-                        text: lyricRow.modelData
-                        wrapMode: Text.WordWrap
-                        color: lyricRow.isCurrent ? theme.palette.text
-                             : theme.alpha(theme.palette.text, lyricRow.isPast ? 0.16 : 0.55)
-                        textStyle: "heading"
-
-                        Behavior on color { ColorAnimation { duration: theme.motion.duration } }
-                    }
-                }
-            }
-
-            // The editor. A timecode and the words per row, over a
-            // local model — see beginEdit()/saveDraft() above for why
-            // the draft lives here and not in the view model.
-            ListView {
-                id: editList
-                maximumFlickVelocity: 6000
-                flickDeceleration: 3000
-                ScrollGesture { target: editList }
-                objectName: "lyricsEditList"
-                anchors.top: lyricsHeader.bottom
-                anchors.left: parent.left
-                anchors.right: parent.right
-                anchors.bottom: parent.bottom
-                visible: root.editing && !root.timelineShown
-                clip: true
-                model: draftModel
-                spacing: 4
-
-                ScrollBar.vertical: PaneScrollBar {}
-
-                // A row lifted out of the list sits above the rest and
-                // does not animate — it is under the cursor, and
-                // easing it would put it behind the pointer.
-                moveDisplaced: Transition {
-                    NumberAnimation { properties: "y"; duration: theme.motion.durationFast }
-                }
-
-                delegate: Item {
-                    id: editRow
-                    required property int index
-                    required property string time
-                    required property string words
-
-                    readonly property bool lifted: root.dragRow === index
-
-                    width: ListView.view.width
-                    height: root.editRowHeight
-                    z: lifted ? 2 : 0
-
-                    // Sub-row travel only: the model has already been
-                    // moved for anything past half a row, so this is
-                    // the remainder that keeps the row under the
-                    // pointer between crossings. `y` belongs to the
-                    // ListView, hence a transform.
-                    transform: Translate {
-                        y: editRow.lifted ? root.dragOffset : 0
-                    }
-
-                    S.Icon {
-                        theme: S.ThemeScope.instance
-                        id: grip
-                        anchors.left: parent.left
-                        anchors.leftMargin: 2
-                        anchors.verticalCenter: parent.verticalCenter
-                        name: "grip"
-                        size: 16
-                        color: editRow.lifted ? Ink.accent(theme)
-                             : (gripMouse.containsMouse ? theme.palette.text : theme.palette.textTertiary)
-                        Behavior on color { ColorAnimation { duration: theme.motion.durationFast } }
-                    }
-
-                    // Hand-rolled, like every other drag in this GUI —
-                    // there is no DropArea or DelegateModel anywhere in
-                    // the package. ArtistChips is the model to follow
-                    // rather than TrackTable: a short list that moves
-                    // its own model live so the row can show where it
-                    // would land, with nothing committed until release.
-                    MouseArea {
-                        id: gripMouse
-                        anchors.left: parent.left
-                        anchors.top: parent.top
-                        anchors.bottom: parent.bottom
-                        width: 24
-                        hoverEnabled: true
-                        acceptedButtons: Qt.LeftButton
-                        // The row lives in a ListView that would
-                        // otherwise spend this gesture scrolling.
-                        preventStealing: true
-                        cursorShape: editRow.lifted ? Qt.ClosedHandCursor
-                                                    : Qt.OpenHandCursor
-
-                        property real pressY: 0
-                        property bool armed: false
-
-                        onPressed: function (mouse) {
-                            pressY = mapToGlobal(mouse.x, mouse.y).y
-                            armed = false
-                        }
-
-                        onPositionChanged: function (mouse) {
-                            if (!pressed)
-                                return
-                            var y = mapToGlobal(mouse.x, mouse.y).y
-                            if (!armed) {
-                                // The same 5px the column header and
-                                // the artist chips wait for.
-                                if (Math.abs(y - pressY) < 5)
-                                    return
-                                if (draftModel.count < 2)
-                                    return
-                                armed = true
-                                root.dragRow = editRow.index
-                            }
-                            root.dragTo(y - pressY)
-                        }
-
-                        onReleased: {
-                            if (armed)
-                                root.endDrag(true)
-                            armed = false
-                        }
-
-                        onCanceled: {
-                            if (armed)
-                                root.endDrag(false)
-                            armed = false
-                        }
-                    }
-
-                    C.TextField {
-                        live: true
-                        id: timeField
-                        anchors.left: grip.right
-                        anchors.leftMargin: theme.metrics.spacingSmall
-                        y: (40 - height) / 2
-                        // Same as the timeline's gutter less its
-                        // margin, and for the same reason: narrower
-                        // than this and the field scrolls a whole
-                        // stamp down to its tail, which in a column of
-                        // timecodes reads as a different time rather
-                        // than as a clipped one.
-                        width: 100
-                        placeholderText: "--:--.--"
-                        // Pushed, never bound. Typing assigns to
-                        // `text` and would blow away a binding — the
-                        // same rule TrackEditView.qml's syncFields()
-                        // obeys. Pushed again whenever the *model*
-                        // moves underneath it, which a drop and a
-                        // paste both do, but never while it has focus.
-                        Component.onCompleted: text = editRow.time
-                        onEdited: function (value) {
-                            draftModel.setProperty(editRow.index, "time", value)
-                        }
-                        // On commit, not on every keystroke: `0` on its
-                        // way to becoming `01:30` would otherwise fling
-                        // the row out from under the cursor.
-                        onAccepted: root.resortLine(editRow.index)
-                        onActiveFocusChanged: {
-                            if (!activeFocus)
-                                root.resortLine(editRow.index)
-                        }
-                    }
-
-                    C.TextField {
-                        live: true
-                        id: wordsField
-                        x: root.narrowRows ? timeField.x : timeField.x + timeField.width + theme.metrics.spacingSmall
-                        y: root.narrowRows ? 40 : (40 - height) / 2
-                        width: (root.narrowRows ? parent.width : insertButton.x - theme.metrics.spacingTiny) - x
-                        placeholderText: "…"
-
-                        // A long line in a narrow panel reads from its beginning.
-                        Component.onCompleted: { text = editRow.words; cursorPosition = 0 }
-                        onEdited: function (value) {
-                            draftModel.setProperty(editRow.index, "words", value)
-                        }
-                        Keys.onPressed: function (event) {
-                            if (!event.matches(StandardKey.Paste)) return
-                            const lines = Clipboard.lines()
-                            if (lines.length < 2) return
-                            event.accepted = true
-                            var at = cursorPosition
-                            root.splitPaste(editRow.index,
-                                            text.slice(0, at),
-                                            text.slice(at),
-                                            lines)
-                        }
-                    }
-
-                    C.IconButton {
-                        id: insertButton
-                        anchors.right: removeButton.left
-                        y: (40 - height) / 2
-                        iconName: "plus"
-                        implicitWidth: 28
-                        implicitHeight: implicitWidth
-                        tip: "Add a line beneath this one"
-                        onClicked: root.insertLines(editRow.index + 1, [""])
-                    }
-
-                    C.IconButton {
-                        id: removeButton
-                        anchors.right: parent.right
-                        y: (40 - height) / 2
-                        iconName: "trash"
-                        implicitWidth: 28
-                        implicitHeight: implicitWidth
-                        tip: "Remove this line"
-                        onClicked: root.removeLine(editRow.index)
-                    }
-
-                    // The model moving under a delegate is the one case
-                    // the push-once rule does not cover, and both of
-                    // these are ways it happens: a drop re-times a row,
-                    // a paste rewrites one. Skipped while the field has
-                    // focus, so nothing is ever taken out from under
-                    // somebody's hands.
-                    onTimeChanged: if (!timeField.activeFocus) timeField.text = editRow.time
-                    onWordsChanged: if (!wordsField.activeFocus) {
-                        wordsField.text = editRow.words
-                        wordsField.cursorPosition = 0
-                    }
-                }
-            }
-
-            // The same draft, laid out in proportion, for its timings: the
-            // geometry *is* the timing, so judging one is looking at
-            // it. The component owns geometry and gesture only —
-            // every mutation comes back through a signal and is
-            // applied by the draft functions at the top of this file,
-            // so the rules stay in one place.
-            LyricsTimeline {
-                id: editTimeline
-                objectName: "lyricsTimeline"
-                anchors.top: lyricsHeader.bottom
-                anchors.left: parent.left
-                anchors.right: parent.right
-                anchors.bottom: parent.bottom
-                visible: root.editing && root.timelineShown
-
-                model: draftModel
-                seconds: root.draftSeconds
-                // Only the draft's own track has a playhead to show or to move.
-                live: root.draftPlaying
-                position: playerVM.position
-                // The guard is not decoration: a track whose audio the
-                // backend has not read reports a duration of 0, and
-                // there is no timeline to draw over no seconds.
-                extent: Math.max(root.draftPlaying ? playerVM.duration : root.draftDuration,
-                                 root.lastDraftTime + 5, 1)
-
-                onSeekRequested: function (seconds) {
-                    if (root.draftPlaying) playerVM.seek(seconds)
-                }
-                onBoundaryMoved: function (index, seconds) {
-                    root.moveBoundary(index, seconds)
-                }
-                onBoundaryShifted: function (index, seconds) {
-                    root.shiftBoundary(index, seconds)
-                }
-                onInsertRequested: function (index) { root.insertLines(index, [""]) }
-                onRemoveRequested: function (index) { root.removeLine(index) }
-                onWordsEdited: function (index, text) {
-                    draftModel.setProperty(index, "words", text)
-                }
-                onWordsPasted: function (index, before, after, lines) {
-                    root.splitPaste(index, before, after, lines)
-                }
-                onTimeEdited: function (index, text) {
-                    draftModel.setProperty(index, "time", text)
-                }
-                onTimeCommitted: function (index) { root.resortLine(index) }
-            }
+        // Neither is enabled while it is closed, so that it lets go of the keyboard.
+        LyricsWordsEditor {
+            id: words
+            anchors { left: parent.left; right: parent.right; top: notice.visible ? notice.bottom : parent.top; bottom: parent.bottom }
+            visible: root.writing
+            enabled: root.writing
+            onSaveRequested: root.save()
+            onCancelRequested: root.cancel()
+        }
+        LyricsTimingEditor {
+            id: timings
+            anchors { left: parent.left; right: parent.right; top: notice.visible ? notice.bottom : parent.top; bottom: parent.bottom }
+            visible: root.timing
+            enabled: root.timing
+            songLength: root.draftPlaying ? playerVM.duration : root.draftDuration
+            onSaveRequested: root.save()
+            onCancelRequested: root.cancel()
         }
     }
 
     // "No lyrics found" is an ordinary answer, not a failure, so this shows as a
-    // plain toast rather than an error one — the same wiring TrackEditView uses
-    // for its own view model's messages.
+    // plain toast rather than an error one.
     Connections {
         target: lyricVM
         function onFetch_failed(message) { toast.show(message, false) }
@@ -909,25 +276,16 @@ Item {
             toast.show("Exported " + path.split(/[\\/]/).pop(), false)
         }
         function onExport_failed(message) { toast.show(message, true) }
-
-        // A refused save *is* an error — the user typed something that cannot
-        // be stored, and the editor stays open on top of it rather than
-        // throwing it away. See saveDraft().
+        // The page stays open on top of what could not be stored.
         function onEdit_failed(message) {
-            root.editRefused = true
+            root._refused = true
             toast.show(message, true)
         }
     }
-
-    // A seek is a jump, and the timeline's playhead interpolates between the
-    // few position updates a second the backend sends — so without this it
-    // would glide across the whole gap instead of arriving. Jumping is also a
-    // statement about where you want to be looking, which is why it puts
-    // following back on.
     Connections {
-        target: playerVM
-        function onSeeked(seconds) { editTimeline.snap() }
+        target: lyricTimingVM
+        function onFailed(message) { toast.show(message, true) }
     }
 
-    Toast { id: toast }
+    Toast { id: toast; objectName: "lyricsToast" }
 }

@@ -284,10 +284,10 @@ See [playlist artwork](artwork.md#playlist-artwork).
 
 Thin like `PlaylistService`, and for the same payoff: it is the **only** thing
 that writes lyrics, so `lyrics.updated` has exactly one emitter and a panel
-showing a track's words needs no polling to stay current. Four writers reach it —
+showing a track's words needs no polling to stay current. Five kinds of writer reach it —
 a download stashing what its lookup found, the track editor applying a
-refresh from a plugin, the Now Playing mic button, and the one-off walk that copies existing
-`LYRICS` tags into the table — and each of them is one call.
+refresh from a plugin, a search from the Lyrics panel, its two editors, and the one-off walk
+that copies existing `LYRICS` tags into the table — and each of them is one call.
 
 It writes **twice**, and the order is the invariant:
 
@@ -319,6 +319,9 @@ Three details are load-bearing:
 - **`save_many()` commits once and emits per track.** It is what the walk writes
   through, two hundred rows at a time; a batch-shaped event would make every
   subscriber unpack a list to find out it was not in it.
+
+`estimated()` says which lines of a track have a time that `carry_times()` made up. It is kept
+in memory until anything else is saved for that track, and only *Edit timings* asks.
 
 Why the lyrics *package* (`app/lyrics/`) is not where this lives: that package is
 pure and read-only — parsing, tag reading, the network lookup — and this writes

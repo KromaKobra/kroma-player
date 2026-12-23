@@ -19,7 +19,7 @@ input helpers.
 | `home/` | `HomeGrid` (places and drags the widgets), `HomeWidget` (the card around one), `HomeGallery` (the ones to add), and what is inside them, all built on `HomeContent` |
 | `importing/` | Import sources, split button, status legend, scan options dialog |
 | `library/` | Collection grids/lists, cards/delegates, detail hero, badges, display options, `PlaylistActions` (one playlist's menu and dialogs) |
-| `playback/` | Player bar, seek/volume, `LyricsPane` (reading, editing, retiming), its timeline, `ArtworkPane`, equalizer, focus handle |
+| `playback/` | Player bar, seek/volume, `LyricsPane` with its reader, its two editors and its menu, `ArtworkPane`, equalizer, focus handle |
 | `search/` | `SearchChip`, `FilterPopup`, `TopMatches`, `SearchMessage`, and `Filters.js` (all filter wording) |
 | `settings/` | Searchable setting controls, page/tab layout, vault move guide |
 | `shell/` | Commands (`RouteScope`), routing (`LiveRoutes`), the pages (`PageCatalog`), title bar tools, navigation/history, sidebars/details, `WorkspaceActions` (the workspace menu and its dialogs) |
