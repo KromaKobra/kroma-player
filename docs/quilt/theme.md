@@ -29,7 +29,7 @@ The theme lives in `gui/Nocturne/`, laid out like the themes Quilt ships (`quilt
 | [NocturneDark.qml](../../gui/Nocturne/NocturneDark.qml), [NocturneLight.qml](../../gui/Nocturne/NocturneLight.qml) | Every colour in each mode. |
 | [NocturneCover.qml](../../gui/Nocturne/NocturneCover.qml), [NocturneCoverLight.qml](../../gui/Nocturne/NocturneCoverLight.qml) | Every colour of the player while it follows the cover, in each mode. |
 | [NocturneColors.qml](../../gui/Nocturne/NocturneColors.qml) | What both palettes share: the colours worked out from others, and the ones only Nocturne's Look uses (`look.tokens`). |
-| [Accents.qml](../../gui/Nocturne/Accents.qml) | The six accent presets, each as a pair for dark mode, and for light mode a pair for fills and one for words and icons. |
+| [Accents.qml](../../gui/Nocturne/Accents.qml) | The six accent presets, each as a pair for dark mode, and for light mode a pair for fills and one for words and icons. A custom accent has the same shape and comes from `accent_palette()` in `app/artwork/palette.py`. |
 | [NocturneLook.qml](../../gui/Nocturne/NocturneLook.qml) | The index: which style file draws each of Quilt's kinds and each of Nocturne's named kinds, and the text styles. |
 | [look/](../../gui/Nocturne/look/) | One `S.PartStyle` per kind, and the painters for the ambient backdrop and the sidebars' material. |
 | [Icons.js](../../gui/Nocturne/Icons.js) | Every glyph, as SVG markup on a 24-unit grid. |

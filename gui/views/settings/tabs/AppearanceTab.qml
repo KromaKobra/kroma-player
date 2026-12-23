@@ -24,38 +24,78 @@ SettingsPane {
         SettingRow {
             width: parent.width
             label: Appearance.followArtwork ? "Fallback colour" : "Accent colour"
-            info: Appearance.followArtwork
-                  ? "Used for buttons, selections and highlights when the playing track has no artwork."
-                  : "Used for buttons, selections and highlights."
-            keywords: "accent color " + Appearance.accentKeys.map(key => Appearance.accentLabel(key)).join(" ")
-            Flow {
-                spacing: theme.metrics.spacingTiny
-                x: -4       // the rings hang out, so the colours line up with the fields
-                width: parent.width + 8
-                Repeater {
-                    model: Appearance.accentKeys
-                    delegate: C.Button {
-                        id: swatch
-                        required property string modelData
-                        width: 36; height: 36
-                        horizontalPadding: 4
-                        verticalPadding: 4
-                        Accessible.name: Appearance.accentLabel(modelData)
-                        Accessible.role: Accessible.RadioButton
-                        Accessible.checked: checked
-                        styleName: "swatch"
-                        checked: Appearance.accent === modelData
-                        onClicked: Appearance.setAccent(modelData)
-                        contentItem: Rectangle {
-                            radius: width / 2
-                            gradient: Gradient {
-                                orientation: Gradient.Horizontal
-                                GradientStop { position: 0; color: Appearance.accentOf(swatch.modelData) }
-                                GradientStop { position: 1; color: Appearance.accentAltOf(swatch.modelData) }
+            info: (Appearance.followArtwork
+                   ? "Used for buttons, selections and highlights when the playing track has no artwork."
+                   : "Used for buttons, selections and highlights.")
+                  + " A custom colour is made lighter or darker where text would be hard to read."
+            keywords: "accent color custom picker hex " + Appearance.accentKeys.map(key => Appearance.accentLabel(key)).join(" ")
+            controlWidth: 7 * 36 + 6 * theme.metrics.spacingTiny - 8     // all seven in a row
+            Column {
+                width: parent.width
+                spacing: theme.metrics.spacingSmall
+                Flow {
+                    objectName: "accentSwatches"
+                    spacing: theme.metrics.spacingTiny
+                    x: -4       // the rings hang out, so the colours line up with the fields
+                    width: parent.width + 8
+                    Repeater {
+                        model: Appearance.accentKeys.concat("custom")
+                        delegate: C.Button {
+                            id: swatch
+                            required property string modelData
+                            readonly property bool custom: modelData === "custom"
+                            // No colour of its own until one is picked.
+                            readonly property bool blank: custom && !Appearance.customAccent
+                            objectName: "accent-" + modelData
+                            width: 36; height: 36
+                            horizontalPadding: 4
+                            verticalPadding: 4
+                            Accessible.name: Appearance.accentLabel(modelData)
+                            Accessible.role: Accessible.RadioButton
+                            Accessible.checked: checked
+                            styleName: "swatch"
+                            checked: Appearance.accent === modelData
+                            onClicked: {
+                                Appearance.setAccent(modelData)
+                                if (custom)
+                                    customField.openPicker()
                             }
+                            contentItem: Item {
+                                Rectangle {
+                                    anchors.fill: parent
+                                    visible: !swatch.blank
+                                    radius: width / 2
+                                    gradient: Gradient {
+                                        orientation: Gradient.Horizontal
+                                        GradientStop { position: 0; color: Appearance.accentOf(swatch.modelData) }
+                                        GradientStop { position: 1; color: Appearance.accentAltOf(swatch.modelData) }
+                                    }
+                                }
+                                Rectangle {
+                                    anchors.fill: parent
+                                    visible: swatch.blank
+                                    radius: width / 2
+                                    color: theme.palette.control
+                                    S.Icon { theme: pane.theme; anchors.centerIn: parent; name: "plus"; color: theme.palette.text }
+                                }
+                            }
+                            S.Tip { text: Appearance.accentLabel(swatch.modelData); shown: swatch.hovered || swatch.visualFocus }
                         }
-                        S.Tip { text: Appearance.accentLabel(swatch.modelData); shown: swatch.hovered || swatch.visualFocus }
                     }
+                }
+                C.ColorField {
+                    id: customField
+                    objectName: "customAccentField"
+                    width: Math.min(parent.width, 230)
+                    // Quilt lays its parts out for a field 24 high.
+                    verticalPadding: (height - 24) / 2
+                    leftPadding: verticalPadding
+                    visible: Appearance.accent === "custom"
+                    alpha: false
+                    swatches: Appearance.accentKeys.map(key => Appearance.accentOf(key))
+                    value: Appearance.customAccent || Appearance.accentOf("custom")
+                    onEdited: colour => Appearance.customAccent = colour.toString()
+                    Accessible.name: "Custom colour"
                 }
             }
         }

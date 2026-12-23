@@ -13,17 +13,18 @@ import re
 from pathlib import Path
 
 import pytest
-from PySide6.QtCore import QUrl
+from PySide6.QtCore import Q_ARG, QMetaObject, QUrl
 from PySide6.QtGui import QColor
 from PySide6.QtQml import QQmlComponent
 
+from app.artwork.palette import accent_palette
 from conftest import GUI, REPO_ROOT, gui_engine
 from test_artwork_palette import assert_reads_on_light, assert_suits_light_mode
 
 PACKAGE = "nocturne"
 
 # Every key, its default, and the file it is kept in.
-APPEARANCE = {"accent": "aurora", "followArtwork": True, "themeMode": "system",
+APPEARANCE = {"accent": "aurora", "customAccent": "", "followArtwork": True, "themeMode": "system",
               "ambient": True, "reducedMotion": False, "playerLayout": "deck",
               "playerArc": True, "playerArcAmount": 60, "playerCompact": False,
               "playerSeekBar": "straight", "playerCoverColours": False}
@@ -39,7 +40,7 @@ SESSION = {"navIndex": 0, "settingsTab": 0, "libraryMode": 0}
 
 # Something other than the default for each, as a file written by an earlier run would hold.
 STORED = {
-    "accent": "ember", "followArtwork": False, "themeMode": "light", "ambient": False, "reducedMotion": True,
+    "accent": "ember", "customAccent": "#f97316", "followArtwork": False, "themeMode": "light", "ambient": False, "reducedMotion": True,
     "playerLayout": "edge", "playerArc": False, "playerArcAmount": 37.5, "playerCompact": True, "playerSeekBar": "bars", "playerCoverColours": True,
     "librarySort": "title", "librarySortAsc": True, "artistSort": "name", "artistSortAsc": True,
     "albumSort": "dateAdded", "albumSortAsc": True, "playlistSort": "name", "playlistSortAsc": True,
@@ -151,6 +152,7 @@ def test_a_player_choice_nobody_knows_is_the_starting_one_and_is_left_alone(stor
 
 @pytest.mark.parametrize("singleton, key, value, session", [
     ("appearance", "accent", "bloom", False),
+    ("appearance", "customAccent", "#f97316", False),
     ("appearance", "reducedMotion", True, False),
     ("appearance", "playerLayout", "inline", False),
     ("appearance", "playerArc", False, False),
@@ -217,6 +219,56 @@ def test_presets_are_bright_in_light_mode(store, load, key):
     appearance.setProperty("themeMode", "dark")
     assert holder.property("words") == holder.property("accent"), "one colour for both in dark mode"
     assert holder.property("words2") == holder.property("accent2")
+
+
+def choose(appearance, key):
+    QMetaObject.invokeMethod(appearance, "setAccent", Q_ARG("QVariant", key))
+
+
+def test_a_custom_accent_draws_like_a_preset(store, load):
+    holder = load[0]()
+    appearance = holder.property("appearance")
+    appearance.setProperty("followArtwork", False)
+    appearance.setProperty("customAccent", "#FFE600")
+    appearance.setProperty("customPalette", accent_palette("#FFE600"))
+    choose(appearance, "custom")
+
+    appearance.setProperty("themeMode", "dark")
+    assert holder.property("accent") == QColor("#FFE600") == holder.property("words")
+    appearance.setProperty("themeMode", "light")
+    assert_suits_light_mode(holder.property("accent"))
+    assert_reads_on_light(holder.property("words"))
+
+    appearance.setProperty("artworkPalette", {"a": "#112233", "b": "#223344", "la": "#334455", "lb": "#445566"})
+    appearance.setProperty("followArtwork", True)
+    assert holder.property("accent") == QColor("#334455"), "a cover still comes first"
+
+
+def test_the_first_custom_accent_is_the_preset_it_replaces(store, load):
+    appearance = load[0]().property("appearance")
+    appearance.setProperty("themeMode", "dark")
+    choose(appearance, "ember")
+    choose(appearance, "custom")
+    assert appearance.property("accent") == "custom"
+    assert QColor(appearance.property("customAccent")) == QColor("#FF7A45")
+
+    appearance.setProperty("customAccent", "#123456")
+    choose(appearance, "gold")
+    choose(appearance, "custom")
+    assert appearance.property("customAccent") == "#123456", "the listener's own is kept"
+
+
+@pytest.mark.parametrize("stored", ["", "blurple", 3, None, ["#fff"]])
+def test_a_custom_accent_that_is_no_colour_is_aurora_and_is_left_alone(store, load, stored):
+    load, writes = load
+    store.gui_set("accent", "custom")
+    store.gui_set("customAccent", stored)
+    store.gui_set("followArtwork", False)
+    store.gui_set("themeMode", "dark")
+    holder = load()
+    assert holder.property("appearance").property("customAccent") == ""
+    assert holder.property("accent") == QColor("#7C6CFF")
+    assert writes == [] and store.gui_get("customAccent") == stored
 
 
 def test_theme_prefs_appears_nowhere():

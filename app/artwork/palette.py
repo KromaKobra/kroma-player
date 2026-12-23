@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import colorsys
 import io
+import re
 from typing import NamedTuple
 
 from PIL import Image
@@ -12,6 +13,10 @@ def luminance(rgb: tuple[float, float, float]) -> float:
     linear = [c / 12.92 if c <= 0.04045 else ((c + 0.055) / 1.055) ** 2.4
               for c in rgb]
     return sum(c * weight for c, weight in zip(linear, (0.2126, 0.7152, 0.0722)))
+
+
+def _hex(rgb: tuple[float, ...]) -> str:
+    return "#" + "".join(f"{round(c * 255):02x}" for c in rgb)
 
 
 def _accent(hue: float, saturation: float, target: float) -> str:
@@ -24,7 +29,53 @@ def _accent(hue: float, saturation: float, target: float) -> str:
             low = lightness
         else:
             high = lightness
-    return "#" + "".join(f"{round(c * 255):02x}" for c in rgb)
+    return _hex(rgb)
+
+
+def _rgb(colour: str) -> tuple[float, ...]:
+    return tuple(int(colour[i:i + 2], 16) / 255 for i in (1, 3, 5))
+
+
+def _moved(colour: str, target: float) -> str:
+    """*colour*, lighter or darker, at luminance *target*."""
+    rgb = _rgb(colour)
+    if luminance(rgb) < target:
+        hue, _, saturation = colorsys.rgb_to_hls(*rgb)
+        # Almost black is fully saturated on paper. Nobody sees that, so it goes grey.
+        return _accent(hue, saturation * min(1, (max(rgb) - min(rgb)) / .12), target)
+    low, high = 0.0, 1.0
+    for _ in range(24):
+        share = (low + high) / 2
+        if luminance(tuple(c * share for c in rgb)) < target:
+            low = share
+        else:
+            high = share
+    return _hex(tuple(c * share for c in rgb))
+
+
+def _pair(colour: str, least: float, most: float) -> tuple[str, str]:
+    """*colour* as it is, or moved just inside the limits, and a lighter second one."""
+    light = luminance(_rgb(colour))
+    within = min(max(light, least), most)
+    first = colour if within == light else _moved(colour, within)
+    # Short of white, or the pair of a bright colour would end in it.
+    second = min(within * 1.5, most, .8)
+    return first, _moved(first, second) if second > within else first
+
+
+def accent_palette(colour: str) -> dict[str, str]:
+    """The accents for a colour the listener picked, `#rrggbb`, or nothing for other text.
+
+    The keys are those of `extract_palette()`. That one sets the brightness itself.
+    Here the colour stays exactly as picked wherever it can be read.
+    """
+    if not isinstance(colour, str) or not re.fullmatch(r"#[0-9a-fA-F]{6}", colour):
+        return {}
+    colour = colour.lower()
+    a, b = _pair(colour, .22, 1)            # as dark as Aurora, the darkest preset
+    la, lb = _pair(colour, .21, .47)        # dark ink is readable on it, and white is not too near
+    ia, ib = _pair(colour, 0, .14)          # readable on the page and in a field
+    return {"a": a, "b": b, "la": la, "lb": lb, "ia": ia, "ib": ib}
 
 
 def _pixels(data: bytes) -> Image.Image | None:

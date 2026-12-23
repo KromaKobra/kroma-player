@@ -17,7 +17,7 @@ QtObject {
     id: root
 
     readonly property var accentKeys: Accents.keys
-    function accentLabel(key) { return Accents.presets[key].label }
+    function accentLabel(key) { return key === "custom" ? "Custom" : Accents.presets[key].label }
 
     // Guards the writeback below. Every `onXChanged` fires while this object is
     // being constructed, so without it a first launch would write the whole set
@@ -33,6 +33,11 @@ QtObject {
 
     property string accent: SettingsStore.value("accent", "aurora")
     onAccentChanged: if (root._ready) SettingsStore.setValue("accent", accent)
+
+    // The listener's own colour, "#rrggbb" as they picked it, or "" before the first
+    // time. In use while `accent` is "custom", and kept while a preset is.
+    property string customAccent: _colour("customAccent")
+    onCustomAccentChanged: if (root._ready) SettingsStore.setValue("customAccent", customAccent)
 
     property bool followArtwork: SettingsStore.value("followArtwork", true)
     onFollowArtworkChanged: if (root._ready) SettingsStore.setValue("followArtwork", followArtwork)
@@ -83,6 +88,10 @@ QtObject {
     function _choice(key, keys, start) {
         const stored = SettingsStore.value(key, start)
         return keys.includes(stored) ? stored : start
+    }
+    function _colour(key) {
+        const stored = SettingsStore.value(key, "")
+        return typeof stored === "string" && /^#[0-9a-f]{6}$/i.test(stored) ? stored : ""
     }
     function _within(key, least, most, start) {
         const stored = SettingsStore.value(key, start)
@@ -136,28 +145,41 @@ QtObject {
     // is kept apart, so switching off artwork restores it immediately.
     property var artworkPalette: ({})
 
+    // The accents for `customAccent`, in the same shape. The window bridges these too.
+    property var customPalette: ({})
+
     function setAccent(key) {
-        if (Accents.presets[key] !== undefined)
+        if (key === "custom") {
+            // The first time, from the colour it replaces, so nothing jumps.
+            if (!customAccent)
+                customAccent = accentOf(accent)
             accent = key
+        } else if (Accents.presets[key] !== undefined) {
+            accent = key
+        }
+    }
+
+    function _accents(key) {
+        return key === "custom" && customPalette.a ? customPalette
+             : Accents.presets[key] || Accents.presets.aurora
     }
 
     // For anything that has to paint an accent it has not selected — the
     // swatches in Settings — so a preview shows the pair that would actually
     // be used rather than the dark one in every mode.
     function accentOf(key) {
-        var preset = Accents.presets[key] || Accents.presets["aurora"]
-        return isLight ? preset.la : preset.a
+        const pair = _accents(key)
+        return isLight ? pair.la : pair.a
     }
 
     function accentAltOf(key) {
-        var preset = Accents.presets[key] || Accents.presets["aurora"]
-        return isLight ? preset.lb : preset.b
+        const pair = _accents(key)
+        return isLight ? pair.lb : pair.b
     }
 
-    // The window supplies a cover even when the listener uses a preset accent.
+    // The window supplies a cover even when the accent does not follow it.
     property url artwork
-    readonly property var _pair: followArtwork && artworkPalette.a
-        ? artworkPalette : (Accents.presets[accent] || Accents.presets.aurora)
+    readonly property var _pair: followArtwork && artworkPalette.a ? artworkPalette : _accents(accent)
 
     // The player's colours from the cover, `{ deep, mid, hot, warm }` with those for
     // light mode in `light`, or empty. The window bridges the backend into it, like

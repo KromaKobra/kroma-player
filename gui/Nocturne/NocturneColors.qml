@@ -3,8 +3,8 @@ import Quilt.Style as S
 
 // The two palettes share these relationships and mode-independent colours.
 S.Colors {
-    // Quilt's built-in roles share one change signal. Bind related roles
-    // to independent inputs so writing one cannot retrigger its own binding.
+    // What the roles below are worked out from, so each colour is written once
+    // for each mode.
     required property color primary
     required property color secondary
     required property color foreground

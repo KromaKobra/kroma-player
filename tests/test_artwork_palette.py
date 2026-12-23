@@ -1,4 +1,5 @@
 """Cover selection, readable accents, and asynchronous track changes."""
+import colorsys
 import io
 import time
 
@@ -10,7 +11,7 @@ from PySide6.QtQml import QQmlComponent, QQmlEngine
 
 from app.artwork import THUMB_SIZE
 from app.artwork.cover_store import CoverStore
-from app.artwork.palette import extract_palette, extract_panel, luminance
+from app.artwork.palette import accent_palette, extract_palette, extract_panel, luminance
 from app.viewmodels.artwork_palette_view_model import ArtworkPaletteViewModel
 from conftest import gui_engine
 
@@ -264,3 +265,63 @@ def test_worker_delivers_palette_and_theme_toggle_restores_preset(qt_app, tmp_pa
         QThreadPool.globalInstance().waitForDone()
         prefs.setProperty("themeMode", old_mode)
         prefs.setProperty("followArtwork", old_follow)
+
+
+# The listener's own accent: as picked, unless it could not be read.
+
+def chroma(color):
+    return max(rgb(color)) - min(rgb(color))
+
+
+def test_a_picked_accent_is_exact_where_it_can_be_read():
+    assert accent_palette("#F97316")["a"] == accent_palette("#F97316")["la"] == "#f97316"
+    assert accent_palette("#FFE600")["a"] == "#ffe600", "bright is fine in dark mode"
+    assert accent_palette("#1B2A6B")["ia"] == "#1b2a6b", "and dark is, for words on a light page"
+
+
+@pytest.mark.parametrize("value", [0, .1, .4, .7, 1])
+@pytest.mark.parametrize("saturation", [0, .3, 1])
+def test_every_picked_accent_can_be_read(saturation, value):
+    for step in range(24):
+        r, g, b = (round(c * 255) for c in colorsys.hsv_to_rgb(step / 24, saturation, value))
+        picked = f"#{r:02x}{g:02x}{b:02x}"
+        palette = accent_palette(picked)
+        for key in ("a", "b"):
+            assert contrast(rgb(palette[key]), rgb("#0A0B10")) >= 4.5, (picked, key)
+        for key in ("la", "lb"):
+            assert contrast(rgb(palette[key]), rgb("#111318")) >= 4.5, (picked, key)
+            assert contrast(rgb(palette[key]), (1, 1, 1)) >= 2, (picked, key)
+        for key in ("ia", "ib"):
+            assert_reads_on_light(palette[key])
+
+
+def test_an_accent_that_has_to_move_keeps_its_hue():
+    hue = QColor("#1B2A6B").hslHue()
+    lighter = accent_palette("#1B2A6B")["a"]
+    assert luminance(rgb(lighter)) > luminance(rgb("#1B2A6B")) and abs(QColor(lighter).hslHue() - hue) <= 2
+    darker = accent_palette("#FFE600")["ia"]
+    assert abs(QColor(darker).hslHue() - QColor("#FFE600").hslHue()) <= 2
+
+
+@pytest.mark.parametrize("picked", ["#000000", "#010000", "#000102", "#FFFFFF", "#FFFEFE", "#FDFEFF"])
+def test_almost_black_and_almost_white_become_greys(picked):
+    """Their saturation is 100% on paper, and moved as it is it would be a vivid red."""
+    assert all(chroma(color) < .1 for color in accent_palette(picked).values())
+
+
+def test_the_second_accent_is_lighter_and_stops_before_white():
+    orange = accent_palette("#F97316")
+    assert luminance(rgb(orange["b"])) > luminance(rgb(orange["a"]))
+    yellow = accent_palette("#FFE600")
+    assert luminance(rgb(yellow["b"])) <= .81 and chroma(yellow["b"]) > .5
+
+
+@pytest.mark.parametrize("text", ["", "red", "#12", "#GGGGGG", "F97316", "#F9731680", None, 3])
+def test_what_is_not_a_colour_gives_no_accent(text):
+    assert accent_palette(text) == {}
+
+
+def test_the_view_model_offers_it_to_the_interface(qt_app, tmp_path):
+    vm = ArtworkPaletteViewModel(CoverStore(tmp_path / "covers.db"))
+    assert vm.accentPalette("#F97316") == accent_palette("#F97316")
+    assert vm.accentPalette("") == {}

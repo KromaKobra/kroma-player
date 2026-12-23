@@ -6,7 +6,7 @@ from PySide6.QtCore import QObject, Property, QRunnable, QThreadPool, Signal, Sl
 from app.artwork import LARGE_SIZE, THUMB_SIZE
 from app.artwork.cover_store import CoverStore
 from app.artwork.image_ops import ensure_avif_support
-from app.artwork.palette import extract_palette, extract_panel
+from app.artwork.palette import accent_palette, extract_palette, extract_panel
 
 
 class _Result(QObject):
@@ -92,6 +92,11 @@ class ArtworkPaletteViewModel(QObject):
             QThreadPool.globalInstance().start(_Extract(self._store, cover_hash, result))
 
     coverHash = Property(str, _get_hash, _set_hash, notify=coverHashChanged)
+
+    @Slot(str, result="QVariantMap")
+    def accentPalette(self, colour):  # noqa: N802
+        """The accents for a colour the listener picked, or an empty map if it is not one."""
+        return accent_palette(colour)
 
     @Slot(str, "QVariantMap", "QVariantMap")
     def _finished(self, cover_hash, palette, panel):

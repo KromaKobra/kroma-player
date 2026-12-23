@@ -40,7 +40,7 @@ Your library lives in one folder, called a vault. Imported songs are copied ther
 
 ## Colors
 
-The interface follows the cover art of the playing track, in dark or light mode. You can also pick one accent color.
+The interface follows the cover art of the playing track, in dark or light mode. You can also pick one accent color: a preset, or any color you like.
 
 | Sunset cover | Teal cover | Forest cover, light mode |
 | :---: | :---: | :---: |

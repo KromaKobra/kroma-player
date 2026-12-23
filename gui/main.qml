@@ -47,6 +47,12 @@ C.ApplicationWindow {
 
     Binding {
         target: Appearance
+        property: "customPalette"
+        value: artworkPaletteVM.accentPalette(Appearance.customAccent)
+    }
+
+    Binding {
+        target: Appearance
         property: "artworkPanel"
         value: artworkPaletteVM.panel
     }

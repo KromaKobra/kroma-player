@@ -598,7 +598,12 @@ An empty map means no artwork, a pending extraction, or unreadable artwork;
 use the theme's own colours. Results are cached by cover hash, and a late
 result for an older cover cannot replace the current cover's palette.
 Nocturne's Appearance → Follow the artwork preference enables this binding
-and leaves its selected accent preset available as the fallback.
+and leaves its selected accent available as the fallback.
+
+`accentPalette(colour)` gives a map with the same six keys for a colour the
+listener picked, written `#rrggbb`, and an empty one for any other text. The colour
+stays exactly as picked wherever it can be read, and otherwise gets only as much
+lighter or darker as that takes.
 
 The read-only map `panel` holds the colours for a surface that the cover spills
 into, such as the player with **Cover colours** on:
