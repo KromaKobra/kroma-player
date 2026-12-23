@@ -36,7 +36,7 @@ Back, in the title bar, takes back the last page change or closed panel, whereve
 
 Alt+Left, Alt+Right and the mouse's Back and Forward buttons do the same, wherever the pointer is.
 
-A closed panel comes back where it was, with its size and its page. If the panels have changed since, they stay as they are, and it goes beside the one that got its space. Forward closes it again. Panels that closed together come back together. Back passes over panels there is no room for, and a page that is on screen in another panel. Choosing a layout, opening a workspace and **Reset layout** make it forget the closed panels.
+A closed panel comes back where it was, with its size and its page. If the panels have changed since, it goes back to the ones that got its space, which give it up again. The others stay as they are. Forward closes it again. Panels that closed together come back together. Back passes over panels there is no room for, and a page that is on screen in another panel. Choosing a layout, opening a workspace and **Reset layout** make it forget the closed panels.
 
 Moving, adding and resizing panels is for **Undo layout change**, below.
 
@@ -50,6 +50,8 @@ Moving, adding and resizing panels is for **Undo layout change**, below.
 | Add a panel | A sidebar entry to a side of a panel, or to an icon | Right-click a heading, **Open to the right** or **Open below**. Right-click a sidebar entry, **Open in new panel**. Or **Add panel** in the layout menu |
 | Close a panel | The line beside it, past its smallest size until it snaps shut | The × in its heading, or right-click the heading, **Close panel** |
 | Resize | The line between two panels | |
+
+**Closing with the ×** or the menu shares the space: the panels on both sides close over it, and each keeps half. At the end of a row or column there is only one beside it, which gets all of it. No other panel changes size. **Reduce motion** skips the movement.
 
 **Pulling a panel shut.** At its smallest size a panel resists. It snaps shut once the pointer is halfway across it, and letting go then closes it. Let go sooner and it stays, at its smallest size. Pull back before letting go to keep it. The panel across the line gets the space. If the line runs along several panels, they snap shut and close together. Hold Ctrl to close only the one beside the pointer. The line stops at the smallest size where panels are not equally deep, or where one has another panel behind it.
 
@@ -131,6 +133,7 @@ python -m pytest -q tests/test_panel_rules.py tests/test_layouts.py     # the ru
 python -m pytest -q tests/test_panels.py tests/test_arranging.py        # with real mouse and keyboard input
 python -m pytest -q tests/test_back_and_forward.py                      # going back, and undo
 python -m pytest -q tests/test_closed_panels.py                         # closed panels and Back
+python -m pytest -q tests/test_closing_motion.py                        # what closing looks like
 python -m pytest -q tests/test_pull_to_close.py                         # pulling a panel shut
 python -m pytest -q tests/test_narrow_pages.py                          # every page at 220 and 320 px
 python scripts/smoke-quilt --shell
@@ -147,6 +150,7 @@ python scripts/smoke-quilt --shell
 | `docking/PagePanel.qml` | One panel: its heading, body and where it has been |
 | `docking/PanelChrome.qml`, `docking/PagesMenu.qml` | The heading and its menu, and the list of pages for a new panel |
 | `docking/DropGuides.qml` | The outline and the icons during a drag |
+| `docking/ClosingPanel.qml` | A panel that has closed, while the ones beside it close over it |
 | `docking/BrowsePage.qml` | An extra artist, album or playlist with a model of its own |
 | `docking/WorkspaceStore.qml` | The named workspaces preference |
 | `shell/LiveRoutes.qml` | Turning a click, a link or Back into a page in a panel, and which panel Back is for |

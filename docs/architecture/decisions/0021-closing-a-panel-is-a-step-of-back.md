@@ -28,8 +28,8 @@ button.**
   Forward closes it again, and asks first about unsaved edits.
 - Panels that one pull closed together are one step. They all come back, or none does
   if there is no room for all of them.
-- What changed in between stays. The panel goes beside the one that got its space. If
-  that has gone too, it goes where a new panel would.
+- What changed in between stays. The panel goes back between the ones that got its space,
+  or beside the one that is left. If they have gone too, it goes where a new panel would.
 - Back passes over a panel it cannot open, because it is open already or there is no
   room.
 - Choosing a layout, opening a workspace and **Reset layout** forget the closed

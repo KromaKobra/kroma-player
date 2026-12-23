@@ -140,6 +140,7 @@ Item {
     LibraryCollectionView {
         id: collection
         inUse: root.active
+        moving: !!BrowsePanels.dock?.leaving
         anchors.top: parent.top
         anchors.left: parent.left
         anchors.right: parent.right

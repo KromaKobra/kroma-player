@@ -96,7 +96,8 @@ Q.DockArea {
     style.tabHeight: 0
     style.allowMaximize: false
     style.handleGrabSize: 8
-    style.animationDuration: 0
+    // Quilt moves panels at once, but for the ones that close over another.
+    style.animationDuration: leaving ? theme.motion.durationLayout : 0
     // Panels pulled past their minimum until they snap shut close as they do anywhere
     // else, so Back opens them again and unsaved edits are asked about.
     style.pullToClose: true
@@ -146,7 +147,11 @@ Q.DockArea {
     function panelOf(page) { return page ? Object.keys(shows).find(id => shows[id] === page) ?? "" : "" }
     // Where a page is drawn. One that is on no panel waits here, as it was left.
     property Item away: Item { parent: dock; visible: false }
-    function hostOf(page) { return panel(panelOf(page))?.body ?? away }
+    function hostOf(page) {
+        const id = panelOf(page)
+        if (leaving?.page === page && (!id || id === leaving.place)) return leaving.body
+        return panel(id)?.body ?? away
+    }
     function titleOf(page) {
         return browserAt(page)?.title || commands?.titleOf(page)
             || Workspace.titleOf(page)
@@ -267,10 +272,11 @@ Q.DockArea {
 
     // Someone closes a panel, which is a step that Back takes back. True once it has
     // closed, which it has not while there are unsaved edits to ask about.
-    function dismiss(id, byKey) { return closePlaces([id], { byKey: byKey }) }
+    function dismiss(id, byKey) { return closePlaces([id], { byKey: byKey, covered: true }) }
     // One panel, or several in one step. `how` may have
     //   byKey     shows where the keyboard goes
-    //   to        the side their space goes to
+    //   covered   the ones that get its space can be seen to close over it
+    //   to        the side their space goes to, or the ones on both sides share it
     //   forward   Back had opened them again, and Forward closes them
     //   pulled    the line beside them was pulled until they shut
     function closePlaces(ids, how) {
@@ -280,10 +286,12 @@ Q.DockArea {
         const byKey = how.byKey === true, held = byKey || ids.includes(inUse)
         const stays = id => !ids.includes(id), at = Math.max(0, order.indexOf(ids[0]))
         const next = order.slice(0, at).reverse().find(stays) ?? order.find(stays)
-        const was = trace(ids, how.to)
+        const { was, tree } = trace(ids, how.to)
         pages.shut(was, how.forward)
         quietly(() => {
-            closePanels(ids, was.to)
+            if (how.covered) cover(was.places[0])
+            if (was.to) closePanels(ids, was.to)
+            else mutate(() => tree)
             ids.forEach(id => removePlace(id, ""))
         })
         // Closing a panel that was not in use leaves the one that was alone.
@@ -298,35 +306,90 @@ Q.DockArea {
         return ids.every(id => panel(id)?.closable) && order.some(id => !ids.includes(id))
     }
 
-    // What it takes to open panels again that are about to close: the state before, and
-    // where each was. They are taken out one after the other, so each has its place among
-    // the ones that are left, and going through `places` backwards builds it all up again.
-    // `to` is the side their space goes to.
+    // The panel that closed last, for as long as the ones beside it take to cover it.
+    property ClosingPanel leaving: null
+    readonly property Component coverer: ClosingPanel { shell: dock }
+    function cover(place) {
+        if (!place.beside.length || theme.motion.durationLayout <= 0) return
+        const inRow = across(place.beside[0].side), at = stackOf(place.panel)
+        const start = one => inRow ? one.x : one.y, end = one => start(one) + (inRow ? one.width : one.height)
+        // Of a group, the one that touches it.
+        const next = before => place.beside.find(one => isBefore(one.side) !== before)?.near.map(stackOf)
+            .reduce((a, b) => (before ? end(b) > end(a) : start(b) < start(a)) ? b : a) ?? null
+        leaving = coverer.createObject(dock, {
+            place: place.panel, page: shows[place.panel], was: Qt.rect(at.x, at.y, at.width, at.height),
+            inRow: inRow, before: next(true), after: next(false) })
+        // Quilt works out the places in a new layout before it turns its motion on, so that
+        // has to be on already.
+        mutate(tree => tree)
+    }
+    // Quilt's item for the place of a panel, which it moves.
+    function stackOf(id) {
+        let item = panel(id)
+        while (item.parent !== dock) item = item.parent
+        return item
+    }
+    // Whatever moves them next does not wait for it.
+    onArranging: leaving?.finish()
+    onWidthChanged: leaving?.finish()
+    onHeightChanged: leaving?.finish()
+
+    // What it takes to open panels again that are about to close, as `was`: the state
+    // before, and where each was. They are taken out one after the other, so each has its
+    // place among the ones that are left, and going through `places` backwards builds it all
+    // up again. `to` is the side their space goes to, or "" for both. `tree` is the layout
+    // without them.
     function trace(ids, side) {
         const places = []
         let tree = copyOf(root)
         for (const id of ids) {
-            places.push(placeOf(tree, id, side))
-            tree = LayoutTree.removePanel(tree, id, places[places.length - 1].to)
+            const place = placeOf(tree, id, side)
+            places.push(place)
+            tree = side ? LayoutTree.removePanel(tree, id, place.to) : without(tree, id)
         }
-        return { panels: ids, label: titlesOf(ids), state: previous, places: places, to: places[places.length - 1].to }
+        return { tree: tree, was: { panels: ids, label: titlesOf(ids), state: previous, places: places,
+                                    to: places[places.length - 1].to } }
     }
-    // Where a panel is in a layout: the panels that get its space if it closes (`near`), on
-    // which side of them it is and how long, and on which side of it they are (`to`). One
-    // in a window of its own has none of those.
+    // Where a panel is in a layout. `beside` has the ones that get its space if it closes:
+    // `near`, a panel or a group, and the `side` of them it is on. `extent` is how long it
+    // is that way. With a `side` to give its space to there is one of them, and `to` is the
+    // side of it that one is on. A panel in a window of its own has none of those.
     function placeOf(tree, id, side) {
-        const place = { panel: id, near: [], side: "", extent: 0, to: "" }
+        const place = { panel: id, beside: [], extent: 0, to: "" }
         const stack = LayoutTree.findStackOf(tree, id), split = stack ? LayoutTree.findParent(tree, stack) : null
         if (!split) return place
         const row = split.type === "row", before = row ? "left" : "top", after = row ? "right" : "bottom"
         const at = split.children.indexOf(stack)
         // Not `geometry`, where a panel that was pulled shut has no size left.
         const rect = LayoutTree.computeLayout(tree, width, height, limits()).rects[stack.id]
-        // Quilt's rule, when nobody says: to the one before, or else to the one after.
-        const next = at === 0 || (side === after && at + 1 < split.children.length)
+        const both = [{ next: split.children[at - 1], side: after }, { next: split.children[at + 1], side: before }]
+            .filter(one => one.next)
+        // Quilt's rule for one: the one on that side, or else the one before, or the one after.
+        const given = side ? [both.find(one => one.side !== side && across(one.side) === across(side)) ?? both[0]] : both
         return Object.assign(place, {
-            near: LayoutTree.panelIds(split.children[next ? at + 1 : at - 1]),
-            side: next ? before : after, to: next ? after : before, extent: row ? rect.width : rect.height })
+            beside: given.map(one => ({ near: LayoutTree.panelIds(one.next), side: one.side })),
+            to: !side ? "" : given[0].side === before ? after : before, extent: row ? rect.width : rect.height })
+    }
+    // A layout without a panel. The ones on both sides get half of its space each, or the
+    // only one all of it, and no other changes.
+    function without(tree, id) {
+        const stack = LayoutTree.findStackOf(tree, id), split = stack ? LayoutTree.findParent(tree, stack) : null
+        if (!split) return LayoutTree.removePanel(tree, id)
+        measure(tree, split)
+        const at = split.children.indexOf(stack)
+        const beside = [split.children[at - 1], split.children[at + 1]].filter(one => one)
+        beside.forEach(one => one.size += stack.size / beside.length)
+        split.children.splice(at, 1)
+        return LayoutTree.normalize(tree)
+    }
+    // Gives each part of a row or column the size it has on screen, in pixels. The size it
+    // has in the layout is less if that is under its minimum. normalize() makes shares of
+    // them again.
+    function measure(tree, split) {
+        const rects = LayoutTree.computeLayout(tree, width, height, limits()).rects
+        const size = split.type === "row" ? "width" : "height"
+        if (split.children.every(one => rects[one.id][size] > 0))
+            split.children.forEach(one => one.size = rects[one.id][size])
     }
     // The panels' names, for one line of text.
     function titlesOf(ids) {
@@ -336,7 +399,7 @@ Q.DockArea {
     function isLatest(was) { return undoStack.length > 0 && undoStack[undoStack.length - 1] === was.state }
     // The layout with closed panels in it again, or null when there is no room for them all.
     // It is the one from before if nothing has moved since. If something has, that stays,
-    // and each panel goes beside the ones that got its space, or where a new one would.
+    // and each panel goes back to the ones that got its space, or where a new one would.
     function returning(was) {
         if (was.panels.some(holds) || Object.keys(shows).length + was.panels.length > Panels.limit) return null
         const tree = isLatest(was) ? LayoutTree.parse(was.state.layout.main)
@@ -344,14 +407,42 @@ Q.DockArea {
         return tree && roomy(tree) ? tree : null
     }
     function putBack(tree, place) {
-        const here = LayoutTree.panelIds(tree), near = place.near.filter(one => here.includes(one))
-        if (!near.length)
+        const here = LayoutTree.panelIds(tree)
+        const beside = place.beside.map(one => ({ next: groupOf(tree, one.near.filter(id => here.includes(id))),
+                                                  side: one.side })).filter(one => one.next)
+        if (!beside.length)
             return ["right", "bottom"].map(side => outside(copyOf(tree), place.panel, side)).find(roomy) ?? null
-        // All of them, if they are still a group. Otherwise the first.
-        let next = LayoutTree.findStackOf(tree, near[0])
+        const [a, b] = beside
+        return b && touching(tree, a, b) ? between(tree, place.panel, a.next, b.next, place.extent)
+                                         : insert(tree, place.panel, a.next, a.side, place.extent)
+    }
+    // All of some panels, if they are still a group. Otherwise the first, or null for none.
+    function groupOf(tree, ids) {
+        if (!ids.length) return null
+        let next = LayoutTree.findStackOf(tree, ids[0])
         for (let node = next; node; node = LayoutTree.findParent(tree, node))
-            if (String(LayoutTree.panelIds(node).sort()) === String(near.slice().sort())) next = node
-        return insert(tree, place.panel, next, place.side, place.extent)
+            if (String(LayoutTree.panelIds(node).sort()) === String(ids.slice().sort())) next = node
+        return next
+    }
+    // Whether two that had a panel between them are next to each other now, the same way round.
+    function touching(tree, a, b) {
+        const split = LayoutTree.findParent(tree, a.next)
+        return split?.type === (across(a.side) ? "row" : "column")
+            && split.children[split.children.indexOf(a.next) + 1] === b.next
+    }
+    // A panel between two others, `extent` long. Each gives half, or what it can spare if
+    // that is less, and the other makes up for it.
+    function between(tree, id, a, b, extent) {
+        const split = LayoutTree.findParent(tree, a), size = split.type === "row" ? "width" : "height"
+        measure(tree, split)
+        const spare = one => Math.max(0, one.size - LayoutTree.minimumSize(one, limits())[size])
+        const fromA = Math.min(spare(a), Math.max(extent / 2, extent - spare(b)))
+        const fromB = Math.min(spare(b), extent - fromA)
+        a.size -= fromA
+        b.size -= fromB
+        split.children.splice(split.children.indexOf(b), 0,
+                              LayoutTree.makeStack([id], id, Math.max(Panels.minimum, fromA + fromB)))
+        return LayoutTree.normalize(tree)
     }
     // A panel beside another or a group, `extent` long, or as near to that as leaves the
     // others their minimum.

@@ -248,7 +248,7 @@ C.ApplicationWindow {
     Binding {
         target: LiveResize
         property: "active"
-        value: nav.moving || shell.resizing || shell.settling
+        value: nav.moving || shell.resizing || shell.settling || !!shell.leaving
     }
 
     // ---------------------------------------------------------------- player

@@ -49,8 +49,17 @@ Item {
     // item that is kept and not the distance. What was held when the page was
     // left waits until it is gone back to, which may be beside another view.
     property bool inUse: true
+    // The width is on its way to another. The row is held until it gets there, and not
+    // only through its first step.
+    property bool moving: false
     property var _held: null
     onInUseChanged: hold()
+    onMovingChanged: if (!moving) Qt.callLater(release)
+    Connections {
+        target: root.moving ? layout.item : null
+        function onColumnsChanged() { root.release() }
+        function onCellHeightChanged() { root.release() }
+    }
     function hold() {
         var view = layout.item
         if (view && !_held)
@@ -61,14 +70,15 @@ Item {
     function release() {
         var held = _held
         if (!held || !inUse) return
-        _held = null
         var view = layout.item
+        if (!moving || held.view !== view) _held = null
         if (held.view !== view) return
         view.forceLayout()
         var rows = view.columns === held.columns ? held.rows
             : Math.floor(Math.floor(held.rows) * held.columns / view.columns)
         view.contentY = view.originY + Math.max(0, Math.min(rows * view.cellHeight, view.contentHeight - view.height))
         if (view.shifted) view.shifted(view.contentY - held.y)
+        held.y = view.contentY
     }
 
     onListModeChanged: if (_ready) changeLayout()

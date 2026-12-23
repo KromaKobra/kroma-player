@@ -56,6 +56,47 @@ def test_back_reopens_a_closed_panel(live, name, page):  # noqa: F811
     live.sound()
 
 
+@pytest.mark.parametrize("page, takers", [
+    ("songs", {"queue": 1}), ("queue", {"songs": .5, "lyrics": .5}),
+    ("lyrics", {"queue": .5, "artwork": .5}), ("artwork", {"lyrics": 1})])
+def test_the_panels_beside_it_share_its_space(live, page, takers):  # noqa: F811
+    """Half each, or all of it for the only one. The others stay as they are."""
+    live.lay("songs", "queue", "lyrics", "artwork")
+    pull_line(live, "songs", 40)
+    before = {one: live.rect(one)[2] for one in ("songs", "queue", "lyrics", "artwork")}
+    live.click("close-" + page)
+    after = {one: live.rect(one)[2] for one in before if one != page}
+    assert after == {one: pytest.approx(before[one] + takers.get(one, 0) * before[page], abs=1) for one in after}
+    live.sound()
+
+
+def test_panels_above_and_below_share_it_too(live):  # noqa: F811
+    live.lay("songs")
+    live.drag("nav_Queue", live.side("songs", "bottom"))
+    live.drag("nav_Lyrics", live.side("queue", "bottom"))
+    assert live.tree == ["songs", "queue", "lyrics"]
+    before = {one: live.rect(one)[3] for one in live.tree}
+    live.click("close-queue")
+    for one in ("songs", "lyrics"):
+        assert live.rect(one)[3] == pytest.approx(before[one] + before["queue"] / 2, abs=1)
+    live.sound()
+
+
+def test_a_panel_at_its_smallest_gets_its_share(live):  # noqa: F811
+    """It is wider than its part of the layout says, and none of the others may give for that."""
+    live.lay("songs", "queue", "lyrics", "artwork")
+    for page in ("songs", "queue", "lyrics"):
+        pull_line(live, page, -80)
+    live.window.resize(1160, 900)
+    settle()
+    before = {one: live.rect(one)[2] for one in ("songs", "queue", "lyrics", "artwork")}
+    assert before["songs"] == 220 and before["artwork"] > 220
+    live.click("close-queue")
+    half = before["queue"] / 2
+    assert [live.rect(one)[2] for one in ("songs", "lyrics", "artwork")] == [
+        pytest.approx(size, abs=1) for size in (before["songs"] + half, before["lyrics"] + half, before["artwork"])]
+
+
 def test_the_menu_closes_a_panel_the_same_way(live):  # noqa: F811
     live.lay("songs", "queue")
     assert live.choose("queue", "Close panel")
@@ -169,25 +210,53 @@ def test_the_arrows_and_the_list_say_what_happens_to_a_panel(live):  # noqa: F81
 
 
 def test_later_changes_stay_when_a_panel_comes_back(live):  # noqa: F811
+    """It takes its space back from both of the ones that got it."""
     live.lay("songs", "queue", "lyrics")
     size = live.rect("queue")[2]
     live.click("close-queue")
-    # Its space went to the panel before it.
     pull_line(live, "songs", -60)
-    live.dock.add({"view": 18})
     settle()
-    assert live.tree == ["songs", "lyrics", "details"]
-    lyrics, details = live.rect("lyrics"), live.rect("details")
+    songs, lyrics = live.rect("songs"), live.rect("lyrics")
     undos = live.undos
     live.back()
-    assert live.tree == ["songs", "queue", "lyrics", "details"]
-    assert live.rect("lyrics") == pytest.approx(lyrics, abs=2) and live.rect("details") == pytest.approx(details, abs=2)
-    assert live.rect("queue")[2] == pytest.approx(min(size, lyrics[0] - 220), abs=3)
+    assert live.tree == ["songs", "queue", "lyrics"]
+    assert live.rect("queue")[2] == pytest.approx(size, abs=2)
+    assert live.rect("songs")[2] == pytest.approx(songs[2] - size / 2, abs=2)
+    assert live.rect("lyrics")[2] == pytest.approx(lyrics[2] - size / 2, abs=2)
     assert live.undos == undos + 1
     live.sound()
     live.dock.undo()
     settle()
-    assert live.tree == ["songs", "lyrics", "details"]
+    assert live.tree == ["songs", "lyrics"] and live.rect("songs") == songs
+
+
+def test_one_that_has_too_little_left_gives_less(live):  # noqa: F811
+    """The other makes up for it, and a panel further away is left alone."""
+    live.lay("songs", "queue", "lyrics", "details")
+    size = live.rect("queue")[2]
+    live.click("close-queue")
+    pull_line(live, "songs", -200)
+    songs, lyrics, details = (live.rect(one) for one in ("songs", "lyrics", "details"))
+    given = songs[2] - 220
+    assert given < size / 2
+    live.back()
+    assert live.tree == ["songs", "queue", "lyrics", "details"] and live.rect("details") == details
+    assert live.rect("songs")[2] == pytest.approx(220, abs=1)
+    assert live.rect("queue")[2] == pytest.approx(size, abs=2)
+    assert live.rect("lyrics")[2] == pytest.approx(lyrics[2] - (size - given), abs=2)
+    live.sound()
+
+
+def test_it_goes_beside_the_first_when_they_have_been_parted(live):  # noqa: F811
+    live.lay("songs", "queue", "lyrics")
+    live.click("close-queue")
+    live.drag("nav_Artwork", live.side("lyrics", "left"))
+    assert live.tree == ["songs", "artwork", "lyrics"]
+    artwork, lyrics = live.rect("artwork"), live.rect("lyrics")
+    live.back()
+    assert live.tree == ["songs", "queue", "artwork", "lyrics"]
+    assert live.rect("artwork") == artwork and live.rect("lyrics") == lyrics
+    live.sound()
 
 
 def test_a_panel_beside_a_column_comes_back_beside_it(live):  # noqa: F811
@@ -202,15 +271,16 @@ def test_a_panel_beside_a_column_comes_back_beside_it(live):  # noqa: F811
     live.sound()
 
 
-def test_a_panel_whose_neighbor_has_gone_comes_back_at_the_edge(live):  # noqa: F811
+def test_a_panel_whose_neighbors_have_gone_comes_back_at_the_edge(live):  # noqa: F811
     live.lay("songs", "queue", "lyrics", "details")
     live.click("close-queue")
-    # Songs got its space, and goes without that being a step.
-    live.dock.removePlace(live.dock.panelOf("songs"), "")
+    # The two that got its space go, without that being a step.
+    for page in ("songs", "lyrics"):
+        live.dock.removePlace(live.dock.panelOf(page), "")
     settle()
-    assert live.tree == ["lyrics", "details"]
+    assert live.tree == "details"
     live.back()
-    assert live.tree == ["lyrics", "details", "queue"]
+    assert live.tree == ["details", "queue"]
     live.sound()
 
 

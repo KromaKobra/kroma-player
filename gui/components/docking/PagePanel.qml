@@ -19,7 +19,8 @@ Q.DockPanel {
     readonly property S.ThemeInstance theme: S.ThemeScope.instance
 
     required property var shell            // the DockShell that made it
-    readonly property string page: shell.shows[panelId] ?? ""
+    // One that has closed still has it for a moment. See ClosingPanel.
+    readonly property string page: shell.shows[panelId] ?? (shell.leaving?.place === panelId ? shell.leaving.page : "")
     readonly property NavigationHistory history: NavigationHistory { }
     readonly property alias body: body
     readonly property alias chrome: chrome
