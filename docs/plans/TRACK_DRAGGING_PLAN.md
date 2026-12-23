@@ -59,7 +59,7 @@ Dragging on a track list scrolls it, which the wheel does already. Several track
 
 | Place | They go | |
 | --- | --- | --- |
-| The queue | To the line | Copies. Never above the playing track |
+| The queue | To the line, which has since come to stay [in *Up next*](QUEUE_DROP_PLAN.md) | Copies. Never above the playing track |
 | An open playlist | To the line | Copies |
 | The list they came from, if it is the queue or a playlist | To the line | Moves |
 | A playlist pinned in the sidebar, or its card on the Playlists page | To the end | Copies |

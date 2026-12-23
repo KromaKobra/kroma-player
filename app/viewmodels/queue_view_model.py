@@ -153,6 +153,11 @@ class QueueViewModel(TrackListModel):
             return [0, 0, 0]        # it becomes a queue built by hand
         return self._rows_of(self._mgr.parts_after_insert(int(count), int(to)))
 
+    @Slot(int, result=int)
+    def insertRowFor(self, to: int) -> int:  # noqa: N802
+        """The row ``insertEntriesAt`` puts entries at when it is given *to*."""
+        return self._mgr.insert_row_for(int(to))
+
     def _rows_of(self, sizes: tuple[int, int, int]) -> list[int]:
         up_next, rest, similar = sizes
         first = (1, 1 + up_next, 1 + up_next + rest)
@@ -285,7 +290,7 @@ class QueueViewModel(TrackListModel):
     def insertEntriesAt(self, entries: list, to: int) -> int:  # noqa: N802
         """Insert entries as one block at row *to*. Returns how many were added.
 
-        See ``QueueManager.insert_at`` for the part of the queue they join. The
+        Below up next they join the end of it: see ``QueueManager.insert_row_for``. The
         same slot and the same name as ``PlaylistTracksViewModel``'s, because a
         drop calls it on whichever list it is over. A track that has left the
         library since it was picked up is not added.

@@ -830,7 +830,8 @@ nothing left, it is `"stop"`.
 |---|---|
 | `appendEntries(entries)` | Add after the other *up next* rows. In a queue built by hand, add to the end. |
 | `insertNextEntries(entries)` | Insert at position 1, in order — plays after the current track. |
-| `insertEntriesAt(entries, to)` | Insert as one block at row `to`. Returns how many were added. A track that has left the library is not. |
+| `insertEntriesAt(entries, to)` | Insert as one block at row `insertRowFor(to)`. Returns how many were added. A track that has left the library is not. |
+| `insertRowFor(to)` | The row that entries put down at `to` go to: `to` itself, or the end of *up next* if that is higher up. Changes nothing. |
 | `removeSelected()` | |
 | `removeAtRows(rows)` | Remove a named set of rows, whatever is selected. |
 | `clearAll()` | Empty the queue. One model reset, not a removal per row. |
@@ -865,8 +866,10 @@ parts, a block keeps the part its first row came from. Ask `partRowsAfterMove` w
 the same arguments to show where a drag would end up, rather than working the rule
 out again in a view.
 
-Rows added with `insertEntriesAt` take on the part they land in as well. On the line
-between two parts they join the one above, as `appendEntries` does.
+Rows added with `insertEntriesAt` always join *up next*. Asked for a row further down,
+they go to the end of it, as with `appendEntries`. Among the songs of an album they would
+be shuffled and repeated with it, and gone when another album plays. A queue built by hand
+is one list, so there they go to any row. Ask `insertRowFor` to show where that will be.
 
 `clearUpNext` can move rows as well as remove them. A song of the album can be in
 up next because it was skipped or wanted sooner. That one goes back to its place

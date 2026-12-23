@@ -110,6 +110,18 @@ class Drops:
         found, = [i for i in below(rows) if i.objectName() == "dropLine"]
         return found.mapToItem(rows, QPointF(0, found.height() / 2)).y() if found.isVisible() else None
 
+    def tint(self):
+        """From where to where the part of the queue is tinted that they go to, or None."""
+        rows = self.list("queue")
+        found, = [i for i in below(rows) if i.objectName() == "dropSection"]
+        top = found.mapToItem(rows, QPointF(0, 0)).y()
+        return (top, top + found.height()) if found.isVisible() else None
+
+    def hint(self):
+        """What the label at the top of the queue says, or None."""
+        found, = [i for i in below(self.table("queue")) if i.objectName() == "dropHint"]
+        return found.property("text") if found.isVisible() else None
+
     def outline(self, mode):
         found, = [i for i in below(self.table(mode)) if i.objectName() == "dropOutline"]
         return found.isVisible()
@@ -168,23 +180,133 @@ LINES = {1: ROW + GAP, 2: 2 * ROW + GAP, 3: 3 * ROW + GAP,
 
 
 def test_the_line_is_where_they_land(drops):
-    """Under Up next, but above Next from: what is on that line is the last of Up next."""
-    for to in LINES:
+    """In Up next, wherever they are held. Over what is below it, that is the end of it."""
+    for held in LINES:
+        to = min(held, 3)
         drops.play()
         drops.pick_up("library", 6, 7)
         # From both sides: the lower half of the row before, and the upper half of the next.
-        before = drops.top("queue", to - 1) + ROW - 5
-        after = drops.top("queue", to) + 5 if to < 6 else before + 80
+        before = drops.top("queue", held - 1) + ROW - 5
+        after = drops.top("queue", held) + 5 if held < 6 else before + 80
         for y in (before, after):
             drops.over("queue", y)
             assert drops.table("queue").property("dropRow") == to
-            assert drops.line("queue") == pytest.approx(LINES[to], abs=1), to
-            assert drops.taken
+            assert drops.line("queue") == pytest.approx(LINES[to], abs=1), held
+            assert drops.taken and drops.hint() is None
         old = drops.uids()
         drops.let_go()
         assert drops.line("queue") is None
         assert drops.uids()[:to] + drops.uids()[to + 2:] == old
-        assert drops.top("queue", to) == pytest.approx(LINES[to], abs=1), to
+        assert drops.queue.partRows == [1, 5, 0], "they are all up next"
+        assert drops.top("queue", to) == pytest.approx(LINES[to], abs=1), held
+
+
+def test_up_next_is_tinted_while_they_are_held_below_it(drops):
+    """From its heading to the line, because the line is not where the hand is."""
+    drops.pick_up("library", 6)
+    for to in (1, 2, 3):
+        drops.over("queue", LINES[to] + 5 if to < 3 else LINES[3] - 5)
+        assert drops.tint() is None, to
+    for to in (4, 5, 6):
+        drops.over("queue", LINES[to] + 5)
+        assert drops.tint() == pytest.approx((ROW, LINES[3]), abs=1), to
+    drops.let_go()
+    assert drops.tint() is None
+
+
+def test_similar_songs_are_below_it_too(drops):
+    drops.play(up_next=1, rest=1)
+    drops.player.setProperty("autoplay", True)
+    drops.queue.add_similar(drops.mgr.similar_wanted(), [5, 6, 7], True)
+    drops.rest()
+    assert drops.queue.partRows == [1, 2, 3]
+    drops.pick_up("library", 6)
+    drops.over("queue", drops.top("queue", 4) + 5)
+    assert drops.table("queue").property("dropRow") == 2 and drops.tint()
+    drops.let_go()
+    assert drops.queue.partRows == [1, 3, 4]
+
+
+@pytest.fixture
+def long(drops):
+    """Two up next and forty of a playlist after them, more than the view has room for."""
+    drops.empty()
+    drops.player.playCollection([{"id": 1 + i % 8, "sourceType": "playlist", "sourceId": 1}
+                                 for i in range(41)], 0, False)
+    drops.queue.appendEntries([{"id": 1}, {"id": 2}])
+    drops.rest()
+    assert drops.queue.partRows == [1, 3, 0] and len(drops.ids()) == 43
+    return drops
+
+
+def test_a_label_when_up_next_is_out_of_view(long):
+    rows = long.list("queue")
+    _run(rows, "contentY = 900")
+    long.rest()
+    long.pick_up("library", 6)
+    long.over("queue", rows.height() / 2)
+    assert long.hint() == "Add to Up next" and long.taken
+    assert long.line("queue") is None and long.tint() is None, "it would be somewhere else"
+    _run(rows, "contentY = originY")
+    settle()
+    assert long.hint() is None and long.line("queue") == pytest.approx(LINES[3], abs=1)
+    _run(rows, "contentY = 900")
+    settle()
+    assert long.hint() == "Add to Up next"
+    old = long.uids()
+    long.let_go()
+    assert long.hint() is None
+    assert long.uids()[:3] + long.uids()[4:] == old and long.queue.partRows == [1, 4, 0]
+
+
+def test_it_does_not_scroll_away_from_up_next(long):
+    """There is nothing further down for them. Back up there is."""
+    rows = long.list("queue")
+    long.pick_up("library", 6)
+    long.over("queue", rows.height() - 8)
+    wait(300)
+    assert rows.property("contentY") == rows.property("originY")
+    _run(rows, "contentY = 900")
+    long.over("queue", rows.height() / 2)
+    long.over("queue", 8)
+    wait(300)
+    assert rows.property("contentY") < 900
+    long.hand.escape()
+    long.hand.release()
+
+
+def test_the_queue_moves_on_while_held_below_up_next(drops):
+    drops.pick_up("library", 6)
+    drops.over("queue", LINES[5] + 5)
+    assert drops.table("queue").property("dropRow") == 3
+    drops.player.next()
+    drops.rest()
+    old = drops.uids()
+    assert drops.table("queue").property("dropRow") == 2
+    assert drops.line("queue") == pytest.approx(LINES[2], abs=1)
+    assert drops.tint() == pytest.approx((ROW, LINES[2]), abs=1)
+    drops.player.next()                 # and now there is nothing in it
+    drops.rest()
+    assert drops.table("queue").property("dropRow") == 1
+    assert drops.line("queue") == pytest.approx(ROW, abs=1) and drops.tint() is None
+    drops.let_go()
+    assert drops.uids()[:1] + drops.uids()[2:] == old[1:] and drops.queue.partRows == [1, 2, 0]
+
+
+def test_a_queue_built_by_hand_takes_them_anywhere(drops):
+    drops.empty()
+    drops.queue.appendEntries([{"id": i} for i in (1, 2, 3, 4, 5)])
+    drops.rest()
+    assert drops.queue.partRows == [0, 0, 0]
+    drops.pick_up("library", 6)
+    for to in (2, 4):
+        drops.over("queue", to * ROW + 5)
+        assert drops.table("queue").property("dropRow") == to
+        assert drops.line("queue") == pytest.approx(to * ROW, abs=1)
+        assert drops.tint() is None and drops.hint() is None
+    old = drops.uids()
+    drops.let_go()
+    assert drops.uids()[:4] + drops.uids()[5:] == old
 
 
 def test_over_a_heading_it_is_the_line_beside_it(drops):
@@ -198,13 +320,15 @@ def test_over_a_heading_it_is_the_line_beside_it(drops):
 
 def test_without_up_next(drops):
     """They get a heading of their own, above the one that was there."""
-    drops.play(up_next=0)
-    drops.pick_up("library", 6, 7)
-    drops.over("queue", ROW + 5)
-    assert drops.line("queue") == pytest.approx(ROW, abs=1)
-    drops.let_go()
-    assert drops.queue.partRows == [1, 3, 0]
-    assert drops.top("queue", 1) == pytest.approx(ROW + GAP, abs=1)
+    for y in (ROW + 5, 3 * ROW + GAP + 5):
+        drops.play(up_next=0)
+        drops.pick_up("library", 6, 7)
+        drops.over("queue", y)
+        assert drops.line("queue") == pytest.approx(ROW, abs=1)
+        assert drops.tint() is None, "there is nothing to tint"
+        drops.let_go()
+        assert drops.queue.partRows == [1, 3, 0]
+        assert drops.top("queue", 1) == pytest.approx(ROW + GAP, abs=1)
 
 
 def test_not_above_the_playing_track(drops):
@@ -216,12 +340,21 @@ def test_not_above_the_playing_track(drops):
     assert drops.ids()[0] == first and len(drops.ids()) == 7
 
 
-def test_below_the_last_row_is_the_end(drops):
-    drops.pick_up("library", 6)
-    drops.over("queue", drops.table("queue").height() - 60)
-    assert drops.table("queue").property("dropRow") == 6
-    drops.let_go()
-    assert len(drops.ids()) == 7 and drops.ids()[6] == drops.table("library").property("listVM").trackIdAt(6)
+def test_below_the_last_row_is_the_end(evening):
+    """Of a playlist, that is. In the queue it is the end of Up next."""
+    evening.queue.appendEntries([{"id": 7}])
+    evening.rest()
+    evening.pick_up("queue", 3)
+    evening.over("playlist", evening.table("playlist").height() - 60)
+    assert evening.table("playlist").property("dropRow") == 5
+    evening.let_go()
+    assert in_playlist(evening) == [1, 2, 3, 4, 5, 7]
+
+    evening.pick_up("playlist", 0)
+    evening.over("queue", evening.table("queue").height() - 60)
+    assert evening.table("queue").property("dropRow") == 4
+    evening.let_go()
+    assert evening.queue.partRows == [1, 5, 0] and evening.ids()[4] == 1
 
 
 def test_an_empty_queue(drops):
@@ -268,6 +401,16 @@ def test_within_the_queue_it_moves(drops):
         assert drops.line("queue") == pytest.approx(line, abs=1), rows
         drops.let_go()
         assert drops.uids() == [old[row] for row in after]
+
+
+def test_within_the_queue_nothing_snaps(drops):
+    """Whoever moves a song into the album means it."""
+    drops.pick_up("queue", 1)
+    drops.over("queue", LINES[5] + 5)
+    assert drops.line("queue") == pytest.approx(LINES[5], abs=1)
+    assert drops.tint() is None and drops.hint() is None
+    drops.let_go()
+    assert drops.queue.partRows == [1, 2, 0]
 
 
 def test_many_tracks_are_moved_in_one_go(drops):

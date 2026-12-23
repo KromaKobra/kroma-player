@@ -660,6 +660,11 @@ Item {
     // { row, rows, to } for ones that move and { row, count, to } for others, with `rows`,
     // `count` and `to` as the model's partRowsAfterMove() and partRowsAfterInsert() have them.
     property var landsUnderGap: null
+    // For a list that does not take tracks from elsewhere at every row: a function from the row
+    // they are held at to the one they go to, which is that one or one further up. The part
+    // they go to is tinted then. Once the place is out of view, a label says insertHint.
+    property var insertRowFor: null
+    property string insertHint: ""
     // Some of them were in the list already. A track counts once.
     signal tracksSkipped(int added, int asked)
 
@@ -682,9 +687,9 @@ Item {
         return rows
     }
 
-    // The row they would be put down before, which is the count for the end. -1 while they
-    // are not above this list.
-    readonly property int dropRow: {
+    // The row they are held at, which is the count for the end. -1 while they are not above
+    // this list.
+    readonly property int _heldRow: {
         _revision
         if (!dropPlace.over) return -1
         // The first row whose middle is further down.
@@ -696,6 +701,14 @@ Item {
         }
         return Math.max(_minDropRow, Math.min(row, list.count))
     }
+    // The row they would be put down before.
+    readonly property int dropRow: {
+        _revision
+        return _heldRow < 0 || _ownRows || !insertRowFor ? _heldRow : insertRowFor(_heldRow)
+    }
+    readonly property bool _diverted: dropRow < _heldRow
+    // Whether that is so far up that it cannot be seen.
+    readonly property bool _dropAbove: _diverted && _dropY < list.contentY
     // moveRows() counts without the rows that move.
     readonly property int _moveTo: dropRow - (_ownRows ?? []).filter(row => row < dropRow).length
     // Where in the view the line is.
@@ -917,6 +930,9 @@ Item {
             // The gestures hear nothing of a hand that the desktop has.
             if (step === 0) gestures.startEdge = 0
             if (step === 0 || gestures.mode !== "" && step * gestures.startEdge > 0)
+                return
+            // Where they go is not further down.
+            if (dropPlace.over && root._diverted && step > 0)
                 return
             var span = Math.max(0, list.contentHeight - list.height)
             list.contentY = Math.max(list.originY,
@@ -3095,18 +3111,55 @@ Item {
         outlined: list.count === 0
         onDropped: carried => root._putDown(carried)
     }
+    // The part they would go to, heading included, while they are held somewhere else.
+    Rectangle {
+        // The first row of it. A list that has just the one part, or none there yet, has no tint.
+        readonly property int row: root._gaps.filter(gap => gap < root.dropRow).pop() ?? -1
+        objectName: "dropSection"
+        parent: list.contentItem
+        z: 4
+        visible: root._diverted && !root._dropAbove && row >= 0
+        x: root.sideMargin - 8
+        y: root.startOf(list) + row * root.rowHeight + root._gapsAbove(root._gaps, row - 1)
+        width: list.width - 2 * x
+        height: root._dropY - y
+        radius: root.theme.metrics.radius
+        color: root.theme.alpha(root.theme.palette.accent, 0.1)
+    }
     // Where they would go. All of it in view, also above the first row.
     Rectangle {
         objectName: "dropLine"
         parent: list.contentItem
         z: 4
-        visible: root.dropRow >= 0 && list.count > 0
+        visible: root.dropRow >= 0 && list.count > 0 && !root._dropAbove
         x: root.sideMargin - 8
         y: Math.max(list.contentY, Math.min(root._dropY - 1, list.contentY + list.height - height))
         width: list.width - 2 * x
         height: 2
         radius: 1
         color: root.theme.palette.accent
+    }
+
+    // Says it instead, when that is further up than the view goes.
+    Rectangle {
+        readonly property alias text: hintLabel.text
+        objectName: "dropHint"
+        visible: root._dropAbove && text !== ""
+        z: 4
+        anchors.horizontalCenter: parent.horizontalCenter
+        y: list.y + root.theme.metrics.spacingSmall
+        width: hintLabel.implicitWidth + 2 * root.theme.metrics.spacing
+        height: hintLabel.implicitHeight + root.theme.metrics.spacingSmall
+        radius: height / 2
+        color: root.theme.palette.accent
+        C.Label {
+            id: hintLabel
+            anchors.centerIn: parent
+            text: root.insertHint
+            color: root.theme.palette.accentInk
+            textStyle: "fine"
+            font.weight: Font.DemiBold
+        }
     }
 
     // ---------------------------------------------------------- column header

@@ -108,6 +108,9 @@ Item {
         gapsFor: move => root.headingsFor(move).filter(row => row > 0)
         takesTracks: !root.showingHistory
         landsUnderGap: what => root.landsUnder(what)
+        // Tracks from elsewhere go to Up next, wherever they are let go.
+        insertRowFor: row => queueVM.insertRowFor(row)
+        insertHint: "Add to Up next"
         onGenerateBackingRequested: function (ids) { root.generateBackingRequested(ids) }
         onEditTrackRequested: function (id) { root.editTrackRequested(id) }
         onCopied: toast.show("Copied to clipboard", false)

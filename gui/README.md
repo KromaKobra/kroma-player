@@ -319,6 +319,14 @@ number's. At a heading there are two places for it, above the heading and under 
 they mean different parts of the queue. `QueueView.landsUnder()` finds out which by asking
 `queueVM.partRowsAfterInsert()` or `partRowsAfterMove()` what the parts would be.
 
+**In the queue they always go to *Up next*.** Among the songs of an album they would be
+shuffled with it, and gone when another one plays. So over anything below *Up next* the line
+stays at the end of it, and that part is tinted, because the line is not where the hand is.
+With that out of view, a label at the top says "Add to Up next" and there is no line.
+`QueueManager.insert_row_for()` is the rule, and the queue view only asks it. Two things are
+exempt: a queue built by hand, which has no *Up next*, and tracks that are moved within the
+queue, which can go anywhere in it.
+
 **Artist chips drag too, and share none of that code.** A track's artists are a
 credit order and the track editor lets you arrange it, but the chips sit in a
 `Flow` so a track with six of them wraps — and none of `TrackTable`'s arithmetic

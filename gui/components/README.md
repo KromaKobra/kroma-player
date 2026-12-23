@@ -131,6 +131,11 @@ at a heading go under it. It is given `{row, rows, to}` for tracks that move wit
 and `{row, count, to}` for others. `tracksSkipped(added, asked)` is emitted when some were
 there already.
 
+If tracks from elsewhere cannot go to every row, set `insertRowFor`, a function from the row
+they are held at to the one they go to, which may be further up. The table then keeps the line
+there and tints the part it closes. `insertHint` is what a label says once that is out of view.
+The queue uses both to put them in *Up next*.
+
 To make **anything else** take them, lay a `TrackDrop` over it and add the tracks in
 `onDropped`. `TrackDrag.addTo(playlistId, name, carried)` puts them at the end of a playlist
 and returns the message to show. In a view that scrolls, put a `DropScroll` over the view. A

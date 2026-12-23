@@ -580,13 +580,27 @@ class QueueManager:
             self._up_next.extend(added)
         return first, first + len(added) - 1
 
+    def insert_row_for(self, to: int) -> int:
+        """The row that tracks from outside go to when they are put down at *to*.
+
+        No further down than the end of up next. Among the songs of an album
+        they would be shuffled and repeated with it, and gone when another one
+        plays, and whoever drags a song here wants to hear it. A queue built by
+        hand is one list, so there they go anywhere. Nothing goes above a track
+        that is loaded.
+        """
+        if self._current is None:
+            return 0
+        lowest = len(self) if self._hand_built else 1 + len(self._up_next)
+        return max(1 if self.loaded else 0, min(int(to), lowest))
+
     def insert_at(self, entries: Iterable[dict], to: int) -> Optional[tuple[int, int]]:
         """Insert entries as one block at row *to*, the way a drop does.
 
-        They take on the part they land in, and on the line between two the one
-        above, as "add to queue" does. Nothing lands above a track that is
-        loaded. Returns the rows they are in, or None if there were none.
+        Or as near to it as :meth:`insert_row_for` lets them. Returns the rows
+        they are in, or None if there were none.
         """
+        to = self.insert_row_for(to)
         # Up next first, and from there it is a move like any other.
         used = self.insert_tracks(entries, 1)
         if used is None or used[0] == 0:
@@ -603,7 +617,7 @@ class QueueManager:
         if self._current is None:
             return 0, count - 1, 0
         first = 1 if self.loaded else 0
-        to = max(first, min(int(to), len(self)))
+        to = self.insert_row_for(to)
         home = UP_NEXT if self._up_next or not self._hand_built else REST
         sizes = [len(self._up_next), len(self._rest), len(self._similar)]
         if not self.loaded:

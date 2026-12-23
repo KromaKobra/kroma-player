@@ -4,10 +4,15 @@
     python scripts/test-gui                        # every GUI test
     python scripts/test-gui tests/test_sidebar.py  # these files, whole
     python scripts/test-gui -j 1                   # one at a time
+    python scripts/test-gui --timeout 60           # minutes a file may take
 
 PySide6 can crash while wrapping a QML item in a process that has already run
 many unrelated tests. The same tests pass in a fresh one, so this starts one
 per file instead of running them all with a single ``pytest``.
+
+Qt and Python can also lock each other out, and then a file never ends. One that
+takes far too long is stopped and has failed. A test that takes half of that says
+where each of its threads is, which shows what it was waiting for.
 """
 import argparse
 from concurrent.futures import ThreadPoolExecutor, as_completed
@@ -30,30 +35,41 @@ def gui_files():
     return files
 
 
-def run(file, options):
-    return subprocess.run([*PYTEST, *options, file], cwd=ROOT,
-                          stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
+def run(file, options, minutes):
+    """The exit code, or None if it had to be stopped, and what it printed."""
+    try:
+        done = subprocess.run([*PYTEST, "-o", f"faulthandler_timeout={minutes * 30}", *options, file],
+                              cwd=ROOT, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, timeout=minutes * 60)
+    except subprocess.TimeoutExpired as late:
+        return None, late.stdout or b""
+    return done.returncode, done.stdout
 
 
 parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
 parser.add_argument("files", nargs="*", help="test files to run whole; every GUI test by default")
 # Half the cores: many of these tests time real animations.
 parser.add_argument("-j", "--jobs", type=int, default=max(1, (os.cpu_count() or 2) // 2))
+# The slowest file takes about 6 of them, and a slow machine is no reason to fail.
+parser.add_argument("--timeout", type=float, default=20, metavar="MINUTES",
+                    help="stop a file that takes longer, and count it as failed (default: %(default)g)")
 args = parser.parse_args()
+if args.timeout <= 0:
+    parser.error("--timeout has to be more than 0")
 
 files, options = (args.files, []) if args.files else (gui_files(), ["-m", "gui"])
 failed = []
 with ThreadPoolExecutor(args.jobs) as pool:
-    runs = {pool.submit(run, file, options): file for file in files}
+    runs = {pool.submit(run, file, options, args.timeout): file for file in files}
     for done in as_completed(runs):
-        file, result = runs[done], done.result()
-        lines = result.stdout.decode("utf-8", "replace").splitlines()
-        if result.returncode:
+        file, (code, output) = runs[done], done.result()
+        lines = output.decode("utf-8", "replace").splitlines()
+        if code != 0:
             failed.append(file)
-            sys.stdout.buffer.write(result.stdout)
+            sys.stdout.buffer.write(output)
             sys.stdout.buffer.flush()
-        print(f"{'FAILED' if result.returncode else 'ok':6} {file}: "
-              f"{lines[-1] if lines and not result.returncode else f'exit {result.returncode}'}", flush=True)
+        ending = (f"stopped after {args.timeout:g} min" if code is None
+                  else f"exit {code}" if code else lines[-1] if lines else "exit 0")
+        print(f"{'ok' if code == 0 else 'FAILED':6} {file}: {ending}", flush=True)
 
 if failed:
     sys.exit("\nFailed:\n  " + "\n  ".join(sorted(failed)))
