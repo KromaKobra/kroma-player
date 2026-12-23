@@ -35,7 +35,10 @@ Item {
     Rectangle {
         id: outline
         objectName: "outline-" + bar.key
+        // The same shape as DropGuides has, which often shows just before.
         anchors.fill: parent
+        anchors.margins: theme.metrics.spacingTiny
+        radius: theme.metrics.radius
         z: 100
         color: "transparent"
         border.color: theme.palette.accent

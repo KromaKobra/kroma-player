@@ -1,7 +1,6 @@
 pragma ComponentBehavior: Bound
 
 import QtQuick
-import Quilt.Controls as C
 import App
 import Quilt as Q
 import Quilt.Style as S
@@ -464,6 +463,11 @@ Q.DockArea {
     // A window of its own is for Quilt's drag, which PanelChrome starts.
     property var carried: null          // what is being dragged, or null
     property var drop: null             // what letting go would do: a trial() and its `spot`
+    // Whether there is anywhere to put it. The only panel has nowhere to go.
+    readonly property bool placing: !!carried && (order.length > 1
+        || !order.includes(carried.panel || pages.holding(carried.route)))
+    // The icons for beside everything, by side, where Quilt puts them. See DropGuides.
+    readonly property var fullEdges: LayoutTree.edgeIndicators(width, height, style.dropIndicatorSize, 8)
     signal dragCancelled()
     function carry(what) {
         cancelDrag()
@@ -483,23 +487,17 @@ Q.DockArea {
             drop = null
             return
         }
-        const nearest = (left, right, top, bottom) => {
-            const least = Math.min(left, right, top, bottom)
-            return least === left ? "left" : least === right ? "right" : least === top ? "top" : "bottom"
-        }
-        // The outer rim is beside everything, where that is not the same as beside the
-        // one panel there is.
-        let spot = { kind: "edge", side: nearest(x, width - x, y, height - y) }
-        if (order.length < 2 || Math.min(x, width - x, y, height - y) >= 12) {
-            const id = order.find(id => {
-                const r = geometry.rects[panel(id)._stackId]
-                return x >= r.x && x <= r.x + r.width && y >= r.y && y <= r.y + r.height
-            })
+        const within = r => x >= r.x && x <= r.x + r.width && y >= r.y && y <= r.y + r.height
+        const edge = Object.keys(fullEdges).find(side => within(fullEdges[side]))
+        let spot = { kind: "edge", side: edge }
+        if (!edge) {
+            const id = order.find(id => within(geometry.rects[panel(id)._stackId]))
             if (!id) return                                 // over a divider: as it was
             const r = geometry.rects[panel(id)._stackId]
             const dx = (x - r.x) / r.width, dy = (y - r.y) / r.height
-            spot = Math.min(dx, 1 - dx, dy, 1 - dy) < .25
-                ? { kind: "side", panel: id, side: nearest(dx, 1 - dx, dy, 1 - dy) } : { kind: "middle", panel: id }
+            const near = { left: dx, right: 1 - dx, top: dy, bottom: 1 - dy }
+            const side = Object.keys(near).reduce((a, b) => near[b] < near[a] ? b : a)
+            spot = near[side] < .25 ? { kind: "side", panel: id, side: side } : { kind: "middle", panel: id }
         }
         // A side without room is not the middle instead: that would replace a page.
         const found = trial(carried, spot)
@@ -525,42 +523,11 @@ Q.DockArea {
     onShowsChanged: hint = null
     onOrderChanged: hint = null
 
-    component Marker: Rectangle {
-        property var at: null           // {rect, label}
-        readonly property alias label: words.text
-        parent: dock; z: 100
-        visible: !!at
-        x: at?.rect.x ?? 0; y: at?.rect.y ?? 0
-        width: at?.rect.width ?? 0; height: at?.rect.height ?? 0
-        Rectangle {
-            // There may be anything under the words, so they have a ground of their own.
-            anchors.centerIn: parent
-            width: words.width + 2 * theme.metrics.spacing; height: words.height + theme.metrics.spacing
-            radius: height / 2
-            color: theme.palette.canvas
-            border.color: theme.palette.border
-        }
-        C.Label {
-            id: words
-            anchors.centerIn: parent
-            width: Math.min(implicitWidth, parent.width - 2 * theme.metrics.spacing)
-            elide: Text.ElideRight
-            text: parent.at?.label ?? ""
-            textStyle: "body"
-        }
-    }
-    property Marker dropMarker: Marker {
-        objectName: "dropPreview"
-        at: dock.drop
-        // The accent where something can go, and a faint neutral where it cannot.
-        color: theme.alpha(at?.fits ? theme.palette.accent : theme.palette.text, at?.fits ? .25 : .06)
-        border.color: at?.fits ? theme.palette.accent : theme.palette.border
-    }
-    property Marker hintMarker: Marker {
-        objectName: "openPreview"
-        at: dock.hint
-        color: "transparent"
-        border.color: theme.palette.accent
+    property DropGuides guides: DropGuides {
+        parent: dock
+        anchors.fill: parent
+        z: 100
+        shell: dock
     }
 
     property string lastSaved: ""

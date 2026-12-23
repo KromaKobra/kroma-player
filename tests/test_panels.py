@@ -6,7 +6,7 @@ which panel a page turns up in, and that the others stay as they were.
 import json
 from pathlib import Path
 
-from PySide6.QtCore import QObject, QPointF, Qt
+from PySide6.QtCore import QObject, Qt
 from PySide6.QtQml import QQmlExpression
 from PySide6.QtTest import QTest
 import pytest
@@ -50,15 +50,13 @@ class Panels(Live):
         return self.at(self.panel(page))
 
     def side(self, page, side):
-        """A point near one side of a panel, but not so near the window's that it is an edge."""
+        """A point near one side of a panel, and beside the icon that is for the whole window."""
         x, y = {"left": (.15, .5), "right": (.85, .5), "top": (.5, .12), "bottom": (.5, .88)}[side]
         return self.at(self.panel(page), x, y)
 
     def edge(self, side):
-        near = {"left": (4, .4), "right": (-4, .4), "top": (.4, 4), "bottom": (.4, -4)}[side]
-        size = self.dock.width(), self.dock.height()
-        point = [part * whole if 0 < part < 1 else part % whole for part, whole in zip(near, size)]
-        return self.dock.mapToScene(QPointF(*point)).toPoint()
+        """The icon for a panel along one whole side of the window."""
+        return self.at(self.item("fullEdge-" + side))
 
     @property
     def outline(self):

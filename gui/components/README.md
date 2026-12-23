@@ -13,7 +13,7 @@ input helpers.
 | `charts/` | `BarChart`, `HourGrid` and `RankedBars`, drawn from rectangles. `ChartMarks` is what the first two share: pointing, the keyboard and the tooltip |
 | `chips/` | `EntityChips`, artist/album pickers, `ChipStack`, `ContributorChips` |
 | `controls/` | `ElasticResizeHandle`, `CheckRow`, `InfoRow`, `EmptyGlyph`, menu items (`ActionMenuItem`, `MenuHeading`, `PanelMenuRow`, `PinMenuRow`), `ViewHeader`, `Toast` |
-| `docking/` | The panels: `DockShell` (what each shows, arranging, undo, session), `PagePanel` (one of them), `PanelChrome` and `PagesMenu` (its heading and menus), `BrowsePage` (an extra record), `WorkspaceStore` (named workspaces), `Panels.js` (where a page opens), `Layouts.js` (what a saved layout may hold, and the built-in ones) and `Workspace.js` (names, icons and kinds of page) |
+| `docking/` | The panels: `DockShell` (what each shows, arranging, undo, session), `PagePanel` (one of them), `PanelChrome` and `PagesMenu` (its heading and menus), `DropGuides` (what is drawn during a drag), `BrowsePage` (an extra record), `WorkspaceStore` (named workspaces), `Panels.js` (where a page opens), `Layouts.js` (what a saved layout may hold, and the built-in ones) and `Workspace.js` (names, icons and kinds of page) |
 | `dialogs/` | Shared prompts and playlist, backup, export, consent, update dialogs, `WorkspacesDialog` |
 | `editing/` | `EditRow` (a label beside its field, or above it when narrow) and the rows built on it, external IDs, album split/unify dialogs |
 | `home/` | `HomeGrid` (places and drags the widgets), `HomeWidget` (the card around one), `HomeGallery` (the ones to add), and what is inside them, all built on `HomeContent` |

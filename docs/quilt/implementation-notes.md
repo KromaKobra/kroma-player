@@ -56,6 +56,7 @@ Keeping the recovery shell keeps the whole old router: `FixedRoutes.qml` and `Fi
 * **A page is not a panel.** `DockShell.shows` says which page each panel has. `show()` changes that and nothing else, and `PageCatalog` draws the page in the panel that has it. So browsing cannot move anything.
 * **The rules have no window in them.** `Panels.js` and `Layouts.js` are plain functions that change nothing they are given, and are tested with a JavaScript engine alone.
 * **The preview is the same sum.** `trial()` works out the new layout on a copy of Quilt's tree. The outline and the grayed menu rows read it, and `place()` puts up that same copy.
+* **The guides are Quilt's, drawn again.** Quilt only shows its own during its own drag, which has no swapping and cannot start in the sidebar. `DropGuides.qml` draws them from the theme's `dropIndicator` part, with Quilt's icon places and motion, for `PlaceDrag`. The icons are the only way to a whole side. A strip along the window's edge did the same before, unmarked.
 * **Never empty, also in between.** A new panel has its page before Quilt has the panel. If the page cannot be made, nothing changes. `tests/test_panels_random.py` does hundreds of things in a row and checks this after each.
 * **Numbers are not used twice.** A panel or extra page gets a number nothing had before in that run, so history and undo cannot take one for another that is gone.
 * **Undo is about panels.** One that comes back finds the page it had, or an older one if that is on screen by now. One that stayed keeps its page.

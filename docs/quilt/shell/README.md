@@ -38,12 +38,12 @@ So if you put Lyrics on the right, it opens on the right from then on, also afte
 | --- | --- | --- |
 | Swap two panels | A heading to the middle of the other | Right-click the heading, **Move left**, **right**, **up** or **down** |
 | Move a panel beside another | A heading to a side of the other | |
-| Move it to the edge of the window | A heading to the outer edge | |
-| Add a panel | A sidebar entry to a side of a panel, or the outer edge | Right-click a heading, **Open to the right** or **Open below**. Right-click a sidebar entry, **Open in new panel**. Or **Add panel** in the layout menu |
+| Give it a whole side of the window | A heading to the icon on that side | |
+| Add a panel | A sidebar entry to a side of a panel, or to an icon | Right-click a heading, **Open to the right** or **Open below**. Right-click a sidebar entry, **Open in new panel**. Or **Add panel** in the layout menu |
 | Close a panel | | The × in its heading |
 | Resize | The line between two panels | |
 
-The outline shows what letting go will do. Press Escape, or drop where nothing is marked, to change nothing.
+During a drag there is an icon on each side of the window, for a panel along all of it. The outline shows what letting go will do. Press Escape, or drop where nothing is marked, to change nothing.
 
 ![Dragging Lyrics onto Albums](live/swap.png)
 
@@ -128,6 +128,7 @@ python scripts/smoke-quilt --shell
 | `docking/DockShell.qml` | The panels, what each shows, arranging, undo and the session |
 | `docking/PagePanel.qml` | One panel: its heading, body and history |
 | `docking/PanelChrome.qml`, `docking/PagesMenu.qml` | The heading and its menus, and the list of pages |
+| `docking/DropGuides.qml` | The outline and the icons during a drag |
 | `docking/BrowsePage.qml` | An extra artist, album or playlist with a model of its own |
 | `docking/WorkspaceStore.qml` | The named workspaces preference |
 | `shell/LiveRoutes.qml` | Turning a click, a link or Back into a page in a panel |
