@@ -1,4 +1,8 @@
-"""Album-editor ViewModel — the one album open in the editor, and its repairs.
+"""Album ViewModel — one album, open, and its repairs.
+
+There are two of these: the album page's and the editor's. The page never stages
+anything, so what is typed in the editor cannot show up on a page before it is
+saved. Saving reaches the page through ``album.updated``.
 
 Structurally :mod:`app.viewmodels.artist_edit_view_model`: staged fields that
 are pushed rather than bound, an explicit save that refuses collisions without
@@ -61,6 +65,31 @@ def contributor_rows(service: AlbumService, album_id: int) -> list:
     ]
 
 
+class AlbumJobs(QObject):
+    """The albums that are being worked on, for the models that share it.
+
+    The page of an album and its editor have a model each and can have the same
+    album, and a unify run from one must not meet a split from the other.
+    """
+
+    changed = Signal()
+
+    def __init__(self, parent=None) -> None:
+        super().__init__(parent)
+        self._ids: set[int] = set()
+
+    def __contains__(self, album_id: int) -> bool:
+        return album_id in self._ids
+
+    def add(self, album_id: int) -> None:
+        self._ids.add(album_id)
+        self.changed.emit()
+
+    def discard(self, album_id: int) -> None:
+        self._ids.discard(album_id)
+        self.changed.emit()
+
+
 class AlbumEditViewModel(QObject):
     """The album currently open in the editor, staged and saveable."""
 
@@ -69,8 +98,8 @@ class AlbumEditViewModel(QObject):
     saving_changed = Signal()
     saved = Signal(int)
     error_occurred = Signal(str)
-    # The worker slot started or stopped — a refresh, an identify, a reorder or
-    # a unify run.
+    # Whether something is at work on this album may have changed: a refresh, an
+    # identify, a reorder or a unify run, from here or from who shares `jobs`.
     fetching_changed = Signal()
     overwrite_offered = Signal(str)
     refreshed = Signal(int)
@@ -90,6 +119,7 @@ class AlbumEditViewModel(QObject):
         registry=None,
         cover_service=None,
         parent=None,
+        jobs: AlbumJobs | None = None,
     ) -> None:
         super().__init__(parent)
         self._service = album_service
@@ -120,6 +150,8 @@ class AlbumEditViewModel(QObject):
         # Which album the running worker is for. The page can have moved on to
         # another one by the time it answers.
         self._working_on: int = 0
+        self._jobs = AlbumJobs(self) if jobs is None else jobs
+        self._jobs.changed.connect(self.fetching_changed)
 
         album_service.event_bus.subscribe("album.updated", self._on_album_updated)
         album_service.event_bus.subscribe("album.deleted", self._on_album_deleted)
@@ -140,6 +172,7 @@ class AlbumEditViewModel(QObject):
         self.album_changed.emit()
         self.dirty_changed.emit()
         self.ids_changed.emit()
+        self.fetching_changed.emit()
 
     def _take(self, details: Dict[str, Any]) -> None:
         self._details = details
@@ -150,8 +183,17 @@ class AlbumEditViewModel(QObject):
         self._staged = dict(self._baseline)
 
     def reload(self) -> None:
-        if self._album_id > 0:
-            self.load(self._album_id)
+        """Read the open album again. What is staged here stays staged."""
+        details = self._service.details(self._album_id) if self._album_id > 0 else None
+        if details is None:
+            return
+        edited = {k: v for k, v in self._staged.items() if v != self._baseline.get(k)}
+        self._take(details)
+        self._staged.update(edited)
+        self._ids.rebase(details.get("external_ids") or {})
+        self.album_changed.emit()
+        self.dirty_changed.emit()
+        self.ids_changed.emit()
 
     @Slot()
     def revert(self) -> None:
@@ -173,6 +215,7 @@ class AlbumEditViewModel(QObject):
         self.album_changed.emit()
         self.dirty_changed.emit()
         self.ids_changed.emit()
+        self.fetching_changed.emit()
 
     def _on_album_updated(self, album) -> None:
         """The open album changed somewhere else. Keep what is staged here.
@@ -183,16 +226,7 @@ class AlbumEditViewModel(QObject):
         """
         if self._saving or album is None or int(album.id) != self._album_id:
             return
-        details = self._service.details(self._album_id)
-        if details is None:
-            return
-        edited = {k: v for k, v in self._staged.items() if v != self._baseline.get(k)}
-        self._take(details)
-        self._staged.update(edited)
-        self._ids.rebase(details.get("external_ids") or {})
-        self.album_changed.emit()
-        self.dirty_changed.emit()
-        self.ids_changed.emit()
+        self.reload()
 
     def _on_album_deleted(self, album_id: int) -> None:
         if self._album_id > 0 and int(album_id) == self._album_id:
@@ -260,7 +294,7 @@ class AlbumEditViewModel(QObject):
     # ==================================================================
 
     def _claim_worker(self, what: str) -> bool:
-        if self._worker_thread is not None:
+        if self._worker_thread is not None or self._album_id in self._jobs:
             self.error_occurred.emit(f"Already working on this album — {what} must wait")
             return False
         return True
@@ -279,7 +313,7 @@ class AlbumEditViewModel(QObject):
         self._worker = worker
         self._working_on = self._album_id
         thread.start()
-        self.fetching_changed.emit()
+        self._jobs.add(self._album_id)
 
     def _apply_fetched(self, album_id: int, **changes) -> None:
         """Write a fetch's answer to the album it was asked about.
@@ -290,7 +324,7 @@ class AlbumEditViewModel(QObject):
         if result.error:
             self._report(album_id, result.error)
         elif album_id == self._album_id:
-            self.load(album_id)
+            self.reload()
             self.refreshed.emit(album_id)
 
     def _report(self, album_id: int, message: str) -> None:
@@ -511,8 +545,9 @@ class AlbumEditViewModel(QObject):
         self._worker_thread = None
         self._worker = None
         self._unify_worker = None
-        self._working_on = 0
-        self.fetching_changed.emit()
+        self._unify_done = self._unify_total = 0
+        done, self._working_on = self._working_on, 0
+        self._jobs.discard(done)
 
     # ==================================================================
     # External ids
@@ -588,7 +623,7 @@ class AlbumEditViewModel(QObject):
     @Slot()
     def useFirstTrackArtwork(self) -> None:  # noqa: N802
         """Take the album's cover from the first of its tracks that has one."""
-        if self._album_id <= 0:
+        if self._album_id <= 0 or not self._claim_worker("its artwork"):
             return
         if self._service.seed_cover_from_tracks(self._album_id):
             self.reload()
@@ -596,7 +631,7 @@ class AlbumEditViewModel(QObject):
     @Slot("QVariantList")
     def splitOut(self, track_ids: list) -> None:  # noqa: N802
         """Move the named tracks onto a new album with the same name."""
-        if self._album_id <= 0:
+        if self._album_id <= 0 or not self._claim_worker("splitting it"):
             return
         result = self._service.split(self._album_id, [int(t) for t in track_ids or []])
         if result.error:
@@ -758,6 +793,11 @@ class AlbumEditViewModel(QObject):
     # `Album.is_complete`'s business.
     isComplete = Property(bool, _get_complete, _set_complete, notify=album_changed)
 
+    @Property(str, notify=album_changed)
+    def storedName(self) -> str:  # noqa: N802
+        """The name in the library, whatever has been typed over it."""
+        return str(self._baseline.get("name", ""))
+
     @Property(int, notify=album_changed)
     def albumId(self) -> int:  # noqa: N802
         return self._album_id
@@ -798,7 +838,7 @@ class AlbumEditViewModel(QObject):
 
     @Property(bool, notify=fetching_changed)
     def isBusy(self) -> bool:  # noqa: N802
-        return self._worker_thread is not None
+        return self._worker_thread is not None or self._album_id in self._jobs
 
     @Property(int, notify=unify_progress)
     def unifyDone(self) -> int:  # noqa: N802

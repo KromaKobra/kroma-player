@@ -1,9 +1,9 @@
 """Artist ViewModel — one artist, open.
 
 The artist counterpart of ``editVM``, and it holds the same position: one entity,
-not a selection. It backs both the artist page and the artist editor, because
-there is only ever one artist open and splitting that across two objects would
-mean keeping them agreed.
+not a selection. There are two of these: the artist page's and the editor's. The
+page never stages anything, so what is typed in the editor cannot show up on a page
+before it is saved, and the two agree through ``artist.updated``.
 
 Edits are staged exactly as a track's are. ``load()`` snapshots the artist, the
 writable properties change only the working copy, and ``save()`` sends the
@@ -154,6 +154,9 @@ class ArtistEditViewModel(QObject):
         """
         if self._saving or artist is None or int(artist.id) != self._artist_id:
             return
+        self._reload()
+
+    def _reload(self) -> None:
         details = self._service.details(self._artist_id)
         if details is None:
             return
@@ -322,7 +325,7 @@ class ArtistEditViewModel(QObject):
         if result.error:
             self._report(artist_id, result.error)
         elif artist_id == self._artist_id:
-            self.load(artist_id)
+            self._reload()
             self.refreshed.emit(artist_id)
 
     def _report(self, artist_id: int, message: str) -> None:
@@ -510,6 +513,11 @@ class ArtistEditViewModel(QObject):
     @name.setter
     def name(self, value: str) -> None:
         self._set("name", value)
+
+    @Property(str, notify=artist_changed)
+    def storedName(self) -> str:  # noqa: N802
+        """The name in the library, whatever has been typed over it."""
+        return self._baseline.get("name", "")
 
     @Property(str, notify=artist_changed)
     def imageHash(self) -> str:  # noqa: N802

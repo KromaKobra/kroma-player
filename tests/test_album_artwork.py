@@ -99,7 +99,7 @@ def _load(qt_app, backend):
     )
     root = engine.rootObjects()[0]
 
-    backend.get_service("album_edit_view_model").load(backend.album_id)
+    backend.get_service("album_view_model").load(backend.album_id)
     backend.get_service("album_tracks_view_model").load(backend.album_id)
     # The page has to be the visible one or its table never lays out.
     root.setProperty("viewIndex", ALBUM_VIEW)
@@ -322,7 +322,7 @@ def test_the_release_reorder_says_where_the_order_comes_from(qt_app, backend):
     album = session.get(Album, backend.album_id)
     set_id(album, RELEASE, "MPREb_kidakidakida")
     session.commit()
-    editor = backend.get_service("album_edit_view_model")
+    editor = backend.get_service("album_view_model")
     use_registry(editor, FakeRegistry(metadata=FakeMetadata()))
 
     engine, root, _ = _load(qt_app, backend)

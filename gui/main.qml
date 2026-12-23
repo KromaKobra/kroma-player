@@ -69,8 +69,7 @@ C.ApplicationWindow {
         settingsVM.setSessionValue("window.sidebarCollapsed", nav.collapsed)
     }
 
-    // Window entry points shared by chrome and automation. RouteScope owns
-    // each route and keeps editor state across all navigation paths.
+    // Window entry points shared by chrome and automation. RouteScope has what they do.
     property alias viewIndex: content.viewIndex
     function go(index) { content.go(index) }
     function goLibrary(mode) { content.goLibrary(mode) }
@@ -82,27 +81,6 @@ C.ApplicationWindow {
     function editAlbum(id) { content.editAlbum(id) }
     function openPlaylist(id) { content.openPlaylist(id) }
 
-    ConfirmDialog {
-        id: replaceEditor
-        objectName: "replaceEditorDialog"
-        property var proceed
-        title: "Discard unsaved edits?"
-        body: "Opening another item replaces the edits staged for the current item."
-        confirmText: "Discard edits"
-        danger: true
-        onConfirmed: proceed()
-    }
-    ConfirmDialog {
-        id: discardEdits
-        objectName: "discardEditsDialog"
-        property var proceed
-        title: "Discard unsaved edits?"
-        body: "Your changes haven't been saved. Going back throws them away."
-        confirmText: "Discard"
-        cancelText: "Keep editing"
-        danger: true
-        onConfirmed: proceed()
-    }
     Toast { id: navigationToast; objectName: "navigationToast" }
     Connections {
         target: pinsVM
@@ -116,7 +94,7 @@ C.ApplicationWindow {
     // All of the questions and messages in this file but the one about quitting show in
     // the window they are about. That is the one in use, unless something says another. If
     // it closes under one, that goes on in this window.
-    readonly property list<QtObject> travelling: [replaceEditor, discardEdits, closeGuard, downloadBlocked, consentDialog,
+    readonly property list<QtObject> travelling: [unsavedDialog, artworkDialog, downloadBlocked, consentDialog,
         pluginNotice, upgradeNotice, backupDialog, updateDialog, navigationToast, backupToast]
     function bring(what, windowId) {
         const space = shell.spaceBy(windowId || shell.front) ?? shell.main
@@ -222,7 +200,7 @@ C.ApplicationWindow {
         resizeHost: mainWindow.contentItem
         onExpandedWidthChanged: if (mainWindow.workspace) mainWindow.workspace.changed()
         onCollapsedChanged: if (mainWindow.workspace) mainWindow.workspace.changed()
-        // An artist lights Artists and an editor lights its collection.
+        // An artist lights Artists.
         currentIndex: content.routes.tab
         libraryMode: Session.libraryMode
         reducedMotion: Appearance.reducedMotion
@@ -233,11 +211,8 @@ C.ApplicationWindow {
         onNavigated: function (index) { content.selectTab(index) }
         onLibraryNavigated: function (mode) { content.selectTab(4, mode) }
         pinModel: pinsVM
-        activePinType: mainWindow.viewIndex === 9 || mainWindow.viewIndex === 10 ? "artist"
-            : mainWindow.viewIndex === 11 || mainWindow.viewIndex === 12 ? "album"
-            : mainWindow.viewIndex === 3 ? "playlist" : ""
-        activePinId: activePinType === "artist" ? artistVM.artistId
-            : activePinType === "album" ? albumVM.albumId
+        activePinType: ({ 3: "playlist", 9: "artist", 11: "album" })[mainWindow.viewIndex] ?? ""
+        activePinId: activePinType === "artist" || activePinType === "album" ? content.entityOf(mainWindow.viewIndex)
             : activePinType === "playlist" ? content.playlistId : -1
         onPinActivated: function(kind, id) {
             if (kind === "track") playerVM.playEntries([{id: id}])
@@ -255,14 +230,27 @@ C.ApplicationWindow {
 
     // ------------------------------------------------------------------ views
 
+    UnsavedDialog { id: unsavedDialog; objectName: "unsavedDialog" }
+    // A track's artwork belongs to the album it is primary for, so dragging a
+    // different album to the front of the chips moves the cover with it — in the
+    // library and in the audio file. Worth a question before it happens: the
+    // picture is the one thing about a track nobody edits by accident, and the
+    // file write is the one part of a save that cannot be undone by saving again.
+    //
+    // Cancel writes nothing at all. That is the same all-or-nothing rule save()
+    // already follows for a value that will not parse or an id that belongs
+    // elsewhere, and the staged chips stay exactly as they were dragged.
     ConfirmDialog {
-        id: closeGuard
-        objectName: "closeGuard"
+        id: artworkDialog
+        objectName: "artworkDialog"
         property var proceed
-        title: "Discard unsaved edits?"
-        body: "Closing this view will discard your changes."
-        confirmText: "Discard"
-        danger: true
+        title: "Change this track's artwork?"
+        body: "“" + editVM.primaryAlbumName + "” is now this track's primary "
+              + "album, so its artwork will be replaced with that album's "
+              + "cover — in the library and in the audio file itself."
+        confirmText: "Save"
+        cancelText: "Cancel"
+        takesKeys: true
         onConfirmed: proceed()
     }
     RouteScope {
@@ -277,15 +265,19 @@ C.ApplicationWindow {
         anchors.fill: parent
         anchors.leftMargin: nav.displayedWidth
         workspace: mainWindow.workspace
-        onConfirmDiscard: (action, windowId) => {
-            closeGuard.proceed = action
-            mainWindow.bring(closeGuard, windowId).open()
+        onUnsavedAsked: (question, windowId) => {
+            unsavedDialog.question = question
+            mainWindow.bring(unsavedDialog, windowId).open()
+            shell.bringForward(windowId)
+        }
+        onArtworkAsked: (action, windowId) => {
+            artworkDialog.proceed = action
+            mainWindow.bring(artworkDialog, windowId).open()
             shell.bringForward(windowId)
         }
         onBackupRequested: thenUpdate => mainWindow.openBackup(thenUpdate)
         onNavigationFailed: message => mainWindow.bring(navigationToast).show(message, true)
-        onDiscardRequested: action => { discardEdits.proceed = action; mainWindow.bring(discardEdits).open() }
-        onReplaceRequested: action => { replaceEditor.proceed = action; mainWindow.bring(replaceEditor).open() }
+        onNoted: message => mainWindow.bring(navigationToast).show(message, false)
         onFindRequested: {
             shell.bringForward("main")
             tools.focusSearch()
@@ -501,6 +493,7 @@ C.ApplicationWindow {
         }
     }
     onClosing: function (close) {
+        content.routes.editing.commit()
         if (content.dirty && !quitApproved) {
             close.accepted = false
             quitGuard.open()

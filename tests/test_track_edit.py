@@ -186,6 +186,56 @@ def test_load_stages_a_clean_copy(edit_vm, db):
     assert not edit_vm.canSave
 
 
+def test_a_change_from_elsewhere_keeps_what_was_typed(edit_vm, service, db):
+    """The list beside the editor can change the track that is in it."""
+    track = db.session.query(Track).first()
+    edit_vm.load(track.id)
+    was = edit_vm.title
+    edit_vm.title = "Half typed"
+    edit_vm.setExternalId(VIDEO, NEW_ID)
+
+    service.update_track_metadata(track.id, {"bpm": 174, "copyright_text": "Somebody"})
+    assert (edit_vm.bpm, edit_vm.copyrightText) == ("174", "Somebody")
+    assert edit_vm.title == "Half typed" and _field(edit_vm, VIDEO)["value"] == NEW_ID
+
+    edit_vm.revert()
+    assert edit_vm.title == was and edit_vm.bpm == "174" and not edit_vm.isDirty
+
+
+def test_an_album_it_left_is_gone_from_the_editor(edit_vm, event_bus, db):
+    from app.models.track import Album
+
+    track = db.session.query(Track).first()
+    one, other = Album(name="One"), Album(name="Other")
+    track.albums = [one, other]
+    db.session.commit()
+    edit_vm.load(track.id)
+    told = []
+    edit_vm.track_changed.connect(lambda: told.append(list(edit_vm.albumIds)))
+
+    event_bus.emit("album.updated", other)
+    assert not told, "it is as it was"
+    track.albums = [other]
+    db.session.commit()
+    event_bus.emit("album.updated", one)
+    assert told == [[other.id]] and not edit_vm.isDirty
+
+
+def test_a_warning_is_what_is_said_last(edit_vm, db):
+    """A page shows one message at a time, and the retag always fails here."""
+    edit_vm.load(db.session.query(Track).first().id)
+    said = []
+    edit_vm.saved.connect(lambda _id: said.append("saved"))
+    edit_vm.refreshed.connect(lambda _id: said.append("refreshed"))
+    edit_vm.error_occurred.connect(lambda message: said.append("warning"))
+    edit_vm.title = "Renamed"
+    edit_vm.save()
+    assert said == ["saved", "warning"]
+    said.clear()
+    edit_vm._on_refresh_fetched({"title": "From the source"}, "", None)
+    assert said == ["refreshed", "warning"]
+
+
 def test_typing_makes_it_dirty_and_revert_undoes_it(edit_vm, db):
     edit_vm.load(db.session.query(Track).first().id)
     original = edit_vm.title
@@ -193,6 +243,8 @@ def test_typing_makes_it_dirty_and_revert_undoes_it(edit_vm, db):
     edit_vm.title = "Changed"
     assert edit_vm.isDirty
     assert edit_vm.canSave
+    # What a question about the edits calls the track.
+    assert edit_vm.storedName == original
 
     edit_vm.revert()
     assert edit_vm.title == original

@@ -53,6 +53,9 @@ Item {
     // only through its first step.
     property bool moving: false
     property var _held: null
+    // Where it was before the last change of the width moved it, to be there again once the
+    // width is back. It holds until someone scrolls.
+    property var _before: null
     onInUseChanged: hold()
     onMovingChanged: if (!moving) Qt.callLater(release)
     Connections {
@@ -62,9 +65,11 @@ Item {
     }
     function hold() {
         var view = layout.item
-        if (view && !_held)
-            _held = { view: view, columns: view.columns, y: view.contentY,
-                      rows: (view.contentY - view.originY) / view.cellHeight }
+        if (view && !_held) {
+            var still = _before && _before.view === view && Math.abs(view.contentY - _before.y) < 1
+            _held = { view: view, columns: still ? _before.columns : view.columns, y: view.contentY,
+                      rows: still ? _before.rows : (view.contentY - view.originY) / view.cellHeight }
+        }
         Qt.callLater(release)
     }
     function release() {
@@ -79,6 +84,7 @@ Item {
         view.contentY = view.originY + Math.max(0, Math.min(rows * view.cellHeight, view.contentHeight - view.height))
         if (view.shifted) view.shifted(view.contentY - held.y)
         held.y = view.contentY
+        _before = view.columns === held.columns ? null : held
     }
 
     onListModeChanged: if (_ready) changeLayout()

@@ -53,9 +53,11 @@ import is needed. `CONTEXT_PROPERTIES` in `app/main.py` is the list.
 | `backingVM` | Having a plugin make instrumentals (list model) |
 | `editVM` | Editing one track's metadata |
 | `artistsVM` | Every artist (list model), and artist lookup |
-| `artistVM` | The artist currently open: its identity, and repairing it |
+| `artistVM` | The artist whose page is open: its identity, and repairing it |
+| `artistEditVM` | The artist being edited |
 | `albumsVM` | Every album (list model), and album lookup |
-| `albumVM` | The album currently open: its identity, and repairing its artwork |
+| `albumVM` | The album whose page is open: its identity, and repairing its artwork |
+| `albumEditVM` | The album being edited |
 | `albumTracksVM` | One open album's tracks, in its running order (list model) |
 | `exportVM` | Copying tracks out of the library to a folder on disk |
 | `backupVM` | Replicating the whole vault to a second location, incrementally |
@@ -383,9 +385,9 @@ the record is deleted, `hasArtist`, `hasAlbum` and `hasPlaylist` become false, a
 not bring the old page back. A missing id is the same as a deleted one, so you can
 restore a saved id without checking it first.
 
-**They do not edit.** There is one editor for each kind of record, `artistVM`,
-`albumVM` and `editVM`, and two unsaved versions of one record could overwrite each
-other. Send the user to that editor. Reordering and removing rows in `AlbumTracks`
+**They do not edit.** There is one editor for each kind of record, `editVM`,
+`artistEditVM`, `albumEditVM` and `playlistEditVM`, and two unsaved versions of one
+record could overwrite each other. Send the user to that editor. Reordering and removing rows in `AlbumTracks`
 and `PlaylistTracks` is the exception, because it is written as it happens.
 
 Declare them inside the component that uses them. They stop listening and give up
@@ -1152,7 +1154,7 @@ List model of playlist summaries (`playlistId`, `name`, `description`, `coverHas
 |---|---|
 | `playlistList()` | List of `{id, name, …}` — for building an "add to playlist" menu. |
 | `createPlaylist(name)` | The new playlist's id. |
-| `deletePlaylist(id)` · `renamePlaylist(id, name)` | |
+| `deletePlaylist(id)` | Its name is changed with `playlistEditVM`. |
 | `addTracksToPlaylist(playlistId, trackIds)` | How many were added at the end. Tracks that are in it already are skipped. |
 
 Signals: `counts_changed`, `sort_changed`.
@@ -1163,7 +1165,7 @@ List model. Properties: `playlistId` (writable, the same as `load()`),
 `playlistName`, `trackCount`, `count`. Signal: `playlist_changed`.
 
 These follow the open playlist without a reload: renaming it anywhere — including
-through `playlistsVM.renamePlaylist()` — updates `playlistName`, and deleting it
+with `playlistEditVM.save()` — updates `playlistName`, and deleting it
 resets `playlistId` to `-1` and empties the model. Bind them rather than reading
 them once at `load()`.
 
@@ -1947,10 +1949,15 @@ change only the working copy; `save()` sends the difference. So `isDirty` is
 exact, `revert()` costs nothing, and a save never rewrites — or retags — a field
 nobody touched.
 
+The track can change while it is open: its album's page is beside the editor, and a
+refresh writes to it. The object reads it again then and keeps what is staged, as the
+artist and album editors do. Only `load()` drops that.
+
 | Property | Type |
 |---|---|
 | `hasTrack` | bool — false when the editor is empty |
 | `trackId` | int, or `-1` |
+| `storedName` | string — its title in the library, whatever has been typed over it |
 | `title` · `artists` · `album` · `releaseDate` · `genres` | string, **writable** |
 | `musicalKey` · `bpm` | string, **writable** |
 | `isrc` · `copyrightText` | string, **writable** |
@@ -2199,19 +2206,27 @@ committing it is what stops that, and it is why `editVM.setArtistIds` exists.
 
 ### `artistVM` — the artist that is open
 
-One artist, staged the way `editVM` stages a track: `load()` snapshots it, the
-writable properties change only the working copy, `save()` sends the difference.
-So `isDirty` is exact and `revert()` costs nothing.
+`artistVM` and `artistEditVM` are two objects with the same members. `artistVM` is
+the artist whose page is open. `artistEditVM` is the artist being edited. Load each
+one on its own. Staging a name in `artistEditVM` changes nothing in `artistVM`, and
+a save reaches it as every other change to the library does.
+
+Each holds one artist, staged the way `editVM` stages a track: `load()` snapshots
+it, the writable properties change only the working copy, `save()` sends the
+difference. So `isDirty` is exact and `revert()` costs nothing. A change from elsewhere,
+or the end of a refresh, keeps what is staged. Stage fields only in
+`artistEditVM`. Two objects with unsaved changes to one artist would overwrite each
+other.
 
 One artist rather than a selection, for `editVM`'s reason: the per-artist tools
-here have no batch meaning. It backs both a detail page and an editor, because
-only one artist is ever open and two objects would have to be kept agreed.
+here have no batch meaning.
 
 | Property | Type |
 |---|---|
 | `hasArtist` | bool |
 | `artistId` | int, or `-1` |
 | `name` | string, **writable** |
+| `storedName` | string — its name in the library, whatever has been typed over it |
 | `externalIdFields` | list — the artist id fields the enabled plugins declare, as on `editVM` |
 | `identifiedLabel` · `identifiedIcon` | string — where the artist is identified, in its plugin's words, and that plugin's picture; `""` when not |
 | `imageHash` · `trackCount` | read-only context |
@@ -2378,7 +2393,13 @@ cannot check: local rips, a release no plugin's catalogue carries.
 
 ### `albumVM` — the album that is open
 
-**Properties:** `albumId`, `hasAlbum`, `name`, `externalIdFields`, `coverHash`,
+`albumVM` is the album whose page is open and `albumEditVM` the album being edited.
+They have the same members and relate as `artistVM` and `artistEditVM` do. The jobs
+that read a release or write files can be started from either. While one of them works
+on an album, `isBusy` is true on both. Neither starts another job on that album then,
+splits it or takes its cover from a track. They say so through `error_occurred`.
+
+**Properties:** `albumId`, `hasAlbum`, `name`, `storedName`, `externalIdFields`, `coverHash`,
 `trackCount`, `needsAttention`, `isComplete`, `isDirty`, `canSave`, `isSaving`,
 `isBusy`, `unifyDone`, `unifyTotal`, `isIdentified`,
 `identifiedLabel`, `identifiedIcon`, `canRefresh`, `canIdentify`,
@@ -2571,6 +2592,33 @@ still be it. Splitting out every track is refused.
 
 Note that this is the opposite operation to `artistVM`'s split despite the shared
 word: that one merges rows by name, this one divides one row into two.
+
+### `playlistEditVM` — the playlist being edited
+
+One playlist, staged as the other editors stage theirs. Opening a playlist's page does
+not load it here. Its page and its tracks are [`playlistTracksVM`](#playlisttracksvm--one-open-playlist).
+
+| Property | Type |
+|---|---|
+| `hasPlaylist` | bool |
+| `playlistId` | int, or `-1` |
+| `name` | string, **writable** |
+| `storedName` | string — its name in the library, whatever has been typed over it |
+| `coverHash` · `trackCount` | read-only context |
+| `isDirty` · `isSaving` · `canSave` | bool |
+
+| Slot | Effect |
+|---|---|
+| `load(playlistId)` | Open a playlist, discarding anything staged. |
+| `revert()` · `clear()` | |
+| `save()` | Write the name. No-op unless `canSave`. |
+
+Signals: `playlist_changed`, `dirty_changed`, `saving_changed`, `saved(playlistId)`,
+`error_occurred(message)`.
+
+A name that is empty cannot be saved. A name the library refuses reaches
+`error_occurred`, and what was typed stays staged. A playlist's cover follows its
+tracks, so there is nothing to edit about it.
 
 ### `albumTracksVM` — one open album
 

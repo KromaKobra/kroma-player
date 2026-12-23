@@ -6,7 +6,7 @@ from PySide6.QtCore import QObject, QPointF, Qt
 from PySide6.QtQuick import QQuickItem
 from PySide6.QtTest import QTest
 
-from nocturne_shell import wait
+from nocturne_shell import edited, wait
 from test_tile_size import _call, _load, backend  # noqa: F401
 
 
@@ -438,8 +438,9 @@ def test_song_tile_keyboard_uses_shared_selection_and_opens_the_editor(qt_app, b
     assert window.findChild(QObject, "libraryTracks").selectedUids() == [uid]
     QTest.keyClick(window, Qt.Key_Return)
     assert activated == [track_id]
-    assert window.property("viewIndex") == 7
+    assert window.property("viewIndex") == 4 and edited(window) == ("songs", "track", track_id)
     navigate(window, "song")
+    assert edited(window) is None
     cell.forceActiveFocus(Qt.TabFocusReason)
     QTest.keyClick(window, Qt.Key_Menu)
     assert table.property("_menuTrackId") == track_id

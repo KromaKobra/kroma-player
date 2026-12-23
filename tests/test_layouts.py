@@ -151,6 +151,39 @@ def test_a_panel_without_a_page_gets_one(layouts, two, shows, repaired):
     assert new["shows"] == repaired and layouts("Layouts.valid", new)
 
 
+
+@pytest.mark.parametrize("shows, routes, repaired, kept", [
+    ({"panel-1": "trackEditor", "panel-2": "home"}, {"trackEditor": {"view": 7, "entityId": 2}},
+     {"panel-1": "songs", "panel-2": "home"}, {}),
+    ({"panel-1": "artistEditor", "panel-2": "home"}, {"artistEditor": {"view": 10, "entityId": 5}},
+     {"panel-1": "artist", "panel-2": "home"}, {"artist": {"view": 9, "entityId": 5}}),
+    ({"panel-1": "home", "panel-2": "albumEditor"}, {"albumEditor": {"view": 12, "entityId": 4}},
+     {"panel-1": "home", "panel-2": "album"}, {"album": {"view": 11, "entityId": 4}}),
+    # Nobody knows any more whose editor it was.
+    ({"panel-1": "artistEditor", "panel-2": "home"}, {}, {"panel-1": "artists", "panel-2": "home"}, {}),
+    # The page it belonged to is on another panel already, whichever of the two is first.
+    ({"panel-1": "trackEditor", "panel-2": "songs"}, {}, {"panel-1": "queue", "panel-2": "songs"}, {}),
+    ({"panel-1": "artist", "panel-2": "artistEditor"},
+     {"artist": {"view": 9, "entityId": 7}, "artistEditor": {"view": 10, "entityId": 5}},
+     {"panel-1": "artist", "panel-2": "queue"}, {"artist": {"view": 9, "entityId": 7}}),
+])
+def test_a_saved_editor_opens_as_the_page_it_belonged_to(layouts, two, shows, routes, repaired, kept):
+    saved = {**two, "shows": shows, "homes": {}, "routes": routes}
+    assert not layouts("Layouts.valid", saved)
+    new = layouts("Layouts.migrate", saved, "")
+    assert layouts("Layouts.valid", new) and (new["shows"], new["routes"]) == (repaired, kept)
+    # The same in a workspace someone named, whatever version wrote it.
+    opened = layouts("Layouts.stage", {**saved, "id": "own-1", "name": "Mine"}, {})
+    assert (opened["shows"], opened["routes"]) == (repaired, kept)
+
+
+def test_an_extra_page_of_the_same_record_is_the_page_it_belonged_to(layouts, two):
+    copies = [{"id": "browse-3", "kind": "artist", "entity": 5, "scroll": 0, "selected": []}]
+    new = layouts("Layouts.migrate", {**two, "copies": copies, "shows": {"panel-1": "browse-3", "panel-2": "artistEditor"},
+                                      "routes": {"artistEditor": {"view": 10, "entityId": 5}}}, "")
+    assert new["shows"] == {"panel-1": "browse-3", "panel-2": "queue"}
+
+
 def test_what_is_only_a_hint_never_costs_the_layout(layouts, two):
     new = layouts("Layouts.migrate", {**two, "recent": ["panel-9", "panel-1", 4], "homes": {
         "queue": "panel-9", "podcasts": "panel-1", "lyrics": "panel-2"}}, "")
@@ -218,7 +251,7 @@ def apart(two, *pages, **changes):
 
 
 def test_any_page_can_have_a_window(layouts, two):
-    for page in ("lyrics", "songs", "settings", "trackEditor"):
+    for page in ("lyrics", "songs", "settings", "history"):
         state = apart(two, page)
         assert layouts("Layouts.valid", state) and layouts("Layouts.migrate", state, "")["shows"]["panel-3"] == page
     assert not layouts("Layouts.valid", apart(two, "nonsense"))

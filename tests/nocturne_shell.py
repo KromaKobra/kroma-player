@@ -13,6 +13,14 @@ def load_window(engine, directory=GUI):
         assert dock is not None, "wrong shell loaded, check scripts/fetch-quilt"
 
 
+def edited(window):
+    """The page the editor is over, the kind and the record. None when nothing is edited."""
+    editing = window.findChild(QQuickItem, "contentArea").property("routes").property("editing")
+    shows = window.findChild(QQuickItem, "nocturneDock").property("shows")
+    page = (shows.toVariant() if hasattr(shows, "toVariant") else shows).get(editing.property("panel"))
+    return (page, editing.property("kind"), editing.property("entity")) if page else None
+
+
 def wait(milliseconds):
     """Run the event loop for a while, as `QTest.qWait` does, and let other threads in.
 

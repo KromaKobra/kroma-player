@@ -100,7 +100,7 @@ avoid claiming the same entry.
 ## 2. Identification — working out an artist's id from their tracks
 
 **Trigger:** `gui/views/editing/ArtistEditView.qml` →
-`artistVM.identifyFromTracks()`, offered while `artistVM.canIdentify` — an
+`artistEditVM.identifyFromTracks()`, offered while `artistEditVM.canIdentify` — an
 enabled identity provider for artists, and an artist with no id yet.
 
 For artists that arrived before enrichment existed, or with no refs.
@@ -161,7 +161,7 @@ silently useless lookup.
 ## 3. Splitting — repairing a badly-credited artist
 
 **Trigger:** `gui/views/editing/ArtistEditView.qml` →
-`artistVM.splitInto(names)`, offered when `looks_malformed()` matches a
+`artistEditVM.splitInto(names)`, offered when `looks_malformed()` matches a
 separator.
 
 `proposedSplit()` runs `propose_split()` over the name — splitting on `/`, `;`,

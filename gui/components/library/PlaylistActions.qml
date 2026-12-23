@@ -17,8 +17,7 @@ Item {
 
     signal openRequested(int playlistId)
     signal openFullRequested()
-    // Said before it goes, so a page showing it can leave first.
-    signal aboutToDelete(int playlistId)
+    signal editRequested(int playlistId)
     signal notify(string message, bool isError)
 
     function arm(id, title, tracks) {
@@ -44,22 +43,18 @@ Item {
         playlist: true
         onOpenRequested: root.openRequested(root.playlistId)
         onOpenFullRequested: root.openFullRequested()
-        onRenameRequested: nameDialog.openRename(root.playlistId, root.name)
+        onEditRequested: root.editRequested(root.playlistId)
         onExportRequested: root.exportPlaylist(root.playlistId, root.name, root.count)
         onDeleteRequested: confirmDelete.open()
     }
 
     NameDialog {
         id: nameDialog
-        onSubmitted: function (name, editId) {
-            if (editId > 0)
-                playlistsVM.renamePlaylist(editId, name)
-            else {
-                // Opened because it was made here. One made from Add to playlist
-                // must not change what a page beside that list is showing.
-                const made = playlistsVM.createPlaylist(name)
-                if (made > 0) root.openRequested(made)
-            }
+        onSubmitted: name => {
+            // Opened because it was made here. One made from Add to playlist
+            // must not change what a page beside that list is showing.
+            const made = playlistsVM.createPlaylist(name)
+            if (made > 0) root.openRequested(made)
         }
     }
 
@@ -71,10 +66,7 @@ Item {
               + "The tracks stay in your library."
         confirmText: "Delete"
         danger: true
-        onConfirmed: {
-            root.aboutToDelete(root.playlistId)
-            playlistsVM.deletePlaylist(root.playlistId)
-        }
+        onConfirmed: playlistsVM.deletePlaylist(root.playlistId)
     }
 
     ExportDialog {

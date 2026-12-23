@@ -606,7 +606,7 @@ Item {
     // which the dialog enforces on its own.
     NameDialog {
         id: linkDialog
-        onSubmitted: function (text, editId) {
+        onSubmitted: function (text) {
             importVM.importFromSource(root._pluginSourceKey, text)
         }
     }

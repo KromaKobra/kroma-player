@@ -16,6 +16,7 @@ EditRow {
     property alias readOnly: input.readOnly
 
     signal edited(string text)
+    function takeKeys() { input.forceActiveFocus(Qt.OtherFocusReason) }
 
     C.TextField {
         live: true

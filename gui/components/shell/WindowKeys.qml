@@ -7,6 +7,8 @@ Item {
     id: keys
     property var shell                      // the DockShell
     property string windowId: "main"
+    readonly property var editing: shell?.pages?.editing ?? null
+    readonly property bool editsHere: !!editing?.panel && shell.windowOf(editing.panel) === windowId
     anchors.fill: parent
     z: -1
 
@@ -15,6 +17,13 @@ Item {
         enabled: !!keys.shell?.carried
         onActivated: keys.shell.cancelDrag()
     }
+    Shortcut {
+        sequence: "Ctrl+S"
+        enabled: keys.editsHere && !(keys.shell.pages.pages.lyrics?.editing && keys.shell.pages.pages.lyrics.activeFocus)
+        onActivated: keys.editing.sheet.save()
+    }
+    Shortcut { sequence: "Alt+Up"; enabled: keys.editsHere && !!keys.editing.list; onActivated: keys.editing.step(-1) }
+    Shortcut { sequence: "Alt+Down"; enabled: keys.editsHere && !!keys.editing.list; onActivated: keys.editing.step(1) }
     Shortcut {
         sequence: "Ctrl+Z"
         enabled: keys.shell?.undoStack.length > 0

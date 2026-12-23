@@ -15,6 +15,7 @@ Item {
     required property var shell         // the DockShell it was in
     required property string place      // the id it had
     required property string page
+    required property bool editor       // whether the editor was in it, and is drawn here as well
     required property rect was          // where it was
     required property bool inRow        // the others come from the left and right, not from above and below
     // Quilt's items for the panels that close over it. At the end of a row or column there
@@ -22,6 +23,7 @@ Item {
     required property Item before
     required property Item after
     readonly property alias body: copy.body
+    readonly property Item side: editor ? copy.side : null
 
     readonly property real start: before ? (inRow ? before.x + before.width : before.y + before.height)
                                          : (inRow ? was.x : was.y)
@@ -49,6 +51,8 @@ Item {
             visible: true       // Quilt does this for the ones it has
             panelId: closing.place
             shell: closing.shell
+            edited: closing.editor
+            slides: false
         }
     }
     // Quilt draws the line between two panels in the one to the right or below, for the

@@ -952,7 +952,10 @@ Item {
         // no such signal.
         ignoreUnknownSignals: true
         function onSelectionChanged() { root._resyncSelection() }
-        function onModelReset() { root._changed() }
+        function onModelReset() {
+            root._changed()
+            root.renewed()
+        }
         function onRowsInserted() { root._changed() }
         function onRowsRemoved() { root._changed() }
         // Many at once are as many steps, and reading all rows again takes a while.
@@ -1039,11 +1042,31 @@ Item {
     function handleClick(uid, ctrl, shift) {
         selection.click(uid, ctrl, shift)
         if (active) TrackSelection.use(root)
+        if (!ctrl && !shift && selectedIds.size === 1) picked(uid)
     }
     function clearSelection() { selection.clear() }
     function prepareActivation(uid) {
         selection.activate(uid)
         if (active) TrackSelection.use(root)
+        acted()
+    }
+    // For going through it row by row. See TrackSelection.
+    readonly property string recordKind: "track"
+    signal picked(var uid)
+    signal acted()
+    signal renewed()
+    function uidAt(row) { return listVM?.uidAt(row) ?? -1 }
+    function rowOfUid(uid) { return _rowOfUid(uid) }
+    function recordAt(row) { return Math.max(0, Number(listVM?.trackIdAt(row)) || 0) }
+    function choose(uid) {
+        const row = _rowOfUid(uid)
+        takeHold()
+        selection.choose(uid)
+        if (active) TrackSelection.use(root)
+        if (gridMode && songGrid) return songGrid.positionViewAtIndex(row, GridView.Contain)
+        const top = startOf(list) + row * rowHeight + gapsAbove(row)
+        const pinned = _sticky ? columnHeaderHeight : 0
+        list.contentY = Math.max(top + rowHeight - list.height, Math.min(top - pinned, list.contentY))
     }
     function activateRow(uid, row, trackId) {
         prepareActivation(uid)

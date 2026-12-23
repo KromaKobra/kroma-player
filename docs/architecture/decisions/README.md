@@ -51,6 +51,7 @@ old one into agreeing with the new code.
 | [0021](0021-closing-a-panel-is-a-step-of-back.md) | Closing a panel is a step of Back | Accepted |
 | [0022](0022-every-panel-can-have-a-window.md) | Every panel can have a window, with a Back of its own | Accepted |
 | [0023](0023-the-way-a-drag-goes-decides.md) | The way a drag goes decides what it does | Accepted |
+| [0024](0024-editing-happens-over-the-page.md) | Editing happens over the page | Accepted |
 
 ---
 

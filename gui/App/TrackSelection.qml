@@ -15,7 +15,16 @@ import QtQuick
 // coming on screen does not, so opening the queue leaves the details alone.
 //
 // A list offers clearSelection(), reportSelection(), and `docked` when it sits
-// in a panel of its own.
+// in a panel of its own. The editor goes through one row by row, and needs more:
+//
+//   recordKind         what its rows are about: "track", "artist", "album" or "playlist"
+//   count, uidAt(row)  its rows, and -1 for one there is not
+//   rowOfUid(uid)      where one is, or -1
+//   recordAt(row)      the id of what it is about, or 0 for a row that is no such record
+//   choose(uid)        selects just this one, and scrolls to it
+//   picked(uid)        a plain click has left just this one selected
+//   acted()            the click before was for something else: a double-click or a menu
+//   renewed()          all rows may be other ones, as after a search
 QtObject {
     id: root
 
@@ -36,6 +45,14 @@ QtObject {
         tables = tables.filter(other => other !== list)
         if (table === list)
             use(tables.find(other => !other.docked) || null)
+    }
+
+    // The list on screen somewhere inside an item, or null.
+    function within(item) {
+        return item && tables.find(list => {
+            for (let at = list; at; at = at.parent) if (at === item) return true
+            return false
+        }) || null
     }
 
     function use(list) {

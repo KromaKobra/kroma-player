@@ -69,6 +69,11 @@ Item {
         if (!selectedIds.has(uid)) click(uid, false, false)
         timer.stop()
     }
+    // Just this one. A click on it that was about to deselect it no longer does.
+    function choose(uid) {
+        if (selectedIds.size !== 1 || !selectedIds.has(uid)) click(uid, false, false)
+        timer.stop()
+    }
     function clear() {
         timer.stop()
         anchor = -1

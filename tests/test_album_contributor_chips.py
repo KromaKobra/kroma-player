@@ -150,7 +150,7 @@ def _load(qt_app, backend, album_id):
     )
     root = engine.rootObjects()[0]
 
-    backend.get_service("album_edit_view_model").load(album_id)
+    backend.get_service("album_view_model").load(album_id)
     backend.get_service("album_tracks_view_model").load(album_id)
     root.setProperty("viewIndex", ALBUM_VIEW)
     for _ in range(8):
@@ -230,7 +230,7 @@ def test_the_strip_is_built_with_the_backend_s_order(qt_app, backend):
 
     expected = [
         row["name"]
-        for row in backend.get_service("album_edit_view_model").contributingArtists()
+        for row in backend.get_service("album_view_model").contributingArtists()
     ]
     assert [c["name"] for c in _contributors(strip)] == expected
     # Never re-sorted in QML: the order carries a tie-break the strip cannot see.
@@ -398,7 +398,7 @@ def test_a_drag_reorders_a_tie(qt_app, backend):
     )
     expected = [
         row["name"]
-        for row in backend.get_service("album_edit_view_model").contributingArtists()
+        for row in backend.get_service("album_view_model").contributingArtists()
     ]
     assert names() == expected
 
@@ -425,7 +425,7 @@ def test_a_chip_opens_the_artist(qt_app, backend):
         qt_app.processEvents()
 
     assert root.property("viewIndex") == ARTIST_VIEW
-    assert backend.get_service("artist_edit_view_model").artistId == backend.lead_artist_id
+    assert backend.get_service("artist_view_model").artistId == backend.lead_artist_id
 
     del engine
 
@@ -442,7 +442,7 @@ def test_the_other_pages_are_untouched(qt_app, backend):
     """
     engine, root, _ = _load(qt_app, backend, backend.compilation_id)
 
-    backend.get_service("artist_edit_view_model").load(backend.lead_artist_id)
+    backend.get_service("artist_view_model").load(backend.lead_artist_id)
     root.setProperty("viewIndex", ARTIST_VIEW)
     for _ in range(8):
         qt_app.processEvents()

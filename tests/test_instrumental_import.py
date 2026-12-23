@@ -327,9 +327,6 @@ def test_the_button_is_on_the_edit_page_and_follows_the_track(qt_app, tmp_path):
     assert roots, "the GUI failed to load"
     qt_app.processEvents()
 
-    button = roots[0].findChild(QObject, "importInstrumentalButton")
-    assert button is not None, "the instrumental button is gone or renamed"
-
     def state():
         qt_app.processEvents()
         return button.property("text"), button.property("enabled")
@@ -343,7 +340,10 @@ def test_the_button_is_on_the_edit_page_and_follows_the_track(qt_app, tmp_path):
     session.add(track)
     session.commit()
 
-    edit.load(track.id)
+    roots[0].editTrack(track.id)
+    qt_app.processEvents()
+    button = roots[0].findChild(QObject, "importInstrumentalButton")
+    assert button is not None, "the instrumental button is gone or renamed"
     text, enabled = state()
     assert text.startswith("Import") and enabled is True, text
 
@@ -351,9 +351,6 @@ def test_the_button_is_on_the_edit_page_and_follows_the_track(qt_app, tmp_path):
     edit.instrumental_changed.emit()
     text, enabled = state()
     assert text.startswith("Replace"), f"an existing instrumental is not shown: {text}"
-
-    roots[0].editTrack(track.id)
-    qt_app.processEvents()
 
     def find_item(name):
         # A Repeater's delegates are children of its parent *item*, not QObject

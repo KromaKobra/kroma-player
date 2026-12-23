@@ -237,6 +237,7 @@ Q.DockArea {
         closedTrails = Object.assign({}, closedTrails, {
             [id]: { entries: one.history.entries, cursor: one.history.cursor, window: windowId } })
         removePanel(id, "")
+        if (pages.editing.panel === id) pages.editing.putAway()
         const left = Object.assign({}, shows)
         delete left[id]
         shows = left
@@ -255,7 +256,7 @@ Q.DockArea {
     //   forward   Back had opened them again, and Forward closes them
     //   pulled    the line beside them was pulled until they shut
     function closePlaces(ids, how) {
-        if (!canClose(ids) || pages.guard(ids.map(id => shows[id]), () => closePlaces(ids, how))) return false
+        if (!canClose(ids) || pages.guard(ids, () => closePlaces(ids, how))) return false
         cancelDrag()
         remember(how.pulled)
         const space = spaceOf(ids[0]), here = space.order
@@ -302,7 +303,8 @@ Q.DockArea {
         const next = before => place.beside.find(one => space.isBefore(one.side) !== before)?.near.map(space.stackOf)
             .reduce((a, b) => (before ? end(b) > end(a) : start(b) < start(a)) ? b : a) ?? null
         leaving = coverer.createObject(space.area, {
-            place: place.panel, page: shows[place.panel], was: Qt.rect(at.x, at.y, at.width, at.height),
+            place: place.panel, page: shows[place.panel], editor: pages.editing.panel === place.panel,
+            was: Qt.rect(at.x, at.y, at.width, at.height),
             inRow: inRow, before: next(true), after: next(false) })
         // Quilt works out the places in a new layout before it turns its motion on, so that
         // has to be on already.
@@ -730,7 +732,7 @@ Q.DockArea {
     // Puts a whole state up. A panel or an extra page that is here already goes on as it
     // is. New ones are made first: if one cannot be, nothing on screen has moved yet.
     // `lost` are panels whose page is not the one they had. See undo(). Windows that are
-    // open and in it go on too, and stay where they are with `keep`.
+    // open and in it go on too, and stay where they are with `keep`, which is for undo.
     function apply(state, lost, keep) {
         arranging()
         const before = Object.keys(shows)
@@ -750,7 +752,7 @@ Q.DockArea {
         old.forEach(id => removePlace(id, where[id]))
         homes = state.homes
         recent = state.recent
-        for (const id of ids) if (!lost?.includes(id)) pages.seed(id)
+        for (const id of ids) if (!lost?.includes(id)) pages.seed(id, !!keep && !before.includes(id))
         Qt.callLater(sweep)
         return restored
     }
@@ -816,7 +818,7 @@ Q.DockArea {
         let opened = false
         try {
             if (Layouts.valid(next)) {
-                next = Layouts.seat(pages.plan(next), { shows: shows, copies: before.copies, last: last,
+                next = Layouts.seat(next, { shows: shows, copies: before.copies, last: last,
                                                          windows: spaces.slice(1).map(one => one.windowId) })
                 ready = false
                 opened = apply(next)
@@ -888,7 +890,7 @@ Q.DockArea {
         let opened = false
         try {
             const state = resetLayout ? null : readSession(sessionKey)
-            opened = !!state && apply(pages.plan(state))
+            opened = !!state && apply(state)
         } catch (error) { console.warn("Cannot restore the last layout:", error) }
         if (!opened) {
             // A skipped or unreadable session stays as it is until there is a change to save.
@@ -945,7 +947,7 @@ Q.DockArea {
         let undone = false
         try {
             const { state, lost } = Layouts.restored(undoStack[undoStack.length - 1], now)
-            undone = apply(pages.plan(state), lost, true)
+            undone = apply(state, lost, true)
             if (undone) lost.forEach(id => pages.regain(id))
         } catch (error) { console.warn("Cannot undo:", error) }
         if (!undone) apply(now, [], true)

@@ -248,24 +248,24 @@ def shown(live, name):  # noqa: F811
 def test_questions_open_where_they_are_asked(live):  # noqa: F811
     live.lay("songs", "home", "queue")
     live.link("home", "editTrack", 1)
-    win = live.detach("trackEditor")
+    win = live.detach("home")
     live.vm("editVM").title = "Half typed"
     assert active(win)
-    live.link("trackEditor", "leaveEditor", 7)
-    assert shown(live, "discardEditsDialog") == win
+    live.press(win, "editorClose")
+    assert shown(live, "unsavedDialog") == win
     QTest.keyClick(win, Qt.Key_Escape)
     wait(200)
     # Asked from the main window, about the same edits.
     assert active(live.window)
     live.content.editTrack(2)
     settle()
-    assert shown(live, "replaceEditorDialog") == live.window
+    assert shown(live, "unsavedDialog") == live.window
     live.key(Qt.Key_Escape)
     wait(200)
     # About a window that is not the one in use. It comes forward.
     win.close()
     settle()
-    assert shown(live, "closeGuard") == win and win.isActive()
+    assert shown(live, "unsavedDialog") == win and win.isActive()
     answer(live, False)
 
 

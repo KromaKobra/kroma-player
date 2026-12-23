@@ -86,6 +86,7 @@ def test_revert_costs_nothing(editor):
     vm.load(rows["skrillex"].id)
     vm.name = "Something else"
     vm.setExternalId(CHANNEL, "UCabcdefghij")
+    assert vm.storedName == "Skrillex"
 
     vm.revert()
 

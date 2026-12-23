@@ -7,6 +7,7 @@ from PySide6.QtQml import QQmlApplicationEngine, QQmlComponent, qmlEngine
 from PySide6.QtQuick import QQuickItem
 from PySide6.QtTest import QTest
 from test_album_search_rows import backend, _load
+from nocturne_shell import edited
 from test_tab_navigation import _call, trail
 from conftest import gui_engine
 
@@ -222,7 +223,7 @@ def application(qt_app, backend):
 
 def test_history_restores_specific_profiles_and_library_sections(application):
     window, app, registry, warnings = application
-    artist = registry.get_service("artist_edit_view_model")
+    artist = registry.get_service("artist_view_model")
     _call(window, app, "goLibrary", 2)
     _call(window, app, "openArtist", 1)
     _call(window, app, "openArtist", 2)
@@ -262,15 +263,16 @@ def test_history_does_not_replace_unsaved_entity_edits(application):
     history = trail(window)
     cursor = history.property("cursor")
     _call(window, app, "step", -1)
-    dialog = window.findChild(QObject, "closeGuard")
+    dialog = window.findChild(QObject, "unsavedDialog")
     assert dialog.property("visible")
     assert history.property("cursor") == cursor
     assert artist.artistId == 2 and artist.isDirty
     dialog.close()
     assert artist.name == "Unsaved artist"
     _call(window, app, "step", -1)
-    dialog.confirmed.emit()
+    dialog.discarded.emit()
     dialog.close()
+    QTest.qWait(250)
     assert window.property("viewIndex") == 9
     assert artist.artistId == 2 and not artist.isDirty
 
@@ -340,15 +342,18 @@ def test_navigation_material_reaches_header_and_follows_panel_width(application)
 
 def test_history_restores_track_editors_and_albums(application):
     window, app, registry, warnings = application
+    _call(window, app, "go", 4)
     _call(window, app, "editTrack", 1)
-    _call(window, app, "editTrack", 2)
+    _call(window, app, "openAlbum", 1)
+    assert not edited(window)
     _call(window, app, "step", -1)
-    assert registry.get_service("track_edit_view_model").trackId == 1
+    assert edited(window) == ("songs", "track", 1)
     _call(window, app, "step", 1)
+    assert not edited(window)
     _call(window, app, "openAlbum", 1)
     _call(window, app, "openAlbum", 2)
     _call(window, app, "step", -1)
-    assert registry.get_service("album_edit_view_model").albumId == 1
+    assert registry.get_service("album_view_model").albumId == 1
     assert registry.get_service("album_tracks_view_model").albumId == 1
 
 
@@ -367,4 +372,4 @@ def test_a_removed_artist_in_history_is_passed_over(application):
     assert window.property("viewIndex") == 4
     _call(window, app, "step", 1)
     assert window.property("viewIndex") == 9
-    assert registry.get_service("artist_edit_view_model").artistId == 1
+    assert registry.get_service("artist_view_model").artistId == 1

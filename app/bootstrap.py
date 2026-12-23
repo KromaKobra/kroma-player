@@ -31,7 +31,7 @@ from app.viewmodels.history_view_model import HistoryViewModel
 from app.viewmodels.sidebar_view_model import SidebarViewModel
 from app.viewmodels.pins_view_model import PinsViewModel
 from app.repositories.sidebar_pin_repository import SidebarPinRepository
-from app.viewmodels.album_edit_view_model import AlbumEditViewModel
+from app.viewmodels.album_edit_view_model import AlbumEditViewModel, AlbumJobs
 from app.viewmodels.album_tracks_view_model import AlbumTracksViewModel
 from app.viewmodels.albums_view_model import AlbumsViewModel
 from app.viewmodels.artist_edit_view_model import ArtistEditViewModel
@@ -43,6 +43,7 @@ from app.viewmodels.settings_view_model import SettingsViewModel
 from app.viewmodels.loudness_view_model import LoudnessViewModel
 from app.viewmodels.lyrics_view_model import LyricsViewModel
 from app.viewmodels.playlists_view_model import PlaylistsViewModel
+from app.viewmodels.playlist_edit_view_model import PlaylistEditViewModel
 from app.viewmodels.playlist_tracks_view_model import PlaylistTracksViewModel
 from app.artwork.cover_store import CoverStore
 from app.audio.loudness_store import LoudnessStore
@@ -437,25 +438,29 @@ def create_service_registry() -> ServiceRegistry:
     track_edit_vm.gain_preview_requested.connect(player_vm.set_gain_preview)
     track_edit_vm.gain_preview_cleared.connect(player_vm.clear_gain_preview)
 
-    # Artists: the whole list, and the one that is open. Two objects for the same
-    # reason the track side has two — a list is browsed, an entity is edited, and
-    # an editor holding a selection would have to answer what "the name" means for
-    # forty rows at once.
+    # Artists: the whole list, the one whose page is open, and the one being edited.
+    # A list is browsed and an entity is edited, and an editor holding a selection
+    # would have to answer what "the name" means for forty rows at once. The page
+    # has an object of its own so that it shows what is stored while something else
+    # is typed beside it.
     artists_vm = ArtistsViewModel(artist_service, event_bus)
     registry.register('artists_view_model', artists_vm)
 
-    artist_edit_vm = ArtistEditViewModel(artist_service, provider_registry, cover_service)
-    registry.register('artist_edit_view_model', artist_edit_vm)
+    for name in ('artist_view_model', 'artist_edit_view_model'):
+        registry.register(name, ArtistEditViewModel(artist_service, provider_registry, cover_service))
 
-    # Albums, in the same three-way split as the track side and for the same
-    # reason: a grid that is browsed, an entity that is edited, and — unlike
-    # artists — an ordered track list, because an album's running order is a fact
-    # about the album that no TrackQuery sort can express.
+    # Albums, in the same split and for the same reason: a grid that is browsed, an
+    # entity that has a page, an entity that is edited, and — unlike artists — an
+    # ordered track list, because an album's running order is a fact about the album
+    # that no TrackQuery sort can express. The page and the editor can both work on
+    # an album's files, so they share which albums are being worked on.
     albums_vm = AlbumsViewModel(album_service, event_bus)
     registry.register('albums_view_model', albums_vm)
 
-    album_edit_vm = AlbumEditViewModel(album_service, provider_registry, cover_service)
-    registry.register('album_edit_view_model', album_edit_vm)
+    album_jobs = AlbumJobs()
+    for name in ('album_view_model', 'album_edit_view_model'):
+        registry.register(name, AlbumEditViewModel(
+            album_service, provider_registry, cover_service, jobs=album_jobs))
 
     album_tracks_vm = AlbumTracksViewModel(album_service, event_bus, row_cache)
     registry.register('album_tracks_view_model', album_tracks_vm)
@@ -471,6 +476,9 @@ def create_service_registry() -> ServiceRegistry:
 
     playlist_tracks_vm = PlaylistTracksViewModel(playlist_service, event_bus, row_cache)
     registry.register('playlist_tracks_view_model', playlist_tracks_vm)
+
+    # The one being edited, apart from the one whose page is open.
+    registry.register('playlist_edit_view_model', PlaylistEditViewModel(playlist_service))
 
     # Copying audio back out of the vault. Takes both services because a GUI can
     # export a whole playlist or an arbitrary selection of tracks.
@@ -559,9 +567,10 @@ def persist_app_state(registry: ServiceRegistry) -> None:
     # model does, on this thread — so stopping it costs only the batch in hand.
     # And a unify run, which rewrites Opus files inside the vault. A half-written
     # tag is not something to leave behind at exit.
-    album_edit_vm = registry.get_service('album_edit_view_model')
-    if album_edit_vm is not None:
-        album_edit_vm.shutdown()
+    for name in ('album_view_model', 'album_edit_view_model'):
+        album_vm = registry.get_service(name)
+        if album_vm is not None:
+            album_vm.shutdown()
 
     lyrics_vm = registry.get_service('lyrics_view_model')
     if lyrics_vm is not None:

@@ -15,6 +15,12 @@ const limit = 10
 const nowPlaying = ["queue", "lyrics", "details", "artwork"]
 function kind(page) { return nowPlaying.includes(page) ? "now" : "library" }
 
+// How the editor stands in a panel this wide: beside the page, or over all of it.
+function sheet(width) {
+    const beside = width >= 660
+    return { beside: beside, width: !beside ? width : width < 880 ? 360 : 460 }
+}
+
 // What goes in a panel nobody chose a page for, in this order. There are more of
 // these than there can be panels, so there is always one left.
 const fillers = ["queue", "lyrics", "artwork", "details", "songs", "albums",
@@ -24,7 +30,7 @@ function filler(shown) {
     return shown.length && shown.every(page => kind(page) === "now") ? left.find(page => kind(page) === "library") : left[0]
 }
 
-// The pages a panel is remembered for. A record or an editor is only passing through.
+// The pages a panel is remembered for. A record is only passing through.
 const remembered = fillers.concat(["import", "settings", "backing", "history"])
 
 // Where a page opens. `state` is what each panel shows, the panel each page was last

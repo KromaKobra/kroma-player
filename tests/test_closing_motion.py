@@ -143,6 +143,32 @@ def test_an_extra_page_is_covered_with_its_name(moving):  # noqa: F811
     assert live.tree == [page, "album"]
 
 
+@pytest.mark.parametrize("width", [900, 1900], ids=["over it", "beside it"])
+def test_the_editor_is_covered_with_its_page(moving, width):  # noqa: F811
+    live = moving  # noqa: F811
+    live.lay("songs", "queue")
+    live.window.resize(width, 900)
+    settle()
+    live.link("songs", "editTrack", 2)
+    wait(400)
+    sheet, was = live.item("editSheet"), live.panel("songs")
+    assert was.property("covered") == (width == 900)
+    where, size = sheet.mapToScene(QPointF(0, 0)), (sheet.width(), sheet.height())
+    page = live.item("libraryTable").width()
+    press(live, "songs")
+    assert live.tree == "queue" and live.editor is None, "it has closed already"
+    seen = []
+    until(lambda: not leaving(live) or seen.append(
+        (sheet.isVisible() and live.there("editorNext"), sheet.mapToScene(QPointF(0, 0)), (sheet.width(), sheet.height()),
+         live.item("libraryTable").width())))
+    assert seen and all(one == (True, where, size, page) for one in seen), seen[:1]
+    settle()
+    assert not sheet.isVisible()
+    live.link("queue", "editTrack", 1)
+    assert sheet.isVisible() and live.editor == ("queue", "track", 1)
+    live.sound()
+
+
 def test_less_motion_closes_it_at_once(live):  # noqa: F811
     live.lay("songs", "queue", "lyrics")
     press(live, "queue")
@@ -165,9 +191,9 @@ def test_unsaved_edits_are_asked_about_first(moving):  # noqa: F811
     live.lay("queue", "songs")
     live.link("songs", "editTrack", 1)
     live.vm("editVM").title = "Half typed"
-    press(live, "trackEditor")
+    press(live, "songs")
     wait(100)
-    assert guard(live) and not leaving(live) and live.tree == ["queue", "trackEditor"]
+    assert guard(live) and not leaving(live) and live.tree == ["queue", "songs"]
     answer(live, True)
     assert live.tree == "queue"
     frames(live)

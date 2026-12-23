@@ -18,7 +18,7 @@ import shiboken6
 
 from app.gui.quilt import runtime_root
 from app.settings.store import SettingsStore
-from nocturne_shell import wait
+from nocturne_shell import edited, wait
 from test_quilt_browse_panels import Browse, js, library  # noqa: F401
 from test_quilt_music_panels import LYRICS, below, leaves, row, settle
 from test_quilt_navigation import flat
@@ -369,7 +369,7 @@ OLD = {
     "below": (older(split(["queue"], ["lyrics"], kind="column")), ["queue", "lyrics"]),
     "main": (older(split(["songs", "home"], ["queue"]), mainView="songs"), ["songs", "queue"]),
     "editor": (older(split(["trackEditor"], ["queue"])) | dict(routes={"trackEditor": dict(view=7, entityId=5)}),
-               ["trackEditor", "queue"]),
+               ["songs", "queue"]),
     "browse": (older(split(["queue"], ["browse-3"]), panels=[dict(ARTIST, id="browse-3", entity=1)]),
                ["queue", "browse-3"]),
     "combined": (older(split(["queue"], ["lyrics", "playing"]), mainView="playing"), ["queue", "lyrics"]),
@@ -427,7 +427,7 @@ def test_browsing_is_not_rearranging(shell):
         go()
         settle()
         assert not shell.dock.unsaved()
-    assert "artistEditor" in shell.pages
+    assert "artist" in shell.pages and edited(shell.window)[1:] == ("artist", 3)
     assert len(js(shell.dock.property("undoStack"))) == undos
     assert shell.go("default") and not shell.settings.sessionValue(UNSAVED, "")
     # Where they are does count, and so does choosing a panel for a page.
@@ -697,11 +697,11 @@ def test_typing_and_playback_carry_on(shell, library):
     order = js(shell.queue.trackIds())
     for name in ("library", "default", "listening", "library", "listening"):
         assert shell.go(name)
-        assert shell.words() == draft
+        assert shell.words() == draft and not edited(shell.window)
     assert editor.isDirty and editor.title == "Half typed" and editor.trackId == 5
     shell.window.editTrack(5)
     settle()
-    assert shell.window.property("viewIndex") == 7
+    assert edited(shell.window)[1:] == ("track", 5)
     assert editor.title == "Half typed"
     assert not heard and js(shell.queue.trackIds()) == order
     assert shell.player.current_track_id == 1

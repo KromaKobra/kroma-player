@@ -46,8 +46,11 @@ live in services or in `app/settings/`) and no SQL (that lives in repositories).
 | `importVM` | `ImportViewModel` | Bespoke list + state machine |
 | `backingVM` | `BackingTrackViewModel` | Bespoke list + job runner |
 | `editVM` | `TrackEditViewModel` | Editor |
-| `artistVM` | `ArtistEditViewModel` | Editor |
-| `albumVM` | `AlbumEditViewModel` | Editor |
+| `artistVM` | `ArtistEditViewModel` | Open page |
+| `artistEditVM` | `ArtistEditViewModel` | Editor |
+| `albumVM` | `AlbumEditViewModel` | Open page |
+| `albumEditVM` | `AlbumEditViewModel` | Editor |
+| `playlistEditVM` | `PlaylistEditViewModel` | Editor |
 | `sidebarVM` | `SidebarViewModel` | State object |
 | `pinsVM` | `PinsViewModel` | State object |
 | `lyricVM` | `LyricsViewModel` | State object |
@@ -83,7 +86,7 @@ flowchart TB
     b["playlistsVM · artistsVM · albumsVM · importVM · backingVM"]
   end
   subgraph ed["Editors — one entity, staged"]
-    c["editVM · artistVM · albumVM"]
+    c["editVM · artistEditVM · albumEditVM · playlistEditVM<br/>artistVM · albumVM, the open pages"]
   end
   subgraph jr["Job runners — worker + progress + cancel"]
     d["exportVM · backupVM · backingVM · updatesVM"]
@@ -163,8 +166,8 @@ search results.
 
 ### Editors
 
-One entity, held open while the user changes it. Both work the same way and it is
-worth copying exactly:
+One entity, held open while the user changes it. They all work the same way and it
+is worth copying exactly:
 
 > `load()` takes a baseline snapshot and a working copy; every field property
 > reads and writes the working copy, and `save()` sends only the keys that
@@ -185,18 +188,33 @@ And the same reasoning splits artists into two objects rather than one:
 > a list is browsed, an entity is edited, and an editor holding a selection would
 > have to answer what "the name" means for forty rows at once.
 
-Both subscribe to a deletion event and clear themselves if the entity they hold
-goes away.
+All of them subscribe to a deletion event and clear themselves if the entity they
+hold goes away.
 
-**Two open pages share one editor.** `app/viewmodels/library_types.py` has
-read-only counterparts that QML can create per page: `LibraryArtist`,
-`LibraryAlbum`, `AlbumTracks` and `PlaylistTracks`. They leave editing out on
-purpose. A second editor for a record would mean two unsaved versions of it, and
-the later save would undo the earlier one.
+**A page and its editor are two objects.** `artistVM` and `albumVM` are the open
+artist page and the open album page. `artistEditVM` and `albumEditVM` are the same
+classes, held by the editor. So a page keeps its artist while another artist is
+edited, and typing a new name does not change the page underneath before it is
+saved. Only the editor's object ever has unsaved changes, so there are never two
+unsaved versions of one record. The page hears about a save through the event bus,
+as every list does.
 
-The record can still change underneath the one editor. Then the editor re-reads
+Both album objects can start work on a release or its files, and both share one set
+of the albums being worked on. The second one to ask is refused.
+
+For any number of pages at once, `app/viewmodels/library_types.py` has read-only
+counterparts that QML can create: `LibraryArtist`, `LibraryAlbum`, `AlbumTracks`
+and `PlaylistTracks`. They leave editing out on purpose.
+
+The record can still change underneath an editor. Then the editor re-reads
 it as the new baseline and keeps the staged fields. A network fetch remembers
 which record it was started for and writes there, whatever is open when it ends.
+
+Which panel the editor is in, going from one record to the next and asking about
+unsaved edits are the interface's: see `gui/components/shell/Editing.qml` and
+[decision 0024](../decisions/0024-editing-happens-over-the-page.md). An editor's model has
+to offer it `load()`, `revert()`, `save()`, `storedName`, `isDirty`, `canSave` and
+`isSaving`, and an id that is not positive once the record is gone.
 
 ### Job runners
 
@@ -350,7 +368,7 @@ look by hand.
 | `tests/test_search_modes.py` | `searchVM` across every row kind |
 | `tests/test_track_sources.py`, `tests/test_web_search_rows.py`, `tests/test_web_status_cell.py` | `sourceVM`: the declared policy, tokens, cache, and rows served from their own data |
 | the fourteen `tests/test_import_*.py` files | `importVM` |
-| `tests/test_track_edit.py`, `tests/test_artist_edit.py` | The two editors |
+| `tests/test_track_edit.py`, `tests/test_artist_edit.py`, `tests/test_playlist_edit.py` | The track, artist and playlist editors |
 | `tests/test_artists_grid.py`, `tests/test_artist_chips.py` | `artistsVM` |
 | `tests/test_export.py`, `tests/test_backup.py` | `exportVM`, `backupVM` |
 | `tests/test_updates_view_model.py` | `updatesVM` — the phase machine, the 24 h gate, and the three refusals |

@@ -26,6 +26,8 @@ Item {
     // Forwarded rather than reached through, so a caller — the editor page, or
     // a test driving the drag — talks to this component and not to its insides.
     function setFromIds(ids, fallbackNames) { chips.setFromIds(ids, fallbackNames) }
+    function forget() { chips.forget() }
+    function commit() { chips.commit() }
     function staged() { return chips.staged() }
     function _removeAt(index) { chips._removeAt(index) }
     function _beginDrag(index) { chips._beginDrag(index) }

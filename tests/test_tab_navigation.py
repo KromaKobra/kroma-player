@@ -13,6 +13,7 @@ from PySide6.QtCore import QObject
 from PySide6.QtQml import QQmlExpression, qmlContext
 from PySide6.QtQuick import QQuickItem
 
+from nocturne_shell import edited
 from test_album_search_rows import _load, backend  # noqa: F401 (fixture)
 
 REPO_ROOT = Path(__file__).resolve().parents[1]
@@ -115,7 +116,6 @@ def _call(window, qt_app, name, argument=None):
 
 ARTISTS_MODE, ALBUMS_MODE, SONGS_MODE = 1, 2, 0
 QUEUE_VIEW_INDEX, PLAYLISTS_VIEW_INDEX = 1, 3
-TRACK_EDIT_VIEW_INDEX, ARTIST_EDIT_VIEW_INDEX, ALBUM_EDIT_VIEW_INDEX = 7, 10, 12
 
 
 COVER = "c" * 32
@@ -188,12 +188,10 @@ def _models():
 @pytest.mark.parametrize("opener,view,tab,mode", [
     ("openArtist", ARTIST_VIEW_INDEX, "Artists", ARTISTS_MODE),
     ("openAlbum", ALBUM_VIEW_INDEX, "Albums", ALBUMS_MODE),
-    ("editTrack", TRACK_EDIT_VIEW_INDEX, "Songs", SONGS_MODE),
 ])
 def test_a_page_opened_from_another_tab_lands_in_its_own(app, opener, view, tab, mode):
     window, qt_app, registry, warnings = app
-    model = {"openArtist": 0, "openAlbum": 1, "editTrack": 2}[opener]
-    entity = _ids(registry, _models()[model])[0]
+    entity = _ids(registry, _models()[["openArtist", "openAlbum"].index(opener)])[0]
 
     _call(window, qt_app, opener, entity)
 
@@ -206,28 +204,40 @@ def test_a_page_opened_from_another_tab_lands_in_its_own(app, opener, view, tab,
 @pytest.mark.parametrize("opener,page,mode", [
     ("openArtist", "artistView", ARTISTS_MODE),
     ("openAlbum", "albumView", ALBUMS_MODE),
-    ("editTrack", "trackEditView", SONGS_MODE),
 ])
 def test_back_returns_to_the_opening_panel(app, opener, page, mode):
     window, qt_app, registry, warnings = app
-    model = {"openArtist": 0, "openAlbum": 1, "editTrack": 2}[opener]
-    _call(window, qt_app, opener, _ids(registry, _models()[model])[0])
+    _call(window, qt_app, opener, _ids(registry, _models()[["openArtist", "openAlbum"].index(opener)])[0])
     _back(window, qt_app, page)
     assert window.property("viewIndex") == QUEUE_VIEW_INDEX
 
 
-@pytest.mark.parametrize("open_page,opener,editor,page,parent", [
-    ("openArtist", "editArtist", "artistEditView", "artistView", ARTIST_VIEW_INDEX),
-    ("openAlbum", "editAlbum", "albumEditView", "albumView", ALBUM_VIEW_INDEX),
+@pytest.mark.parametrize("opener, kind", [("editArtist", "artist"), ("editAlbum", "album"), ("editTrack", "track")])
+def test_an_editor_lights_the_page_it_is_over(app, opener, kind):
+    window, qt_app, registry, warnings = app
+    entity = _ids(registry, _models()[["artist", "album", "track"].index(kind)])[0]
+    lit = _lit_tab(window)
+    _call(window, qt_app, opener, entity)
+    assert edited(window) == ("queue", kind, entity)
+    assert _lit_tab(window) == lit and window.property("viewIndex") == QUEUE_VIEW_INDEX
+    _call(window, qt_app, "step", -1)
+    assert not edited(window) and window.property("viewIndex") == QUEUE_VIEW_INDEX
+    assert not warnings, [w.toString() for w in warnings]
+
+
+@pytest.mark.parametrize("open_page,opener,page,parent", [
+    ("openArtist", "editArtist", "artistView", ARTIST_VIEW_INDEX),
+    ("openAlbum", "editAlbum", "albumView", ALBUM_VIEW_INDEX),
 ])
-def test_an_editors_back_returns_to_its_entity_page(app, open_page, opener, editor, page, parent):
+def test_an_editors_back_returns_to_its_entity_page(app, open_page, opener, page, parent):
     window, qt_app, registry, warnings = app
     model = 0 if opener == "editArtist" else 1
     entity = _ids(registry, _models()[model])[0]
     _call(window, qt_app, open_page, entity)
     _call(window, qt_app, opener, entity)
-    _back(window, qt_app, editor)
-    assert window.property("viewIndex") == parent
+    assert edited(window)
+    _call(window, qt_app, "step", -1)
+    assert not edited(window) and window.property("viewIndex") == parent
     _back(window, qt_app, page)
     assert window.property("viewIndex") == QUEUE_VIEW_INDEX
 
@@ -331,19 +341,19 @@ def test_back_on_an_editor_with_unsaved_edits_asks_first(app):
     _call(window, qt_app, "editArtist", _ids(registry, _models()[0])[0])
     original = artist.name
     artist.name = "Unsaved artist"
-    dialog = window.findChild(QObject, "discardEditsDialog")
+    dialog = window.findChild(QObject, "unsavedDialog")
 
-    _back(window, qt_app, "artistEditView")
+    _call(window, qt_app, "step", -1)
     assert dialog.property("visible"), "Back threw the edits away without asking"
-    assert window.property("viewIndex") == ARTIST_EDIT_VIEW_INDEX
+    assert edited(window)
     dialog.close()
     assert artist.isDirty, "keeping the edits lost them"
 
-    _back(window, qt_app, "artistEditView")
-    dialog.confirmed.emit()
+    _call(window, qt_app, "step", -1)
+    dialog.discarded.emit()
     dialog.close()
     _settle(qt_app)
-    assert window.property("viewIndex") == QUEUE_VIEW_INDEX
+    assert not edited(window) and window.property("viewIndex") == QUEUE_VIEW_INDEX
     assert not artist.isDirty and artist.name == original
 
 

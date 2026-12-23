@@ -14,17 +14,16 @@ FocusScope {
     readonly property QtObject routes: live
     readonly property alias search: pages.searchPage
     readonly property int playlistId: pages.playlistsPage?.openId ?? -1
-    readonly property bool dirty: editVM.isDirty || artistVM.isDirty || albumVM.isDirty || !!pages.lyrics?.editing
+    readonly property bool dirty: live.editing.anyDirty || !!pages.lyrics?.editing
 
     signal backupRequested(bool thenUpdate)
     signal findRequested()                  // the search box
     signal navigationFailed(string message)
-    // Each of these asks about unsaved edits, and runs what it was given if they
-    // may go: leaving an editor, opening another record in it, closing its panel, which
-    // says the window that is in.
-    signal discardRequested(var proceed)
-    signal replaceRequested(var proceed)
-    signal confirmDiscard(var proceed, string windowId)
+    signal noted(string message)            // the same for something that went well
+    // Asks about unsaved edits in a window. `question` is what UnsavedDialog has.
+    signal unsavedAsked(var question, string windowId)
+    // Asks whether a save may change a track's artwork, and runs what it was given if so.
+    signal artworkAsked(var proceed, string windowId)
 
     LiveRoutes { id: live; content: scope; pages: pages }
 
@@ -66,21 +65,13 @@ FocusScope {
         target: TrackSelection
         function onTableChanged() { Qt.callLater(scope.syncSelection) }
     }
-    Connections {
-        target: pages.trackEditPage
-        function onActiveChanged() {
-            if (!pages.trackEditPage.active) Qt.callLater(scope.syncSelection)
-        }
-    }
     readonly property bool detailsVisible: shows("details")
     property bool detailsWasVisible: false
     onDetailsVisibleChanged: Qt.callLater(syncSelection)
     function syncSelection() {
         const opening = detailsVisible && !detailsWasVisible
         detailsWasVisible = detailsVisible
-        if (TrackSelection.table || opening) return
-        if (shows("trackEditor")) pages.trackEditPage.reportSelection()
-        else sidebarVM.setSelection([])
+        if (!TrackSelection.table && !opening) sidebarVM.setSelection([])
     }
 
     // A panel's heading names what is in it.
@@ -90,16 +81,15 @@ FocusScope {
             : page === "playlists" && playlistId > 0 ? playlistTracksVM.playlistName : ""
     }
 
-    // The record pages and editors reuse a view model each. Every artist page
-    // and the artist editor show `artistVM`, whatever it has loaded.
-    function modelOf(view) {
-        return view === 7 ? editVM : view === 9 || view === 10 ? artistVM
-            : view === 11 || view === 12 ? albumVM : null
-    }
+    // The record pages have a view model each, and show whatever it has loaded.
+    function modelOf(view) { return ({ 9: artistVM, 11: albumVM })[view] ?? null }
     function entityOf(view) {
-        return view === 7 ? editVM.trackId : view === 9 || view === 10 ? artistVM.artistId
-            : view === 11 || view === 12 ? albumVM.albumId
+        return view === 9 ? artistVM.artistId : view === 11 ? albumVM.albumId
             : view === 3 ? Math.max(0, pages.playlistsPage.openId) : 0
+    }
+    // Whether it has a record at all. One that is deleted leaves it with none.
+    function hasRecord(view) {
+        return view === 9 ? artistVM.hasArtist : view === 11 ? albumVM.hasAlbum : playlistTracksVM.hasPlaylist
     }
 
     // A page as history keeps it. Captured before another record is loaded,
@@ -109,12 +99,8 @@ FocusScope {
         if (view === 4) {
             route.libraryMode = mode
             route.label = ["Songs", "Artists", "Albums"][mode]
-        } else if (view === 7) {
-            route.label += " · " + editVM.title
-        } else if (view === 9 || view === 10) {
-            route.label += " · " + artistVM.name
-        } else if (view === 11 || view === 12) {
-            route.label += " · " + albumVM.name
+        } else if (modelOf(view)) {
+            route.label += " · " + modelOf(view).name
         } else if (view === 3 && route.entityId > 0) {
             route.label = "Playlist · " + playlistTracksVM.playlistName
         } else if (view === 2) {
@@ -140,15 +126,13 @@ FocusScope {
         const model = modelOf(view) || (view === 3 && id > 0 ? playlistTracksVM : null)
         if (model) {
             const old = entityOf(view)
-            const there = () => view === 7 ? editVM.hasTrack : view === 3 ? playlistTracksVM.hasPlaylist
-                : view < 11 ? artistVM.hasArtist : albumVM.hasAlbum
-            if (old !== id || !there()) model.load(id)
-            if (!there()) {
+            if (old !== id || !hasRecord(view)) model.load(id)
+            if (!hasRecord(view)) {
                 if (old > 0 && old !== id) model.load(old)
                 if (!quiet) navigationFailed("This item is no longer in your library")
                 return false
             }
-            if (view > 10 && albumTracksVM.albumId !== id) albumTracksVM.load(id)
+            if (view === 11 && albumTracksVM.albumId !== id) albumTracksVM.load(id)
         }
         if (view === 2 && route.query !== undefined) pages.searchPage.restore(route)
         if (view === 14 && route.source !== undefined) pages.sourcePage.restore(route)
@@ -172,12 +156,14 @@ FocusScope {
     function selectTab(view, mode) { routes.selectTab(view, mode) }
     function step(by) { routes.step(by) }
 
-    function editTrack(id) { if (id > 0) navigate({ view: 7, entityId: id }) }
+    // Editing happens over the page it is asked for on.
+    function editTrack(id) { if (id > 0) routes.edit("track", id) }
     function openArtist(id) { if (id > 0) navigate({ view: 9, entityId: id }) }
-    function editArtist(id) { if (id > 0) navigate({ view: 10, entityId: id }) }
+    function editArtist(id) { if (id > 0) routes.edit("artist", id) }
     function openAlbum(id) { if (id > 0) navigate({ view: 11, entityId: id }) }
-    function editAlbum(id) { if (id > 0) navigate({ view: 12, entityId: id }) }
+    function editAlbum(id) { if (id > 0) routes.edit("album", id) }
     function openPlaylist(id) { if (id > 0) navigate({ view: 3, entityId: id }) }
+    function editPlaylist(id) { if (id > 0) routes.edit("playlist", id) }
 
     function openSettings(tab) { go(5, () => pages.settingsView.openTab(tab)) }
     // Send the user to the backing-track workbench with a batch loaded.
@@ -187,13 +173,6 @@ FocusScope {
 
     // Done with a page that was opened from another one.
     function leave(view) { routes.leave(view) }
-    // An editor's back arrow, which is leaving its edits behind: staged changes
-    // would be stranded in the view model. Ask first.
-    function leaveEditor(view) {
-        const model = modelOf(view)
-        if (!model.isDirty) leave(view)
-        else discardRequested(() => { model.revert(); leave(view) })
-    }
 
     // Typing in the search box searches the library — from any page, and from
     // a source's page too, which typing leaves. That it is always the library
@@ -250,9 +229,11 @@ FocusScope {
     readonly property bool retiming: lyricVM.is_retiming
                                      && pages.lyrics.visible
 
-    // Ctrl+S means save to anyone who is editing, so shuffle stays off it then.
+    // Ctrl+S means save to anyone who is editing, so shuffle stays off it then. WindowKeys
+    // has it in the window with the editor.
     function editorOpen() {
-        return Workspace.editing.some(shows) || (pages.lyrics.editing && pages.lyrics.visible)
+        return !!live.editing.panel && workspace.windowOf(live.editing.panel) === workspace.front
+            || (pages.lyrics.editing && pages.lyrics.visible)
     }
 
     Keys.onPressed: function (event) {

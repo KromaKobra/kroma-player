@@ -82,7 +82,7 @@ Item {
 
     // Fill from the view model. Called on load and after a save, never bound —
     // this component owns its chips once it has them, and a binding would fight
-    // every edit.
+    // every edit. A name that is being typed stays, which forget() is for.
     function setFromIds(ids, fallbackNames) {
         var next = []
         for (var i = 0; i < ids.length; i++) {
@@ -103,6 +103,9 @@ Item {
         chipModel.clear()
         for (var k = 0; k < next.length; k++)
             chipModel.append(_row(next[k]))
+    }
+    // Drops what was typed for a record that is no longer the one here.
+    function forget() {
         suggestions = []
         entry.text = ""
     }
@@ -255,8 +258,9 @@ Item {
 
     // Committing typed text. An exact existing name — whatever its capitals —
     // becomes that row rather than a new one, which is the single most common
-    // way a duplicate used to be created.
-    function _commitTyped() {
+    // way a duplicate used to be created. Enter does it, and so does leaving the
+    // box: a name that is typed is an edit like any other.
+    function commit() {
         var name = entry.text.trim()
         if (name === "")
             return
@@ -272,6 +276,11 @@ Item {
     }
 
     // -------------------------------------------------------------- internals
+
+    // The box has lost the keyboard. Not if that comes straight back, or if a
+    // suggestion has been pressed, which is what was meant then.
+    function _left() { if (!entry.activeFocus && !_choosing) commit() }
+    property bool _choosing: false
 
     property var suggestions: []
 
@@ -501,14 +510,15 @@ Item {
                          ? root.placeholderEmpty : root.placeholderMore
 
             onEdited: root._refreshSuggestions()
-            onAccepted: root._commitTyped()
+            onAccepted: root.commit()
+            onActiveFocusChanged: if (!activeFocus) Qt.callLater(root._left)
 
             // A comma is how the old field separated names, so people will type
             // one out of habit. Treat it as "done with this name" rather than
             // letting it into one.
             Keys.onPressed: function (event) {
                 if (event.key === Qt.Key_Comma) {
-                    root._commitTyped()
+                    root.commit()
                     event.accepted = true
                 } else if (event.key === Qt.Key_Backspace && entry.text === ""
                            && chipModel.count > 0) {
@@ -580,6 +590,7 @@ Item {
                         anchors.fill: parent
                         hoverEnabled: true
                         cursorShape: Qt.PointingHandCursor
+                        onPressedChanged: root._choosing = pressed
                         onClicked: root._addChip(suggestion.modelData)
                     }
                 }

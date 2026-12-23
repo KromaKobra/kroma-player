@@ -59,7 +59,7 @@ def backend(tmp_path, monkeypatch):
     # The identified mark speaks for whichever enabled plugin declares the id —
     # so a plugin has to be on for there to be anything to mark.
     registry.fake_providers = FakeRegistry(metadata=FakeMetadata())
-    use_registry(registry.get_service("artist_edit_view_model"), registry.fake_providers)
+    use_registry(registry.get_service("artist_view_model"), registry.fake_providers)
 
     _register_qml_types(registry)
     registry.identified_id = int(identified.id)
@@ -91,7 +91,7 @@ def _load(qt_app, backend, artist_id):
     )
     root = engine.rootObjects()[0]
 
-    backend.get_service("artist_edit_view_model").load(artist_id)
+    backend.get_service("artist_view_model").load(artist_id)
     root.setProperty("viewIndex", ARTIST_VIEW)
     for _ in range(8):
         qt_app.processEvents()

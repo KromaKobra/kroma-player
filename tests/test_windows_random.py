@@ -12,8 +12,9 @@ from PySide6.QtCore import QPoint, Qt
 
 from app.gui.quilt import runtime_root
 from nocturne_shell import wait
-from test_panels import RAIL, answer, guard, remove_album
-from test_quilt_music_panels import settle
+from test_editing import one_row, say
+from test_panels import RAIL, guard, remove_album
+from test_quilt_music_panels import below, settle
 from test_quilt_navigation import wall  # noqa: F401
 from test_quilt_shell import compiled  # noqa: F401
 from test_quilt_windows import live  # noqa: F401
@@ -23,12 +24,16 @@ from test_window_drag import Desktop
 pytestmark = pytest.mark.skipif(
     not (runtime_root() / "Quilt").exists(), reason="run scripts/fetch-quilt")
 
-LINKS = [("openAlbum", 40), ("openArtist", 1), ("editTrack", 3), ("editAlbum", 40), ("editArtist", 1)]
+LINKS = [("openAlbum", 40), ("openArtist", 1), ("editTrack", 3), ("editAlbum", 40), ("editArtist", 1),
+         ("openPlaylist", 2), ("editPlaylist", 2)]
 
 
 @pytest.mark.parametrize("seed", range(6))
 def test_nothing_is_ever_lost(live, wall, backend, seed):  # noqa: F811
     pick = random.Random(seed)
+    playlists = backend.get_service("playlist_service")
+    for name_ in ("One", "Two"):
+        playlists.add_tracks(playlists.create_playlist(name_), [1, 2, 3])
     routes = live.content.property("routes")
     albums, done, most = list(range(5, 40)), [], 0
 
@@ -110,9 +115,25 @@ def test_nothing_is_ever_lost(live, wall, backend, seed):  # noqa: F811
         albums.remove(number)
         remove_album(backend.get_service("album_service"), number)
 
+    def delete_playlist():
+        """One of them for good, and there is always another."""
+        kept = [one["playlistId"] for one in backend.get_service("playlists_view_model").playlistList()]
+        playlists.add_tracks(playlists.create_playlist("Another"), [2, 3])
+        playlists.delete_playlist(pick.choice(kept))
+        settle()
+
     def edit():
         if live.vm("editVM").hasTrack:
             live.vm("editVM").title = pick.choice(["Half typed", "Half"])
+
+    def row():
+        one_row(live, pick, live.editor[0] if live.editor and pick.random() < .8 else page(someone()))
+
+    def button():
+        """One of the editor's, if it is open and has that now."""
+        name = pick.choice(["editorPrevious", "editorNext", "editorSave", "editorRevert", "editorClose"])
+        if live.editor and any(i.objectName() == name and i.isVisible() for i in below(live.item("editSheet"))):
+            live.press(live.item("editSheet").window(), name)
 
     def resize():
         win = pick.choice(windows())
@@ -120,12 +141,13 @@ def test_nothing_is_ever_lost(live, wall, backend, seed):  # noqa: F811
 
     often = [detach] * 5 + [move, drag_panel, link, visit_from] * 3 + [drag_page, step, undo] * 2
     for _ in range(160):
-        act = pick.choice(often + [home, close_window, close, workspace, edit, resize] + [delete] * (len(albums) > 5))
+        act = pick.choice(often + [home, close_window, close, workspace, resize, delete_playlist] + [edit, row, row, button] * 2
+                          + [delete] * (len(albums) > 5))
         done.append(act.__name__)
         act()
         settle()
         while guard(live):
-            answer(live, pick.random() < .5)
+            say(live, pick.choice(["Save", "Discard", "Keep editing"]))
         try:
             assert shiboken6.isValid(live.window) and live.window.isVisible()
             assert not live.dock.property("carried")

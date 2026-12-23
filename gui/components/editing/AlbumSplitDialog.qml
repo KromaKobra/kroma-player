@@ -20,6 +20,9 @@ Popup {
     id: root
     readonly property S.ThemeInstance theme: S.ThemeScope.instance
 
+    // The album's page and its editor have an album each: `albumVM` or `albumEditVM`.
+    required property var vm
+
     modal: true
     dim: true
     padding: 0
@@ -38,7 +41,7 @@ Popup {
         // it, but it says nothing about how to divide these tracks between two
         // records — and left in, it would take the head of the list and make the
         // "everything after the head" rule below tick every track on the album.
-        var all = albumVM.coverGroups()
+        var all = vm.coverGroups()
         var kept = []
         for (var k = 0; k < all.length; k++)
             if (all[k].trackIds.length > 0)
@@ -92,7 +95,7 @@ Popup {
         var ids = _checkedIds()
         if (ids.length === 0 || _wouldEmpty)
             return
-        albumVM.splitOut(ids)
+        vm.splitOut(ids)
         close()
     }
 
@@ -129,7 +132,7 @@ Popup {
                 width: parent.width
                 wrapMode: Text.WordWrap
                 text: "The ticked tracks move to a new album, also called “"
-                      + albumVM.name + "”. Nothing is deleted."
+                      + vm.name + "”. Nothing is deleted."
                 textStyle: "caption"
             }
         }

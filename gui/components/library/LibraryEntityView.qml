@@ -32,11 +32,30 @@ Item {
     function handleClick(uid, ctrl, shift) {
         selection.click(uid, ctrl, shift)
         if (active) TrackSelection.use(root)
+        if (!ctrl && !shift && selectedIds.size === 1) picked(uid)
     }
     function clearSelection() { selection.clear() }
     function prepareActivation(uid) {
         selection.activate(uid)
         if (active) TrackSelection.use(root)
+        acted()
+    }
+    // For going through it row by row. See TrackSelection.
+    readonly property string recordKind: viewKey
+    signal picked(var uid)
+    signal acted()
+    signal renewed()
+    Connections {
+        target: root.model
+        function onModelReset() { root.renewed() }
+    }
+    function uidAt(row) { return model.uidAt(row) }
+    function rowOfUid(uid) { return selection.rowOf(uid) }
+    function recordAt(row) { return Math.max(0, model.uidAt(row)) }
+    function choose(uid) {
+        selection.choose(uid)
+        if (active) TrackSelection.use(root)
+        activeView?.positionViewAtIndex(rowOfUid(uid), GridView.Contain)
     }
     // The details panel describes tracks, and a selected artist is not one.
     function reportSelection() { sidebarVM.setSelection([]) }
@@ -45,8 +64,7 @@ Item {
         playerVM.playCollection(model.playbackEntries([uid]), -1, null)
     }
     function openContext(uid) {
-        selection.deselectTimer.stop()
-        if (!selectedIds.has(uid)) handleClick(uid, false, false)
+        prepareActivation(uid)
         menuEntity = model.entity(uid)
         contextRequested(menuEntity)
         contextMenu.entries = model.playbackEntries(Array.from(selectedIds))

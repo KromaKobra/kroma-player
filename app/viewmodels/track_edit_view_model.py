@@ -196,7 +196,11 @@ class TrackEditViewModel(QObject):
         self._refresh_for: int = 0
 
         # A track that is deleted while it is open has nothing left to save to.
-        track_service.event_bus.subscribe("track.deleted", self._on_track_deleted)
+        # Its albums and artists can change from their own pages, beside the editor.
+        listen = track_service.event_bus.subscribe
+        listen("track.deleted", self._on_track_deleted)
+        for event in ("track.updated", "album.updated", "album.deleted", "artist.updated", "artist.deleted"):
+            listen(event, self._on_library_changed)
 
     # ==================================================================
     # Loading
@@ -225,6 +229,16 @@ class TrackEditViewModel(QObject):
             return
 
         self._track_id = track_id
+        self._take(track)
+        # Every id the track holds, whatever is enabled — see `IdStaging`.
+        self._ids.load(external_ids.read(external_ids.TRACK, track))
+
+        self.track_changed.emit()
+        self.dirty_changed.emit()
+        self.instrumental_changed.emit()
+        self.ids_changed.emit()
+
+    def _take(self, track) -> None:
         self._baseline = {
             "title":          track.title or "",
             "artists":        ", ".join(a.name for a in track.artists),
@@ -241,8 +255,6 @@ class TrackEditViewModel(QObject):
             "gain_db":        f"{clamp_gain_db(track.gain_db):.1f}",
         }
         self._staged = dict(self._baseline)
-        # Every id the track holds, whatever is enabled — see `IdStaging`.
-        self._ids.load(external_ids.read(external_ids.TRACK, track))
         self._cover_hash = track.cover_hash or ""
         self._duration_seconds = track.duration_seconds or 0
         self._date_added = track.created_at or 0
@@ -258,10 +270,37 @@ class TrackEditViewModel(QObject):
         ]
         self._baseline_album_refs = [dict(r) for r in self._album_refs]
 
+    def _on_library_changed(self, _what) -> None:
+        if self._track_id > 0 and not self._saving:
+            self._reload()
+
+    def _reload(self) -> None:
+        """Read the open track again, and keep what is staged here.
+
+        An album can lose it from its own page, and a save must not compare against
+        what was true when the editor opened — nor show it.
+        """
+        track = self._track_service.get_track_by_id(self._track_id)
+        if track is None:
+            return
+        was = self._stored()
+        edited = {k: v for k, v in self._staged.items() if v != self._baseline.get(k)}
+        artists = self._artist_ids if self._artist_ids != self._baseline_artist_ids else None
+        albums = self._album_refs if self._album_refs != self._baseline_album_refs else None
+        self._take(track)
+        self._staged.update(edited)
+        self._artist_ids = self._artist_ids if artists is None else artists
+        self._album_refs = self._album_refs if albums is None else albums
+        self._ids.rebase(external_ids.read(external_ids.TRACK, track))
+        if self._stored() == was:
+            return
         self.track_changed.emit()
         self.dirty_changed.emit()
-        self.instrumental_changed.emit()
         self.ids_changed.emit()
+
+    def _stored(self) -> tuple:
+        return (self._baseline, self._baseline_artist_ids, self._baseline_album_refs, self._cover_hash,
+                self._ids.baseline_ids(declared_only=False))
 
     @Slot("QVariantList")
     def setArtistIds(self, ids: list) -> None:  # noqa: N802
@@ -520,9 +559,10 @@ class TrackEditViewModel(QObject):
         # should settle on the truth.
         track_id = self._track_id
         self.load(track_id)
+        self.saved.emit(track_id)
+        # After, since a page shows one message at a time and this is the one to read.
         if result.warning:
             self.error_occurred.emit(result.warning)
-        self.saved.emit(track_id)
 
         # A new id almost always means the old metadata described the wrong
         # recording, so this is the moment to offer the right one's. Only a
@@ -912,10 +952,10 @@ class TrackEditViewModel(QObject):
             self.clear()
             return
 
-        self.load(track_id)
+        self._reload()
+        self.refreshed.emit(track_id)
         if result.warning:
             self.error_occurred.emit(result.warning)
-        self.refreshed.emit(track_id)
 
     def _report(self, track_id: int, message: str) -> None:
         if track_id == self._track_id:
@@ -1038,6 +1078,11 @@ class TrackEditViewModel(QObject):
     @title.setter
     def title(self, value: str) -> None:
         self._set("title", value)
+
+    @Property(str, notify=track_changed)
+    def storedName(self) -> str:  # noqa: N802
+        """The name in the library, whatever has been typed over it."""
+        return self._baseline.get("title", "")
 
     @Property(str, notify=track_changed)
     def artists(self) -> str:

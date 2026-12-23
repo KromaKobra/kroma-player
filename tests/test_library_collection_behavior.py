@@ -4,7 +4,7 @@ from PySide6.QtCore import QObject, QPointF, Qt
 from PySide6.QtTest import QTest
 from app.models.track import Track
 
-from nocturne_shell import wait
+from nocturne_shell import edited, wait
 from test_tile_size import _call, _load, backend  # noqa: F401
 from test_library_display_options import item, navigate, seed_playlists
 from test_column_sort import descendant
@@ -118,7 +118,9 @@ def test_click_selects_modifiers_extend_and_double_click_opens(qt_app, backend, 
     assert model.selectedUids() == []
     click_entry(window, second, double=True)
     wait(200)
-    assert window.property("viewIndex") == {"song": 7, "artist": 9, "album": 11, "playlist": 3}[key]
+    assert window.property("viewIndex") == {"song": 4, "artist": 9, "album": 11, "playlist": 3}[key]
+    if key == "song":
+        assert edited(window) == ("songs", "track", second.property("trackId"))
     if key == "playlist":
         assert item(window, "playlistsView").property("openId") == model.uidAt(1)
     assert not warnings, [warning.toString() for warning in warnings]
@@ -240,7 +242,7 @@ def test_song_list_keyboard_selects_and_opens_editor(qt_app, backend):
     model = model_for(window, backend, "song")
     assert model.selectedUids() == [model.uidAt(0)]
     QTest.keyClick(window, Qt.Key_Return)
-    assert window.property("viewIndex") == 7
+    assert edited(window) == ("songs", "track", cell.property("trackId"))
     assert not warnings, [warning.toString() for warning in warnings]
     window.close()
     del engine

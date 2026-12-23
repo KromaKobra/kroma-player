@@ -13,14 +13,14 @@ import pytest
 import shiboken6
 
 from app.gui.quilt import runtime_root
-from nocturne_shell import wait
+from nocturne_shell import edited, wait
 from test_quilt_shell import MUSIC_PANELS, WORKSPACE, compiled, load_workspace  # noqa: F401
 from test_tile_size import backend  # noqa: F401
 
 pytestmark = pytest.mark.skipif(
     not (runtime_root() / "Quilt").exists(), reason="run scripts/fetch-quilt")
 
-VIEWS = dict(lyrics=0, queue=1, search=2, playlists=3, settings=5, trackEditor=7, home=13, details=18, artwork=19)
+VIEWS = dict(lyrics=0, queue=1, search=2, playlists=3, settings=5, home=13, details=18, artwork=19)
 MODES = ["songs", "artists", "albums"]
 LYRICS = "[00:01.00]One\n[00:06.00]Two\n[00:12.00]Three"
 
@@ -319,17 +319,19 @@ def test_a_draft_for_a_deleted_track_stays_open(shell, backend):  # noqa: F811
 
 def test_a_metadata_edit_outlives_moving_its_panel(shell, backend):  # noqa: F811
     edit = backend.get_service("track_edit_view_model")
+    shell.lay(["songs"], ["queue"])
     shell.content.editTrack(1)
     settle()
     edit.title = "Renamed, not saved"
-    shell.lay(["trackEditor"], ["queue"])
     # Another track's editor is the same editor, so it asks first.
     asked = []
-    shell.content.replaceRequested.connect(lambda *args: asked.append(args))
+    shell.content.unsavedAsked.connect(lambda *args: asked.append(args))
     shell.content.editTrack(2)
     settle()
     assert asked and edit.trackId == 1
-    shell.lay(["queue"], ["trackEditor"])
+    assert shell.dock.swap(*shell.dock.property("order").toVariant())
+    settle()
+    assert shell.pages == ["queue", "songs"] and edited(shell.window) == ("songs", "track", 1)
     assert edit.title == "Renamed, not saved" and edit.isDirty
     assert shell.item("trackEditView").isVisible()
 
@@ -368,16 +370,19 @@ def test_the_list_used_last_owns_the_details(shell):
     assert shell.sidebar._selected_ids == []
 
 
-def test_the_track_editor_gets_the_details_back(shell):
-    shell.content.editTrack(1)
-    shell.lay(['trackEditor'], ["queue"], ["details"])
-    assert shell.sidebar._selected_ids == [1]
+def test_the_editor_leaves_the_details_to_the_lists(shell):
+    """It is over a page, which goes on being what it was."""
+    shell.lay(["songs"], ["queue"], ["details"])
     table, = [t for t in shell.item("queueView").findChildren(QQuickItem)
               if t.property("listVM") is shell.queue]
     table.handleClick(shell.queue.uidAt(2), False, False)
     assert shell.sidebar._selected_ids == [3]
-    shell.close("queue")
-    assert shell.sidebar._selected_ids == [1]
+    shell.content.editTrack(1)
+    settle()
+    assert edited(shell.window) and shell.sidebar._selected_ids == [3]
+    shell.content.step(-1)
+    settle()
+    assert not edited(shell.window) and shell.sidebar._selected_ids == [3]
 
 
 def test_details_stop_while_away_and_the_shortcut_shows_them(shell):

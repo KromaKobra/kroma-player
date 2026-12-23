@@ -58,6 +58,12 @@ class Panels(Live):
         """The icon for a panel along one whole side of the window."""
         return self.at(self.item("fullEdge-" + side))
 
+    def entry(self, panel):
+        """Where a panel's history says it is, by the panel's id."""
+        item = self.dock.panel(panel)
+        read = QQmlExpression(self.engine.contextForObject(item), item, "JSON.stringify(history.entries[history.cursor] ?? {})")
+        return json.loads(read.evaluate()[0])
+
     @property
     def outline(self):
         """What is drawn over the panels during a drag, as its rectangle and its words."""
@@ -76,6 +82,11 @@ class Panels(Live):
             pages = [item for item in body.childItems() if item.isVisible() and item.width() > 0]
             assert body.isVisible() and pages, (one, shows[one])
         assert not js(self.content.property("routes").property("bereft")), "a page about nothing"
+        if self.editor:
+            assert self.editor[2] > 0, "an editor of nothing"
+        for one in ids:
+            edited = dict(kind=self.editor[1], id=self.editor[2]) if self.editor and self.editor[0] == shows[one] else None
+            assert self.entry(one).get("editing") == edited, one
         area = sum(w * h for _, _, w, h in self.places())
         whole = self.dock.width() * self.dock.height()
         assert area == pytest.approx(whole, rel=.05), self.places()
@@ -123,8 +134,8 @@ def test_a_link_opens_in_its_own_library_panel_but_never_over_the_queue(live):
     live.open("three")
     live.link("songs", "openAlbum", 1)
     assert live.tree == ["album", "queue", "details"]
-    live.link("queue", "editTrack", 1)
-    assert live.tree == ["trackEditor", "queue", "details"]
+    live.link("queue", "openArtist", 1)
+    assert live.tree == ["artist", "queue", "details"]
 
 
 def test_a_link_stays_in_the_panel_it_was_in(live):
@@ -252,20 +263,21 @@ def editing(live):
     live.open("three")
     live.link("songs", "editTrack", 1)
     live.vm("editVM").title = "Half typed"
-    assert live.tree == ["trackEditor", "queue", "details"]
+    assert live.tree == ["songs", "queue", "details"] and live.editor == ("songs", "track", 1)
 
 
-@pytest.mark.parametrize("act", ["nav_Songs", "navigationBackButton", "close-trackEditor"])
+@pytest.mark.parametrize("act", ["nav_Songs", "navigationBackButton", "close-songs"])
 def test_keeping_edits_changes_nothing(live, act):
     editing(live)
-    before = live.state(), live.history("trackEditor"), live.places()
+    before = live.state(), live.history("songs"), live.places(), live.editor
     live.click(act)
     answer(live, False)
-    assert (live.state(), live.history("trackEditor"), live.places()) == before
+    assert (live.state(), live.history("songs"), live.places(), live.editor) == before
     assert live.vm("editVM").title == "Half typed"
     live.click(act)
     answer(live, True)
     assert live.tree == (["queue", "details"] if act.startswith("close") else ["songs", "queue", "details"])
+    assert live.editor is None
     assert not live.vm("editVM").isDirty
 
 
@@ -278,7 +290,7 @@ def test_typing_a_search_keeps_staged_edits(live):
     assert live.tree == "search" and not guard(live)
     assert live.item("searchView").property("query") == "a"
     live.back()
-    assert live.tree == "trackEditor" and not guard(live)
+    assert live.editor == ("songs", "track", 1) and not guard(live)
     assert live.vm("editVM").title == "Half typed" and live.vm("editVM").isDirty
 
 

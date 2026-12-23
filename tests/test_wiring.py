@@ -598,12 +598,13 @@ def test_renaming_or_deleting_reaches_the_open_playlist(registry):
     tracks.load(playlist_id)
     assert tracks.playlistName == "Before"
 
-    playlists.renamePlaylist(playlist_id, "After")
+    service = registry.get_service("playlist_service")
+    service.rename_playlist(playlist_id, "After")
     assert tracks.playlistName == "After"
 
     # A rename of some other playlist must leave this one alone.
     other_id = playlists.createPlaylist("Untouched")
-    playlists.renamePlaylist(other_id, "Still untouched")
+    service.rename_playlist(other_id, "Still untouched")
     assert tracks.playlistName == "After"
 
     playlists.deletePlaylist(playlist_id)

@@ -16,7 +16,7 @@ import "../controls"
 // The second is the whole reason this is a dialog rather than a button. A
 // track's artwork belongs to the album it is *primary* for, so an album can hold
 // tracks that legitimately carry different covers, and a blanket rewrite would
-// destroy exactly the artwork that was correct. `albumVM.coverGroups()` only
+// destroy exactly the artwork that was correct. `vm.coverGroups()` only
 // ever returns the tracks this album is primary for, so a visiting track cannot
 // even be offered here — but among those that are offered, which ones change is
 // still the user's call and this dialog is where they make it.
@@ -33,6 +33,9 @@ import "../controls"
 Popup {
     id: root
     readonly property S.ThemeInstance theme: S.ThemeScope.instance
+
+    // The album's page and its editor have an album each: `albumVM` or `albumEditVM`.
+    required property var vm
 
     modal: true
     dim: true
@@ -51,7 +54,7 @@ Popup {
     property var _ticked: ({})
 
     function openForAlbum() {
-        _groups = albumVM.coverGroups()
+        _groups = vm.coverGroups()
         if (_groups.length === 0) {
             close()
             return
@@ -109,12 +112,12 @@ Popup {
     // Nothing to do at all: no keeper picked, or the keeper is already the
     // sleeve and no file needs it either.
     readonly property bool _noop:
-        _keeper === "" || (_coverOnly && _keeper === albumVM.coverHash)
+        _keeper === "" || (_coverOnly && _keeper === vm.coverHash)
 
     function _apply() {
         if (_noop)
             return
-        albumVM.unify(_keeper, _checkedIds())
+        vm.unify(_keeper, _checkedIds())
         close()
     }
 
@@ -150,7 +153,7 @@ Popup {
             C.Label {
                 width: parent.width
                 wrapMode: Text.WordWrap
-                text: "Keep one cover for “" + albumVM.name + "”. "
+                text: "Keep one cover for “" + vm.name + "”. "
                       + "The album's own sleeve follows whichever you pick. "
                       + "Only the tracks that call this album home are listed."
                 textStyle: "caption"

@@ -64,7 +64,7 @@ def backend(tmp_path, monkeypatch):
     session.commit()
     registry.get_service("albums_view_model").refresh()
     registry.fake_providers = FakeRegistry(metadata=FakeMetadata())
-    use_registry(registry.get_service("album_edit_view_model"), registry.fake_providers)
+    use_registry(registry.get_service("album_view_model"), registry.fake_providers)
 
     _register_qml_types(registry)
     registry.identified_id = int(identified.id)
@@ -96,7 +96,7 @@ def _load(qt_app, backend, album_id):
     )
     root = engine.rootObjects()[0]
 
-    backend.get_service("album_edit_view_model").load(album_id)
+    backend.get_service("album_view_model").load(album_id)
     backend.get_service("album_tracks_view_model").load(album_id)
     # The page has to be the visible one or its table never lays out.
     root.setProperty("viewIndex", ALBUM_VIEW)

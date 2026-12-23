@@ -13,6 +13,7 @@ recording as the row's own, and a title may never overrule an id.
 """
 from __future__ import annotations
 
+from PySide6.QtCore import QThread
 import pytest
 
 from app.database.connection import DatabaseManager
@@ -452,6 +453,55 @@ def test_reorder_and_find_tracks_need_a_plugin_that_lists_releases(record, qt_ap
     assert vm.canReorder is False and vm.canFindTracks is False
 
 
+
+def test_two_models_do_not_work_on_one_album_at_once(record, qt_app, monkeypatch):
+    """The page of an album and its editor have a model each, and they share this."""
+    from app.viewmodels.album_edit_view_model import AlbumEditViewModel, AlbumJobs
+
+    jobs, album = AlbumJobs(), int(record["album"].id)
+    page, editor = (AlbumEditViewModel(record["service"], registry=FakeRegistry(metadata=FakeMetadata()), jobs=jobs)
+                    for _ in range(2))
+    for one in (page, editor):
+        one.load(album)
+    errors: list[str] = []
+    told: list[bool] = []
+    editor.error_occurred.connect(errors.append)
+    editor.fetching_changed.connect(lambda: told.append(editor.isBusy))
+
+    monkeypatch.setattr(QThread, "start", lambda self, *_: None)      # it never gets to work
+    page.reorderFromSource()
+    assert page.isBusy and album in jobs
+    assert editor.isBusy and told == [True], "and its buttons are off as well"
+    tracks = record["repo"].track_ids(album)
+    editor.unify("cover", [1])
+    editor.splitOut(tracks[:1])
+    editor.useFirstTrackArtwork()
+    assert errors == [f"Already working on this album — {what} must wait"
+                      for what in ("unifying", "splitting it", "its artwork")]
+    assert record["repo"].track_ids(album) == tracks
+    # It is about the album, and not about the editor.
+    editor.clear()
+    assert not editor.isBusy and told[-1] is False
+    editor.load(album)
+    assert editor.isBusy and told[-1] is True
+
+    page._on_worker_stopped()
+    assert album not in jobs and not page.isBusy and not editor.isBusy and told[-1] is False
+    editor.reorderFromSource()
+    assert editor.isBusy and album in jobs
+    editor._on_worker_stopped()
+
+
+def test_a_repair_keeps_what_was_typed(record, qt_app):
+    from app.viewmodels.album_edit_view_model import AlbumEditViewModel
+
+    vm = AlbumEditViewModel(record["service"])
+    vm.load(int(record["album"].id))
+    vm.name = "Half typed"
+    vm.splitOut(record["repo"].track_ids(vm.albumId)[:1])
+    assert vm.name == "Half typed" and vm.isDirty and vm.trackCount == 3
+
+
 # ---------------------------------------------------------------------------
 # The completeness the reorder already knows
 # ---------------------------------------------------------------------------
@@ -528,8 +578,13 @@ def test_the_editor_stages_the_flag_and_saves_it(record, editor):
 
 
 def test_reverting_discards_a_staged_tick(record, editor):
+    stored = editor.name
     editor.isComplete = True
+    editor.name = "Something else"
+    assert editor.storedName == stored
     editor.revert()
+
+    assert editor.name == stored
 
     assert editor.isComplete is False
     assert editor.isDirty is False

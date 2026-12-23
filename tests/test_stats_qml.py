@@ -268,7 +268,7 @@ def test_the_most_played(page):
     wait(40)
     page.click('statsRanked_0')
     assert page.view == 9 and artist is not None
-    assert page.registry.get_service('artist_edit_view_model').name == 'Home artist'
+    assert page.registry.get_service('artist_view_model').name == 'Home artist'
 
 
 def test_a_deleted_song_keeps_its_place(page):

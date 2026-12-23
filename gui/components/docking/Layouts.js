@@ -100,7 +100,7 @@ function frame(layout) {
 // Whether a page exists.
 function known(page, copies) {
     return /^browse-/.test(page) ? copies.some(one => one.id === page)
-        : Workspace.routes.includes(page) && page !== "start"
+        : Workspace.routes.includes(page) && !Workspace.retired.includes(page)
 }
 function valid(state) {
     if (!isObject(state) || state.version !== version || !sidebar(state) || !frame(state.layout)) return false
@@ -116,6 +116,28 @@ function valid(state) {
         && state.recent.length === ids.length && ids.every(id => state.recent.includes(id))
 }
 
+// Editors were pages of their own. The page each one belonged to takes its place, with its
+// record, unless another panel has that already.
+function withoutEditors(state, copies) {
+    const shows = Object.assign({}, state.shows), routes = Object.assign({}, state.routes)
+    const pages = { trackEditor: "songs", artistEditor: "artist", albumEditor: "album" }
+    for (const id in shows) {
+        const page = pages[shows[id]], entity = routes[shows[id]]?.entityId
+        if (!page) continue
+        const known = page in Workspace.records && Workspace.whole(entity) && entity > 0
+        const instead = page === "songs" || known ? page : Workspace.collection(page)
+        const taken = Object.values(shows).includes(instead) || known && Object.values(shows)
+            .some(other => copies.some(one => one.id === other && one.kind === page && one.entity === entity))
+        if (taken) delete shows[id]
+        else {
+            shows[id] = instead
+            if (known) routes[page] = { view: Workspace.records[page], entityId: entity }
+        }
+    }
+    state.shows = shows
+    state.routes = routes
+}
+
 // Gives every panel a page this version knows, once. Everything else a layout can do
 // without is dropped where it makes no sense. Null when the tree itself is damaged.
 function repaired(state) {
@@ -123,10 +145,11 @@ function repaired(state) {
     state.layout.closed = []
     if (!frame(state.layout)) return null
     const ids = idsOf(state.layout)
-    const said = isObject(state.shows) ? state.shows : {}
     const seen = new Set()
     const copies = (Array.isArray(state.copies) ? state.copies : []).filter(one => Workspace.describes(one)
         && !seen.has(one.id) && !!seen.add(one.id)).slice(0, Workspace.browseLimit)
+    withoutEditors(state, copies)
+    const said = state.shows
 
     const shows = {}, used = []
     for (const id of ids) {

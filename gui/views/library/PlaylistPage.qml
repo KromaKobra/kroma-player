@@ -29,6 +29,7 @@ Item {
     signal exportRequested(int playlistId, string name, int count)
     signal generateBackingRequested(var trackIds)
     signal editTrackRequested(int trackId)
+    signal editPlaylistRequested(int playlistId)        // from the page's own menu
 
     DetailHero {
         id: hero
@@ -96,6 +97,7 @@ Item {
         sourceComponent: PlaylistActions {
             docked: true
             onOpenFullRequested: root.openFullRequested()
+            onEditRequested: id => root.editPlaylistRequested(id)
             onNotify: function (message, isError) { toast.show(message, isError) }
         }
     }

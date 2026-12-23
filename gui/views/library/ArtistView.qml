@@ -52,11 +52,9 @@ Item {
         sortAscending: false
     }
 
-    // What the editor reports, shown on the tab its edits are made in.
     Connections {
         target: root.docked ? null : artistVM
         function onError_occurred(message) { toast.show(message, true) }
-        function onRefreshed(id) { toast.show("Updated from " + artistVM.refreshLabel, false) }
     }
 
     // ------------------------------------------------------------------ hero

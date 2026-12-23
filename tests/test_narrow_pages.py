@@ -25,14 +25,15 @@ pytestmark = pytest.mark.skipif(
 
 NAMES = ["The Extraordinarily Long-Winded Orchestra of Somewhere", "Another Rather Long Name & The Others"]
 SETTINGS = ["Appearance", "Playback", "Backing", "Library", "Plugins", "System", "About"]
+EDITING = dict(songs="editTrack", artist="editArtist", album="editAlbum", playlist="editPlaylist")
 # A page, or a page and what is done on it first.
 PAGES = ["home", "home editing", "search", "search results", "search filtered", "songs", "albums", "albums list",
          "artists", "playlists", "playlist", "statistics", "history", "queue", "lyrics", "lyrics editor", "lyrics rows",
          "details", "artwork", "import", "import list", "backing", "backing jobs", "source", "source results", "artist",
-         "album", "extra artist", "extra album", "extra playlist", "trackEditor", "artistEditor", "albumEditor",
+         "album", "extra artist", "extra album", "extra playlist", *(f"{page} editing" for page in EDITING),
          *(f"settings {tab}" for tab in SETTINGS)]
 CONTROLS = "QQuickAbstractButton", "QQuickTextInput", "QQuickTextEdit"
-RECORDS = dict(trackEditor=7, artist=9, artistEditor=10, album=11, albumEditor=12)
+RECORDS = dict(artist=9, album=11)
 
 
 @pytest.fixture
@@ -99,6 +100,8 @@ def show(live, page, width, source):  # noqa: F811
         live.vm("backingVM").enqueue([1, 2, 3])
     if name == "settings":
         live.item("settingsView").openTab(more)
+    if name in EDITING and more == "editing":
+        live.link(key, EDITING[name], 1)
     wait(500)
     panel = live.dock.panel(live.ids[0])
     assert panel.property("page") == live.pages[0] and panel.width() == pytest.approx(width, abs=6)
@@ -178,8 +181,9 @@ def name_of(item):
     return " < ".join(str(one)[:40] for one in chain)
 
 
-@pytest.mark.parametrize("width", [220, 320])
-@pytest.mark.parametrize("page", PAGES)
+@pytest.mark.parametrize("page, width", [(page, width) for page in PAGES
+                                         for width in ((220, 320, 700, 900) if page.split()[0] in EDITING and "editing" in page
+                                                       else (220, 320))])
 def test_every_control_can_be_reached(live, library, source, page, width):  # noqa: F811
     panel = show(live, page, width, source)
     if folder := os.getenv("KROMA_NARROW"):

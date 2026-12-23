@@ -71,15 +71,19 @@ CONTEXT_PROPERTIES = {
     "lyricVM":          "lyrics_view_model",
     "playlistsVM":      "playlists_view_model",
     "playlistTracksVM": "playlist_tracks_view_model",
+    "playlistEditVM":   "playlist_edit_view_model",
     "libraryVM":        "library_view_model",
     "backingVM":        "backing_track_view_model",
     "editVM":           "track_edit_view_model",
     "artistsVM":        "artists_view_model",
-    "artistVM":         "artist_edit_view_model",
-    # Albums mirror the artist pair, plus a third for the open album's tracks —
+    # The artist whose page is open, and the one being edited. See bootstrap.
+    "artistVM":         "artist_view_model",
+    "artistEditVM":     "artist_edit_view_model",
+    # Albums mirror the artists, plus one for the open album's tracks —
     # an album has a running order and an artist has no order at all.
     "albumsVM":         "albums_view_model",
-    "albumVM":          "album_edit_view_model",
+    "albumVM":          "album_view_model",
+    "albumEditVM":      "album_edit_view_model",
     "albumTracksVM":    "album_tracks_view_model",
     "exportVM":         "export_view_model",
     "backupVM":         "backup_view_model",

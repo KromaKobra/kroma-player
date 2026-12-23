@@ -356,10 +356,11 @@ def test_a_window_opens_again_after_something_else_moved(live):
 
 def test_unsaved_edits_are_one_question(live):
     live.lay("songs", "queue", "home")
+    live.click("heading-songs")
     live.content.editTrack(1)
     settle()
     live.vm("editVM").title = "Half typed"
-    win = live.detach("trackEditor")
+    win = live.detach("songs")
     assert live.dock.moveTo([live.dock.panelOf("queue")], win.property("windowId"))
     settle()
     win.close()
@@ -543,11 +544,13 @@ def dialogs(item):
 
 
 @pytest.mark.parametrize("page", ["songs", "albums", "artists", "playlists", "playlist", "search results", "queue", "lyrics",
-                                  "home", "statistics", "import list", "album", "artist", "albumEditor", "artistEditor",
-                                  "trackEditor", "extra album", *(f"settings {tab}" for tab in ("Library", "Plugins", "System"))])
+                                  "home", "statistics", "import list", "album", "artist", "album editing", "artist editing",
+                                  "songs editing", "extra album", *(f"settings {tab}" for tab in ("Library", "Plugins", "System"))])
 def test_a_page_brings_its_dialogs(live, library, source, page):  # noqa: F811
     panel = show(live, page, 420, source)
-    item = next(i for i in panel.property("body").childItems() if i.isVisible())
+    # What is edited is beside the page, or over it.
+    room = panel.property("side" if page.endswith(" editing") else "body")
+    item = next(i for i in room.childItems() if i.isVisible())
     found = dialogs(item)
     win = live.detach(panel.property("page"))
     win.resize(320, 480)

@@ -188,6 +188,7 @@ FocusScope {
             }
             onMenuRequested: (id, name, count) => list.actions.popupForPage(id, name, count)
             onExportRequested: (id, name, count) => list.actions.exportPlaylist(id, name, count)
+            onEditPlaylistRequested: id => root.invoke(commands => commands.editPlaylist(id))
             onEditTrackRequested: id => root.editTrack(id)
             onGenerateBackingRequested: ids => root.generateBacking(ids)
             onOpenFullRequested: root.full(3)

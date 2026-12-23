@@ -14,10 +14,19 @@ Popup {
     property string confirmText: "Confirm"
     property string cancelText: "Cancel"
     property bool danger: false
+    property bool confirmable: true
+    // A second thing to do instead, between the two.
+    property string otherText: ""
+    // Opens with the keyboard on its answer, so that Enter gives it. On Cancel if that
+    // is grayed out, and never on what was pressed last.
+    property bool takesKeys: false
+    onAboutToShow: if (takesKeys) (confirmable ? confirm : cancel).focus = true
 
     signal confirmed()
+    signal other()
 
     modal: true
+    focus: takesKeys
     dim: true
     padding: 0
     closePolicy: Popup.CloseOnEscape | Popup.CloseOnPressOutside
@@ -71,19 +80,38 @@ Popup {
             spacing: theme.metrics.spacingSmall
 
             C.Button {
+                id: cancel
                 text: root.cancelText
                 flat: true
                 onClicked: root.close()
+                Keys.onReturnPressed: clicked()
+                Keys.onEnterPressed: clicked()
             }
 
             C.Button {
+                text: root.otherText
+                visible: text !== ""
+                flat: true
+                onClicked: {
+                    root.other()
+                    root.close()
+                }
+                Keys.onReturnPressed: clicked()
+                Keys.onEnterPressed: clicked()
+            }
+
+            C.Button {
+                id: confirm
                 text: root.confirmText
                 primary: true
                 styleName: root.danger ? "dangerButton" : ""
+                enabled: root.confirmable
                 onClicked: {
                     root.confirmed()
                     root.close()
                 }
+                Keys.onReturnPressed: clicked()
+                Keys.onEnterPressed: clicked()
             }
         }
     }

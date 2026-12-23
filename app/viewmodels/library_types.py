@@ -12,9 +12,10 @@ are the same pages' worth of data without that limit:
     TrackQuery { filters: [{ field: "artistId", op: "eq", value: artist.artistId }] }
 
 Their members carry the names the single objects use, so a page can be handed
-either. What they leave out is editing. There is one editor for each kind, and
-keeping it that way is what stops two unsaved versions of one record from
-overwriting each other. The order of an album or a playlist is the exception: a
+either. What they leave out is editing. There is one editor for each kind
+(``editVM``, ``artistEditVM``, ``albumEditVM``, ``playlistEditVM``), and keeping it
+that way is what stops two unsaved versions of one record from overwriting each
+other. The order of an album or a playlist is the exception: a
 drag is written as it lands, and every other list of it hears about that.
 
 Each one re-reads when its record changes and stops listening when it is

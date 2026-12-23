@@ -99,12 +99,13 @@ icon column's center as the wordmark fades out. Its texture stays at a fixed
 resolution while the scene graph scales it.
 
 Every panel keeps its own session history of artist, album and playlist IDs,
-track editors, library sections and search context. Back and Forward sit at the
+library sections, search context and whether the editor was open. Back and Forward sit at the
 top right of its heading once there is somewhere to go, and a right click on them
 lists where it has been. Alt+Left and Alt+Right use the panel in use, and the
 mouse's Back and Forward the one under the pointer. Choosing a new destination
-after going back replaces the forward branch. Revisiting an already loaded editor
-preserves staged changes; replacing it with another item asks before discarding.
+after going back replaces the forward branch. Editing the
+same record again finds staged changes as they were; going to another one asks
+whether to save them.
 
 Search is available from every page. Typing opens Search and always searches
 the library, even when a source's page was on screen; a search is taken to a
@@ -121,7 +122,8 @@ including tiling window managers; no manual window geometry is used.
 | `Space` | Play / pause |
 | `→` / `←` | Seek ±5 seconds |
 | `Ctrl + →` / `Ctrl + ←` | Next / previous track |
-| `Ctrl + S` | Shuffle on / off, except while an editor is open |
+| `Ctrl + S` | Save, in the window with the editor; shuffle on / off elsewhere |
+| `Alt + ↑` / `Alt + ↓` | In the editor: the previous / next row of the list |
 | `Ctrl + R` | Repeat: off, all, one |
 | `↑` / `↓` | Volume |
 | `Ctrl + F` | Focus and select the global search text |
@@ -130,7 +132,7 @@ including tiling window managers; no manual window geometry is used.
 | `Alt + ←` / `Alt + →` | Previous / next view |
 | `Ctrl + 1`…`6` | Jump to a section; again to go to its root |
 | `Ctrl + I` | Go to Details |
-| `Esc` | Close a dialog, clear the search box |
+| `Esc` | Close a dialog, clear the search box, undo typing in a field, close the editor |
 
 Transport keys are bound on a focus scope rather than as global shortcuts, so
 typing a space into the search box types a space. The buttons in the player bar
@@ -419,22 +421,34 @@ Rows arriving at the end of the import list get one thing further, since an
 append lands below the fold where a fade cannot be seen at all: `revealAdded`
 scrolls them into view wearing an accent wash that fades.
 
-**Pages and the panels they open in.** Links, editor requests, the rail and the
+**Pages and the panels they open in.** Links, the rail and the
 player all end in `navigate()` in `LiveRoutes`, which asks `DockShell` for the panel.
 The rule is `target()` in `Panels.js`: the panel that has the page, the one a library
 link is in, the one the page was last put in, the latest of its kind, the largest.
 With several windows that is about the panels of the window the click was in, which a
 page says by running its commands through `from()`, and otherwise about the main one's.
-An editor is a library page, so editing a track from Queue leaves Queue open when
-another panel has the library. The rail lights every page on screen, Artists for an artist. Finishing an editor or a
-record returns to what it was opened from, or to its collection when there is nothing
-to return to.
+The rail lights every page on screen, Artists for an artist. Finishing a record returns to
+what it was opened from, or to its collection when there is nothing to return to.
+
+**Editing.** The editor is no page. A page asks for it with `editTrackRequested(id)` and
+the like, which end in `edit()` in `LiveRoutes`, and it opens over that page: beside it in
+a panel of 660 px or more, and over all of it in a narrower one. `Editing.qml` knows what
+is edited and where, `EditSheet.qml` draws the title, the buttons and the scroll view, and
+a form in `views/editing` has the fields. A form says `title`, `status` and `busy`, has
+`takeKeys()`, and sends `said(message, error)`. To edit another kind of record, write its
+view model, add the form to `EditSheet.qml` and the kind to `kinds` and `record()` in
+`Editing.qml`.
+
+A list the editor can go through says what is in it: `recordKind`, `recordAt(row)`,
+`uidAt(row)`, `rowOfUid(uid)`, `choose(uid)`, and the signals `picked(uid)` and `acted()`.
+`TrackTable` and `LibraryEntityView` both do. See `App/TrackSelection.qml`.
 
 **Any page fits any panel.** The minimum is 220 px, so a page has to work at that
 width. Take the side margin from the header's `sideMargin`, which gets smaller with the
 panel's heading at 420 px. Put buttons in the `ViewHeader`, which moves them under the
 words when they do not fit, and give an editor's fields an `EditRow`.
 `tests/test_narrow_pages.py` opens every page at 220 and 320 px, so add a new one there.
+A page that can be edited on also has to work at the 300 px that is left beside the editor.
 
 For a fresh layout, launch with `--reset-layout`. Quilt opens the default
 workspace and preserves the previous layout until you change the arrangement.
@@ -502,7 +516,7 @@ components/           Reusable pieces, grouped by responsibility
   docking/              the panels, their headings, saved layouts and extra record
                         pages, see docs/quilt/shell/README.md
   dialogs/              shared prompts, playlists, backup/export, consent, updates
-  editing/              metadata field rows and album split/unify dialogs
+  editing/              the editor's frame, metadata field rows and album split/unify dialogs
   importing/            import button, legend, options, ImportSources.js
   library/              collection layouts, cards, heroes, badges, display options
   playback/             the player and its layouts, seek/volume, lyrics and artwork panes,
@@ -518,7 +532,8 @@ previews/             development windows; scripts/preview-quilt opens QuiltPrev
                       --showcase, QuiltShowcase (every control, kind, text style
                       and icon)
 views/                Complete destinations, grouped by feature
-  editing/              AlbumEditView, ArtistEditView, TrackEditView
+  editing/              the editor's forms: TrackEditView, ArtistEditView,
+                        AlbumEditView, PlaylistEditView
   importing/            ImportView
   library/              LibraryView, PlaylistsView, PlaylistPage, AlbumView,
                         ArtistView

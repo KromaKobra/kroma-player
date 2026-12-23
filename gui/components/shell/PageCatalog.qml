@@ -3,11 +3,11 @@ import Quilt.Controls as C
 import Quilt.Style as S
 import App
 import "../controls"
+import "../editing"
 import "../tracks"
 import "../playback"
 import "../../views/home"
 import "../../views/history"
-import "../../views/editing"
 import "../../views/importing"
 import "../../views/library"
 import "../../views/playback"
@@ -27,7 +27,7 @@ Item {
     readonly property alias searchPage: searchPage
     readonly property alias playlistsPage: playlistsPage
     readonly property alias sourcePage: sourcePage
-    readonly property alias trackEditPage: trackEditPage
+    readonly property alias sheet: sheet
     readonly property alias artistPage: artistPage
     readonly property alias albumPage: albumPage
     readonly property alias settingsView: settingsView
@@ -192,6 +192,7 @@ Item {
         }
         onEditTrackRequested: function (id) { content.from("playlists", () => content.editTrack(id)) }
         onOpenPlaylistRequested: function (id) { content.from("playlists", () => content.openPlaylist(id)) }
+        onEditPlaylistRequested: function (id) { content.from("playlists", () => content.editPlaylist(id)) }
         onDone: content.from("playlists", () => content.leave(3))
     }
     SizeWhileVisible { target: playlistsPage; width: playlistsPage.parent?.width ?? 0; height: playlistsPage.parent?.height ?? 0 }
@@ -244,19 +245,6 @@ Item {
         onDone: content.from("import", () => content.leave(8))
     }
     SizeWhileVisible { target: importPage; width: importPage.parent?.width ?? 0; height: importPage.parent?.height ?? 0 }
-    // The Songs tab's editor. You get here by choosing Edit on a single
-    // track, from any list that shows one.
-    TrackEditView {
-        id: trackEditPage
-        objectName: "trackEditView"
-        parent: content.host("trackEditor")
-        active: content.shows("trackEditor")
-        visible: active
-        onDone: content.from("trackEditor", () => content.leaveEditor(7))
-        onOpenArtistRequested: function (id) { content.from("trackEditor", () => content.openArtist(id)) }
-        onOpenAlbumRequested: function (id) { content.from("trackEditor", () => content.openAlbum(id)) }
-    }
-    SizeWhileVisible { target: trackEditPage; width: trackEditPage.parent?.width ?? 0; height: trackEditPage.parent?.height ?? 0 }
     // One artist's catalogue, inside the Artists tab. You arrive from the
     // wall, a search result, a track's artist name, or the details panel
     // — always from something that mentioned the artist.
@@ -294,25 +282,13 @@ Item {
         onImportPageRequested: content.from("album", () => content.go(8))
     }
     SizeWhileVisible { target: albumPage; width: albumPage.parent?.width ?? 0; height: albumPage.parent?.height ?? 0 }
-    ArtistEditView {
-        id: artistEditPage
-        objectName: "artistEditView"
-        parent: content.host("artistEditor")
-        active: content.shows("artistEditor")
-        visible: active
-        // Up to the artist's page. A split leaves no artist to go back
-        // to, so that lands on the Artists wall instead — see leave().
-        onDone: content.from("artistEditor", () => content.leaveEditor(10))
+    // Over the page that something on it is edited from.
+    EditSheet {
+        id: sheet
+        objectName: "editSheet"
+        editing: content.routes.editing
+        parent: content.workspace?.panel(editing.panel)?.side ?? content.workspace?.leaving?.side
+                ?? content.workspace?.away ?? catalog
+        anchors.fill: parent
     }
-    SizeWhileVisible { target: artistEditPage; width: artistEditPage.parent?.width ?? 0; height: artistEditPage.parent?.height ?? 0 }
-    AlbumEditView {
-        id: albumEditPage
-        objectName: "albumEditView"
-        parent: content.host("albumEditor")
-        active: content.shows("albumEditor")
-        visible: active
-        // Up to the album's page, or the Albums wall if it is gone.
-        onDone: content.from("albumEditor", () => content.leaveEditor(12))
-    }
-    SizeWhileVisible { target: albumEditPage; width: albumEditPage.parent?.width ?? 0; height: albumEditPage.parent?.height ?? 0 }
 }

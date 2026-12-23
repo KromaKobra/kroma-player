@@ -171,14 +171,14 @@ def test_a_drag_with_unsaved_edits_asks_nothing_until_they_would_go(live):
     live.lay("songs", "queue")
     live.link("songs", "editTrack", 1)
     live.vm("editVM").title = "Half typed"
-    live.drag("heading-trackEditor", live.middle("queue"))
-    assert live.tree == ["queue", "trackEditor"] and not guard(live)
-    live.drag("nav_Lyrics", live.middle("trackEditor"))
+    live.drag("heading-songs", live.middle("queue"))
+    assert live.tree == ["queue", "songs"] and live.editor == ("songs", "track", 1) and not guard(live)
+    live.drag("nav_Lyrics", live.middle("songs"))
     answer(live, False)
-    assert live.tree == ["queue", "trackEditor"] and live.vm("editVM").title == "Half typed"
-    live.drag("nav_Lyrics", live.middle("trackEditor"))
+    assert live.tree == ["queue", "songs"] and live.editor and live.vm("editVM").title == "Half typed"
+    live.drag("nav_Lyrics", live.middle("songs"))
     answer(live, True)
-    assert live.tree == ["queue", "lyrics"]
+    assert live.tree == ["queue", "lyrics"] and not live.editor
 
 
 # ------------------------------------------------------------------ choosing a layout

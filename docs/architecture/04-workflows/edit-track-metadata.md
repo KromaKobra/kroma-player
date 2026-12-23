@@ -10,21 +10,25 @@ when Save is pressed.
 
 ## 1. Trigger
 
-`gui/main.qml` opens the hidden editor tab:
+**Edit…** in a track's menu ends in `editTrack()` in
+`gui/components/shell/RouteScope.qml`. The editor opens over the page it was chosen on:
+`load()` in `gui/components/shell/Editing.qml` puts the track in the model, and
+`gui/components/editing/EditSheet.qml` draws it.
 
 ```qml
-editVM.load(id)
+old.model.load(what.id)         // editVM.load(id), for a track
 ```
 
-and `gui/views/editing/TrackEditView.qml` saves:
+The Save button and Ctrl+S both end in `store()` in `Editing.qml`, for every kind of record:
 
 ```qml
-onClicked: editVM.save()
+model.save()
 ```
 
-**One track at a time, by design.** The tab is where the per-track tools live,
+**One track at a time, by design.** The editor is where the per-track tools live,
 and things like "detect this track's key" have no batch meaning; the context-menu
-entry that opens it hides itself the moment more than one row is selected.
+entry that opens it hides itself the moment more than one row is selected. Beside a
+list, a click on another row or ‹ and › go on to the next track.
 
 ---
 
@@ -144,8 +148,8 @@ the head of the list also re-points `cover_hash` **and rewrites the audio file's
 embedded picture** — otherwise the album's own page would immediately flag it as
 disagreeing with its own tracks, which is the mess this rule exists to prevent.
 
-`artworkWillChange` is what the GUI asks before calling `save()`, and Nocturne
-turns it into a confirmation. It is false unless there is genuinely something to
+`artworkWillChange` is what `save()` in `Editing.qml` looks at before it saves, and the
+window turns it into a confirmation. It is false unless there is genuinely something to
 change to: a brand-new album has no cover yet, and an album whose cover the track
 already carries is a no-op.
 
@@ -246,6 +250,13 @@ Step 5 is why editing does not accumulate debris:
 > normalisation means what was stored is often not what was typed
 > (2021 → 20210000 → "2021"), and the fields should settle on the truth.
 
+`saved` comes before the retag warning, if there is one. A page shows one message at a
+time, and the warning is the one to read.
+
+A change that comes from somewhere else goes through `_reload()` instead, which reads the
+track again and keeps what is staged. It listens to `track.updated` and to the events of
+albums and artists, as an album can lose the track from its own page.
+
 ---
 
 ## 4. Refreshing from the source
@@ -277,6 +288,9 @@ touched.**
 
 The `picture_block` keyword and `cover_hash` inside `changes` on
 `update_track_metadata()` exist for exactly this caller.
+
+What was typed while it ran stays staged, over what the source gave. Nothing can be saved
+until it is done, since it would write over that.
 
 ---
 

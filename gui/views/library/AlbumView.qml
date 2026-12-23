@@ -25,8 +25,8 @@ import "../../components/tracks"
 // the gesture.
 //
 // In a dock panel the page reads an album of its own, and leaves out what only
-// the one album editor can do: the two repairs, and completing the record from
-// its release. Those stay on the Albums tab.
+// `albumVM` can do: the two repairs, and completing the record from its release.
+// Those stay on the full page.
 Item {
     id: root
     readonly property S.ThemeInstance theme: S.ThemeScope.instance
@@ -110,11 +110,10 @@ Item {
         function onAlbum_changed() { root.refreshContributors() }
     }
 
-    // What the editor reports, shown on the tab its edits are made in.
+    // What came of the repairs in this page's menu. The editor says its own.
     Connections {
         target: root.docked ? null : albumVM
         function onError_occurred(message) { toast.show(message, true) }
-        function onRefreshed(id) { toast.show("Updated from " + albumVM.refreshLabel, false) }
         function onUnify_completed(count) {
             toast.show(Fmt.count(count, "track") + " now share one cover", false)
         }
@@ -384,8 +383,8 @@ Item {
         sourceComponent: Item {
             property alias unify: unifyDialog
             property alias split: splitDialog
-            AlbumUnifyDialog { id: unifyDialog }
-            AlbumSplitDialog { id: splitDialog }
+            AlbumUnifyDialog { id: unifyDialog; vm: albumVM }
+            AlbumSplitDialog { id: splitDialog; vm: albumVM }
         }
     }
 

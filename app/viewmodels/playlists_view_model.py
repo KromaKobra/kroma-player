@@ -5,7 +5,7 @@ playlist) and acts as the single QML-facing entry point for playlist operations
 that originate anywhere in the app:
 
 - The Playlist tab binds this as its grid model and calls createPlaylist /
-  deletePlaylist / renamePlaylist.
+  deletePlaylist. A name is changed in the editor: see PlaylistEditViewModel.
 - The queue / history / search / import context menus call playlistList() to
   populate their "Add to playlist" submenu, then addTracksToPlaylist().
 
@@ -200,10 +200,6 @@ class PlaylistsViewModel(CollectionListModel):
     @Slot(int)
     def deletePlaylist(self, playlist_id: int) -> None:
         self._service.delete_playlist(playlist_id)
-
-    @Slot(int, str)
-    def renamePlaylist(self, playlist_id: int, name: str) -> None:
-        self._service.rename_playlist(playlist_id, name)
 
     @Slot(int, "QVariantList", result=int)
     def addTracksToPlaylist(self, playlist_id: int, track_ids: list) -> int:

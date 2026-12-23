@@ -15,7 +15,6 @@ S.Menu {
     signal openRequested()
     signal openFullRequested()
     signal editRequested()
-    signal renameRequested()
     signal exportRequested()
     signal deleteRequested()
 
@@ -55,13 +54,8 @@ S.Menu {
     }
     ActionMenuItem {
         text: "Edit…"; iconName: "edit"
-        visible: root.selectionCount === 1 && !root.playlist; height: visible ? implicitHeight : 0
+        visible: root.selectionCount === 1; height: visible ? implicitHeight : 0
         onTriggered: root.editRequested()
-    }
-    ActionMenuItem {
-        text: "Rename…"; iconName: "edit"
-        visible: root.selectionCount === 1 && root.playlist; height: visible ? implicitHeight : 0
-        onTriggered: root.renameRequested()
     }
     ActionMenuItem {
         text: "Export…"; iconName: "download"

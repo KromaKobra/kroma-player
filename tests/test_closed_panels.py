@@ -387,15 +387,15 @@ def test_choosing_a_layout_forgets_closed_panels(live, how):  # noqa: F811
 def test_forward_asks_about_unsaved_edits(live):  # noqa: F811
     live.lay("queue", "songs")
     live.link("songs", "editTrack", 1)
-    live.click("close-trackEditor")
+    live.click("close-songs")
     live.back()
-    assert live.tree == ["queue", "trackEditor"]
+    assert live.tree == ["queue", "songs"] and live.editor == ("songs", "track", 1)
     live.vm("editVM").title = "Half typed"
     live.forward()
     answer(live, False)
-    assert live.tree == ["queue", "trackEditor"] and live.vm("editVM").title == "Half typed"
+    assert live.tree == ["queue", "songs"] and live.editor and live.vm("editVM").title == "Half typed"
     live.forward()
     answer(live, True)
     assert live.tree == "queue" and not live.can("Forward")
     live.back()
-    assert not guard(live) and live.tree == ["queue", "trackEditor"]
+    assert not guard(live) and live.tree == ["queue", "songs"] and live.editor == ("songs", "track", 1)

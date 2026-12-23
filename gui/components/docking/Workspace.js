@@ -5,7 +5,7 @@
 // scroll, selected}.
 //
 // The place of a page in this list is its number in a route, which sessions and history
-// use, so nothing is taken out or moved. "start" is from before every panel had a page.
+// use, so nothing is taken out or moved. The retired ones cannot be opened any more.
 const routes = ["lyrics","queue","search","playlists","songs","settings","backing",
                 "trackEditor","import","artist","artistEditor","album","albumEditor",
                 "home","source","history","artists","albums","details","artwork","start","statistics"]
@@ -15,6 +15,9 @@ const titles = ["Lyrics","Queue","Search","Playlists","Songs","Settings","Backin
 const icons = ["stage-mic","nav-queue","nav-search","nav-playlist","nav-song","nav-settings","stage-mic",
                "nav-song","nav-import","nav-artist","nav-artist","nav-album","nav-album",
                "nav-home","nav-search","nav-home","nav-artist","nav-album","info","disc","panel","nav-statistics"]
+// "start" is from before every panel had a page, and the editors were pages before they
+// opened over the page they are about.
+const retired = ["start", "trackEditor", "artistEditor", "albumEditor"]
 function iconOf(id, kind) { return icons[routes.indexOf(kind || id)] || (kind === "playlist" ? "nav-playlist" : "panel") }
 const detailsView = routes.indexOf("details")
 const statisticsView = routes.indexOf("statistics")
@@ -39,15 +42,12 @@ const sections = [
 function titleOf(page) { return titles[routes.indexOf(page)] || "" }
 // Where the sidebar goes for one: to the collection, and not to the record open in it.
 function routeTo(page) { return Object.assign({ entityId: 0, label: titleOf(page) }, viewOf(page)) }
-const editing = ["trackEditor", "artistEditor", "albumEditor"]
 // Where a page came out of: the sidebar entry it lights, and what takes its place
 // when there is nothing before it.
-const parents = { artist: "artists", artistEditor: "artists", album: "albums", albumEditor: "albums",
-                  trackEditor: "songs", source: "search", history: "statistics", playlist: "playlists" }
+const parents = { artist: "artists", album: "albums", source: "search", history: "statistics", playlist: "playlists" }
 function collection(id) { return parents[id] || id }
-// The pages that show one record each, and which editor shares its model.
-const records = { playlists: 3, trackEditor: 7, artist: 9, artistEditor: 10, album: 11, albumEditor: 12 }
-const editors = { artist: "artistEditor", album: "albumEditor" }
+// The pages that show one record each.
+const records = { playlists: 3, artist: 9, album: 11 }
 
 const kinds = ["artist", "album", "playlist"]
 const views = { artist: 9, album: 11, playlist: 3 }

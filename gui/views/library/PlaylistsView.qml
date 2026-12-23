@@ -21,6 +21,7 @@ Item {
     signal generateBackingRequested(var trackIds)
     signal editTrackRequested(int trackId)
     signal openPlaylistRequested(int playlistId)
+    signal editPlaylistRequested(int playlistId)
     // The back arrow: up from the playlist to the collection.
     signal done()
 
@@ -106,17 +107,16 @@ Item {
         id: actions
         objectName: "playlistCommands"
         onOpenRequested: function (id) { root.openPlaylistRequested(id) }
-        onAboutToDelete: function (id) { if (root.openId === id) root.done() }
+        onEditRequested: function (id) { root.editPlaylistRequested(id) }
         onNotify: function (message, isError) { toast.show(message, isError) }
     }
 
-    // Deleted from somewhere else, an extra page for one, while it is open here.
+    // Deleted while it is open here and no panel shows it. If one does, LiveRoutes
+    // puts another page there.
     Connections {
         target: playlistTracksVM
         function onPlaylist_changed() {
-            if (root.openId < 0 || playlistTracksVM.playlistId >= 0) return
-            if (root.active) root.done()
-            else root.openId = -1
+            if (!root.active && playlistTracksVM.playlistId < 0) root.openId = -1
         }
     }
 

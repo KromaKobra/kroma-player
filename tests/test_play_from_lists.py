@@ -12,7 +12,7 @@ from PySide6.QtQuick import QQuickItem
 from PySide6.QtTest import QTest
 
 from app.models.track import Album, Artist, Track
-from nocturne_shell import wait
+from nocturne_shell import edited, wait
 from test_album_search_rows import backend  # noqa: F401 (fixture)
 from test_player_bar import QUEUE, SEARCH, _below, _run, _shown, bar  # noqa: F401 (fixture)
 from test_tab_navigation import _call, app  # noqa: F401 (fixture)
@@ -215,7 +215,8 @@ def test_a_double_click_on_the_songs_page_still_opens_the_editor(lists):
     before = lists.queue.trackIds()
     lists.double_click(1)
     wait(200)
-    assert lists.window.property("viewIndex") == 7
+    page, kind, track = edited(lists.window)
+    assert (page, kind) == ("songs", "track") and track > 0
     assert lists.queue.trackIds() == before
 
 

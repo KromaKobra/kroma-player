@@ -8,9 +8,9 @@ import "../controls"
 //
 // Named for what it was first asked to do — playlists — and kept general
 // enough for anything else shaped the same way, which so far means a plugin's
-// import source asking for a line of text. The three openers below set every label they depend on rather
-// than any of them, so a dialog reopened for a different job cannot come up
-// wearing the last one's prompt.
+// import source asking for a line of text. The two openers below set every label they
+// depend on, so a dialog reopened for a different job cannot come up wearing the last
+// one's prompt.
 Popup {
     id: root
     readonly property S.ThemeInstance theme: S.ThemeScope.instance
@@ -19,15 +19,12 @@ Popup {
     property string actionText: "Create"
     property string iconName: "playlist"
     property string placeholder: "Playlist name"
-    property int editId: -1
     // Says why a name will not do, or "". Asked again as it is typed, and the
     // dialog stays open until there is nothing left to say.
     property var problem: null
     readonly property string complaint: problem && field.text.trim() !== "" ? problem(field.text) : ""
 
-    // `editId` is -1 for anything that is not a rename, which is every caller
-    // but one. The field is the payload; the id only says what to do with it.
-    signal submitted(string name, int editId)
+    signal submitted(string name)
 
     modal: true
     dim: true
@@ -39,12 +36,11 @@ Popup {
 
     // The general opener. Every label is an argument because every label is
     // stateful: leave one out and it keeps whatever the previous caller set.
-    function openFor(headingText, action, icon, hint, initialText, id) {
+    function openFor(headingText, action, icon, hint, initialText) {
         heading = headingText
         actionText = action
         iconName = icon
         placeholder = hint
-        editId = id === undefined ? -1 : id
         field.text = initialText === undefined ? "" : initialText
         open()
         field.forceActiveFocus()
@@ -54,16 +50,11 @@ Popup {
         openFor("New playlist", "Create", "playlist", "Playlist name")
     }
 
-    function openRename(id, currentName) {
-        openFor("Rename playlist", "Rename", "playlist", "Playlist name",
-                currentName, id)
-    }
-
     function _submit() {
         var name = field.text.trim()
         if (name === "" || complaint !== "")
             return
-        root.submitted(name, root.editId)
+        root.submitted(name)
         root.close()
     }
 

@@ -169,22 +169,22 @@ def test_back_asks_only_about_the_edits_it_would_leave(live):  # noqa: F811
     live.vm("editVM").title = "Half typed"
     live.click("nav_Lyrics")
     live.back()
-    assert not guard(live) and live.tree == ["trackEditor", "queue", "details"]
+    assert not guard(live) and live.tree == ["songs", "queue", "details"]
     live.back()
     answer(live, False)
-    assert live.tree == ["trackEditor", "queue", "details"]
+    assert live.editor == ("songs", "track", 1)
     assert live.vm("editVM").title == "Half typed"
     live.back()
     answer(live, True)
-    assert live.tree == ["songs", "queue", "details"]
+    assert live.tree == ["songs", "queue", "details"] and not live.editor
 
 
 def test_a_page_that_is_done_is_left_like_going_back(live):  # noqa: F811
     """Also when something else has changed since. Forward leads to both."""
     live.open("three")
-    live.link("songs", "editTrack", 1)
+    live.link("songs", "openAlbum", 1)
     live.click("nav_Lyrics")
-    live.item("trackEditView").done.emit()
+    live.item("albumView").done.emit()
     settle()
     assert live.tree == ["songs", "queue", "lyrics"]
     live.back()

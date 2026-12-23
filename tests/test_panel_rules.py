@@ -130,3 +130,10 @@ def test_every_layout_uses_each_panel_once(rules):
     # Panels that were side by side stay that way.
     assert [[leaf["tabs"][0] for leaf in row["row"]] for row in made["column"]] == [
         ["panel-1", "panel-2"], ["panel-3", "panel-4"]]
+
+
+@pytest.mark.parametrize("width, sheet", [
+    (220, (False, 220)), (659, (False, 659)), (660, (True, 360)), (879, (True, 360)), (880, (True, 460)), (1200, (True, 460))])
+def test_the_editor_stands_beside_a_page_that_has_room(rules, width, sheet):
+    found = rules("Panels.sheet", width)
+    assert (found["beside"], found["width"]) == sheet

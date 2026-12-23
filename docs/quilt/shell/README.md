@@ -42,6 +42,22 @@ A closed panel comes back where it was, with its size and its page. If the panel
 
 Moving, adding and resizing panels is for **Undo layout change**, below.
 
+## Edit where you are
+
+**Edit…** opens the editor over the page you chose it on, whether that is a list, Queue, Details or Home. In Songs a double-click does too. The page stays, and closing the editor shows it as it was. Tracks, artists, albums and playlists are all edited this way.
+
+| The panel is | The editor is |
+| --- | --- |
+| 880 px or wider | Beside the page, 460 px wide |
+| 660 to 879 px | Beside the page, 360 px wide |
+| Narrower | Over all of the page |
+
+**Going through a list.** Click another row, or press ‹ and ›, and the editor goes there. Selecting several rows and right-clicking leave it where it is. A double-click that plays a track does not ask about unsaved edits. Over Details it follows the list that Details is about. While something is at work on the record, such as fetching from a plugin, the editor stays with it.
+
+**Closing it** is the ×, Escape or Back, and Forward opens it again. Escape first undoes what was typed in the field you are in. Going through a list is not a step of Back. A sidebar entry for the page underneath closes the editor too.
+
+There is one editor. Editing something in another panel moves it there. It goes along when its panel is moved, or gets a window. After a restart the page is there without it.
+
 ## Arrange panels
 
 | To | Drag | Or |
@@ -79,7 +95,9 @@ Limits:
 
 ### Unsaved edits
 
-Kroma asks before a click replaces an editor with unsaved edits, or its panel is closed. Typing in the search box, or changing the layout, does not ask. The edits stay in the editor for when you go back to it. Quitting asks.
+Kroma asks before unsaved edits are left: when the editor closes or goes to another record, when another page opens over it, and when its panel closes. **Save** saves them and goes on, **Discard** goes on without them, and **Keep editing** changes nothing. If saving is refused, the editor stays and says why. While a refresh or a repair is at work on the record, Save is grayed out, as its result would replace what was saved.
+
+Typing in the search box, opening a workspace, choosing another layout or undoing a layout change does not ask. The edits are kept, and are there when you edit the same record again. Editing another record of that kind asks about them first. Quitting asks as well.
 
 ## Keyboard
 
@@ -90,6 +108,9 @@ Kroma asks before a click replaces an editor with unsaved edits, or its panel is
 | Ctrl+B | Collapses the sidebar |
 | Ctrl+F | The search box. Typing shows Search in the panel it belongs in |
 | Alt+Left, Alt+Right | Back and Forward |
+| Alt+Up, Alt+Down | The previous and next row, in the editor |
+| Ctrl+S | Saves what is in the editor, in the window that has it. Otherwise it turns shuffle on or off |
+| Escape | Undoes typing in a field, then closes the editor |
 | Ctrl+Z | Undoes the last change to the panels |
 | Enter or Space on a heading | Its menu |
 | Shift+F10 or Menu on a heading or sidebar entry | Its menu |
@@ -151,6 +172,7 @@ python -m pytest -q tests/test_back_and_forward.py                      # going 
 python -m pytest -q tests/test_closed_panels.py                         # closed panels and Back
 python -m pytest -q tests/test_closing_motion.py                        # what closing looks like
 python -m pytest -q tests/test_pull_to_close.py                         # pulling a panel shut
+python -m pytest -q tests/test_editing.py                               # the editor over a page
 python -m pytest -q tests/test_narrow_pages.py                          # every page at 220 and 320 px
 python -m pytest -q tests/test_quilt_windows.py tests/test_windows.py   # separate windows, one and several
 python -m pytest -q tests/test_window_drag.py                           # dragging between them, as events
@@ -158,17 +180,17 @@ python scripts/check-window-drag                                        # the sa
 python scripts/smoke-quilt --shell
 ```
 
-[ADR 0019](../../architecture/decisions/0019-panels-are-places.md) has the reasons for this design, and [ADR 0020](../../architecture/decisions/0020-back-is-for-the-whole-window.md) those for Back, with [ADR 0021](../../architecture/decisions/0021-closing-a-panel-is-a-step-of-back.md) for closed panels and [ADR 0022](../../architecture/decisions/0022-every-panel-can-have-a-window.md) for windows. The [implementation notes](../implementation-notes.md) list every route, what was removed and what was kept.
+[ADR 0019](../../architecture/decisions/0019-panels-are-places.md) has the reasons for this design, and [ADR 0020](../../architecture/decisions/0020-back-is-for-the-whole-window.md) those for Back, with [ADR 0021](../../architecture/decisions/0021-closing-a-panel-is-a-step-of-back.md) for closed panels, [ADR 0022](../../architecture/decisions/0022-every-panel-can-have-a-window.md) for windows and [ADR 0024](../../architecture/decisions/0024-editing-happens-over-the-page.md) for editing. The [implementation notes](../implementation-notes.md) list every route, what was removed and what was kept.
 
 | File | Owns |
 |---|---|
 | `docking/Panels.js` | The rules: where a page opens, what fills a panel, swapping, the layouts to choose from |
 | `docking/Layouts.js` | Saved layouts: checking, converting, comparing, and the built-in workspaces |
-| `docking/Workspace.js` | Facts about pages: names, titles, icons, records and editors |
+| `docking/Workspace.js` | Facts about pages: names, titles, icons and records |
 | `docking/DockShell.qml` | The panels of every window, what each shows, arranging, undo and the session |
 | `docking/PanelSpace.qml` | The panels of one window: where they are, what fits, and what a change would look like |
 | `docking/PanelWindow.qml` | A separate window: its title bar, player, size and place on the screen |
-| `docking/PagePanel.qml` | One panel: its heading, body and where it has been |
+| `docking/PagePanel.qml` | One panel: its heading, body, where it has been, and the room for the editor |
 | `docking/PanelChrome.qml`, `docking/PagesMenu.qml` | The heading and its menu, and the list of pages for a new panel |
 | `docking/DropGuides.qml` | The outline and the icons during a drag |
 | `docking/PanelDrop.qml` | Where a drag from another window comes down |
@@ -176,6 +198,9 @@ python scripts/smoke-quilt --shell
 | `docking/BrowsePage.qml` | An extra artist, album or playlist with a model of its own |
 | `docking/WorkspaceStore.qml` | The named workspaces preference |
 | `shell/LiveRoutes.qml` | Turning a click, a link or Back into a page in a panel, and which panel Back is for |
+| `shell/Editing.qml` | What is being edited and where: opening, going through a list, saving, asking, closing |
+| `editing/EditSheet.qml` | The editor as it is drawn, around one of the forms in `gui/views/editing` |
+| `dialogs/UnsavedDialog.qml` | The question about unsaved edits |
 | `shell/NavigationTools.qml`, `shell/HistoryArrows.qml`, `shell/HistoryMenu.qml` | The search box and the arrows in the title bar, and the list behind an arrow |
 | `shell/WindowKeys.qml` | The shortcuts every window has |
 | `shell/RouteScope.qml` | Commands, transport keys, loading a record into its model |

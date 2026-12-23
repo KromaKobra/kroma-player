@@ -73,7 +73,7 @@ def test_each_one_shows_its_own_record(made):
     assert [p.property("running").trackIds() for p in (first, second)] == [[1], [2]]
     assert first.property("listed").trackIds() == [3, 1, 2]
     # And neither is the object every other page shares.
-    assert backend.get_service("artist_edit_view_model").artistId < 1
+    assert backend.get_service("artist_view_model").artistId < 1
     first.property("songs").setSelectedExclusive(1)
     assert not second.property("songs").selectedUids()
 

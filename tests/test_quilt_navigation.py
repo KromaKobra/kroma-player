@@ -15,7 +15,7 @@ import shiboken6
 
 from app.gui.quilt import runtime_root
 from app.models.track import Album, Artist, Track
-from nocturne_shell import wait
+from nocturne_shell import edited, wait
 from test_quilt_music_panels import Shell, below, settle
 from test_quilt_shell import WORKSPACE, compiled  # noqa: F401
 from test_tile_size import backend  # noqa: F401
@@ -58,6 +58,10 @@ class Live(Shell):
     def state(self, *names):
         """What the dock holds: `shows`, `homes` and `recent`, or some of those."""
         return {name: js(self.dock.property(name)) for name in names or ("shows", "homes", "recent")}
+
+    @property
+    def editor(self):
+        return edited(self.window)
 
     @property
     def drop(self):
@@ -473,12 +477,12 @@ def test_links_are_followed_in_the_panel_they_are_in(live):
     live.back()
     live.back()
     assert live.tree == ["home", "queue"]
-    # The queue stays, and what it links to is in the library's panel.
+    # Editing is no link, and happens where it is asked for.
     live.item("queueView").editTrackRequested.emit(1)
     settle()
-    assert live.tree == ["trackEditor", "queue"] and live.vm("editVM").trackId == 1
+    assert live.tree == ["home", "queue"] and live.editor == ("queue", "track", 1)
     live.back()
-    assert live.tree == ["home", "queue"]
+    assert live.tree == ["home", "queue"] and live.editor is None
 
 
 def test_an_artist_stays_open_beside_another(live):
@@ -502,12 +506,12 @@ def test_an_editor_goes_back_to_what_it_was_opened_from(live):
     settle()
     live.item("artistView").editArtistRequested.emit(1)
     settle()
-    assert live.tree == ["artistEditor", "queue"]
-    live.vm("artistVM").name = "Half typed"
+    assert live.tree == ["artist", "queue"] and live.editor == ("artist", "artist", 1)
+    live.vm("artistEditVM").name = "Half typed"
     live.back()
-    assert live.tree == ["artistEditor", "queue"]
+    assert live.editor == ("artist", "artist", 1)
     answer(live, True)
-    assert live.tree == ["artist", "queue"] and not live.vm("artistVM").isDirty
+    assert live.tree == ["artist", "queue"] and not live.editor and not live.vm("artistEditVM").isDirty
 
 
 def test_the_page_of_one_record_survives_editing_another(live):
@@ -517,24 +521,52 @@ def test_the_page_of_one_record_survives_editing_another(live):
     assert live.tree == ["artist", "artists"]
     live.item("artistCollection").editRequested.emit(2)
     settle()
-    assert live.vm("artistVM").artistId == 2 and live.tree[1] == "artistEditor"
-    assert live.dock.browserAt(live.tree[0]).property("entity") == 1
+    assert live.vm("artistEditVM").artistId == 2
+    assert live.tree[0] == "artist" and live.vm("artistVM").artistId == 1
+
+
+def test_typing_in_an_editor_leaves_the_page_alone(live):
+    live.lay("home", "artists")
+    live.item("homeView").openArtistRequested.emit(1)
+    settle()
+    live.item("artistCollection").editRequested.emit(1)
+    settle()
+    page, editor = live.vm("artistVM"), live.vm("artistEditVM")
+    was = page.name
+    editor.name = "Half typed"
+    settle()
+    assert page.name == was and live.panel("artist").property("title") == was and not page.isDirty
+    editor.save()
+    settle()
+    assert page.name == "Half typed" and live.panel("artist").property("title") == "Half typed"
+
+
+def test_any_artist_opens_while_one_is_edited(live):
+    live.lay("home", "artists")
+    live.item("artistCollection").editRequested.emit(2)
+    settle()
+    live.item("homeView").openArtistRequested.emit(1)
+    settle()
+    assert live.tree[0] == "artist" and live.vm("artistVM").artistId == 1
+    assert live.vm("artistEditVM").artistId == 2
+    assert not live.window.findChild(QObject, "navigationToast").property("shown")
 
 
 # --------------------------------------------------------------- unsaved edits
 
 
 def guard(live):
-    found = [d for d in live.window.findChildren(QObject)
-             if str(d.property("title") or "").startswith("Discard unsaved") and d.property("visible")]
-    return found[0] if found else None
+    """The question about unsaved edits, while it is asked."""
+    asked = live.window.findChild(QObject, "unsavedDialog")
+    return asked if asked.property("visible") else None
 
 
 def answer(live, yes):
+    """Throws the edits away, or keeps editing."""
     asked = guard(live)
     assert asked
     if yes:
-        asked.confirmed.emit()
+        asked.discarded.emit()
     asked.close()
     wait(250)
 
@@ -544,7 +576,7 @@ def editing(live):
     live.content.editTrack(1)
     settle()
     live.vm("editVM").title = "Half typed"
-    assert live.tree == ["trackEditor", "queue"]
+    assert live.tree == ["albums", "queue"] and live.editor == ("albums", "track", 1)
 
 
 def test_another_track_in_the_editor_asks_first(live):
@@ -553,11 +585,11 @@ def test_another_track_in_the_editor_asks_first(live):
     live.content.editTrack(2)
     settle()
     answer(live, False)
-    assert (edit.trackId, edit.title) == (1, "Half typed") and live.tree == ["trackEditor", "queue"]
+    assert edit.title == "Half typed" and live.editor == ("albums", "track", 1)
     live.content.editTrack(2)
     settle()
     answer(live, True)
-    assert edit.trackId == 2 and not edit.isDirty and live.tree == ["trackEditor", "queue"]
+    assert not edit.isDirty and live.editor == ("albums", "track", 2) and live.tree == ["albums", "queue"]
 
 
 def test_a_workspace_without_the_editor_keeps_the_edits(live):
@@ -565,10 +597,10 @@ def test_a_workspace_without_the_editor_keeps_the_edits(live):
     edit = live.vm("editVM")
     assert live.dock.openWorkspace("listening")
     settle()
-    assert edit.isDirty and not guard(live)
+    assert edit.isDirty and not live.editor and not guard(live)
     live.content.editTrack(1)
     settle()
-    assert edit.title == "Half typed"
+    assert live.editor and edit.title == "Half typed"
 
 
 def test_nothing_is_started_until_there_is_a_place_for_it(live):
@@ -577,14 +609,14 @@ def test_nothing_is_started_until_there_is_a_place_for_it(live):
     live.content.generateBackingFor([1])
     settle()
     answer(live, False)
-    assert backing.rowCount() == 0 and live.tree == ["trackEditor", "queue"]
+    assert backing.rowCount() == 0 and live.tree == ["albums", "queue"] and live.editor
     live.content.generateBackingFor([1])
     settle()
     answer(live, True)
     assert backing.rowCount() == 1 and live.tree == ["backing", "queue"]
 
 
-def test_unsaved_edits_win_over_the_record_a_workspace_had(live):
+def test_a_workspace_has_no_editor_and_leaves_the_edits(live):
     live.content.editTrack(1)
     settle()
     name = live.dock.saveWorkspace("Fixing tags")
@@ -592,16 +624,19 @@ def test_unsaved_edits_win_over_the_record_a_workspace_had(live):
     settle()
     edit = live.vm("editVM")
     edit.title = "Half typed"
-    assert live.dock.openWorkspace("listening")
+    for one in ("listening", name):
+        assert live.dock.openWorkspace(one)
+        settle()
+        assert live.editor is None and not guard(live)
+        assert (edit.trackId, edit.title, edit.isDirty) == (2, "Half typed", True)
+    # Nor are they lost by thinking better of editing another one.
+    live.content.editTrack(1)
     settle()
-    assert live.dock.openWorkspace(name)
-    settle()
-    assert live.tree == "trackEditor" and not guard(live)
-    assert (edit.trackId, edit.title, edit.isDirty) == (2, "Half typed", True)
-    # Nor is it lost by thinking better of replacing it.
-    live.click("nav_Artists")
     answer(live, False)
-    assert live.tree == "trackEditor" and edit.title == "Half typed"
+    assert live.editor is None and edit.title == "Half typed"
+    live.content.editTrack(2)
+    settle()
+    assert live.editor == ("home", "track", 2) and edit.title == "Half typed" and not guard(live)
     edit.revert()
 
 
@@ -937,7 +972,7 @@ def test_records_come_back_and_bad_ones_do_not(live, backend, compiled):  # noqa
         again.window.close()
         shiboken6.delete(again.window)
         compiled[2].setSessionValue(WORKSPACE, json.dumps(state))
-        backend.get_service("artist_edit_view_model").load(0)
+        backend.get_service("artist_view_model").load(0)
         again = Live(backend, compiled)
         settle()
         assert again.tree == ["artists", "album"], broken

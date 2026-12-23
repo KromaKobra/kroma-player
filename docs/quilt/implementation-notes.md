@@ -65,7 +65,7 @@ Keeping the recovery shell keeps the whole old router: `FixedRoutes.qml` and `Fi
 * **Who gets the space.** `DockShell.without()` shares it between both sides, by the sizes on screen, so that no other panel moves. Quilt alone would give all of it to the panel before. A pull still names one side.
 * **The pull is Quilt's.** `style.pullToClose` turns it on, and Quilt reports it with `panelsPulledShut`, which names every panel along the line. `DockShell` turns Quilt's own closing down and does it itself, so that Back, undo and unsaved edits work as they do for the ×. Quilt puts the sizes from before the drag back first, and the drag still counts as resizing at that moment. That is why `remember()` has to be told.
 * **Undo is about panels.** One that comes back finds the page it had, or an older one if that is on screen by now. One that stayed keeps its page.
-* **An editor keeps its edits.** `LiveRoutes.guard()` asks where a click or a closing panel would lose them. Several editors that close together are one question, and none loses its edits before the answer. A layout, a workspace and typing a search leave them in the model.
+* **An editor keeps its edits.** `LiveRoutes.guard()` asks where a closing panel would lose them, and `Editing.asks()` where a page or another record would. A workspace and typing a search leave them in the model.
 
 ### Every panel can have a window, 2026-12-22
 
@@ -79,9 +79,21 @@ Keeping the recovery shell keeps the whole old router: `FixedRoutes.qml` and `Fi
 * **The desktop has the drag.** Qt cannot follow a pointer into another window, so `PlaceDrag` gives the drag to the desktop. It does so when the pointer leaves, or as soon as there is another window at all, since that may be in front. `PanelDrop` covers all of each window and feeds the same `preview()` as before. `Drag.active = true` only returns when the drag is over, so `DockShell.land()` does the rest after that. By then the window it started in may close.
 * **On Windows**, `NativeFrame` gives each window what `native_window.py` gives the main one.
 
+### Editing over the page, 2026-12-23
+
+[The plan](../plans/EDITING_PLAN.md) has the rules, and [ADR 0024](../architecture/decisions/0024-editing-happens-over-the-page.md) the reasons.
+
+* **An editor is no page.** `DockShell.shows` keeps the page. `LiveRoutes.entry()` adds `editing: {kind, id}` to the history entry while the editor is over it, and `open()` shows and hides the editor on the way. `base` is the page's own key, so the same page with and without the editor is known to be the same.
+* **One sheet, many panels.** `EditSheet` has its `parent` set to `PagePanel.side`, as pages have theirs set to `body`. So it goes to another panel or window with its fields, its scroll position and the keyboard.
+* **Covered is not hidden.** A list that is hidden lets go of its selection, so a page under the editor is only disabled and faded out. Being disabled also keeps drags from being dropped on it.
+* **The editor gets its width at once**, and only slides. The page is laid out once.
+* **A click is a signal of the list.** `TrackTable` and `LibraryEntityView` send `picked` for a plain click that leaves one row, and `acted` when something else is done with a row. With unsaved edits, `Editing.follow()` waits for the double-click interval before it asks.
+* **Neighbors are remembered.** `Editing.before` and `after` are read on arriving at a row, so a save that sorts the row away does not change where › goes.
+* **Escape in a field** puts back the text it had when it got the keyboard, which after a save is the wrong text. `EditSheet.refocus()` gives it the keyboard again.
+
 ### Narrow pages
 
-Every page works at 220 px. Margins shrink at 420 px of page width, where the panel's heading does. `ViewHeader` and `DetailHero` put their buttons under the words when there is no room beside them, and `EditRow` puts a label above its field. A new page reads its margin from its header's `sideMargin`. `tests/test_narrow_pages.py` opens every page at 220 and 320 px and fails on anything cut off, off the page or drawn over something else.
+Every page works at 220 px. Margins shrink at 420 px of page width, where the panel's heading does. `ViewHeader` and `DetailHero` put their buttons under the words when there is no room beside them, and `EditRow` puts a label above its field. A new page reads its margin from its header's `sideMargin`. `tests/test_narrow_pages.py` opens every page at 220 and 320 px, and the editor at 700 and 900 too, and fails on anything cut off, off the page or drawn over something else.
 
 ### From the main area before it
 
@@ -89,7 +101,7 @@ Undo still leaves pages where they have got to, and library grids still keep the
 
 ## Choices worth knowing
 
-* An artist or album page and its editor share one model. Opening a different record while the editor has unsaved edits asks first. A page that has to give up the model gets one of its own, in the same panel.
+* An artist or album page and its editor have a model each, of the same class. The page shows what is stored while the editor has what was typed.
 * Restoring a layout with a plugin's source page shows its text and waits. It does not send a search at launch.
 * A record deleted since a layout was saved gives way to its collection.
 

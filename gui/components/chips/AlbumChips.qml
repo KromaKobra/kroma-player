@@ -33,6 +33,8 @@ Item {
     implicitHeight: chips.implicitHeight
 
     function setFromIds(ids, fallbackNames) { chips.setFromIds(ids, fallbackNames) }
+    function forget() { chips.forget() }
+    function commit() { chips.commit() }
     function staged() { return chips.staged() }
     function _removeAt(index) { chips._removeAt(index) }
     function _beginDrag(index) { chips._beginDrag(index) }

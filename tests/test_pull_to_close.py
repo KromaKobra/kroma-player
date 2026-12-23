@@ -132,16 +132,16 @@ def test_unsaved_edits_are_asked_about(live):  # noqa: F811
     live.link("songs", "editTrack", 1)
     live.vm("editVM").title = "Half typed"
     before, undos = live.places(), live.undos
-    pull(live, "trackEditor", "left", SHUT)
+    pull(live, "songs", "left", SHUT)
     assert live.places() == before and guard(live), "it is back at its size, and asks"
     answer(live, False)
-    assert live.tree == ["queue", "trackEditor"] and live.vm("editVM").title == "Half typed"
+    assert live.tree == ["queue", "songs"] and live.editor and live.vm("editVM").title == "Half typed"
     assert live.places() == before and live.undos == undos and not live.can("Forward")
-    pull(live, "trackEditor", "left", SHUT)
+    pull(live, "songs", "left", SHUT)
     answer(live, True)
     assert live.tree == "queue" and live.undos == undos + 1
     live.back()
-    assert live.tree == ["queue", "trackEditor"] and live.places() == before
+    assert live.tree == ["queue", "songs"] and live.places() == before
 
 
 # -------------------------------------------------------- several along the same line
@@ -226,7 +226,7 @@ def test_unsaved_edits_in_one_keep_them_all(live):  # noqa: F811
     live.link("songs", "editTrack", 1)
     live.vm("editVM").title = "Half typed"
     before, tree, undos = live.places(), live.tree, live.undos
-    assert tree == ["lyrics", ["queue", "trackEditor"]]
+    assert tree == ["lyrics", ["queue", "songs"]]
     pull(live, "queue", "left", SHUT)
     assert live.places() == before and guard(live), "they are back at their sizes, and it asks"
     answer(live, False)
@@ -239,23 +239,22 @@ def test_unsaved_edits_in_one_keep_them_all(live):  # noqa: F811
     assert live.tree == tree and live.places() == before
 
 
-def test_two_editors_are_one_question(live):  # noqa: F811
-    """Or the first would have lost its edits by the time the second was kept."""
+def test_the_editor_asks_for_the_panel_it_is_in(live):  # noqa: F811
+    """There is one, so the edits in the panel beside it were asked about when it left there."""
     shape(live, "wide-stack")
     live.drag("heading-songs", live.middle("queue"))
     live.drag("nav_Albums", live.middle("lyrics"))
+    track, album = live.vm("editVM"), live.vm("albumEditVM")
     live.link("albums", "editAlbum", 1)
+    album.name = "Half typed"
     live.link("songs", "editTrack", 1)
-    assert live.tree == ["queue", ["trackEditor", "albumEditor"]]
-    track, album = live.vm("editVM"), live.vm("albumVM")
+    answer(live, True)
+    assert live.tree == ["queue", ["songs", "albums"]] and live.editor == ("songs", "track", 1)
     track.title = "Half typed"
-    album.name = "Also half"
-    assert track.isDirty and album.isDirty
-    pull(live, "trackEditor", "left", SHUT)
+    pull(live, "songs", "left", SHUT)
     answer(live, False)
-    assert live.tree == ["queue", ["trackEditor", "albumEditor"]]
-    assert track.title == "Half typed" and album.name == "Also half"
-    pull(live, "trackEditor", "left", SHUT)
+    assert live.tree == ["queue", ["songs", "albums"]] and track.title == "Half typed"
+    pull(live, "songs", "left", SHUT)
     answer(live, True)
     assert not guard(live) and live.tree == "queue"
     assert not track.isDirty and not album.isDirty

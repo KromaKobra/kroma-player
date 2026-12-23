@@ -10,10 +10,11 @@ import Quilt.Controls as C
 // answer and nothing here decides it; a plugin turned off takes its rows away,
 // and taking a row away never clears what it held.
 //
-// Text is pushed in once, when a row is made, and never bound: a C.TextField
-// owns its `text` and typing assigns to it, which would destroy a binding and
-// take Revert with it — TrackEditView.syncFields() for the long version. The
-// editor rebuilds the list on load and on revert, which is when a push is due.
+// Text is pushed in, and never bound: a C.TextField owns its `text` and typing
+// assigns to it, which would destroy a binding and take Revert with it —
+// TrackEditView.syncFields() for the long version. The editor makes the list anew
+// on load and on revert, which is when a push is due. The rows stay the same ones,
+// so that the keyboard stays in the one it is in.
 //
 // A kind with no parse rules cannot take typed input — there would be no saying
 // what a pasted link means — so its row is read-only rather than missing.
@@ -29,19 +30,20 @@ Column {
     spacing: theme.metrics.spacingSmall
 
     Repeater {
-        model: root.fields
+        model: root.fields.length
 
         delegate: EditFieldRow {
-            required property var modelData
+            required property int index
+            readonly property var entry: root.fields[index] ?? {}
 
             width: root.width
-            label: String(modelData.sourceLabel || modelData.label || "")
-            hint: String(modelData.label || "")
-            readOnly: modelData.editable !== true
-            objectName: "externalId:" + String(modelData.key || "")
+            label: String(entry.sourceLabel || entry.label || "")
+            hint: String(entry.label || "")
+            readOnly: entry.editable !== true
+            objectName: "externalId:" + String(entry.key || "")
 
-            Component.onCompleted: text = String(modelData.value || "")
-            onEdited: function (text) { root.edited(String(modelData.key), text) }
+            onEntryChanged: text = String(entry.value || "")
+            onEdited: function (text) { root.edited(String(entry.key), text) }
         }
     }
 }
