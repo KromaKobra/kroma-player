@@ -1,6 +1,6 @@
 # Every panel can have a window of its own
 
-> **Status: built (2026-12-22).** Still to do by hand: a try on the desktop and one on Windows, and pinning the Quilt release. [What differs](#what-differs-from-the-plan) from the plan is at the end. [What was tried](#what-was-tried) lists what a throwaway prototype showed before.
+> **Status: built (2026-12-22).** Still to do by hand: a try on Windows. [What differs](#what-differs-from-the-plan) from the plan is at the end. [What was tried](#what-was-tried) lists what a throwaway prototype showed before.
 
 Read this if you are changing separate windows, where a page opens, or how panels are dragged.
 
@@ -306,7 +306,7 @@ Nothing to see. It makes the next phases small.
   - `test_a_drag_from_another_program_is_ignored`.
 - [x] See them fail and implement. Quilt's own drag is no longer used by Kroma.
 - [x] `check-window-drag` does the same with a real pointer on a private X11 display and a private KWin on Wayland. It is a script and not a test, so tests stay offscreen.
-- [ ] You try it on your desktop.
+- [x] You try it on your desktop.
 
 ## Phase 7: The player in every window
 
@@ -329,7 +329,7 @@ Needs only phase 3.
 - [x] Decision 0022: every panel can have a window, closing one closes its panels, and Back is for one window. Mark that part of 0020 as replaced.
 - [x] Update the workspace guide, the implementation notes, `docs/building.md`, and the changelog.
 - [x] Every test in both repositories, and `scripts/check-docs` reports nothing new.
-- [ ] You publish Quilt. Then `scripts/fetch-quilt --update` pins it, and the window tests run on the published build.
+- [x] You publish Quilt. Then `scripts/fetch-quilt --update` pins it, and the window tests run on the published build.
 
 ## What differs from the plan
 

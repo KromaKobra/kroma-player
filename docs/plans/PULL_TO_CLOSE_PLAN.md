@@ -1,6 +1,6 @@
 # Pull a panel shut
 
-> **Status: built (2026-12-22), except Task 7.** Quilt `v1.1.0-dev.3` has to be published first. The gesture is in both working trees, tested against a local Quilt build. [What turned out differently](#what-turned-out-differently) is at the end.
+> **Status: built (2026-12-22).** Kroma pins Quilt `v1.1.0-dev.3`, which has the gesture. [What turned out differently](#what-turned-out-differently) is at the end.
 
 Read this if you are changing how a panel is closed, what the line between two panels does, or what Back takes back.
 
@@ -248,7 +248,7 @@ This replaces what Tasks 1 to 5 say about one panel, and comes before Task 7, si
 
 ## Task 7: The pin, once the release is published
 
-- [ ] `scripts/fetch-quilt --update v1.1.0-dev.3`, `scripts/fetch-quilt`, `scripts/smoke-quilt`, and the tests of Task 5 on the published build.
+- [x] `scripts/fetch-quilt --update v1.1.0-dev.3`, `scripts/fetch-quilt`, `scripts/smoke-quilt`, and the tests of Task 5 on the published build.
 
 ## What turned out differently
 

@@ -28,10 +28,10 @@ if os.environ.get("KROMA_TEST_ONSCREEN") != "1":
 # resolve to the developer's real music library. See isolated_library_root.
 os.environ["KROMA_TESTING"] = "1"
 
-# Qt collects QML's garbage a few milliseconds at a time. In a process that has had
-# many QML engines, as a test file has and the application does not, that can free a
-# value Quilt's Icons.js still has in a WeakMap, and loading the next window crashes.
-# At a time limit of 0 each collection is done in one go, and it does not happen.
+# Qt collects QML's garbage a few milliseconds at a time, and in 6.12 that can free a
+# value a JavaScript WeakMap still holds, which crashes. Quilt kept its icons in one
+# before v1.1.0-dev.3. At a time limit of 0 each collection is done in one go, and it
+# does not happen. The application does not set this, so do not use a WeakMap in QML.
 os.environ.setdefault("QV4_GC_TIMELIMIT", "0")
 
 REPO_ROOT = Path(__file__).resolve().parents[1]

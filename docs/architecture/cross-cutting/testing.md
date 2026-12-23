@@ -65,12 +65,12 @@ with a message pointing at the fixture:
 **This happened once, before the guard existed.** The guard and the autouse
 fixture below are both consequences of it.
 
-`QV4_GC_TIMELIMIT=0` prevents a crash inside Qt. By default Qt collects QML's
-garbage a few milliseconds at a time. In a process that has already had about seven
-full windows, each with its own engine, that sometimes freed a value that a
-`WeakMap` in Quilt's `Style/Icons.js` still held, and loading the next window ended
-the process with a segmentation fault. The application has one engine, and does not
-set this.
+`QV4_GC_TIMELIMIT=0` prevents a crash inside Qt 6.12. By default Qt collects QML's
+garbage a few milliseconds at a time, and that can free a value that a JavaScript
+`WeakMap` still holds. The next lookup ends the process with a segmentation fault.
+Quilt kept its icons in one before `v1.1.0-dev.3`. Tests hit it most, since they load
+many windows in one process, but the application could too, and it does not set this.
+So do not use a `WeakMap` in QML.
 
 The whole suite being able to run headless rests on one design property: **the
 list models never depend on an event loop to be correct.** The coalescing flush
