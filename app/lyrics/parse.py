@@ -73,6 +73,45 @@ def parse_lrc(text: str) -> tuple[list[float], list[str]]:
     return timestamps, lines
 
 
+def parse_document(text: str) -> tuple[list[Optional[float]], list[str]]:
+    """Every line after the header as ``(times, lines)``, ``None`` for no time.
+
+    What an editor needs, where :func:`parse_lrc` is what a playhead needs: a
+    blank line between two verses, or a line nobody has timed yet, is part of
+    the document and has to come back out of a save. :func:`format_lrc` is the
+    exact inverse. Blank lines at either end are only spacing, and are left out.
+    """
+    rest = (text or "").strip().split('\n')
+    for _ in parse_lrc_header(text).splitlines():
+        while not rest[0].strip():
+            rest.pop(0)
+        rest.pop(0)
+
+    times: list[Optional[float]] = []
+    lines: list[str] = []
+    for line in rest:
+        match = _LRC_TIMESTAMP_RE.match(line.strip())
+        if match:
+            minutes, seconds, content = match.groups()
+            times.append(int(minutes) * 60 + float(seconds))
+            lines.append(content.strip())
+        else:
+            times.append(None)
+            lines.append(line.rstrip())
+    while lines and times[-1] is None and not lines[-1]:
+        times.pop()
+        lines.pop()
+    while lines and times[0] is None and not lines[0]:
+        times.pop(0)
+        lines.pop(0)
+    return times, lines
+
+
+def plain_words(text: str) -> str:
+    """The words of a document: no times and no header, blank lines and all."""
+    return '\n'.join(parse_document(text)[1]).strip('\n')
+
+
 def parse_lrc_header(text: str) -> str:
     """The document's leading ``[ar:]``/``[ti:]`` metadata block, verbatim.
 

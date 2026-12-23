@@ -398,3 +398,11 @@ def test_lyrics_the_user_typed_reach_the_file_like_a_search_result_does(
 
     assert service.get(track_id) == "[00:01.00]corrected"
     assert written == [(str(path), {"LYRICS": "[00:01.00]corrected"})]
+
+
+def test_where_lyrics_came_from_can_be_asked(service, db):
+    track_id = _track_id(db)
+    assert service.source(track_id) is None and service.source(0) is None
+    for source in (SOURCE_TAG, SOURCE_MANUAL):
+        service.save(track_id, "words", source, write_tag=False)
+        assert service.source(track_id) == source

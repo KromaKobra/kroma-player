@@ -30,6 +30,7 @@ from app.lyrics.workers import LyricsFetchWorker  # noqa: E402
 from app.models.track import Track  # noqa: E402
 from app.repositories.lyrics_repository import LyricsRepository  # noqa: E402
 from app.services.lyrics_service import (  # noqa: E402
+    SOURCE_MANUAL,
     SOURCE_SEARCH,
     LyricsService,
 )
@@ -251,3 +252,36 @@ def test_nothing_playing_is_nothing_to_search_for(qt_app, db, service):
     vm.fetchLyrics()
 
     assert vm.is_fetching is False
+
+
+def test_lyrics_edited_by_hand_are_known_to_be(qt_app, db, service, track):
+    """Which is what a GUI asks about before it searches again."""
+    vm = _vm(qt_app, track, service)
+    assert vm.edited_by_hand is False
+    service.save(track.id, "found", SOURCE_SEARCH)
+    assert vm.edited_by_hand is False
+    service.save(track.id, "written", SOURCE_MANUAL)
+    assert vm.edited_by_hand is True
+    service.delete(track.id)
+    assert vm.edited_by_hand is False
+
+
+def test_a_search_does_not_replace_what_was_written_while_it_ran(qt_app, db, service, track, monkeypatch):
+    """It was asked for when there was nothing, or something else, to lose."""
+    monkeypatch.setattr("app.viewmodels.lyrics_view_model.QThread.start", lambda self: None)
+    vm = _vm(qt_app, track, service)
+    messages: list[str] = []
+    vm.fetch_failed.connect(messages.append)
+
+    vm.fetchLyrics()
+    service.save(track.id, "written", SOURCE_MANUAL)
+    vm._on_fetch_found(track.id, "found")
+    assert service.get(track.id) == "written"
+    assert messages == ["Kept the lyrics you wrote during the search"]
+
+    # Asked again, knowing that, it does.
+    vm._on_fetch_stopped()
+    vm.fetchLyrics()
+    vm._on_fetch_found(track.id, "found")
+    assert service.get(track.id) == "found"
+    vm._on_fetch_stopped()

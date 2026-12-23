@@ -104,6 +104,12 @@ Q.DockArea {
         if (leaving?.page === page && (!id || id === leaving.place)) return leaving.body
         return panel(id)?.body ?? away
     }
+    // The same for the buttons it has in the heading. See PanelChrome.pageSlot.
+    function headingOf(page) {
+        const id = panelOf(page)
+        if (leaving?.page === page && (!id || id === leaving.place)) return leaving.heading
+        return panel(id)?.chrome?.pageSlot ?? away
+    }
     function titleOf(page) {
         return browserAt(page)?.title || commands?.titleOf(page)
             || Workspace.titleOf(page)

@@ -106,6 +106,7 @@ Item {
         id: lyrics
         objectName: "lyricsEditor"
         parent: content.host("lyrics")
+        headingHost: content.heading("lyrics")
         visible: content.shows("lyrics")
     }
     SizeWhileVisible {

@@ -33,6 +33,8 @@ from app.lyrics.parse import (  # noqa: E402
     parse_lrc,
     parse_lrc_header,
     parse_timecode,
+    parse_document,
+    plain_words,
 )
 
 LRC = """[00:12.00]The first line
@@ -241,3 +243,30 @@ def test_what_is_written_can_be_typed_back_in():
     editor shows the first and reads the second."""
     for seconds in (0.0, 1.5, 62.75, 3599.99):
         assert parse_timecode(format_timecode(seconds)) == pytest.approx(seconds, abs=0.005)
+
+
+# ------------------------------------------------------------- the whole sheet
+
+SHEET = "[ar:Someone]\n[ti:Song]\n\n[00:01.00]one\n\n[00:05.00]\nno time\n[00:09.00] three \n\n"
+
+
+def test_a_document_is_read_with_the_lines_that_have_no_time():
+    """`parse_lrc` drops them, which is right for a playhead and loses them in an editor."""
+    assert parse_document(SHEET) == (
+        [1.0, None, 5.0, None, 9.0], ["one", "", "", "no time", "three"])
+
+
+@pytest.mark.parametrize("text", ["", "  \n \n", "[ar:Someone]\n"])
+def test_a_document_without_a_line_is_empty(text):
+    assert parse_document(text) == ([], []) and plain_words(text) == ""
+
+
+def test_reading_and_writing_a_whole_document_leaves_it_as_it_was():
+    once = format_lrc(*parse_document(SHEET), header=parse_lrc_header(SHEET))
+    assert once == "[ar:Someone]\n[ti:Song]\n[00:01.00]one\n\n[00:05.00]\nno time\n[00:09.00]three"
+    assert format_lrc(*parse_document(once), header=parse_lrc_header(once)) == once
+
+
+def test_plain_words_have_no_times_and_no_header_but_their_blank_lines():
+    assert plain_words(SHEET) == "one\n\n\nno time\nthree"
+    assert plain_words("[ar:Someone]\none\n\n  two") == "one\n\n  two"

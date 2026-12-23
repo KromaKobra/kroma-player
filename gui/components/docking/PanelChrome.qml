@@ -12,6 +12,10 @@ import "Workspace.js" as Workspace
 //
 // `key` is the page, so what is here goes by the name of what can be seen, and `place`
 // is the id of the panel.
+//
+// A page can put buttons of its own in the corner, in `pageSlot`. What it puts there may
+// have a `title`, shown in place of the page's, and be `busy`: then Open in new window
+// and Close, which show on hover beside it, do not. They are still in the menu.
 Item {
     id: bar
     readonly property S.ThemeInstance theme: S.ThemeScope.instance
@@ -32,6 +36,9 @@ Item {
     // Whether a window of its own would be another one than this.
     readonly property bool canLeave: !!space && !(alone && !space.isMain)
     readonly property bool inUse: shell.inUse === place
+    readonly property alias pageSlot: pageSlot
+    readonly property Item pageItem: pageSlot.visibleChildren[0] ?? null
+    readonly property bool busy: pageItem?.busy ?? false
     anchors.fill: parent
     z: 20
 
@@ -214,9 +221,12 @@ Item {
         objectName: "title-" + bar.key
         x: bar.inset
         y: Math.round((bar.headingHeight - height) / 2)
-        width: Math.max(0, Math.min(implicitWidth, controls.x - x - theme.metrics.spacingSmall))
+        width: Math.max(0, Math.min(implicitWidth, (bar.busy ? pageSlot.x : controls.x) - x - theme.metrics.spacingSmall))
         elide: Text.ElideRight
-        text: bar.pane.title
+        text: bar.pageItem?.title || bar.pane.title
+        // What a page is doing is a few words and all of them count. A name can be any length.
+        fontSizeMode: bar.pageItem?.title ? Text.HorizontalFit : Text.FixedSize
+        minimumPixelSize: 15
         color: theme.palette.text
         Accessible.role: Accessible.Heading
         Accessible.name: text + (bar.inUse && !bar.alone ? ", in use" : "")
@@ -227,8 +237,8 @@ Item {
     Row {
         id: controls
         readonly property bool revealed: overHeading.hovered || children.some(child => child.activeFocus)
-        anchors.right: parent.right
-        anchors.rightMargin: bar.inset - theme.metrics.spacingSmall
+        anchors.right: pageSlot.left
+        visible: !bar.busy
         y: (bar.headingHeight - height) / 2
         opacity: revealed ? 1 : 0
         Action {
@@ -244,5 +254,12 @@ Item {
             iconName: "x"; tip: "Close " + bar.pane.title
             onClicked: bar.shell.dismiss(bar.place, closer.byKey)
         }
+    }
+    Item {
+        id: pageSlot
+        anchors.right: parent.right
+        anchors.rightMargin: bar.inset - theme.metrics.spacingSmall
+        width: bar.pageItem?.width ?? 0
+        height: bar.headingHeight
     }
 }

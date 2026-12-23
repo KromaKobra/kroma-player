@@ -35,13 +35,12 @@ Binding {
 and playing a track whose file has a tag but whose row does not exist yet copies
 that one track's on the spot.
 
-The fourth is the user typing. The lyrics header in the same view carries an
-edit button and a retime button, and both end at `LyricsService.save()` with the
-third source, `manual`:
+The fourth is the user typing. The ⋮ menu in the panel's heading has *Edit words*
+and *Edit timings* (*Add timings* when there are none), and both end at
+`LyricsService.save()` with the third source, `manual`:
 
 ```qml
-onClicked: root.beginEdit()
-onClicked: lyricVM.beginRetime()
+onEditRequested: mode => root.open(mode)     // "words" or "timings"
 ```
 
 ---
@@ -156,21 +155,18 @@ lines is a midpoint.
 
 ### The two editors — where to change what
 
-A draft opens in one of two editors, decided once in `beginEdit()` from
-`is_synced` and never re-decided from the document, so it cannot change editor
-underneath somebody as they type times into it.
+A draft opens in one of two editors. The menu entry says which, and `timelineDraft`
+holds it, so the draft cannot change editor underneath somebody as they type times
+into it.
 
-| A document with… | opens in | because |
+| Entry | opens | because |
 |---|---|---|
-| timings | `gui/components/playback/LyricsTimeline.qml` | it can be laid out in proportion — every line is a block as tall as it is long, and judging a timing is looking at it |
-| no timings | the rows in `gui/components/playback/LyricsPane.qml` | there is nothing to lay out proportionally. The notice above them points at the retime pass, which is the tool for giving a document its first set of timings |
+| *Edit words* | the rows in `gui/components/playback/LyricsPane.qml` | retyping a batch of words is faster in a list |
+| *Edit timings* | `gui/components/playback/LyricsTimeline.qml` | every line is a block as tall as it is long, and judging a timing is looking at it |
+| *Add timings* | the retime pass | there is nothing to lay out in proportion yet |
 
-A document that *has* timings can be switched to the rows and back —
-`toggleEditorMode()`, behind the button in the editor header. Retyping a batch
-of words is faster in a list than in a timeline, and which job is at hand is not
-something the document knows. `canUseTimeline` is what the button is offered on;
-`timelineDraft` is which of the two is showing. A document with no timings has
-only the one editor, so it gets no button and the toggle refuses.
+Cancel and Save are in the panel's heading (`LyricsHeading.qml`). Cancel asks first if
+the draft is not what it was when it opened.
 
 Both edit the same `ListModel` and both leave by `saveLyricsFor()`. The split is
 where to look when something is wrong:
@@ -305,7 +301,8 @@ files are never the thing that goes missing — see
 | Delete a track's lyrics | `LyricsService.delete()` exists and announces itself; it clears the file's tag too, and has no caller yet |
 | Rebuild the table from the files | Drop the `lyrics` rows and clear `app.lyrics_tag_sweep_done`. The walk is idempotent and read-only, and only ever looks at tracks with no row |
 | Show progress while the walk runs | `LyricsTagSweepWorker` already emits per batch; add a signal on the view model and bind it |
-| Change the export button in the lyrics header | `suggestedExportFile()` and `exportLyricsFor()` on `LyricsViewModel`, and `beginExport()` in `gui/components/playback/LyricsPane.qml` |
+| Change what is in the ⋮ menu | `gui/components/playback/LyricsMenu.qml`, and a signal through `LyricsHeading.qml` to `LyricsPane.qml` |
+| Change how lyrics are exported | `suggestedExportFile()` and `exportLyricsFor()` on `LyricsViewModel`, and `beginExport()` in `gui/components/playback/LyricsPane.qml` |
 | Export a sidecar `.lrc` file with each exported track | `app/exporter/export.py`, beside `_tag_opus()`. `ExportItem.lyrics` is already on the snapshot |
 
 ---
@@ -319,7 +316,8 @@ files are never the thing that goes missing — see
 | `tests/test_lyrics_edit.py` | A refused timecode leaving the document alone, an emptied editor deleting, the highlight staying off until the first line is sung, and the retime session end to end: arming paused at zero, the opening press stamping nothing, an undo rewinding, finishing early keeping the old timings, and an unsynced retime refusing to finish early |
 | `tests/test_lyrics_editing.py` | The insertion rule at both ends of a document and between two lines, a re-timed line moving and nothing else moving with it, and a pasted block breaking on every newline flavour |
 | `tests/test_lyrics_editor_qml.py` | The editor's rows, through the real QML: a paste becoming rows, insert and remove, a drag re-timing only what moved, a cancelled drag reverting, and a half-typed timecode not moving anything |
-| `tests/test_lyrics_export.py` | The export button: the suggested name and type, the document written as stored, the track staying the one the dialog was opened on, and a failed write being reported |
+| `tests/test_lyrics_export.py` | Exporting: the suggested name for each type, an `.lrc` written as stored and a `.txt` with only the words, the track staying the one the dialog was opened on, and a failed write being reported |
+| `tests/test_lyrics_menu_qml.py` | The panel's heading: what the ⋮ menu offers and does, and Cancel and Save while something is edited |
 | `tests/test_lyrics_backfill.py` | A tagged library swept in, a second sweep skipped, an interrupted sweep keeping what it wrote, and the lazy per-track fallback |
 | `tests/test_lyrics_fetch.py` | Found / not-found / raising, and that a raising lookup surfaces as `fetch_failed` rather than escaping |
 | `tests/test_export.py` | Lyrics reaching both the Opus copy and the MP3 copy |

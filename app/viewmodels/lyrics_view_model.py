@@ -69,6 +69,7 @@ from app.lyrics.parse import (
     parse_lrc,
     parse_lrc_header,
     parse_timecode,
+    plain_words,
 )
 from app.lyrics.tags import read_lyrics_tag
 from app.lyrics.workers import LyricsFetchWorker, LyricsTagSweepWorker
@@ -153,6 +154,7 @@ class LyricsViewModel(QObject):
 
         self._has_lyrics = False
         self._is_synced = False
+        self._edited_by_hand = False
         self._plain_text = ""
         self._synced_lines: list[str] = []
         self._synced_timestamps: list[float] = []
@@ -177,9 +179,10 @@ class LyricsViewModel(QObject):
         # Where the last export went, so the next one starts there.
         self._export_folder: Optional[Path] = None
 
-        # The mic button's search.
+        # The search, and the lyrics there were when it was asked for.
         self._fetch_thread: Optional[QThread] = None
         self._fetch_worker: Optional[LyricsFetchWorker] = None
+        self._fetch_saw: Optional[str] = None
 
         # The one-off walk that copies existing tags into the table.
         self._sweep_thread: Optional[QThread] = None
@@ -227,6 +230,11 @@ class LyricsViewModel(QObject):
     @Property(bool, notify=lyrics_changed)
     def is_synced(self) -> bool:
         return self._is_synced
+
+    @Property(bool, notify=lyrics_changed)
+    def edited_by_hand(self) -> bool:
+        """Whether someone wrote or changed these, so replacing them loses work."""
+        return self._edited_by_hand
 
     @Property(str, notify=lyrics_changed)
     def plain_text(self) -> str:
@@ -348,13 +356,22 @@ class LyricsViewModel(QObject):
         own_worker(thread, worker, self._on_fetch_stopped)
         self._fetch_thread = thread
         self._fetch_worker = worker
+        self._fetch_saw = self._service.get(track_id) or ""
         thread.start()
         self.fetching_changed.emit()
 
     @Slot(int, str)
     def _on_fetch_found(self, track_id: int, content: str) -> None:
-        """Write the result. Runs on the UI thread, which is why it may write."""
+        """Write the result. Runs on the UI thread, which is why it may write.
+
+        A search takes seconds, and someone can write lyrics in them. Those stay:
+        nobody agreed to lose what was not there yet when they asked.
+        """
         if self._service is None:
+            return
+        if (self._fetch_saw is not None and self._service.source(track_id) == SOURCE_MANUAL
+                and self._service.get(track_id) != self._fetch_saw):
+            self.fetch_failed.emit("Kept the lyrics you wrote during the search")
             return
         try:
             self._service.save(track_id, content, SOURCE_SEARCH)
@@ -377,18 +394,19 @@ class LyricsViewModel(QObject):
         """Released on `finished`, not on `done` — see `own_worker`."""
         self._fetch_thread = None
         self._fetch_worker = None
+        self._fetch_saw = None
         self.fetching_changed.emit()
 
     # ------------------------------------------------------------------
-    # Exporting — the download button
+    # Exporting
     # ------------------------------------------------------------------
 
-    @Slot(result=str)
-    def suggestedExportFile(self) -> str:  # noqa: N802 — a QML slot
+    @Slot(bool, result=str)
+    def suggestedExportFile(self, synced: bool) -> str:  # noqa: N802 — a QML slot
         """Where a save dialog should start for the playing track, as a URL.
 
-        ``Artist - Title``, ending in ``.lrc`` for synced lyrics and ``.txt``
-        for plain ones. Empty when there is nothing to export.
+        ``Artist - Title``, ending in ``.lrc`` with *synced* and in ``.txt``
+        without. Empty when there is nothing to export.
         """
         track = self._current_track()
         if track is None or not self._has_lyrics:
@@ -399,18 +417,16 @@ class LyricsViewModel(QObject):
                 QStandardPaths.StandardLocation.DocumentsLocation))
         if not folder.is_dir():
             folder = Path.home()
-        name = track_filename(
-            track.title, track.artist, ".lrc" if self._is_synced else ".txt",
-        )
+        name = track_filename(track.title, track.artist, ".lrc" if synced else ".txt")
         # Encoded, or a "#" or "%" in a title would be read as part of the URL.
         return bytes(QUrl.fromLocalFile(str(folder / name)).toEncoded().data()).decode("ascii")
 
-    @Slot(int, str)
-    def exportLyricsFor(self, track_id: int, destination: str) -> None:  # noqa: N802 — a QML slot
+    @Slot(int, str, bool)
+    def exportLyricsFor(self, track_id: int, destination: str, synced: bool) -> None:  # noqa: N802 — a QML slot
         """Write a track's stored lyrics to *destination*, a path or a file URL.
 
-        The document goes out as it is stored, so synced lyrics keep their
-        timecodes and their ``[ar:]``/``[ti:]`` block.
+        With *synced* the document goes out as it is stored, with its timecodes
+        and its ``[ar:]``/``[ti:]`` block. Without, only the words do.
 
         *track_id* is the track the save dialog was opened on. The queue can
         move on while it is open, and the file is already named after that one.
@@ -420,8 +436,10 @@ class LyricsViewModel(QObject):
         if not path or self._service is None:
             return
 
-        content = self._service.get(int(track_id))
-        if not content or not content.strip():
+        content = self._service.get(int(track_id)) or ""
+        if not synced:
+            content = plain_words(content)
+        if not content.strip():
             self.export_failed.emit("There are no lyrics to export")
             return
 
@@ -983,6 +1001,7 @@ class LyricsViewModel(QObject):
         if not raw or not raw.strip():
             self._has_lyrics = False
             self._is_synced = False
+            self._edited_by_hand = False
             self._plain_text = ""
             self._synced_lines = []
             self._synced_timestamps = []
@@ -992,6 +1011,8 @@ class LyricsViewModel(QObject):
             return
 
         self._has_lyrics = True
+        self._edited_by_hand = (
+            self._service.source(int(self._current_track().id)) == SOURCE_MANUAL)  # type: ignore[union-attr]
         # Kept whether or not this document is LRC, because an unsynced one
         # that a retime turns into LRC should carry its metadata across.
         self._lrc_header = parse_lrc_header(raw)
@@ -1001,31 +1022,14 @@ class LyricsViewModel(QObject):
             self._plain_text = ""
         else:
             self._is_synced = False
-            self._plain_text = self._without_header(raw)
+            # Without its header, which would otherwise be shown as the first
+            # lyric. An LRC document's never gets that far.
+            self._plain_text = plain_words(raw)
             self._synced_lines = []
             self._synced_timestamps = []
 
         self._current_line_index = -1
         self.lyrics_changed.emit()
-
-    def _without_header(self, raw: str) -> str:
-        """*raw* with its metadata block taken off the front.
-
-        Only the unsynced path needs this. An LRC document's header never
-        reaches the screen because ``parse_lrc`` drops every untimestamped
-        line, but plain text is shown as it arrives — so a document carrying
-        ``[ar:Someone]`` would otherwise display it as the first lyric. The
-        block itself is not lost; ``_lrc_header`` is holding it.
-        """
-        if not self._lrc_header:
-            return raw.strip()
-        remaining = raw.strip().split('\n')
-        for _ in self._lrc_header.split('\n'):
-            while remaining and not remaining[0].strip():
-                remaining.pop(0)
-            if remaining:
-                remaining.pop(0)
-        return '\n'.join(remaining).strip()
 
     def _read_lyrics(self) -> Optional[str]:
         """The table, then this one track's file tag as a fallback."""

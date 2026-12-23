@@ -148,39 +148,17 @@ def test_the_editor_a_draft_opened_in_does_not_change_underneath_it(editor):
     assert editor.view.property("timelineDraft") is False
 
 
-def test_a_synced_draft_can_be_switched_to_the_rows_and_back(editor):
-    """Two editors over one draft. The rows are still the faster way to retype
-    a batch of words, and nothing about the document decides which of the two
-    that job wants."""
+def test_a_synced_draft_opens_in_the_rows_for_its_words(editor):
     editor.open_with(SYNCED)
+    editor.call("cancel")
 
-    editor.call("toggleEditorMode")
+    editor.call("open", "words")
+
     assert editor.view.property("timelineDraft") is False
-
-    editor.call("toggleEditorMode")
-    assert editor.view.property("timelineDraft") is True
-
-
-def test_switching_editors_leaves_the_draft_exactly_as_it_was(editor):
-    editor.open_with(SYNCED)
-
-    editor.call("toggleEditorMode")
-
     assert editor.rows == [
         ("00:10.00", "one"), ("00:16.00", "two"), ("00:24.00", "three"),
     ]
     assert _seconds(editor) == [10.0, 16.0, 24.0]
-
-
-def test_a_draft_with_no_timings_has_no_editor_to_switch_to(editor):
-    """There is nothing to lay out in proportion, so the button is not offered
-    and the toggle refuses rather than opening an empty timeline."""
-    editor.open_with(PLAIN)
-    assert editor.view.property("canUseTimeline") is False
-
-    editor.call("toggleEditorMode")
-
-    assert editor.view.property("timelineDraft") is False
 
 
 # ==================================================================
@@ -539,8 +517,6 @@ def test_the_timeline_runs_without_a_single_qml_warning(editor, timeline):
     editor.call("insertLines", 1, [""])
     editor.call("removeLine", 0)
     editor.type_time(1, "00:02.00")
-    editor.call("toggleEditorMode")
-    editor.call("toggleEditorMode")
     _ask(timeline, "zoomIn")
     _ask(timeline, "zoomOut")
     _ask(timeline, "snap")

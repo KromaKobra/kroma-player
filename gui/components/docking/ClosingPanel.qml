@@ -24,6 +24,7 @@ Item {
     required property Item after
     readonly property alias body: copy.body
     readonly property Item side: editor ? copy.side : null
+    readonly property Item heading: copy.chrome.pageSlot
 
     readonly property real start: before ? (inRow ? before.x + before.width : before.y + before.height)
                                          : (inRow ? was.x : was.y)

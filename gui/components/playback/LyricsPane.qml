@@ -5,11 +5,16 @@ import QtQuick.Controls
 import QtQuick.Dialogs
 import App
 import "../controls"
+import "../dialogs"
 
-// The playing track's words: reading them, editing them, retiming them.
+// The playing track's words: reading them, editing them, retiming them. Which of those
+// it is, is chosen in the panel's heading. See LyricsHeading.
 Item {
     id: root
     readonly property S.ThemeInstance theme: S.ThemeScope.instance
+
+    // Where the heading of the panel this is on has room for its buttons.
+    property Item headingHost: null
 
     readonly property bool hasLyrics: lyricVM.has_lyrics
     readonly property bool occupied: hasLyrics || editing
@@ -30,25 +35,41 @@ Item {
     // arrived by the time it returns.
     property bool editRefused: false
 
-    // Which editor the draft gets, and whether it has the choice. A document
-    // with no timings has nothing to lay out in proportion, so it only ever
-    // gets the rows; one that has them opens on the timeline and can be
-    // switched back — the rows are still the faster way to retype a batch of
-    // words, and the two edit the same draft.
-    //
-    // Both are decided in beginEdit() rather than bound to `lyricVM.is_synced`,
-    // so a document cannot change editor underneath somebody as they type
-    // times into it.
-    property bool canUseTimeline: false
+    // Whether the draft is open for its timings or for its words. Decided as it opens
+    // rather than bound to `lyricVM.is_synced`, so a document cannot change editor
+    // underneath somebody as they type times into it.
     property bool timelineDraft: false
     // Too narrow for the words beside their times, the timeline waits and the rows show.
     readonly property bool timelineFits: lyricsMeasure.width >= 260
     readonly property bool timelineShown: timelineDraft && timelineFits
+    // Whether there were timings to edit when it opened.
+    property bool draftSynced: false
+    // The draft as it opened, to tell whether there is anything to lose.
+    property string _opened: ""
 
-    function toggleEditorMode() {
-        if (root.canUseTimeline)
-            root.timelineDraft = !root.timelineDraft
+    // Opens the lyrics for editing: "words" or "timings". Lyrics without timings are
+    // given some by playing the song.
+    function open(mode) {
+        if (mode === "timings" && !lyricVM.is_synced) return lyricVM.beginRetime()
+        beginEdit()
+        timelineDraft = mode === "timings"
     }
+    function save() {
+        if (retiming) lyricVM.finishRetime()
+        else saveDraft()
+    }
+    // Closes it again, and asks first if that loses something. `then` runs once it has.
+    function cancel(then) {
+        const drop = () => {
+            editing = false
+            lyricVM.cancelRetime()
+            if (then) then()
+        }
+        if (retiming ? lyricVM.current_line_index < 0 : _draft() === _opened) return drop()
+        discardDialog.proceed = drop
+        discardDialog.open()
+    }
+    function _draft() { return JSON.stringify([draftTimes(), draftWords()]) }
 
     // Whose words the draft holds. Playback moves on underneath an open editor,
     // and a draft can be left and come back to, so the playing track is not the
@@ -78,8 +99,9 @@ Item {
         root.draftTrackId = playerVM.current_track_id
         root.draftTitle = playerVM.current_track_title
         root.draftDuration = playerVM.duration
-        root.canUseTimeline = lyricVM.is_synced
-        root.timelineDraft = root.canUseTimeline
+        root.draftSynced = lyricVM.is_synced
+        root.timelineDraft = root.draftSynced
+        root._opened = root._draft()
         root.refreshSeconds()
         root.editing = true
     }
@@ -94,14 +116,14 @@ Item {
             root.editing = false
     }
 
-    // Everything about the track is settled as the dialog opens, because
-    // playback can move on to another one while it is up.
-    function beginExport() {
+    // Everything about the track is settled as a dialog opens, because playback can move
+    // on to another one while it is up.
+    function beginExport(synced) {
         exportPicker.trackId = playerVM.current_track_id
-        exportPicker.nameFilters = lyricVM.is_synced ? ["Synced lyrics (*.lrc)"]
-                                                     : ["Text files (*.txt)"]
-        exportPicker.defaultSuffix = lyricVM.is_synced ? "lrc" : "txt"
-        exportPicker.selectedFile = lyricVM.suggestedExportFile()
+        exportPicker.synced = synced
+        exportPicker.nameFilters = synced ? ["Synced lyrics (*.lrc)"] : ["Text files (*.txt)"]
+        exportPicker.defaultSuffix = synced ? "lrc" : "txt"
+        exportPicker.selectedFile = lyricVM.suggestedExportFile(synced)
         exportPicker.open()
     }
 
@@ -109,9 +131,55 @@ Item {
         id: exportPicker
         objectName: "lyricsExportPicker"
         property int trackId: -1
+        property bool synced: false
         title: "Export lyrics"
         fileMode: FileDialog.SaveFile
-        onAccepted: lyricVM.exportLyricsFor(trackId, selectedFile.toString())
+        onAccepted: lyricVM.exportLyricsFor(trackId, selectedFile.toString(), synced)
+    }
+
+    function searchAgain() {
+        if (!lyricVM.edited_by_hand) return lyricVM.fetchLyrics()
+        replaceDialog.trackId = playerVM.current_track_id
+        replaceDialog.open()
+    }
+    ConfirmDialog {
+        id: replaceDialog
+        objectName: "replaceLyricsDialog"
+        property int trackId: -1
+        title: "Replace your lyrics?"
+        body: "You wrote or changed these lyrics. If the search finds others, yours are replaced."
+        confirmText: "Search"
+        cancelText: "Keep mine"
+        danger: true
+        onConfirmed: if (trackId === playerVM.current_track_id) lyricVM.fetchLyrics()
+    }
+    ConfirmDialog {
+        id: discardDialog
+        objectName: "discardLyricsDialog"
+        property var proceed
+        title: "Discard unsaved edits?"
+        body: "Your changes to these lyrics haven't been saved. Closing them throws them away."
+        confirmText: "Discard"
+        cancelText: "Keep editing"
+        danger: true
+        onConfirmed: proceed()
+    }
+
+    LyricsHeading {
+        parent: root.headingHost
+        visible: root.visible && root.occupied
+        title: root.retiming ? (lyricVM.is_synced ? "Edit timings" : "Add timings")
+             : root.editing ? (root.timelineDraft ? "Edit timings" : "Edit words") : ""
+        synced: lyricVM.is_synced
+        searching: lyricVM.is_fetching
+        savable: !root.retiming || lyricVM.can_finish_retime
+        narrow: root.width < 300
+        song: playerVM.current_track_id
+        onEditRequested: mode => root.open(mode)
+        onSearchRequested: root.searchAgain()
+        onExportRequested: synced => root.beginExport(synced)
+        onSaveRequested: root.save()
+        onCancelRequested: root.cancel()
     }
 
     // ---------------------------------------------------------- the draft
@@ -370,7 +438,7 @@ Item {
                 text: "Write"
                 iconName: "edit"
                 flat: true
-                onClicked: root.beginEdit()
+                onClicked: root.open("words")
             }
         }
     }
@@ -385,7 +453,6 @@ Item {
         // To the panel's edges, because how much of it the words take is the reader's to say.
         LyricsReader {
             anchors.fill: parent
-            anchors.topMargin: theme.metrics.spacing + lyricsHeader.height
             visible: root.hasLyrics && !root.editing && !root.retiming
             synced: lyricVM.is_synced
             lines: lyricVM.synced_lines
@@ -396,7 +463,7 @@ Item {
             onSeekRequested: seconds => playerVM.seek(seconds)
         }
 
-        // The rest: the row of icons, and the editors under it.
+        // The editors, and what is said above them.
         Item {
             id: lyricsMeasure
             anchors.top: parent.top
@@ -404,104 +471,59 @@ Item {
             anchors.margins: theme.metrics.spacing
             anchors.horizontalCenter: parent.horizontalCenter
             width: Math.min(parent.width - 2 * theme.metrics.spacing, 680)
+            visible: root.editing || root.retiming
 
-            Item {
+            Column {
                 id: lyricsHeader
-                anchors.top: parent.top
-                anchors.left: parent.left
-                anchors.right: parent.right
-                height: draftNotice.visible ? 30 + draftNotice.height : 30
-
-                C.Label {
-                    id: lyricsTitle
-                    anchors.left: parent.left
-                    anchors.right: lyricsActions.left
-                    anchors.rightMargin: theme.metrics.spacingSmall
-                    anchors.verticalCenter: lyricsActions.verticalCenter
-                    visible: width > 40
-                    elide: Text.ElideRight
-                    text: root.editing ? "EDITING LYRICS"
-                        : (root.retiming ? "RETIMING" : "LYRICS")
-                    color: root.editing || root.retiming ? Ink.accent(theme) : theme.palette.textTertiary
-                    textStyle: "fine"
-                    font.weight: Font.DemiBold
-                    font.letterSpacing: 1.4
-                }
+                width: parent.width
+                spacing: theme.metrics.spacingSmall
+                bottomPadding: height > 0 ? theme.metrics.spacingSmall : 0
 
                 // Everything else in the window is about another track by now.
                 C.Label {
-                    id: draftNotice
                     objectName: "draftNotice"
-                    anchors.left: parent.left
-                    anchors.right: parent.right
-                    anchors.bottom: parent.bottom
-                    height: 26
+                    width: parent.width
                     visible: root.editing && !root.draftPlaying
                     elide: Text.ElideRight
                     text: "For “" + root.draftTitle + "”, which is not playing"
                     textStyle: "caption"
                 }
+                C.Label {
+                    width: parent.width
+                    visible: root.retiming
+                    wrapMode: Text.WordWrap
+                    text: "Space marks where the next line starts "
+                          + "· Backspace steps back · Enter finishes · Esc cancels"
+                    textStyle: "fine"
+                }
+                // A document with no timings has nothing to lay out in proportion, so
+                // this says where its timings come from.
+                C.Label {
+                    width: parent.width
+                    visible: root.editing && !root.draftSynced
+                    wrapMode: Text.WordWrap
+                    text: "No timings yet. Save these words, then choose Add timings to set them by ear."
+                    textStyle: "fine"
+                }
 
-                // One row, three sets of buttons. Which set is showing
-                // is the whole of the mode indicator, so nothing else
-                // has to switch on the mode.
+                // Height is time on the timeline, so its zoom is how a half-second line
+                // becomes big enough to take hold of. Ctrl+wheel does the same thing
+                // anchored under the pointer.
                 Row {
-                    id: lyricsActions
                     anchors.right: parent.right
-                    y: (30 - height) / 2
+                    visible: root.editing && root.timelineShown
                     spacing: 2
 
-                    // -- reading
-                    C.IconButton {
-                        visible: !root.editing && !root.retiming
-                        iconName: "stage-mic"
-                        implicitWidth: 28
-                        implicitHeight: implicitWidth
-                        enabled: !lyricVM.is_fetching && playerVM.has_current_track
-                        tip: lyricVM.is_fetching ? "Searching…"
-                                                     : "Search again for lyrics"
-                        onClicked: lyricVM.fetchLyrics()
-                    }
-                    C.IconButton {
-                        objectName: "lyricsEditButton"
-                        visible: !root.editing && !root.retiming
-                        iconName: "edit"
-                        implicitWidth: 28
-                        implicitHeight: implicitWidth
-                        tip: "Edit the words and their timings"
-                        onClicked: root.beginEdit()
-                    }
                     C.IconButton {
                         objectName: "lyricsRetimeButton"
-                        visible: !root.editing && !root.retiming
                         iconName: "clock"
                         implicitWidth: 28
                         implicitHeight: implicitWidth
-                        enabled: playerVM.has_current_track
+                        enabled: root.draftPlaying
                         tip: "Retime: play the track and tap space on each line"
-                        onClicked: lyricVM.beginRetime()
+                        onClicked: root.cancel(() => lyricVM.beginRetime())
                     }
                     C.IconButton {
-                        objectName: "lyricsExportButton"
-                        visible: !root.editing && !root.retiming
-                        iconName: "download"
-                        implicitWidth: 28
-                        implicitHeight: implicitWidth
-                        enabled: root.hasLyrics
-                        tip: lyricVM.is_synced ? "Export lyrics as a synced .lrc file"
-                                               : "Export lyrics as a .txt file"
-                        onClicked: root.beginExport()
-                    }
-
-                    // -- editing a timeline
-                    //
-                    // Height is time, so the zoom is the only control
-                    // the timeline needs that a row editor does not:
-                    // it is how a half-second line becomes big enough
-                    // to type into. Ctrl+wheel does the same thing
-                    // anchored under the pointer.
-                    C.IconButton {
-                        visible: root.editing && root.timelineShown
                         iconName: "minus"
                         implicitWidth: 28
                         implicitHeight: implicitWidth
@@ -511,14 +533,11 @@ Item {
                     }
                     C.Label {
                         anchors.verticalCenter: parent.verticalCenter
-                        visible: root.editing && root.timelineShown
                         text: Math.round(editTimeline.pxPerSec) + " px/s"
-                        color: theme.palette.textTertiary
                         textStyle: "fine"
                         font.features: ({ "tnum": 1 })
                     }
                     C.IconButton {
-                        visible: root.editing && root.timelineShown
                         iconName: "plus"
                         implicitWidth: 28
                         implicitHeight: implicitWidth
@@ -527,7 +546,6 @@ Item {
                         onClicked: editTimeline.zoomIn()
                     }
                     C.IconButton {
-                        visible: root.editing && root.timelineShown
                         iconName: "target"
                         implicitWidth: 28
                         implicitHeight: implicitWidth
@@ -538,90 +556,7 @@ Item {
                                  : "Follow the playhead again"
                         onClicked: editTimeline.follow = true
                     }
-
-                    // The two editors over one draft. Only offered
-                    // where there is a choice — a document with no
-                    // timings has no timeline to switch to.
-                    C.IconButton {
-                        objectName: "lyricsModeButton"
-                        visible: root.editing && root.canUseTimeline && root.timelineFits
-                        iconName: root.timelineDraft ? "rows" : "timeline"
-                        implicitWidth: 28
-                        implicitHeight: implicitWidth
-                        tip: root.timelineDraft
-                                 ? "Edit as a list of lines"
-                                 : "Edit on the timeline"
-                        onClicked: root.toggleEditorMode()
-                    }
-
-                    // -- editing
-                    //
-                    // No "add a line" here: every row carries its own
-                    // plus, which puts the new line where it is wanted
-                    // rather than at the end.
-                    C.IconButton {
-                        visible: root.editing
-                        iconName: "check"
-                        implicitWidth: 28
-                        implicitHeight: implicitWidth
-                        color: Ink.accent(theme)
-                        tip: "Save"
-                        onClicked: root.saveDraft()
-                    }
-
-                    // -- retiming
-                    C.IconButton {
-                        visible: root.retiming
-                        iconName: "check"
-                        implicitWidth: 28
-                        implicitHeight: implicitWidth
-                        color: Ink.accent(theme)
-                        enabled: lyricVM.can_finish_retime
-                        tip: lyricVM.can_finish_retime
-                                 ? "Finish and save the new timings"
-                                 : "Keep going — some lines still have no time"
-                        onClicked: lyricVM.finishRetime()
-                    }
-
-                    // -- both
-                    C.IconButton {
-                        visible: root.editing || root.retiming
-                        iconName: "x"
-                        implicitWidth: 28
-                        implicitHeight: implicitWidth
-                        tip: "Cancel"
-                        onClicked: {
-                            root.editing = false
-                            lyricVM.cancelRetime()
-                        }
-                    }
                 }
-            }
-
-            // The hint takes its own height from its text, and the
-            // panes below step down by that much rather than anchoring
-            // to it: a wrapping Text whose `height` is written from its
-            // own `implicitHeight` is a binding loop, because the
-            // implicit height is what the height is derived from.
-            C.Label {
-                id: retimeHint
-                anchors.top: lyricsHeader.bottom
-                anchors.left: parent.left
-                anchors.right: parent.right
-                visible: root.retiming
-                wrapMode: Text.WordWrap
-                text: "Space marks where the next line starts "
-                      + "· Backspace steps back · Enter finishes · Esc cancels"
-                color: theme.palette.textTertiary
-                textStyle: "fine"
-            }
-
-            // What every pane below anchors to, so none of them has to
-            // know whether the hint is showing.
-            QtObject {
-                id: paneTop
-                readonly property real margin:
-                    theme.metrics.spacing + (retimeHint.visible ? retimeHint.height + 6 : 0)
             }
 
             // The retime session, one line per row with the active one lit. Its lines
@@ -633,7 +568,6 @@ Item {
                 flickDeceleration: 3000
                 ScrollGesture { target: lyricsList }
                 anchors.top: lyricsHeader.bottom
-                anchors.topMargin: paneTop.margin
                 anchors.left: parent.left
                 anchors.right: parent.right
                 anchors.bottom: parent.bottom
@@ -699,25 +633,6 @@ Item {
                 }
             }
 
-            // A document with no timings has nothing to lay out in
-            // proportion, so it never leaves the row editor — and this
-            // says where its timings come from, because a retime pass
-            // is the tool for giving it a first set. A synced document
-            // switched to the rows on purpose needs no such notice.
-            C.Label {
-                id: retimeNotice
-                anchors.top: lyricsHeader.bottom
-                anchors.topMargin: paneTop.margin
-                anchors.left: parent.left
-                anchors.right: parent.right
-                visible: root.editing && !root.canUseTimeline
-                wrapMode: Text.WordWrap
-                text: "No timings yet — save these words, then use "
-                      + "Retime to add them by ear."
-                color: theme.palette.textTertiary
-                textStyle: "fine"
-            }
-
             // The editor. A timecode and the words per row, over a
             // local model — see beginEdit()/saveDraft() above for why
             // the draft lives here and not in the view model.
@@ -727,14 +642,7 @@ Item {
                 flickDeceleration: 3000
                 ScrollGesture { target: editList }
                 objectName: "lyricsEditList"
-                // Steps down past the notice rather than anchoring to
-                // it, for the reason paneTop exists: the notice is only
-                // sometimes there, and an invisible item still has a
-                // height to anchor to.
                 anchors.top: lyricsHeader.bottom
-                anchors.topMargin: paneTop.margin
-                                   + (retimeNotice.visible
-                                      ? retimeNotice.height + 6 : 0)
                 anchors.left: parent.left
                 anchors.right: parent.right
                 anchors.bottom: parent.bottom
@@ -940,8 +848,7 @@ Item {
                 }
             }
 
-            // The same draft, laid out in proportion. A synced
-            // document goes here instead of into the rows above: the
+            // The same draft, laid out in proportion, for its timings: the
             // geometry *is* the timing, so judging one is looking at
             // it. The component owns geometry and gesture only —
             // every mutation comes back through a signal and is
@@ -951,7 +858,6 @@ Item {
                 id: editTimeline
                 objectName: "lyricsTimeline"
                 anchors.top: lyricsHeader.bottom
-                anchors.topMargin: paneTop.margin
                 anchors.left: parent.left
                 anchors.right: parent.right
                 anchors.bottom: parent.bottom

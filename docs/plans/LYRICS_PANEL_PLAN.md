@@ -1,6 +1,6 @@
 # The lyrics panel, rebuilt
 
-> **Status: approved (2026-12-23). Phase 1 is built, phases 2 to 6 are not.**
+> **Status: approved (2026-12-23). Phases 1 and 2 are built, phases 3 to 6 are not.**
 
 Read this if you are changing how lyrics are shown, edited, timed or exported.
 
@@ -211,7 +211,7 @@ Run these side by side. They share nothing.
 - The menu is made when it is opened, as the panel menu is, and has no icons. Below 300 px, Cancel and Save are the icons `x` and `check` with tips.
 - An `.lrc` goes out as stored. The `.txt` of synced lyrics has no timecodes and no `[ar:]` block, and keeps its blank lines.
 
-- [ ] Tests:
+- [x] Tests:
   - `test_the_menu_for_synced_and_plain_lyrics`: the exact entries, in order. No menu without lyrics.
   - `test_export_offers_both_only_when_synced`, and what each file then holds.
   - `test_the_heading_becomes_the_editors`: *Edit words* with Cancel and Save, then *Lyrics* and the menu again.
@@ -219,7 +219,15 @@ Run these side by side. They share nothing.
   - `test_searching_again_asks_only_about_lyrics_edited_by_hand`.
   - `test_cancel_asks_only_after_a_change`.
   - The heading fits at 220 px, reading and editing, and can still be dragged by the rest of it.
-- [ ] See them fail, implement, see them pass. Remove the old header row.
+- [x] See them fail, implement, see them pass. Remove the old header row.
+
+**What building it showed**
+
+- A search can take a while. If someone writes lyrics during one, theirs are kept and Kroma says so.
+- A spinner next to the ⋮ shows that *Search again* is running, because nothing else on the page changes.
+- "Add timings" and "Edit timings" shrink a little at 220 px. A page's own name is still cut off instead, because it can be any length.
+- The `.txt` of plain lyrics leaves out an `[ar:]` header too, if they have one.
+- Until phase 3, *Edit words* opens the old rows. Until phase 4, *Edit timings* keeps a small row with *Retime*, zoom and follow. Retiming still ends with Escape, without asking, until phase 5.
 
 ## Phase 3: Edit words
 

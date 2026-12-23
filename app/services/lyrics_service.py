@@ -90,6 +90,13 @@ class LyricsService:
         row = self.repository.get(int(track_id))
         return row.content if row is not None else None
 
+    def source(self, track_id: int) -> Optional[str]:
+        """Where this track's lyrics came from, one of ``SOURCES``, or ``None``."""
+        if not track_id or track_id <= 0:
+            return None
+        row = self.repository.get(int(track_id))
+        return row.source if row is not None else None
+
     def has_track(self, track_id: int) -> bool:
         """Whether the library still has this track to hang lyrics on."""
         return bool(track_id) and track_id > 0 and self.repository.has_track(int(track_id))

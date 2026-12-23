@@ -44,6 +44,7 @@ FocusScope {
 
     // Where a page is drawn, and whether it is on screen there.
     function host(key) { return workspace?.hostOf(key) ?? null }
+    function heading(key) { return workspace?.headingOf(key) ?? null }
     function shows(key) { return host(key)?.visible ?? false }
     // A link opens in the panel it is in, and a page that is done is left there. Both
     // go by the page they came from.
