@@ -44,6 +44,8 @@ The theme lives in `gui/Nocturne/`, laid out like the themes Quilt ships (`quilt
 
 Values travel one way: from the settings through `Appearance` into the specs, and from the specs into every component and control. Only the settings page writes to `Appearance`.
 
+A new accent, from the settings or from a cover, is faded to. `Appearance` moves the specs one step closer once a frame, however often the accent changes, because each step goes through the whole window. With reduced motion it changes at once.
+
 ## Use it in a component
 
 ```qml

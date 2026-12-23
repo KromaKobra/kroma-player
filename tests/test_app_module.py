@@ -19,6 +19,7 @@ from PySide6.QtQml import QQmlComponent
 
 from app.artwork.palette import accent_palette
 from conftest import GUI, REPO_ROOT, gui_engine
+from nocturne_shell import wait
 from test_artwork_palette import assert_reads_on_light, assert_suits_light_mode
 
 PACKAGE = "nocturne"
@@ -181,6 +182,7 @@ def test_theme_draws_with_the_listeners_choices(store, load):
     load, _ = load
     holder = load()
     appearance = holder.property("appearance")
+    appearance.setProperty("reducedMotion", True)       # no fade: the colours are there at once
     appearance.setProperty("followArtwork", False)
 
     appearance.setProperty("themeMode", "dark")
@@ -207,6 +209,7 @@ def test_presets_are_bright_in_light_mode(store, load, key):
     """They were the dark mode's colours taken deeper, which looked almost black."""
     holder = load[0]()
     appearance = holder.property("appearance")
+    appearance.setProperty("reducedMotion", True)
     appearance.setProperty("followArtwork", False)
     appearance.setProperty("accent", key)
     appearance.setProperty("themeMode", "light")
@@ -228,6 +231,7 @@ def choose(appearance, key):
 def test_a_custom_accent_draws_like_a_preset(store, load):
     holder = load[0]()
     appearance = holder.property("appearance")
+    appearance.setProperty("reducedMotion", True)
     appearance.setProperty("followArtwork", False)
     appearance.setProperty("customAccent", "#FFE600")
     appearance.setProperty("customPalette", accent_palette("#FFE600"))
@@ -242,6 +246,52 @@ def test_a_custom_accent_draws_like_a_preset(store, load):
     appearance.setProperty("artworkPalette", {"a": "#112233", "b": "#223344", "la": "#334455", "lb": "#445566"})
     appearance.setProperty("followArtwork", True)
     assert holder.property("accent") == QColor("#334455"), "a cover still comes first"
+
+
+def test_a_new_accent_is_faded_to_and_not_worked_out_for_every_step(store, load, qt_app):
+    """A colour being dragged changes more often than there are frames, and each new
+    accent goes through the whole window."""
+    holder = load[0]()
+    appearance = holder.property("appearance")
+    appearance.setProperty("themeMode", "dark")
+    appearance.setProperty("followArtwork", False)
+    appearance.setProperty("customPalette", accent_palette("#7C6CFF"))
+    wait(700)
+    seen = []
+    holder.accentChanged.connect(lambda: seen.append(QColor(holder.property("accent"))))
+    start = QColor(holder.property("accent"))
+
+    choose(appearance, "custom")
+    for step in range(100):
+        appearance.setProperty("customPalette", accent_palette(f"#ff{step:02x}00"))
+    assert seen == [] and holder.property("accent") == start, "nothing between two frames"
+    for _ in range(100):
+        wait(50)
+        if not appearance.property("fading"):
+            break
+    assert holder.property("accent") == QColor("#ff6300"), "it gets all the way there"
+    assert len(seen) > 3
+    reds = [colour.red() for colour in seen]
+    assert reds == sorted(reds) and start.red() < reds[0] < 255, "in small steps"
+
+
+def test_an_accent_changes_at_once_with_reduced_motion(store, load):
+    holder = load[0]()
+    appearance = holder.property("appearance")
+    appearance.setProperty("themeMode", "dark")
+    appearance.setProperty("followArtwork", False)
+    appearance.setProperty("reducedMotion", True)
+    choose(appearance, "ember")
+    assert holder.property("accent") == QColor("#FF7A45")
+
+
+def test_a_launch_does_not_fade_in_from_the_stand_in(store, load):
+    """The window brings the colours of a custom accent a moment after the start."""
+    for key, value in {"accent": "custom", "customAccent": "#f97316", "followArtwork": False, "themeMode": "dark"}.items():
+        store.gui_set(key, value)
+    holder = load[0]()
+    holder.property("appearance").setProperty("customPalette", accent_palette("#f97316"))
+    assert holder.property("accent") == QColor("#F97316")
 
 
 def test_the_first_custom_accent_is_the_preset_it_replaces(store, load):

@@ -100,6 +100,13 @@ def pick(page, colour):
 
 
 def accent(page):
+    """The window's accent, once it has faded to the new one."""
+    for _ in range(100):
+        if not run(page, "Appearance.fading"):
+            break
+        wait(20)
+    else:
+        pytest.fail("the fade never ends")
     return QColor(run(page, "theme.palette.accent.toString()"))
 
 
@@ -163,3 +170,16 @@ def test_the_swatches_are_one_row_and_the_field_is_tidy(window, page):
     chip = field(page).property("contentItem").childItems()[0]
     middle = chip.mapToItem(field(page), QPointF(0, chip.height() / 2)).y()
     assert abs(middle - field(page).height() / 2) <= 1
+
+
+def test_a_plus_marks_the_custom_colour_except_while_it_is_picked(window, page):
+    plus = next(i for i in walk(swatch(page, "custom")) if i.objectName() == "customAccentPlus")
+    assert plus.isVisible(), "before there is a colour"
+    click(window, swatch(page, "custom"))
+    assert field(page).property("pickerOpen") and not plus.isVisible()
+    pick(page, "#F97316")
+    QTest.keyClick(window, Qt.Key_Return)
+    wait(300)
+    assert plus.isVisible()
+    click(window, swatch(page, "gold"))
+    assert plus.isVisible(), "chosen or not"

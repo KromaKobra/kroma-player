@@ -76,7 +76,16 @@ SettingsPane {
                                     visible: swatch.blank
                                     radius: width / 2
                                     color: theme.palette.control
-                                    S.Icon { theme: pane.theme; anchors.centerIn: parent; name: "plus"; color: theme.palette.text }
+                                }
+                                // Tells it from the presets, and makes way for the colour being picked.
+                                S.Icon {
+                                    objectName: swatch.custom ? "customAccentPlus" : ""
+                                    theme: pane.theme
+                                    anchors.centerIn: parent
+                                    visible: swatch.custom && !customField.pickerOpen
+                                    name: "plus"
+                                    strokeWidth: 1.6        // it has to show on a colour
+                                    color: swatch.blank ? theme.palette.text : theme.palette.accentInk
                                 }
                             }
                             S.Tip { text: Appearance.accentLabel(swatch.modelData); shown: swatch.hovered || swatch.visualFocus }

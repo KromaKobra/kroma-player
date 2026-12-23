@@ -21,8 +21,9 @@ Fallback colour
 - **The six presets stay as they are.** A seventh swatch, *Custom*, comes after them.
 - **Clicking *Custom* chooses it and opens Quilt's colour picker.** Clicking it again opens the picker again. The field under the swatches takes a typed or pasted colour.
 - **The first time, it starts from the colour of the current preset**, so nothing jumps. After that it starts from the last custom colour, which is kept while a preset is chosen.
-- **The app follows while the colour is dragged.** Esc puts back the colour the picker opened with. While a cover supplies the accent, only the swatch and the field change.
+- **The app follows while the colour is dragged**, in a fade that takes one step a frame. Esc puts back the colour the picker opened with. While a cover supplies the accent, only the swatch and the field change.
 - **The field shows the colour that was picked. The swatch shows the pair that is really used**, like the other six.
+- **A plus lies over the custom swatch**, so it is not taken for a preset. It is hidden while the picker is open.
 - **No opacity.** An accent is solid.
 
 ## Exact unless unreadable

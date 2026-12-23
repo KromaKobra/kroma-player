@@ -42,6 +42,8 @@ class Preview:
         self.window.setProperty("cover", cover)
         for key, value in {**DEFAULTS, **prefs}.items():
             self.prefs.setProperty(key, value)
+        while self.prefs.property("fading"):     # the accent's
+            QTest.qWait(20)
         QTest.qWait(260)        # past motion.duration, the longest control animation
 
     def control(self, name):

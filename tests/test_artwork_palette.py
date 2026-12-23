@@ -241,7 +241,9 @@ def test_worker_delivers_palette_and_theme_toggle_restores_preset(qt_app, tmp_pa
     assert obj is not None, component.errors()
     prefs = obj.property("prefs")
     old_mode, old_follow = prefs.property("themeMode"), prefs.property("followArtwork")
+    old_motion = prefs.property("reducedMotion")
     try:
+        prefs.setProperty("reducedMotion", True)        # no fade: the colours are there at once
         prefs.setProperty("themeMode", "dark")
         prefs.setProperty("followArtwork", False)
         preset = obj.property("accent")
@@ -265,6 +267,7 @@ def test_worker_delivers_palette_and_theme_toggle_restores_preset(qt_app, tmp_pa
         QThreadPool.globalInstance().waitForDone()
         prefs.setProperty("themeMode", old_mode)
         prefs.setProperty("followArtwork", old_follow)
+        prefs.setProperty("reducedMotion", old_motion)
 
 
 # The listener's own accent: as picked, unless it could not be read.

@@ -181,6 +181,52 @@ QtObject {
     property url artwork
     readonly property var _pair: followArtwork && artworkPalette.a ? artworkPalette : _accents(accent)
 
+    // What the windows are drawn in: `_pair`, or on its way there. A new accent goes
+    // through every window, and one that is being dragged is new several times a frame.
+    // So the windows never follow it directly: once a frame they get a step closer.
+    property var _shownPair: _pair
+    on_PairChanged: {
+        const standIn = _standIn
+        _standIn = _waiting
+        if (!_ready || reducedMotion || standIn) {
+            _fade.stop()
+            _shownPair = _pair
+        } else {
+            _fade.start()
+        }
+    }
+
+    // At a launch Aurora stands in for a custom accent until the window has brought
+    // its colours. Nobody chose that one, so nothing fades from it.
+    readonly property bool _waiting: accent === "custom" && !customPalette.a
+    property bool _standIn: _waiting
+
+    readonly property bool fading: _fade.running
+    readonly property FrameAnimation _fade: FrameAnimation {
+        // A long frame is no reason to jump.
+        onTriggered: root._stepAccent(1 - Math.exp(-Math.min(frameTime, 0.05) / 0.07))
+    }
+    function _stepAccent(share) {
+        const next = {}
+        let left = 0
+        for (const key of ["a", "b", "la", "lb", "ia", "ib"]) {
+            if (!_pair[key])
+                continue
+            const to = Qt.color(_pair[key]), shown = _shownPair[key] ?? to
+            // Not one that is a colour already: `Qt.color()` rounds it to 8 bits, and
+            // the last steps are smaller than that. The fade would never end.
+            const from = typeof shown === "string" ? Qt.color(shown) : shown
+            next[key] = _quilt.mix(from, to, share)
+            left = Math.max(left, Math.abs(to.r - next[key].r), Math.abs(to.g - next[key].g), Math.abs(to.b - next[key].b))
+        }
+        if (left < 1 / 255) {
+            _fade.stop()
+            _shownPair = _pair
+        } else {
+            _shownPair = next
+        }
+    }
+
     // The player's colours from the cover, `{ deep, mid, hot, warm }` with those for
     // light mode in `light`, or empty. The window bridges the backend into it, like
     // the accents above.
@@ -191,7 +237,7 @@ QtObject {
     // Keep specs alive for the engine's lifetime. A window can be destroyed
     // before the controls that still read its theme.
     readonly property Component _theme: Nocturne {
-        accent: root._pair
+        accent: root._shownPair
         artwork: root.artwork
         ambient: root.ambient
     }
