@@ -97,6 +97,13 @@ Q.DockArea {
     style.allowMaximize: false
     style.handleGrabSize: 8
     style.animationDuration: 0
+    // Panels pulled past their minimum until they snap shut close as they do anywhere
+    // else, so Back opens them again and unsaved edits are asked about.
+    style.pullToClose: true
+    onPanelsPulledShut: event => {
+        event.accepted = false
+        closePlaces(event.panelIds, { to: event.side, pulled: true })
+    }
 
     property Item commands
     readonly property var pages: commands?.routes ?? null       // LiveRoutes
@@ -244,11 +251,12 @@ Q.DockArea {
         made.history.follow(closedTrails[made.panelId] ?? null)
         return made
     }
-    function removePlace(id) {
+    // `side` is where its space goes. Without one it is Quilt's choice.
+    function removePlace(id, side) {
         const one = panel(id)
         closedTrails = Object.assign({}, closedTrails, {
             [id]: { entries: one.history.entries, cursor: one.history.cursor } })
-        removePanel(id)
+        removePanel(id, side)
         const left = Object.assign({}, shows)
         delete left[id]
         shows = left
@@ -257,19 +265,141 @@ Q.DockArea {
         one.destroy()
     }
 
-    function dismiss(id, byKey) {
-        if (!panel(id)?.closable || pages.guard(shows[id], () => dismiss(id, byKey))) return
+    // Someone closes a panel, which is a step that Back takes back. True once it has
+    // closed, which it has not while there are unsaved edits to ask about.
+    function dismiss(id, byKey) { return closePlaces([id], { byKey: byKey }) }
+    // One panel, or several in one step. `how` may have
+    //   byKey     shows where the keyboard goes
+    //   to        the side their space goes to
+    //   forward   Back had opened them again, and Forward closes them
+    //   pulled    the line beside them was pulled until they shut
+    function closePlaces(ids, how) {
+        if (!canClose(ids) || pages.guard(ids.map(id => shows[id]), () => closePlaces(ids, how))) return false
         cancelDrag()
-        remember()
-        const held = byKey || inUse === id
-        const at = order.indexOf(id)
-        const next = order[at - 1] ?? order[at + 1]
-        quietly(() => removePlace(id))
+        remember(how.pulled)
+        const byKey = how.byKey === true, held = byKey || ids.includes(inUse)
+        const stays = id => !ids.includes(id), at = Math.max(0, order.indexOf(ids[0]))
+        const next = order.slice(0, at).reverse().find(stays) ?? order.find(stays)
+        const was = trace(ids, how.to)
+        pages.shut(was, how.forward)
+        quietly(() => {
+            closePanels(ids, was.to)
+            ids.forEach(id => removePlace(id, ""))
+        })
         // Closing a panel that was not in use leaves the one that was alone.
         if (!held) releaseKeys()
         else if (next) reveal(next, byKey)
         else takeKeys(byKey)
+        remember(how.pulled)
+        return true
+    }
+    // Whether they can all close, which leaves at least one panel.
+    function canClose(ids) {
+        return ids.every(id => panel(id)?.closable) && order.some(id => !ids.includes(id))
+    }
+
+    // What it takes to open panels again that are about to close: the state before, and
+    // where each was. They are taken out one after the other, so each has its place among
+    // the ones that are left, and going through `places` backwards builds it all up again.
+    // `to` is the side their space goes to.
+    function trace(ids, side) {
+        const places = []
+        let tree = copyOf(root)
+        for (const id of ids) {
+            places.push(placeOf(tree, id, side))
+            tree = LayoutTree.removePanel(tree, id, places[places.length - 1].to)
+        }
+        return { panels: ids, label: titlesOf(ids), state: previous, places: places, to: places[places.length - 1].to }
+    }
+    // Where a panel is in a layout: the panels that get its space if it closes (`near`), on
+    // which side of them it is and how long, and on which side of it they are (`to`). One
+    // in a window of its own has none of those.
+    function placeOf(tree, id, side) {
+        const place = { panel: id, near: [], side: "", extent: 0, to: "" }
+        const stack = LayoutTree.findStackOf(tree, id), split = stack ? LayoutTree.findParent(tree, stack) : null
+        if (!split) return place
+        const row = split.type === "row", before = row ? "left" : "top", after = row ? "right" : "bottom"
+        const at = split.children.indexOf(stack)
+        // Not `geometry`, where a panel that was pulled shut has no size left.
+        const rect = LayoutTree.computeLayout(tree, width, height, limits()).rects[stack.id]
+        // Quilt's rule, when nobody says: to the one before, or else to the one after.
+        const next = at === 0 || (side === after && at + 1 < split.children.length)
+        return Object.assign(place, {
+            near: LayoutTree.panelIds(split.children[next ? at + 1 : at - 1]),
+            side: next ? before : after, to: next ? after : before, extent: row ? rect.width : rect.height })
+    }
+    // The panels' names, for one line of text.
+    function titlesOf(ids) {
+        return ids.length > 2 ? ids.length + " panels" : ids.map(id => titleOf(shows[id])).join(" and ")
+    }
+    // Whether closing them is the last thing that has happened to the panels.
+    function isLatest(was) { return undoStack.length > 0 && undoStack[undoStack.length - 1] === was.state }
+    // The layout with closed panels in it again, or null when there is no room for them all.
+    // It is the one from before if nothing has moved since. If something has, that stays,
+    // and each panel goes beside the ones that got its space, or where a new one would.
+    function returning(was) {
+        if (was.panels.some(holds) || Object.keys(shows).length + was.panels.length > Panels.limit) return null
+        const tree = isLatest(was) ? LayoutTree.parse(was.state.layout.main)
+            : was.places.reduceRight((tree, place) => tree && putBack(tree, place), copyOf(root))
+        return tree && roomy(tree) ? tree : null
+    }
+    function putBack(tree, place) {
+        const here = LayoutTree.panelIds(tree), near = place.near.filter(one => here.includes(one))
+        if (!near.length)
+            return ["right", "bottom"].map(side => outside(copyOf(tree), place.panel, side)).find(roomy) ?? null
+        // All of them, if they are still a group. Otherwise the first.
+        let next = LayoutTree.findStackOf(tree, near[0])
+        for (let node = next; node; node = LayoutTree.findParent(tree, node))
+            if (String(LayoutTree.panelIds(node).sort()) === String(near.slice().sort())) next = node
+        return insert(tree, place.panel, next, place.side, place.extent)
+    }
+    // A panel beside another or a group, `extent` long, or as near to that as leaves the
+    // others their minimum.
+    function insert(tree, id, next, side, extent) {
+        const size = across(side) ? "width" : "height"
+        const length = LayoutTree.computeLayout(tree, width, height, limits()).rects[next.id][size]
+        const most = length - LayoutTree.minimumSize(next, limits())[size]
+        const share = Math.min(.9, Math.max(Panels.minimum, Math.min(extent, most)) / length)
+        const parent = LayoutTree.findParent(tree, next), added = LayoutTree.makeStack([id], id, share)
+        const both = LayoutTree.makeSplit(across(side) ? "row" : "column",
+                                          isBefore(side) ? [added, next] : [next, added], next.size)
+        if (parent) parent.children[parent.children.indexOf(next)] = both
+        next.size = 1 - share
+        return LayoutTree.normalize(parent ? tree : both)
+    }
+    // Opens closed panels again, with their pages, or the ones before if those are on
+    // screen by now. True once they are there.
+    function reopen(was) {
+        if (busy) return false
+        cancelDrag()
         remember()
+        const ids = was.panels, tree = returning(was)
+        if (!tree) return false
+        if (isLatest(was)) undo()
+        else {
+            const then = was.state.homes, own = {}
+            for (const id of ids) {
+                addPlace(id)
+                pages.regain(id)
+            }
+            for (const page in then) if (ids.includes(then[page])) own[page] = then[page]
+            homes = Object.assign(own, homes)
+            quietly(() => mutate(() => tree, false))
+            remember()
+        }
+        if (!ids.every(holds)) return false
+        reveal(ids[0])
+        ids.forEach(id => panel(id).chrome.highlight())
+        return true
+    }
+    // Leaves closed panels nothing to go forward to.
+    function branch() {
+        const kept = {}
+        for (const id in closedTrails) {
+            const { entries, cursor } = closedTrails[id]
+            kept[id] = { entries: entries.slice(0, cursor + 1), cursor: cursor }
+        }
+        closedTrails = kept
     }
 
     // ------------------------------------------------------------------ arranging
@@ -442,6 +572,7 @@ Q.DockArea {
         // A panel that stays keeps Quilt's item for it.
         for (const id of kept) LayoutTree.findStackOf(tree, id).id = panel(id)._stackId
         arrange(tree, added, order.slice(one.count))
+        pages.forgetClosed()
         if (!order.includes(inUse)) takeKeys()
         return true
     }
@@ -682,7 +813,10 @@ Q.DockArea {
             if (!ready) apply(before)
         }
         ready = true
-        if (opened) remember()
+        if (opened) {
+            remember()
+            pages.forgetClosed()
+        }
         if (opened && keep) {
             const prior = store.sessionValue(unsavedKey,"")
             if (prior && !leftUnsaved()) store.setSessionValue(unsavedKey+".unread",prior)
@@ -763,15 +897,17 @@ Q.DockArea {
     property var previous: null
     readonly property bool busy: resizing || !!navigation?.resizing || !!manager?.dragPanel
 
-    function remember() {
-        if (!ready || busy) return
+    // `pulled` is for a panel that closes at the end of a pull, which still counts as
+    // resizing. Quilt has put the sizes from before the pull back by then.
+    function remember(pulled) {
+        if (!ready || (busy && !pulled)) return
         const now = snapshot()
         if (!Layouts.valid(now)) return
         if (previous && !Layouts.unmoved(now, previous)) {
             undoStack = undoStack.slice(1 - undoLimit).concat([previous])
             const known = {}
-            for (const state of undoStack)
-                for (const id in state.shows) if (closedTrails[id]) known[id] = closedTrails[id]
+            for (const id of [].concat(...undoStack.map(state => Object.keys(state.shows)), ...pages.closed.map(one => one.panels)))
+                if (closedTrails[id]) known[id] = closedTrails[id]
             closedTrails = known
             if (protectedSession) {
                 const skipped = store.sessionValue(sessionKey, "")
@@ -802,6 +938,7 @@ Q.DockArea {
         undoStack = undoStack.slice(0,-1)
         ready = true
         previous = snapshot()
+        pages.recount()
         schedule()
         takeKeys()
     }

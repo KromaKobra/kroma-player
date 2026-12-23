@@ -4,8 +4,9 @@ import QtQuick
 import Quilt.Style as S
 
 // The list behind the title bar's Back (`by` is -1) or Forward (1): the pages it goes
-// through, the next first. Choosing one takes every step up to it. It is made for one
-// opening, about what there is then, and goes when it closes.
+// through and the panels it opens or closes, the next first. Choosing one takes every
+// step up to it. It is made for one opening, about what there is then, and goes when it
+// closes.
 S.Menu {
     id: menu
     objectName: "historyMenu"
@@ -15,7 +16,7 @@ S.Menu {
     readonly property int most: 15
     readonly property Component row: S.MenuItem {
         required property var place
-        text: place.label
+        text: place.does ? place.does + " " + place.label : place.label
         onTriggered: {
             menu.routes.jump(menu.by, place)
             // A menu gives the keyboard back to the arrow it was opened from.

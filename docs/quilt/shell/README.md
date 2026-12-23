@@ -32,11 +32,13 @@ Drag a sidebar entry or a pin to the middle of the panel. If the page is on scre
 
 ## Going back
 
-Back, in the title bar, takes back the last page change, in whichever panel it was. Press it again for the one before. Forward does them again. Rest the pointer on either to see which page is next, or right-click it for the list. The panel that changes flashes.
+Back, in the title bar, takes back the last page change or closed panel, wherever it was. Press it again for the one before. Forward does them again. Rest the pointer on either to see what is next, or right-click it for the list. The panel that changes flashes.
 
 Alt+Left, Alt+Right and the mouse's Back and Forward buttons do the same, wherever the pointer is.
 
-Going back never moves, closes or resizes a panel. That is what **Undo layout change** is for, below. Back passes over a panel that has been closed and a page that is on screen in another panel.
+A closed panel comes back where it was, with its size and its page. If the panels have changed since, they stay as they are, and it goes beside the one that got its space. Forward closes it again. Panels that closed together come back together. Back passes over panels there is no room for, and a page that is on screen in another panel. Choosing a layout, opening a workspace and **Reset layout** make it forget the closed panels.
+
+Moving, adding and resizing panels is for **Undo layout change**, below.
 
 ## Arrange panels
 
@@ -46,10 +48,14 @@ Going back never moves, closes or resizes a panel. That is what **Undo layout ch
 | Move a panel beside another | A heading to a side of the other | |
 | Give it a whole side of the window | A heading to the icon on that side | |
 | Add a panel | A sidebar entry to a side of a panel, or to an icon | Right-click a heading, **Open to the right** or **Open below**. Right-click a sidebar entry, **Open in new panel**. Or **Add panel** in the layout menu |
-| Close a panel | | The × in its heading |
+| Close a panel | The line beside it, past its smallest size until it snaps shut | The × in its heading, or right-click the heading, **Close panel** |
 | Resize | The line between two panels | |
 
-During a drag there is an icon on each side of the window, for a panel along all of it. The outline shows what letting go will do. Press Escape, or drop where nothing is marked, to change nothing.
+**Pulling a panel shut.** At its smallest size a panel resists. About 60 px farther it snaps shut, and letting go closes it. Pull back before letting go to keep it. The panel across the line gets the space. If the line runs along several panels, they snap shut and close together. Hold Ctrl to close only the one beside the pointer. The line stops at the smallest size where panels are not equally deep, or where one has another panel behind it.
+
+![Pulling Queue shut](live/pull.png)
+
+While you drag a heading or an entry there is an icon on each side of the window, for a panel along all of it. The outline shows what letting go will do. Press Escape, or drop where nothing is marked, to change nothing.
 
 ![Dragging Lyrics onto Albums](live/swap.png)
 
@@ -57,7 +63,7 @@ The button at the top right opens the layout menu. **One panel**, **Two columns*
 
 ![The layout menu](live/layouts.png)
 
-**Undo layout change**, the curved arrow beside that button, steps back through the last 20 changes: moved, added, closed and resized panels, and the sidebar's width. It is there once there is something to undo. It brings panels back and leaves the pages of the others where you have got to. **Reset layout** returns to Home. Neither touches playback or unsaved edits.
+**Undo layout change**, in that menu or with Ctrl+Z, steps back through the last 20 changes: moved, added, closed and resized panels, and the sidebar's width. In a text box, Ctrl+Z undoes typing instead. It brings panels back and leaves the pages of the others where you have got to. **Reset layout** returns to Home. Neither touches playback or unsaved edits.
 
 Limits:
 
@@ -78,6 +84,7 @@ Kroma asks before a click replaces an editor with unsaved edits, or its panel is
 | Ctrl+B | Collapses the sidebar |
 | Ctrl+F | The search box. Typing shows Search in the panel it belongs in |
 | Alt+Left, Alt+Right | Back and Forward |
+| Ctrl+Z | Undoes the last change to the panels |
 | Enter or Space on a heading | Its menu |
 | Shift+F10 or Menu on a heading or sidebar entry | Its menu |
 
@@ -123,11 +130,13 @@ Follow the [native build guide](../native.md). QML edits show on the next launch
 python -m pytest -q tests/test_panel_rules.py tests/test_layouts.py     # the rules, without a window
 python -m pytest -q tests/test_panels.py tests/test_arranging.py        # with real mouse and keyboard input
 python -m pytest -q tests/test_back_and_forward.py                      # going back, and undo
+python -m pytest -q tests/test_closed_panels.py                         # closed panels and Back
+python -m pytest -q tests/test_pull_to_close.py                         # pulling a panel shut
 python -m pytest -q tests/test_narrow_pages.py                          # every page at 220 and 320 px
 python scripts/smoke-quilt --shell
 ```
 
-[ADR 0019](../../architecture/decisions/0019-panels-are-places.md) has the reasons for this design, and [ADR 0020](../../architecture/decisions/0020-back-is-for-the-whole-window.md) those for Back. The [implementation notes](../implementation-notes.md) list every route, what was removed and what was kept.
+[ADR 0019](../../architecture/decisions/0019-panels-are-places.md) has the reasons for this design, and [ADR 0020](../../architecture/decisions/0020-back-is-for-the-whole-window.md) those for Back, with [ADR 0021](../../architecture/decisions/0021-closing-a-panel-is-a-step-of-back.md) for closed panels. The [implementation notes](../implementation-notes.md) list every route, what was removed and what was kept.
 
 | File | Owns |
 |---|---|

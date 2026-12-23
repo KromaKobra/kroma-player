@@ -5,11 +5,12 @@ A file of its own, because scripts/test-gui runs files side by side and this is 
 import random
 
 from PySide6.QtCore import QPoint, Qt
+from PySide6.QtTest import QTest
 import pytest
 
 from app.gui.quilt import runtime_root
 from test_panels import RAIL, live, remove_album  # noqa: F401
-from test_quilt_music_panels import settle
+from test_quilt_music_panels import settle, wait
 from test_quilt_navigation import answer, guard, wall  # noqa: F401
 from test_quilt_shell import compiled  # noqa: F401
 from test_tile_size import backend  # noqa: F401
@@ -50,6 +51,21 @@ def test_no_panel_is_ever_empty(live, wall, backend, seed):  # noqa: F811
         page = shown()
         if live.there("close-" + page):
             live.click("close-" + page)
+
+    def pull():
+        """A line between panels, any distance, which may close the ones on one side of it."""
+        x, y, width, height = live.rect(shown())
+        at, across = pick.choice([(QPoint(x, y + height // 2), True), (QPoint(x + width // 2, y), False)])
+        if (x if across else y) < 1:
+            return
+        start = live.dock.mapToScene(live.dock.boundingRect().topLeft()).toPoint() + at
+        far = pick.randrange(-900, 900)
+        end = start + (QPoint(far, 0) if across else QPoint(0, far))
+        QTest.mousePress(live.window, Qt.LeftButton, Qt.NoModifier, start)
+        for part in range(1, 7):
+            QTest.mouseMove(live.window, start + (end - start) * part / 6)
+            wait(5)
+        live.let_go(end)
 
     def link():
         command, most = pick.choice(LINKS)
@@ -95,7 +111,7 @@ def test_no_panel_is_ever_empty(live, wall, backend, seed):  # noqa: F811
         live.window.resize(pick.randrange(1000, 1600), pick.randrange(620, 1000))
         settle()
 
-    often = [visit, drag_page, drag_panel, link] * 3 + [edge, close, step, undo, layout] * 2
+    often = [visit, drag_page, drag_panel, link] * 3 + [edge, close, pull, step, undo, layout] * 2
     for _ in range(300):
         act = pick.choice(often + [new, workspace, delete, edit, search, resize])
         if act is delete and len(albums) < 5:

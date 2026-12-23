@@ -1,7 +1,10 @@
 # 0020. Back is for the whole window, and undo is separate
 
-**Status:** Accepted · **Date:** 2026-12
+**Status:** Superseded in part by [0021](0021-closing-a-panel-is-a-step-of-back.md) · **Date:** 2026-12
 **Affects:** `gui/components/shell/LiveRoutes.qml`, `gui/components/shell/NavigationHistory.qml`, `gui/components/shell/NavigationTools.qml`, `gui/components/docking/DockShell.qml`
+
+> **Superseded in part (2026-12).** Closing a panel is a step of Back now, and undo has
+> no button. One pair of arrows for the whole window still holds.
 
 ---
 
@@ -72,4 +75,5 @@ the other stays.
 ## See also
 
 - [Workspace guide](../../quilt/shell/README.md#going-back)
+- [ADR 0021](0021-closing-a-panel-is-a-step-of-back.md): what replaced a part of this
 - [interface](../03-components/interface.md)

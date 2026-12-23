@@ -133,7 +133,12 @@ Item {
             onTriggered: manager.open()
         }
         Line { }
-        S.MenuItem { text: "Undo layout change"; enabled: root.workspace.undoStack.length > 0; onTriggered: root.workspace.undo() }
+        S.MenuItem {
+            text: "Undo layout change"
+            shortcutText: "Ctrl+Z"
+            enabled: root.workspace.undoStack.length > 0
+            onTriggered: root.workspace.undo()
+        }
         S.MenuItem { text: "Reset layout"; onTriggered: root.workspace.reset() }
     }
     WorkspacesDialog {

@@ -130,14 +130,13 @@ C.ApplicationWindow {
         leading: NavigationTools {
             id: tools
             objectName: "navigationTools"
-            // Reserve Quilt’s three window buttons, slot padding, and the layout menu
-            // with room for Undo beside it, so that nothing moves when that appears.
-            width: titleBar.width - 3 * 44 - 18 - 2 * workspaceButton.width - 4
+            // Reserve Quilt’s three window buttons, slot padding, and the layout menu.
+            width: titleBar.width - 3 * 44 - 18 - workspaceButton.width
             height: titleBar.height
             sidebarWidth: nav.width
             sidebarToggleControl: nav.headerToggle
-            backTo: content.routes.back?.label ?? ""
-            forwardTo: content.routes.forward?.label ?? ""
+            backTo: content.routes.words(content.routes.back)
+            forwardTo: content.routes.words(content.routes.forward)
             onStepRequested: by => content.step(by)
             onHistoryRequested: (by, arrow) => historyMenu.createObject(arrow, { by: by }).popup(arrow, 0, arrow.height)
             searchPlaceholder: content.search.searchPlaceholder
@@ -145,26 +144,17 @@ C.ApplicationWindow {
             onSearchAccepted: function (text) { content.submitSearch(text) }
             onSearchDismissed: shell.takeKeys()
         }
-        trailing: [
-            C.IconButton {
-                objectName: "undoLayoutButton"
-                visible: shell.undoStack.length > 0
-                iconName: "undo"
-                tip: "Undo layout change"
-                onClicked: shell.undo()
-            },
-            C.IconButton {
-                id: workspaceButton
-                objectName: "workspacesButton"
-                iconName: "panel"
-                tip: shell.workspaceName ? "Workspace: " + shell.workspaceName : "Workspaces"
-                onClicked: {
-                    if (!workspaceActions.item)
-                        workspaceActions.setSource("components/shell/WorkspaceActions.qml", { workspace: shell })
-                    workspaceActions.item.open(workspaceButton)
-                }
+        trailing: C.IconButton {
+            id: workspaceButton
+            objectName: "workspacesButton"
+            iconName: "panel"
+            tip: shell.workspaceName ? "Workspace: " + shell.workspaceName : "Workspaces"
+            onClicked: {
+                if (!workspaceActions.item)
+                    workspaceActions.setSource("components/shell/WorkspaceActions.qml", { workspace: shell })
+                workspaceActions.item.open(workspaceButton)
             }
-        ]
+        }
     }
     Loader { id: workspaceActions }
     Component { id: historyMenu; HistoryMenu { routes: content.routes } }
@@ -258,7 +248,7 @@ C.ApplicationWindow {
     Binding {
         target: LiveResize
         property: "active"
-        value: nav.moving || shell.resizing
+        value: nav.moving || shell.resizing || shell.settling
     }
 
     // ---------------------------------------------------------------- player
@@ -290,6 +280,8 @@ C.ApplicationWindow {
         acceptedButtons: Qt.BackButton | Qt.ForwardButton
         onTapped: (point, button) => content.step(button === Qt.BackButton ? -1 : 1)
     }
+    // A text box with the keyboard takes this one for its own typing.
+    Shortcut { sequence: "Ctrl+Z"; enabled: shell.undoStack.length > 0; onActivated: shell.undo() }
     Shortcut { sequence: "Alt+Left"; onActivated: content.step(-1) }
     Shortcut { sequence: "Alt+Right"; onActivated: content.step(1) }
     Shortcut { sequence: "Ctrl+1"; onActivated: content.selectTab(0) }

@@ -6,8 +6,8 @@ import "../docking/Panels.js" as Panels
 import "../docking/Workspace.js" as Workspace
 
 // Going places. A click, a link, Back and a record that has gone all end in open(),
-// which puts a page in a panel. Which panel is DockShell.target()'s to say, and nothing
-// here opens, closes or moves one.
+// which puts a page in a panel. Which panel is DockShell.target()'s to say. Nothing here
+// opens, closes or moves one, except that Back and Forward ask it to.
 //
 // Panels are named by their id ("panel-2") and pages by their key ("album"). Most pages
 // exist once, so asking for one that is on screen shows it where it is. Artists, albums
@@ -159,8 +159,7 @@ QtObject {
             own.push(describe(page), ++steps)
             // Somewhere new, so there is no Forward in any panel. A new panel has only
             // got its first page, and a deleted record is not a step anyone took.
-            if (own.canGoBack && !how?.gone)
-                for (const other in dock.shows) trail(other).branch()
+            if (own.canGoBack && !how?.gone) branch()
         }
         if (how?.put) dock.put(id, page)
         if (!how?.silently) dock.reveal(id)
@@ -206,24 +205,73 @@ QtObject {
 
     // ----------------------------------------------------------- Back and Forward
     //
-    // One of each for the whole window. Back takes back the last page change, whichever
-    // panel it was in, and Forward does the last one taken back again. Each panel keeps
-    // where it has been, and every step has a number, so the latest is the highest. A
-    // panel that is closed is not asked. What happens to the panels themselves is for
-    // DockShell.undo().
+    // One of each for the whole window. Back takes back the last step, and Forward does the
+    // last one taken back again. A step is a page change, in whichever panel it was, or
+    // closing a panel. Each panel keeps where it has been, the ones that were closed are in
+    // a list here, and every step has a number, so the latest is the highest. A panel that
+    // is closed is not asked about its pages. Anything else that happens to the panels is
+    // for DockShell.undo().
 
     property int steps: 0
 
-    // What Back (-1) and Forward (1) do next, as {panel, index, when, label}, or null.
+    // What Back (-1) and Forward (1) do next, or null: {panel, index, when, label} for a
+    // page, and what DockShell.trace() says with {when, does} for panels.
     readonly property var back: turn(-1)
     readonly property var forward: turn(1)
     function turn(by) {
-        return Object.keys(dock?.shows ?? {}).map(id => way(by, id, 1)[0])
+        const page = Object.keys(dock?.shows ?? {}).map(id => way(by, id, 1)[0])
             .reduce((last, one) => one && (!last || one.when > last.when) ? one : last, null)
+        const place = places(by, 1)[0]
+        return place && (!page || place.when > page.when) ? place : page
     }
     // Everything that can be gone through that way, the next first.
     function ways(by) {
-        return [].concat(...Object.keys(dock.shows).map(id => way(by, id))).sort((a, b) => b.when - a.when)
+        return [].concat(...Object.keys(dock.shows).map(id => way(by, id)), places(by)).sort((a, b) => b.when - a.when)
+    }
+    // What a step is, to go after "Back" or "Forward".
+    function words(step) {
+        return !step ? "" : step.does ? ": " + step.does.toLowerCase() + " " + step.label : " to " + step.label
+    }
+
+    // The panels someone closed, for Back to open again, and the ones it has, for Forward
+    // to close. Several that closed together are one of them. The latest is last.
+    property var closed: []
+    property var reopened: []
+    // The next first. One there is no room for is passed over, and so is one that is open
+    // or closed already. `most` is how many to look for.
+    function places(by, most) {
+        const found = []
+        for (const one of (by < 0 ? closed : reopened).slice().reverse()) {
+            if (found.length === most) break
+            if (by < 0 ? dock.returning(one) : dock.canClose(one.panels))
+                found.push(by < 0 ? one : Object.assign({}, one, { label: dock.titlesOf(one.panels) }))
+        }
+        return found
+    }
+    // Panels are about to close. Like going somewhere new, unless Forward does it.
+    function shut(was, forward) {
+        const other = one => !one.panels.some(id => was.panels.includes(id))
+        if (!forward) branch()
+        reopened = reopened.filter(other)
+        closed = closed.filter(other)
+            .concat([Object.assign({}, was, { when: ++steps, does: "Reopen" })]).slice(-20)
+    }
+    // Leaves nothing to go forward to, in any panel.
+    function branch() {
+        for (const id in dock.shows) trail(id).branch()
+        dock.branch()
+        if (reopened.length) reopened = []
+    }
+    // Other panels have taken the place of these.
+    function forgetClosed() {
+        closed = []
+        reopened = []
+    }
+    // Undo has opened or closed panels.
+    function recount() {
+        const gone = one => !one.panels.some(dock.holds)
+        closed = closed.filter(gone).concat(reopened.filter(gone).map(one => Object.assign({}, one, { does: "Reopen" })))
+        reopened = reopened.filter(one => one.panels.every(dock.holds))
     }
     // The same in one panel. A page that is on screen somewhere else is passed over, or
     // it would be taken from there. So is one that a window of its own cannot show, and
@@ -246,6 +294,15 @@ QtObject {
     // there are unsaved edits to ask about.
     function step(by) {
         for (let next = turn(by); next; next = turn(by)) {
+            if (next.does && by > 0) return dock.closePlaces(next.panels, { to: next.to, forward: true })
+            if (next.does) {
+                if (dock.busy) return false
+                const done = dock.reopen(next)
+                closed = closed.filter(one => one.when !== next.when)
+                if (!done) continue
+                reopened = reopened.concat([Object.assign({}, next, { when: ++steps, does: "Close" })])
+                return true
+            }
             const own = trail(next.panel), before = own.entries.length
             if (open(next.panel, own.entries[next.index], { index: next.index, quiet: true })) {
                 if (dock.order.length > 1) dock.panel(next.panel).chrome.highlight()
@@ -257,8 +314,9 @@ QtObject {
     }
     // As many steps as it takes to get to one of `ways(by)`.
     function jump(by, to) {
-        const own = trail(to.panel)
-        while ((to.index - own.cursor) * by > 0 && step(by)) { }
+        const ahead = () => ways(by).some(one => to.does ? one.does && one.when === to.when
+                                                         : one.panel === to.panel && one.index === to.index)
+        while (ahead() && step(by)) { }
     }
 
     // ------------------------------------------------------------- done with a page
@@ -340,9 +398,14 @@ QtObject {
         return ({ trackEditor: editVM, artistEditor: artistVM, albumEditor: albumVM })[page]?.isDirty ?? false
     }
     // Asks before a page with unsaved edits goes. True when it did.
-    function guard(page, proceed) {
-        if (!unsaved(page)) return false
-        content.confirmDiscard(() => { content.modelOf(Workspace.records[page]).revert(); proceed() })
+    // `pages` is one page or several, which are one question.
+    function guard(pages, proceed) {
+        const edited = [].concat(pages).filter(page => unsaved(page))
+        if (!edited.length) return false
+        content.confirmDiscard(() => {
+            edited.forEach(page => content.modelOf(Workspace.records[page]).revert())
+            proceed()
+        })
         return true
     }
 
@@ -413,7 +476,7 @@ QtObject {
         if (trail(id).cursor < 0) trail(id).push(now, steps)
         else trail(id).update(now)
     }
-    // Finds a panel that undo has brought back the page it had, or the latest one
+    // Finds a panel that undo or Back has brought back the page it had, or the latest one
     // before that which is not on screen somewhere else by now.
     function regain(id) {
         const own = trail(id)
@@ -421,6 +484,7 @@ QtObject {
             if (elsewhere(own.entries[at], id)) continue
             if (open(id, own.entries[at], { index: at, quiet: true, unasked: true, silently: true, gone: true })) return
         }
-        own.push(describe(dock.shows[id]), steps)
+        if (dock.shows[id]) own.push(describe(dock.shows[id]), steps)
+        else open(id, Workspace.routeTo(Panels.filler(Object.values(dock.shows))), { unasked: true, silently: true, gone: true })
     }
 }

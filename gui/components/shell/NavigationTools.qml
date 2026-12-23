@@ -5,14 +5,14 @@ import App
 
 // The logo, Back and Forward, and the search box, in the leading slot of Quilt’s title
 // bar. The arrows are for the whole window: they take back the last page change, in
-// whichever panel it was.
+// whichever panel it was, or closing a panel.
 Item {
     id: root
     readonly property S.ThemeInstance theme: S.ThemeScope.instance
     property real sidebarWidth: 240
     property Item sidebarToggleControl: null
     readonly property bool sidebarHovered: sidebarHover.hovered
-    // The page each arrow goes to, or "" when it has nowhere to go.
+    // What each arrow does, to go after its name (" to Queue"), or "" for nothing.
     property string backTo: ""
     property string forwardTo: ""
     property alias searchText: search.text
@@ -95,7 +95,7 @@ Item {
         required property string keys
         required property string to
         iconName: by < 0 ? "chevron-left" : "chevron-right"
-        tip: word + (to ? " to " + to : "") + " (" + keys + ")"
+        tip: word + to + " (" + keys + ")"
         enabled: to !== ""
         // Pressed with either button, which also puts the tooltip away.
         down: pressed || other.pressed

@@ -59,9 +59,11 @@ Keeping the recovery shell keeps the whole old router: `FixedRoutes.qml` and `Fi
 * **The guides are Quilt's, drawn again.** Quilt only shows its own during its own drag, which has no swapping and cannot start in the sidebar. `DropGuides.qml` draws them from the theme's `dropIndicator` part, with Quilt's icon places and motion, for `PlaceDrag`. The icons are the only way to a whole side. A strip along the window's edge did the same before, unmarked.
 * **Never empty, also in between.** A new panel has its page before Quilt has the panel. If the page cannot be made, nothing changes. `tests/test_panels_random.py` does hundreds of things in a row and checks this after each.
 * **Numbers are not used twice.** A panel or extra page gets a number nothing had before in that run, so history and undo cannot take one for another that is gone.
-* **Back is about pages, and for the whole window.** Each panel keeps its own history, and every step in one has a number. `LiveRoutes.turn()` picks the panel with the highest, which is the last thing done for Back and the last thing taken back for Forward. A closed panel's steps keep their numbers for when undo brings it back.
+* **Back is about pages, and for the whole window.** Each panel keeps its own history, and every step in one has a number. `LiveRoutes.turn()` picks the panel with the highest, which is the last thing done for Back and the last thing taken back for Forward. A closed panel's steps keep their numbers for when it comes back.
+* **Closing a panel is a step too.** `LiveRoutes.closed` and `reopened` hold those steps, numbered like the pages. `DockShell.trace()` writes down what it takes to open the panel again, and `returning()` works out where. When closing was the last change, that is undo. Panels that closed together are one step. `trace()` takes them out of a copy of the layout one after the other, and `returning()` puts them back in the opposite order, all of them or none. See [ADR 0021](../architecture/decisions/0021-closing-a-panel-is-a-step-of-back.md).
+* **The pull is Quilt's.** `style.pullToClose` turns it on, and Quilt reports it with `panelsPulledShut`, which names every panel along the line. `DockShell` turns Quilt's own closing down and does it itself, so that Back, undo and unsaved edits work as they do for the ×. Quilt puts the sizes from before the drag back first, and the drag still counts as resizing at that moment. That is why `remember()` has to be told.
 * **Undo is about panels.** One that comes back finds the page it had, or an older one if that is on screen by now. One that stayed keeps its page.
-* **An editor keeps its edits.** `LiveRoutes.guard()` asks where a click or a closing panel would lose them. A layout, a workspace and typing a search leave them in the model.
+* **An editor keeps its edits.** `LiveRoutes.guard()` asks where a click or a closing panel would lose them. Several editors that close together are one question, and none loses its edits before the answer. A layout, a workspace and typing a search leave them in the model.
 
 ### Narrow pages
 
@@ -118,7 +120,7 @@ Everything above ran offscreen on Linux. These need a person at a desktop:
 
 These use disposable library data under Qt offscreen rendering. They do not show native desktop behavior.
 
-[Three panels](shell/live/panels.png) · [Changing a page](shell/live/pages.png) · [Swapping two](shell/live/swap.png) · [The layout menu](shell/live/layouts.png)
+[Three panels](shell/live/panels.png) · [Changing a page](shell/live/pages.png) · [Swapping two](shell/live/swap.png) · [The layout menu](shell/live/layouts.png) · [Pulling one shut](shell/live/pull.png)
 
 From the main area: [Moving Queue out](shell/live/move.png) · [Albums in the main area](shell/live/main-area.png) · [The browsing tab behind another](shell/live/covered.png)
 
