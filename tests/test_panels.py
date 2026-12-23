@@ -325,10 +325,9 @@ def test_a_restart_brings_everything_back(live, backend, compiled):  # noqa: F81
 
 
 def test_a_panel_in_its_own_window_is_left_alone(live):
-    live.window.setProperty("quiltWindows", True)
     live.lay("songs", "queue", ("lyrics", "details"))
     lyrics = live.dock.panelOf("lyrics")
-    live.dock.popOut(lyrics)
+    live.dock.detach(lyrics)
     settle()
     assert live.tree == ["songs", "queue"] and live.dock.panel(lyrics).property("isPoppedOut")
     live.click("nav_Lyrics")

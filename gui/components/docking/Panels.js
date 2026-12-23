@@ -28,17 +28,20 @@ function filler(shown) {
 const remembered = fillers.concat(["import", "settings", "backing", "history"])
 
 // Where a page opens. `state` is what each panel shows, the panel each page was last
-// put in, the panels by how recently their page changed, their areas, and the order
-// they are in. Only `order` says what is in the main window, and nothing else is a
-// target. `from` is the panel a link was in, and `there` the one that has the page.
+// put in, the panels by how recently their page changed, their areas, `order`, which is
+// the panels of the main window, and `here`, those of the window it was asked for in.
+// `from` is the panel a link was in, and `there` the one that has the page. A window that
+// has nothing like the page leaves it to the main one, and no other is a target.
 function target(state, page, from, there) {
-    const order = state.order, sort = kind(page)
-    const fits = id => order.includes(id) && kind(state.shows[id]) === sort
+    const order = state.order, here = state.here || order, sort = kind(page)
+    const alike = id => kind(state.shows[id]) === sort
     if (there) return { panel: there, why: "here" }
-    if (from && sort === "library" && fits(from)) return { panel: from, why: "link" }
-    if (order.includes(state.homes[page])) return { panel: state.homes[page], why: "home" }
-    const like = state.recent.find(fits) || order.find(fits)
-    if (like) return { panel: like, why: "kind" }
+    if (from && sort === "library" && alike(from)) return { panel: from, why: "link" }
+    for (const ids of here === order ? [order] : [here, order]) {
+        if (ids.includes(state.homes[page])) return { panel: state.homes[page], why: "home" }
+        const like = state.recent.concat(ids).find(id => ids.includes(id) && alike(id))
+        if (like) return { panel: like, why: "kind" }
+    }
     return { panel: order.reduce((most, id) => state.areas[id] > state.areas[most] ? id : most), why: "largest" }
 }
 

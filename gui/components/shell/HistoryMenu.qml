@@ -12,18 +12,20 @@ S.Menu {
     objectName: "historyMenu"
     required property var routes            // LiveRoutes
     required property int by
+    property string windowId: "main"        // whose Back and Forward
     // More than anyone reads, and it still fits a small window.
     readonly property int most: 15
     readonly property Component row: S.MenuItem {
         required property var place
         text: place.does ? place.does + " " + place.label : place.label
         onTriggered: {
-            menu.routes.jump(menu.by, place)
+            menu.routes.jump(menu.by, place, menu.windowId)
             // A menu gives the keyboard back to the arrow it was opened from.
-            Qt.callLater(menu.routes.dock.takeKeys)
+            const dock = menu.routes.dock, there = menu.windowId
+            Qt.callLater(() => dock.takeKeys(false, there))
         }
     }
-    Component.onCompleted: routes.ways(by).slice(0, most)
+    Component.onCompleted: routes.ways(by, windowId).slice(0, most)
         .forEach(place => addItem(row.createObject(contentItem, { place: place })))
     onClosed: destroy()
 }

@@ -39,9 +39,8 @@ Popup {
     padding: 0
     closePolicy: Popup.CloseOnEscape | Popup.CloseOnPressOutside
 
-    parent: Overlay.overlay
-    anchors.centerIn: parent
-    width: 460
+    anchors.centerIn: Overlay.overlay
+    width: Math.min(460, (Overlay.overlay?.width ?? Infinity) - 32)
     height: Math.min(600, 260 + trackList.contentHeight)
 
     property var _groups: []

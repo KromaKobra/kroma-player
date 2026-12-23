@@ -61,8 +61,8 @@ function pruned(node, known) {
 // many there can be: a split has a panel of its own beside the split inside it, so no
 // tree is deeper than that.
 function sound(layout, most, claim, group) {
-    if (!isObject(layout) || layout.version !== 1 || !Array.isArray(layout.closed) || !Array.isArray(layout.windows)
-            || layout.windows.length > Workspace.detachable.length) return false
+    if (!isObject(layout) || layout.version !== 1 || !Array.isArray(layout.closed) || !Array.isArray(layout.windows))
+        return false
     function visit(node, depth) {
         if (!isObject(node) || depth >= most || (depth && !(node.size > 0 && node.size < 1))) return false
         const kinds = ["row", "column", "tabs"].filter(key => key in node)
@@ -87,18 +87,19 @@ function sidebar(state) {
 
 // ---------------------------------------------------------------- one that opens
 
-// The tree by itself: 1 to 10 panels, each in one place, and at least one of them in
-// the main window. Those in other windows count, since closing one brings them back.
+// The tree by itself: 1 to 10 panels over all windows, each in one place, and at least
+// one of them in the main window. A window may have an id, which is Quilt's name for it.
 function frame(layout) {
     if (!isObject(layout) || !layout.main) return false
-    const seen = new Set()
+    const seen = new Set(), windows = new Set()
     const claim = id => /^panel-[1-9]\d{0,8}$/.test(id) && !seen.has(id) && !!seen.add(id)
     return sound(layout, Panels.limit, claim, tabs => tabs.length === 1) && seen.size <= Panels.limit
+        && layout.windows.every(win => (win.maximized === undefined || typeof win.maximized === "boolean")
+            && (win.id === undefined || /^window-[1-9]\d{0,8}$/.test(win.id) && !windows.has(win.id) && !!windows.add(win.id)))
 }
-// Whether a page exists for a panel that is there, in its own window or not.
-function known(page, copies, apart) {
-    return apart ? Workspace.detachable.includes(page)
-        : /^browse-/.test(page) ? copies.some(one => one.id === page)
+// Whether a page exists.
+function known(page, copies) {
+    return /^browse-/.test(page) ? copies.some(one => one.id === page)
         : Workspace.routes.includes(page) && page !== "start"
 }
 function valid(state) {
@@ -107,10 +108,9 @@ function valid(state) {
     const copies = state.copies
     if (!Array.isArray(copies) || copies.length > Workspace.browseLimit || !copies.every(Workspace.describes)) return false
 
-    const main = idsIn(state.layout.main), ids = idsOf(state.layout)
-    const pages = ids.map(id => state.shows[id])
+    const ids = idsOf(state.layout), pages = ids.map(id => state.shows[id])
     return Object.keys(state.shows).length === ids.length && new Set(pages).size === ids.length
-        && ids.every(id => known(state.shows[id], copies, !main.includes(id)))
+        && pages.every(page => known(page, copies))
         && new Set(copies.map(one => one.id)).size === copies.length && copies.every(one => pages.includes(one.id))
         && Object.keys(state.homes).every(page => Panels.remembered.includes(page) && ids.includes(state.homes[page]))
         && state.recent.length === ids.length && ids.every(id => state.recent.includes(id))
@@ -122,7 +122,7 @@ function repaired(state) {
     if (!isObject(state.layout) || !Array.isArray(state.layout.closed)) return null
     state.layout.closed = []
     if (!frame(state.layout)) return null
-    const main = idsIn(state.layout.main), ids = idsOf(state.layout)
+    const ids = idsOf(state.layout)
     const said = isObject(state.shows) ? state.shows : {}
     const seen = new Set()
     const copies = (Array.isArray(state.copies) ? state.copies : []).filter(one => Workspace.describes(one)
@@ -131,15 +131,13 @@ function repaired(state) {
     const shows = {}, used = []
     for (const id of ids) {
         const page = said[id]
-        if (typeof page !== "string" || used.includes(page) || !known(page, copies, !main.includes(id))) continue
+        if (typeof page !== "string" || used.includes(page) || !known(page, copies)) continue
         shows[id] = page
         used.push(page)
     }
     state.shows = {}
     for (const id of ids) {
-        const page = shows[id] || (main.includes(id) ? Panels.filler(used)
-            : Workspace.detachable.find(one => !used.includes(one)))
-        if (!page) return null
+        const page = shows[id] || Panels.filler(used)
         state.shows[id] = page
         used.push(page)
     }
@@ -334,7 +332,8 @@ function stage(workspace, now) {
 // Gives the panels and extra pages of a state that is about to open names of their
 // own. One that is on screen already, showing the same, is used again and stays as it
 // is. Any other gets a number nothing has had, so history and undo cannot take it for
-// one that is gone. `live` is {shows, copies, last}, and `last` that number so far.
+// one that is gone. `live` is {shows, copies, windows, last}, where `last` is that number
+// so far. The windows that are open are used again, and Quilt names any more.
 function seat(state, live) {
     const next = copy(state)
     const spare = live.copies.slice()
@@ -350,6 +349,7 @@ function seat(state, live) {
         const page = next.shows[id] = pages[next.shows[id]] || next.shows[id]
         names[id] = Object.keys(live.shows).find(one => live.shows[one] === page) || "panel-" + (++last)
     }
+    next.layout.windows.forEach((win, i) => win.id = live.windows?.[i])
     return renamed(next, names)
 }
 function renamed(state, names) {
@@ -367,20 +367,6 @@ function renamed(state, names) {
 function highest(state) {
     return idsOf(state.layout).concat(state.copies.map(one => one.id))
         .reduce((most, id) => Math.max(most, Number(id.slice(id.indexOf("-") + 1))), 0)
-}
-
-// The same with the panels of other windows on the right of the main one, for a start
-// without separate windows. The others keep their proportions.
-function docked(state) {
-    if (!state.layout.windows.length) return state
-    const next = copy(state), layout = next.layout
-    for (const id of [].concat(...layout.windows.map(win => idsIn(win.layout)))) {
-        const row = layout.main.row ?? [Object.assign(layout.main, { size: 1 })], share = 1 / (row.length + 1)
-        row.forEach(child => child.size *= 1 - share)
-        layout.main = { row: row.concat(Panels.leaf(id, share)) }
-    }
-    layout.windows = []
-    return next
 }
 
 // What page this is, apart from which of the pages for it is used.
@@ -431,6 +417,7 @@ function define(state) {
     ids.map(id => next.shows[id]).filter(page => /^browse-/.test(page)).forEach((page, i) => pages[page] = "browse-" + (i + 1))
     for (const id of ids) next.shows[id] = pages[next.shows[id]] || next.shows[id]
     renamed(next, names)
+    next.layout.windows.forEach(win => delete win.id)
     return { version: version, layout: next.layout, shows: next.shows, homes: next.homes, recent: next.recent,
              copies: next.copies.map(one => ({ id: pages[one.id], kind: one.kind, entity: one.entity })),
              routes: cleanRoutes(next.routes, Object.values(next.shows)), rail: next.rail, collapsed: next.collapsed }
@@ -450,7 +437,8 @@ function upgraded(item) {
 
 // -------------------------------------------------------------------- comparing
 
-// Which panels are where, how big, and the sidebar.
+// Which panels are where, how big, and the sidebar. Where on the desktop a window is and
+// how large is remembered, but moving one changes nothing in it.
 function outline(state) {
     function shape(node) {
         if (!node) return null
@@ -458,7 +446,7 @@ function outline(state) {
             : [node.size || 1, node.row ? "row" : "column", (node.row || node.column).map(shape)]
     }
     return [shape(state.layout.main),
-            state.layout.windows.map(win => [win.x, win.y, win.width, win.height, shape(win.layout)]),
+            state.layout.windows.map(win => shape(win.layout)),
             [state.rail, state.collapsed]]
 }
 function same(a, b, slack) {

@@ -1,6 +1,6 @@
 # Every panel can have a window of its own
 
-> **Status: proposed (2026-12-22).** Nothing is built. [What was tried](#what-was-tried) lists what a throwaway prototype showed.
+> **Status: built (2026-12-22).** Still to do by hand: a try on the desktop and one on Windows, and pinning the Quilt release. [What differs](#what-differs-from-the-plan) from the plan is at the end. [What was tried](#what-was-tried) lists what a throwaway prototype showed before.
 
 Read this if you are changing separate windows, where a page opens, or how panels are dragged.
 
@@ -40,7 +40,7 @@ Separate windows exist, behind `--quilt-windows`. Only Lyrics and Artwork can le
 - It has the same frame, corners, buttons and blurred artwork as the main window. The panel headings name what is in it, so the title bar has no text. The taskbar says *Queue · Lyrics — Kroma Player*.
 - **⇤ Return to main window** sends every panel in it back.
 - It can hold several panels. Swapping, moving, resizing and pulling one shut work as they do in the main window.
-- It opens at the size the panel had, but at least 420 × 480 and at most 960 × 760 px.
+- It opens at the size the panel had, but at least 480 × 520 and at most 960 × 760 px.
 - It is a window of its own in the taskbar, and stays when the main one is minimized.
 
 ## Getting panels in and out
@@ -79,7 +79,7 @@ A panel that returns goes back beside the neighbours it had, or else to the righ
 
 **Settings → Appearance → Windows → Player in every window**, off by default. It changes open windows at once. All players show and control the same playback.
 
-A window can be 320 px wide, and today's player overlaps itself at 560 px. So it gets two smaller forms:
+A window can be 320 px wide, and today's player overlaps itself at 560 px. It is used as it is for now. An adaptable player comes later, for which this was the idea:
 
 | Width of the window | What the player shows |
 | --- | --- |
@@ -156,7 +156,7 @@ On Windows, `enable_for_root_objects()` in `app/gui/native_window.py` gives the 
 
 # Implementation phases
 
-> **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:executing-plans to do this phase by phase. Steps use checkbox (`- [ ]`) syntax for tracking. **Never commit, in either repository.** At the end of a phase, run its tests and leave the changes in the working tree.
+> **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:executing-plans to do this phase by phase. Steps use checkbox (`- [x]`) syntax for tracking. **Never commit, in either repository.** At the end of a phase, run its tests and leave the changes in the working tree.
 
 **Goal:** Every panel can live in a clean window of its own and move freely between windows.
 
@@ -190,8 +190,8 @@ Every phase leaves Kroma working. It can be used from phase 3 on.
 
 About two minutes, and yours to do, because it opens two small windows on your desktop.
 
-- [ ] Run `qml-qt6 /var/tmp/kroma-drag-check/check.qml`, press in window A, drag out, and try each of the four things it lists.
-- [ ] Every try should say *left A, handing over*. Dropping on B and coming back to A should say *dropped on*. Letting go on the desktop and Escape should end differently.
+- [x] Run `qml-qt6 /var/tmp/kroma-drag-check/check.qml`, press in window A, drag out, and try each of the four things it lists.
+- [x] Every try should say *left A, handing over*. Dropping on B and coming back to A should say *dropped on*. Letting go on the desktop and Escape should end differently.
 
 **If letting go and Escape look the same,** both open a window, and Ctrl+Z takes it back. **If the hand-over does not start,** phase 6 is planned again and the others go ahead.
 
@@ -201,15 +201,15 @@ About two minutes, and yours to do, because it opens two small windows on your d
 
 **Produces:** `windowId`, `restoreLayout(state, options)`, `popOutClosing(event)`, `popOut(panelId, geometry)` and `raiseWindow`, as under [What each side does](#what-each-side-does).
 
-- [ ] Write the failing tests:
+- [x] Write the failing tests:
   - `test_a_restore_keeps_open_windows`: the same window object afterwards, moved to the saved place, or left where it is with `keepGeometry`.
   - `test_a_restore_makes_and_closes_what_differs`, and a layout saved without ids still opens.
   - `test_a_panel_is_never_hidden_between_windows`: `visible` never changes in `popOut` and `movePanel`.
   - `test_closing_a_pop_out_can_be_refused`: it stays open with its panels, and goes once the app closes them.
   - `test_pop_out_takes_a_geometry`, `test_maximized_is_saved`, `test_raising_a_minimized_window`.
   - `test_panels_keep_the_main_theme` in a window with another.
-- [ ] See them fail, implement, and run `./run-tests.sh`. The existing pop-out tests pass unchanged.
-- [ ] Install it in Kroma: `.venv/bin/python scripts/build-quilt --source ../quilt`. Kroma's panel tests still pass.
+- [x] See them fail, implement, and run `./run-tests.sh`. The existing pop-out tests pass unchanged.
+- [x] Install it in Kroma: `.venv/bin/python scripts/build-quilt --source ../quilt`. Kroma's panel tests still pass.
 
 ## Phase 2: One space for each window (Kroma)
 
@@ -222,8 +222,8 @@ Nothing to see. It makes the next phases small.
 - `PanelSpace` with `area`, `windowId` ("main" for the main window), `order`, `fullEdges`, `drop` and `hint`, and the functions `limits`, `roomy`, `beside`, `outside`, `insert`, `placeOf`, `neighbor`, `spare`, `trial` and `preview`, moved over as they are.
 - `DockShell.spaces`, one for each window by `windowId`, and `spaceOf` for the one a panel is in. `DockShell.order` stays the main window's panels.
 
-- [ ] Move the functions. No test changes.
-- [ ] Run every test of panels, layouts, Back, dragging and the sidebar.
+- [x] Move the functions. No test changes.
+- [x] Run every test of panels, layouts, Back, dragging and the sidebar.
 
 ## Phase 3: Every panel, in a clean window
 
@@ -238,7 +238,7 @@ Nothing to see. It makes the next phases small.
 - Dialogs of a page use `anchors.centerIn: Overlay.overlay`.
 - `PanelWindow` has `workspace`, which pages look for to leave out their own headers.
 
-- [ ] Write the failing tests:
+- [x] Write the failing tests:
   - `test_every_page_can_leave_and_return`, for all pages of `tests/test_narrow_pages.py`: no warnings, and the scroll position, selection and draft stay.
   - `test_a_page_brings_its_dialogs`: every dialog of every page opens in the window its page is in.
   - `test_the_only_panel_leaves_its_last_page_behind`, and Home when there was none. One Ctrl+Z takes it back.
@@ -248,8 +248,8 @@ Nothing to see. It makes the next phases small.
   - `test_moving_a_window_is_nothing_to_undo`, and the workspace is not marked as changed.
   - `test_windows_come_back_after_a_restart`: any page, two panels, maximized, and on a screen that has gone.
   - Review focus 1, 4 and 5.
-- [ ] See them fail, implement, and run every GUI test: `.venv/bin/python scripts/test-gui`.
-- [ ] Look at it: a window with Songs, one with Queue and Lyrics, light and dark, at 320 px and at 960 px.
+- [x] See them fail, implement, and run every GUI test: `.venv/bin/python scripts/test-gui`.
+- [x] Look at it: a window with Songs, one with Queue and Lyrics, light and dark, at 320 px and at 960 px.
 
 ## Phase 4: The rules between windows
 
@@ -262,7 +262,7 @@ Nothing to see. It makes the next phases small.
 - The dialogs and messages in `gui/main.qml` move to the window in use before they open. If that window closes, they go to the main one.
 - A press on a window's background deselects, and the smooth resizing in `LiveResize` covers all windows.
 
-- [ ] Write the failing tests:
+- [x] Write the failing tests:
   - `test_a_link_stays_in_its_window`, and `test_a_link_with_no_place_there_opens_in_the_main_window`: an artist from a window with only Queue. That window keeps Queue, and the main one comes forward.
   - `test_the_sidebar_never_changes_another_window`.
   - `test_a_page_on_screen_elsewhere_brings_its_window_forward`, also when it is minimized.
@@ -270,7 +270,7 @@ Nothing to see. It makes the next phases small.
   - `test_questions_open_where_they_are_asked`: an editor, a missing record, a blocked download and a plugin's terms.
   - `test_keys_in_every_window`: each key of rule 9.
   - Review focus 2.
-- [ ] See them fail, implement, and run every GUI test.
+- [x] See them fail, implement, and run every GUI test.
 
 ## Phase 5: Moving from a menu
 
@@ -278,13 +278,13 @@ Nothing to see. It makes the next phases small.
 
 **Produces:** `DockShell.moveTo(panelIds, windowId)`, one step of undo, and `DockShell.sendBack(windowId)`.
 
-- [ ] Write the failing tests:
+- [x] Write the failing tests:
   - `test_move_to_lists_the_other_windows`: *Main window* and *Queue and Lyrics*, not the one it is in, and a row is off when there is no room.
   - `test_return_goes_back_to_where_it_was`, and to the right edge when its neighbours have gone.
   - `test_no_room_to_return`: everything stays, and the message is in that window.
   - `test_the_heading_menu_is_the_same_everywhere`: moves, **Open to the right**, **Open below** and **Close panel** work in another window.
   - `test_open_in_new_window_from_the_sidebar`, a pin, and an album's menu.
-- [ ] See them fail, implement, and run every GUI test.
+- [x] See them fail, implement, and run every GUI test.
 
 ## Phase 6: Dragging between windows
 
@@ -297,15 +297,15 @@ Nothing to see. It makes the next phases small.
 3. Every window has a `DropArea` that passes positions to the same `preview` and `release` functions, with the same guides and words. It takes only drags of this Kroma.
 4. Dropping on a window places it there. Letting go outside every window opens a new one. Escape changes nothing.
 
-- [ ] Write the failing tests, with drag events sent to the windows, since there is no desktop offscreen:
+- [x] Write the failing tests, with drag events sent to the windows, since there is no desktop offscreen:
   - `test_a_heading_dragged_to_another_window`: beside, along an edge, and a swap between two windows. One step of undo each.
   - `test_a_sidebar_entry_dragged_to_another_window`.
   - `test_letting_go_outside_opens_a_window`, for a heading and a sidebar entry.
   - `test_escape_outside_changes_nothing`, and `test_coming_back_into_the_first_window`.
   - `test_the_guides_show_only_in_the_window_under_the_pointer`.
   - `test_a_drag_from_another_program_is_ignored`.
-- [ ] See them fail and implement. Quilt's own drag is no longer used by Kroma.
-- [ ] `check-window-drag` does the same with a real pointer on a private virtual X11 display. It is a script and not a test, so tests stay offscreen.
+- [x] See them fail and implement. Quilt's own drag is no longer used by Kroma.
+- [x] `check-window-drag` does the same with a real pointer on a private virtual X11 display. It is a script and not a test, so tests stay offscreen.
 - [ ] You try it on your desktop.
 
 ## Phase 7: The player in every window
@@ -314,19 +314,31 @@ Needs only phase 3.
 
 **Files:** `gui/components/playback/PlayerBar.qml`, `gui/App/Appearance.qml`, `gui/views/settings/tabs/AppearanceTab.qml`, `PanelWindow.qml`. Tests in a new `test_window_player.py`.
 
-- [ ] Write the failing tests:
+- [x] Write the failing tests:
   - `test_off_by_default`, and `test_the_setting_changes_open_windows_at_once` and lasts over a restart.
-  - `test_nothing_overlaps`, from 320 to 960 px in steps of 20.
   - `test_all_players_show_the_same`: play, seek and volume in one are seen in the other.
-  - `test_the_cover_opens_lyrics_by_the_rules` of the window it is in.
-- [ ] See them fail, implement, and look at the three forms.
+  - `test_the_cover_opens_lyrics_by_the_rules_of_its_window`.
+- [x] See them fail, implement, and look at it.
 
 ## Phase 8: Finish
 
-- [ ] **Windows:** make `app/gui/native_window.py` reachable from `PanelWindow`, for windows made later, and let go of a window's handle when it closes. Tests in `tests/test_native_window.py`. Then one try by hand on Windows: snapping, taskbar, maximize, dragging between windows.
-- [ ] Add leaving, moving, returning and closing windows to `tests/test_panels_random.py`. After every step no panel is empty, no page is in two places, and the main window has a panel.
-- [ ] Open and close 50 windows and compare memory before and after.
-- [ ] Decision 0022: every panel can have a window, closing one closes its panels, and Back is for one window. Mark that part of 0020 as replaced.
-- [ ] Update the workspace guide, the implementation notes, `docs/building.md`, and the changelog.
-- [ ] Every test in both repositories, and `scripts/check-docs` reports nothing new.
+- [x] **Windows:** make `app/gui/native_window.py` reachable from `PanelWindow`, for windows made later, and let go of a window's handle when it closes. Tests in `tests/test_native_window.py`.
+- [ ] One try by hand on Windows: snapping, taskbar, maximize, dragging between windows.
+- [x] Add leaving, moving, returning and closing windows to `tests/test_panels_random.py`. After every step no panel is empty, no page is in two places, and the main window has a panel.
+- [x] Open and close 50 windows and compare memory before and after.
+- [x] Decision 0022: every panel can have a window, closing one closes its panels, and Back is for one window. Mark that part of 0020 as replaced.
+- [x] Update the workspace guide, the implementation notes, `docs/building.md`, and the changelog.
+- [x] Every test in both repositories, and `scripts/check-docs` reports nothing new.
 - [ ] You publish Quilt. Then `scripts/fetch-quilt --update` pins it, and the window tests run on the published build.
+
+## What differs from the plan
+
+| Plan | Built | Why |
+| --- | --- | --- |
+| Two smaller forms of the player | The player as it is | An adaptable one comes later |
+| New windows are at least 420 × 480 px | 480 × 520 px | Otherwise a second panel has no room |
+| The desktop gets a drag when the pointer leaves the window | Also at once, when there is another window | One in front of the first could not be dropped on |
+| On X11, Escape outside can be told from letting go | Only while Kroma has one window | Qt loses count of the buttons once a drag has left a window. Ctrl+Z takes the new window back |
+| Closing Lyrics with an unsaved draft asks | It does not, in any window | The draft is kept, as before |
+| Random actions in `tests/test_panels_random.py`, drags in `tests/test_windows.py` | `tests/test_windows_random.py` and `tests/test_window_drag.py` | They are slow, and files run side by side |
+| The changelog | Not touched | There is none yet for the version after 1.4.0 |

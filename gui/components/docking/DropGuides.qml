@@ -13,6 +13,7 @@ Item {
     id: guides
     readonly property S.ThemeInstance theme: S.ThemeScope.instance
     required property var shell
+    required property var space          // the PanelSpace of the window it is in
 
     component Glide: NumberAnimation {
         duration: guides.theme.motion.durationFast
@@ -79,17 +80,17 @@ Item {
     component FullEdge: Rectangle {
         id: icon
         required property string side
-        readonly property var at: guides.shell.fullEdges[side]
-        readonly property var spot: guides.shell.drop?.fits ? guides.shell.drop.spot : null
+        readonly property var at: guides.space.fullEdges[side]
+        readonly property var spot: guides.space.drop?.fits ? guides.space.drop.spot : null
         readonly property bool lit: spot?.kind === "edge" && spot.side === side
-        readonly property bool upright: guides.shell.across(side)
+        readonly property bool upright: guides.space.across(side)
         objectName: "fullEdge-" + side
         x: Math.round(at.x); y: Math.round(at.y)
         width: at.width; height: at.height
         radius: guides.theme.metrics.controlRadius * 1.5
         color: lit ? guides.theme.palette.accent : guides.theme.palette.surface
         border.color: lit ? guides.theme.palette.accent : guides.theme.palette.border
-        opacity: guides.shell.placing ? 1 : 0
+        opacity: guides.space.placing ? 1 : 0
         visible: opacity > 0
         Behavior on opacity { Glide { } }
         Behavior on color { ColorAnimation { duration: guides.theme.motion.durationFast } }
@@ -106,8 +107,8 @@ Item {
         }
     }
 
-    Marker { objectName: "openPreview"; at: guides.shell.hint; flat: true }
-    Marker { objectName: "dropPreview"; at: guides.shell.drop }
+    Marker { objectName: "openPreview"; at: guides.space.hint; flat: true }
+    Marker { objectName: "dropPreview"; at: guides.space.drop }
     FullEdge { side: "left" }
     FullEdge { side: "right" }
     FullEdge { side: "top" }

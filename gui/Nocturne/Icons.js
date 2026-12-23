@@ -99,6 +99,8 @@ var glyphs = {
     "dot":      '<circle cx="12" cy="12" r="4" fill="currentColor" stroke="none"/>',
     "external": '<path d="M14 3.6h6.4V10"/><path d="M20.4 3.6L11 13"/>'
                   + '<path d="M18 13.6v5.2a1.6 1.6 0 01-1.6 1.6H5.2a1.6 1.6 0 01-1.6-1.6V7.6A1.6 1.6 0 015.2 6h5.2"/>',
+    // The way back from what `external` does.
+    "window-return": '<path d="M4 4.8v14.4"/><path d="M20.4 12H8.2"/><path d="M12.8 7.4L8.2 12l4.6 4.6"/>',
     "folder":   '<path d="M3.4 7.2A1.7 1.7 0 015.1 5.5h3.8l2.1 2.6h7.9a1.7 1.7 0 011.7 1.7v7.6a1.7 1.7 0 01-1.7 1.7H5.1a1.7 1.7 0 01-1.7-1.7z"/>',
     "file":     '<path d="M13.6 3.2H7a2 2 0 00-2 2v13.6a2 2 0 002 2h10a2 2 0 002-2V8.6z"/>'
                   + '<path d="M13.6 3.2v5.4H19"/>',

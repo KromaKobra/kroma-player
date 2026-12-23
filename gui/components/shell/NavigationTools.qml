@@ -3,22 +3,20 @@ import Quilt.Style as S
 import Quilt.Controls as C
 import App
 
-// The logo, Back and Forward, and the search box, in the leading slot of Quilt’s title
-// bar. The arrows are for the whole window: they take back the last page change, in
-// whichever panel it was, or closing a panel.
+// The logo, Back and Forward, and the search box, in the leading slot of the main window’s
+// title bar.
 Item {
     id: root
     readonly property S.ThemeInstance theme: S.ThemeScope.instance
     property real sidebarWidth: 240
     property Item sidebarToggleControl: null
     readonly property bool sidebarHovered: sidebarHover.hovered
-    // What each arrow does, to go after its name (" to Queue"), or "" for nothing.
-    property string backTo: ""
-    property string forwardTo: ""
+    // See HistoryArrows.
+    property alias backTo: arrows.backTo
+    property alias forwardTo: arrows.forwardTo
     property alias searchText: search.text
     property string searchPlaceholder: "Search music…"
     signal stepRequested(int by)
-    // For the list behind an arrow, to open under it.
     signal historyRequested(int by, Item arrow)
     signal searchEdited(string text)
     signal searchAccepted(string text)
@@ -88,39 +86,12 @@ Item {
         }
     }
 
-    component Arrow: C.IconButton {
-        id: arrow
-        required property int by
-        required property string word
-        required property string keys
-        required property string to
-        iconName: by < 0 ? "chevron-left" : "chevron-right"
-        tip: word + to + " (" + keys + ")"
-        enabled: to !== ""
-        // Pressed with either button, which also puts the tooltip away.
-        down: pressed || other.pressed
-        onClicked: root.stepRequested(by)
-        Keys.onMenuPressed: root.historyRequested(by, arrow)
-        MouseArea {
-            id: other
-            anchors.fill: parent
-            acceptedButtons: Qt.RightButton
-            onClicked: root.historyRequested(arrow.by, arrow)
-        }
-    }
-    Row {
+    HistoryArrows {
         id: arrows
         x: root.sidebarWidth + 16
         anchors.verticalCenter: parent.verticalCenter
-        spacing: theme.metrics.spacingTiny
-        Arrow {
-            objectName: "navigationBackButton"
-            by: -1; word: "Back"; keys: "Alt+Left"; to: root.backTo
-        }
-        Arrow {
-            objectName: "navigationForwardButton"
-            by: 1; word: "Forward"; keys: "Alt+Right"; to: root.forwardTo
-        }
+        onStepRequested: by => root.stepRequested(by)
+        onHistoryRequested: (by, arrow) => root.historyRequested(by, arrow)
     }
 
     C.TextField {

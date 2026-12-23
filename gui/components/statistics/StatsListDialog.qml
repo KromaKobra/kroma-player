@@ -13,11 +13,10 @@ Popup {
     objectName: "statsListDialog"
     readonly property S.ThemeInstance theme: S.ThemeScope.instance
 
-    parent: Overlay.overlay
-    anchors.centerIn: parent
-    width: Math.min(560, parent ? parent.width - 32 : 560)
+    anchors.centerIn: Overlay.overlay
+    width: Math.min(560, (Overlay.overlay?.width ?? Infinity) - 32)
     height: Math.min(heading.height + listing.contentHeight + buttons.height + 2 * spacing + 2 * padding,
-                     parent ? parent.height - 48 : 640)
+                     (Overlay.overlay?.height ?? Infinity) - 48)
     modal: true
     dim: true
     focus: true

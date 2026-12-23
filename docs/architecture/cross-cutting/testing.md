@@ -46,6 +46,11 @@ os.environ.setdefault("QV4_GC_TIMELIMIT", "0")
 forced, because a desktop session often exports the variable itself. To watch a
 window-manager bug, set `KROMA_TEST_ONSCREEN=1`.
 
+Offscreen there is no desktop to drag anything from one window to another.
+`tests/test_window_drag.py` sends the events one would, and `scripts/check-window-drag`
+drags with a real pointer on a virtual X11 display of its own, which nobody sees. Run it
+after a change to `PlaceDrag`, `WindowDrag` or `PanelDrop`. It needs Xvfb and xdotool.
+
 `KROMA_TESTING=1` is the more interesting one. `library_root()` normally falls
 back to the configured vault when nothing has pinned a root, which under test
 resolves to **the developer's real vault** — so `Track.file_path` on a seeded

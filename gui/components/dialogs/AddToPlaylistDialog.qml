@@ -18,9 +18,8 @@ Popup {
     padding: 0
     closePolicy: Popup.CloseOnEscape | Popup.CloseOnPressOutside
 
-    parent: Overlay.overlay
-    anchors.centerIn: parent
-    width: 400
+    anchors.centerIn: Overlay.overlay
+    width: Math.min(400, (Overlay.overlay?.width ?? Infinity) - 32)
     height: Math.min(520, 200 + listView.contentHeight)
 
     property var _playlists: []

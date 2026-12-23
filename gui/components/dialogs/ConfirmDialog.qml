@@ -22,9 +22,8 @@ Popup {
     padding: 0
     closePolicy: Popup.CloseOnEscape | Popup.CloseOnPressOutside
 
-    parent: Overlay.overlay
-    anchors.centerIn: parent
-    width: 420
+    anchors.centerIn: Overlay.overlay
+    width: Math.min(420, (Overlay.overlay?.width ?? Infinity) - 32)
 
     enter: Transition {
         ParallelAnimation {

@@ -40,7 +40,7 @@ The shipped window opens on live workspaces. The title bar, sidebar and player a
 * The v1 layout readers, the `.v1` and `.unread` copies, and the older sidebar keys the recovery shell reads
 * Public window commands such as `openAlbum()` and `go()`, and GUI API 18, which [ADR 0017](../architecture/decisions/0017-kroma-ships-one-interface.md) has since retired
 * `DockPreview.qml` and its tests. They cover Quilt's own lock mode and tab strip, which the shipped shell no longer shows.
-* The `--quilt-windows` gate. Only Lyrics and Artwork can detach.
+* The `--quilt-windows` gate, [which has gone since](#every-panel-can-have-a-window-2026-12-22). Only Lyrics and Artwork could detach.
 * Quilt's pin and patch. Nothing in Quilt had to change.
 
 ### What recovery costs
@@ -67,13 +67,25 @@ Keeping the recovery shell keeps the whole old router: `FixedRoutes.qml` and `Fi
 * **Undo is about panels.** One that comes back finds the page it had, or an older one if that is on screen by now. One that stayed keeps its page.
 * **An editor keeps its edits.** `LiveRoutes.guard()` asks where a click or a closing panel would lose them. Several editors that close together are one question, and none loses its edits before the answer. A layout, a workspace and typing a search leave them in the model.
 
+### Every panel can have a window, 2026-12-22
+
+[The plan](../plans/WINDOWS_PLAN.md) has the rules, and [ADR 0022](../architecture/decisions/0022-every-panel-can-have-a-window.md) the reasons.
+
+* **One shell, a space for each window.** `DockShell` still has all the panels, pages and undo. What is true of one window only, its layout, its measurements and what fits, is in a `PanelSpace`. `spaceOf()` finds the one a panel is in. Panels are never made again when they change windows, so a page keeps its place, its model and its history.
+* **All changes go through `arrange()`.** It takes the new layout of each window that gets one, and puts them up together. That is why a swap between two windows is one step to undo.
+* **Quilt had to change.** A restore used to close every window and make them again, which loses their places on Wayland. It now keeps the ones that are in the layout, by their ids. Pins from before `v1.1.0-dev.3` do not do this.
+* **Dialogs follow their page.** `anchors.centerIn: Overlay.overlay` uses the window the page is in. With `parent: Overlay.overlay` a dialog stays with the window it was made in. Dialogs that belong to no page are moved by `bring()` in `main.qml`.
+* **Commands know their window.** `RouteScope.fromWindow()` sets it for as long as one runs. Clicks in a page do that through the page, and the player in a window through `PanelWindow.command()`.
+* **The desktop has the drag.** Qt cannot follow a pointer into another window, so `PlaceDrag` gives the drag to the desktop. It does so when the pointer leaves, or as soon as there is another window at all, since that may be in front. `PanelDrop` covers all of each window and feeds the same `preview()` as before. `Drag.active = true` only returns when the drag is over, so `DockShell.land()` does the rest after that. By then the window it started in may close.
+* **On Windows**, `NativeFrame` gives each window what `native_window.py` gives the main one.
+
 ### Narrow pages
 
 Every page works at 220 px. Margins shrink at 420 px of page width, where the panel's heading does. `ViewHeader` and `DetailHero` put their buttons under the words when there is no room beside them, and `EditRow` puts a label above its field. A new page reads its margin from its header's `sideMargin`. `tests/test_narrow_pages.py` opens every page at 220 and 320 px and fails on anything cut off, off the page or drawn over something else.
 
 ### From the main area before it
 
-Undo still leaves pages where they have got to, and library grids still keep the row that was at the top when their width changes. `mainViewId`, the start page, tabs in a panel, *Move to group*, *Grow*, *Shrink* and *Half size* are gone. The arrows in the title bar went too, for a pair in each panel, and came back as one pair for the whole window. See [ADR 0020](../architecture/decisions/0020-back-is-for-the-whole-window.md).
+Undo still leaves pages where they have got to, and library grids still keep the row that was at the top when their width changes. `mainViewId`, the start page, tabs in a panel, *Move to group*, *Grow*, *Shrink* and *Half size* are gone. The arrows in the title bar went too, for a pair in each panel, and came back as one pair for each window. See [ADR 0020](../architecture/decisions/0020-back-is-for-the-whole-window.md).
 
 ## Choices worth knowing
 

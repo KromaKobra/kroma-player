@@ -6,9 +6,8 @@ import Quilt.Style as S
 
 import "../shell"
 import "Panels.js" as Panels
-import "Workspace.js" as Workspace
 
-// One panel: a place in the window that shows a page.
+// One panel: a place in one of the windows that shows a page.
 //
 // Its id, its history and its size belong to the place and stay when the page changes.
 // Which page that is, is DockShell's to say. The pages themselves are drawn by
@@ -28,12 +27,12 @@ Q.DockPanel {
     title: shell.titleOf(page)
     openOnStart: false
     tabbable: false
-    floatable: shell.windowsEnabled && Workspace.detachable.includes(page)
+    // The last one of the main window stays. Any other can go, and a window with it.
     closable: isPoppedOut || shell.order.length > 1
     // Any page fits any panel, so this does not depend on the page.
     minimumWidth: Panels.minimum
     minimumHeight: Panels.minimum
-    background: isPoppedOut ? theme.palette.canvas : "transparent"
+    background: "transparent"
     clip: true
 
     Item {

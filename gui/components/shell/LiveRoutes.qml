@@ -21,6 +21,9 @@ QtObject {
     // The page a command came from, or "" for the window: the sidebar, a
     // shortcut, the player. See RouteScope.from().
     property string origin: ""
+    // The window it came from, if that is no page and not in the main one either.
+    property string windowId: ""
+    readonly property string asked: dock?.windowOf(dock.panelOf(origin)) || windowId || "main"
 
     readonly property Pointer pointer: Pointer { }
     readonly property NavigationHistory nowhere: NavigationHistory { }
@@ -38,7 +41,7 @@ QtObject {
         return at ? content.describe(at.view, at.libraryMode) : null
     }
 
-    // The window's idea of where it is follows the panel in use.
+    // The main window's idea of where it is follows the panel in use, if that is there.
     readonly property Connections _following: Connections {
         target: live.dock
         function onInUseChanged() { live.report() }
@@ -46,7 +49,7 @@ QtObject {
     property int tab: 13
     function report() {
         const page = dock.shows[dock.inUse]
-        const at = dock.ready ? describe(page) : null
+        const at = dock.ready && dock.order.includes(dock.inUse) ? describe(page) : null
         if (!at) return
         content.report(at.view)
         const root = Workspace.viewOf(Workspace.collection(dock.browserAt(page)?.kind ?? page))
@@ -101,16 +104,15 @@ QtObject {
 
     // Where a route would open, as {panel, why}.
     function destination(route) {
-        return dock.target(pageOf(route), dock.panelOf(origin), holding(route))
+        return dock.target(pageOf(route), dock.panelOf(origin), holding(route), asked)
     }
     // `how` may have `then`, for once the page is up, and `locate`, to point out a panel
     // that had it already.
     function navigate(route, how) {
         const to = destination(route)
         if (to.why !== "here" || !settledAt(route, to.panel)) return open(to.panel, route, how)
-        const several = dock.order.length > 1
         dock.reveal(to.panel)
-        if (several) {
+        if (Object.keys(dock.shows).length > 1) {
             const pane = dock.panel(to.panel)
             if (how?.locate) pointer.centerOn(pane)
             pane.chrome.highlight()
@@ -157,9 +159,9 @@ QtObject {
             keep(id)
         } else {
             own.push(describe(page), ++steps)
-            // Somewhere new, so there is no Forward in any panel. A new panel has only
+            // Somewhere new, so there is no Forward in that window. A new panel has only
             // got its first page, and a deleted record is not a step anyone took.
-            if (own.canGoBack && !how?.gone) branch()
+            if (own.canGoBack && !how?.gone) branch(dock.windowOf(id))
         }
         if (how?.put) dock.put(id, page)
         if (!how?.silently) dock.reveal(id)
@@ -205,12 +207,13 @@ QtObject {
 
     // ----------------------------------------------------------- Back and Forward
     //
-    // One of each for the whole window. Back takes back the last step, and Forward does the
-    // last one taken back again. A step is a page change, in whichever panel it was, or
-    // closing a panel. Each panel keeps where it has been, the ones that were closed are in
-    // a list here, and every step has a number, so the latest is the highest. A panel that
-    // is closed is not asked about its pages. Anything else that happens to the panels is
-    // for DockShell.undo().
+    // One of each for every window. Back takes back the last step there, and Forward does
+    // the last one taken back again. A step is a page change, in whichever panel it was, or
+    // closing a panel. Each panel keeps where it has been and takes that along to another
+    // window, the ones that were closed are in a list here, and every step has a number, so
+    // the latest is the highest. A panel that is closed is not asked about its pages.
+    // Closing a whole window is a step of the main one. Anything else that happens to the
+    // panels is for DockShell.undo(). Without a window these are about the main one.
 
     property int steps: 0
 
@@ -218,15 +221,18 @@ QtObject {
     // page, and what DockShell.trace() says with {when, does} for panels.
     readonly property var back: turn(-1)
     readonly property var forward: turn(1)
-    function turn(by) {
-        const page = Object.keys(dock?.shows ?? {}).map(id => way(by, id, 1)[0])
+    function turn(by, windowId) {
+        const page = panelsIn(windowId).map(id => way(by, id, 1)[0])
             .reduce((last, one) => one && (!last || one.when > last.when) ? one : last, null)
-        const place = places(by, 1)[0]
+        const place = places(by, windowId, 1)[0]
         return place && (!page || place.when > page.when) ? place : page
     }
     // Everything that can be gone through that way, the next first.
-    function ways(by) {
-        return [].concat(...Object.keys(dock.shows).map(id => way(by, id)), places(by)).sort((a, b) => b.when - a.when)
+    function ways(by, windowId) {
+        return [].concat(...panelsIn(windowId).map(id => way(by, id)), places(by, windowId)).sort((a, b) => b.when - a.when)
+    }
+    function panelsIn(windowId) {
+        return Object.keys(dock?.shows ?? {}).filter(id => dock.windowOf(id) === (windowId ?? "main"))
     }
     // What a step is, to go after "Back" or "Forward".
     function words(step) {
@@ -237,12 +243,18 @@ QtObject {
     // to close. Several that closed together are one of them. The latest is last.
     property var closed: []
     property var reopened: []
+    // The window whose step one of them is. It is the main one's once its own has gone and
+    // Back cannot bring that back.
+    function windowFor(one) {
+        return dock.spaceBy(one.window) || closed.some(other => other.apart?.id === one.window) ? one.window : "main"
+    }
     // The next first. One there is no room for is passed over, and so is one that is open
     // or closed already. `most` is how many to look for.
-    function places(by, most) {
+    function places(by, windowId, most) {
         const found = []
         for (const one of (by < 0 ? closed : reopened).slice().reverse()) {
             if (found.length === most) break
+            if (windowFor(one) !== (windowId ?? "main")) continue
             if (by < 0 ? dock.returning(one) : dock.canClose(one.panels))
                 found.push(by < 0 ? one : Object.assign({}, one, { label: dock.titlesOf(one.panels) }))
         }
@@ -251,16 +263,16 @@ QtObject {
     // Panels are about to close. Like going somewhere new, unless Forward does it.
     function shut(was, forward) {
         const other = one => !one.panels.some(id => was.panels.includes(id))
-        if (!forward) branch()
+        if (!forward) branch(was.window)
         reopened = reopened.filter(other)
         closed = closed.filter(other)
             .concat([Object.assign({}, was, { when: ++steps, does: "Reopen" })]).slice(-20)
     }
-    // Leaves nothing to go forward to, in any panel.
-    function branch() {
-        for (const id in dock.shows) trail(id).branch()
-        dock.branch()
-        if (reopened.length) reopened = []
+    // Leaves nothing to go forward to, in any panel of a window.
+    function branch(windowId) {
+        panelsIn(windowId).forEach(id => trail(id).branch())
+        dock.branch(windowId)
+        if (reopened.length) reopened = reopened.filter(one => windowFor(one) !== windowId)
     }
     // Other panels have taken the place of these.
     function forgetClosed() {
@@ -274,16 +286,16 @@ QtObject {
         reopened = reopened.filter(one => one.panels.every(dock.holds))
     }
     // The same in one panel. A page that is on screen somewhere else is passed over, or
-    // it would be taken from there. So is one that a window of its own cannot show, and
-    // the page the panel has already. `most` is how many to look for.
+    // it would be taken from there. So is the page the panel has already. `most` is how
+    // many to look for.
     function way(by, id, most) {
-        const own = trail(id), apart = !!dock.panel(id)?.isPoppedOut, found = []
+        const own = trail(id), found = []
         let key = own.entries[own.cursor]?.key, when = -1
         for (let at = own.cursor + by; own.entries[at] && found.length !== most; at += by) {
             const one = own.entries[at]
             // The step that led here from there, or that led back from it.
             when = Math.max(when, by < 0 ? own.entries[at + 1].when : one.when)
-            if (one.key === key || elsewhere(one, id) || (apart && !Workspace.detachable.includes(pageOf(one)))) continue
+            if (one.key === key || elsewhere(one, id)) continue
             found.push({ panel: id, index: at, when: when, label: one.label })
             key = one.key
             when = -1
@@ -292,8 +304,8 @@ QtObject {
     }
     // One step. Past anything that has been deleted since. False when there is none, or
     // there are unsaved edits to ask about.
-    function step(by) {
-        for (let next = turn(by); next; next = turn(by)) {
+    function step(by, windowId) {
+        for (let next = turn(by, windowId); next; next = turn(by, windowId)) {
             if (next.does && by > 0) return dock.closePlaces(next.panels, { to: next.to, forward: true })
             if (next.does) {
                 if (dock.busy) return false
@@ -305,18 +317,18 @@ QtObject {
             }
             const own = trail(next.panel), before = own.entries.length
             if (open(next.panel, own.entries[next.index], { index: next.index, quiet: true })) {
-                if (dock.order.length > 1) dock.panel(next.panel).chrome.highlight()
+                if (dock.spaceOf(next.panel).order.length > 1) dock.panel(next.panel).chrome.highlight()
                 return true
             }
             if (own.entries.length === before) return false
         }
         return false
     }
-    // As many steps as it takes to get to one of `ways(by)`.
-    function jump(by, to) {
-        const ahead = () => ways(by).some(one => to.does ? one.does && one.when === to.when
+    // As many steps as it takes to get to one of the `ways()`.
+    function jump(by, to, windowId) {
+        const ahead = () => ways(by, windowId).some(one => to.does ? one.does && one.when === to.when
                                                          : one.panel === to.panel && one.index === to.index)
-        while (ahead() && step(by)) { }
+        while (ahead() && step(by, windowId)) { }
     }
 
     // ------------------------------------------------------------- done with a page
@@ -332,6 +344,14 @@ QtObject {
         const next = up !== page && !dock.panelOf(up) || page === "playlists" ? up
             : Panels.filler(Object.values(dock.shows))
         return { route: Workspace.routeTo(next), index: -1 }
+    }
+    // What is left in the place of a panel that goes to another window and was the only one
+    // here: the page before it that is still there and on no other panel, or else Home.
+    function behind(id) {
+        const own = trail(id)
+        for (let at = own.cursor - 1; at >= 0; --at)
+            if (!holding(own.entries[at]) && exists(own.entries[at])) return own.entries[at]
+        return Workspace.routeTo(dock.panelOf("home") ? Panels.filler(Object.values(dock.shows)) : "home")
     }
     readonly property Component _artist: Component { LibraryArtist { } }
     readonly property Component _album: Component { LibraryAlbum { } }
@@ -397,15 +417,15 @@ QtObject {
     function unsaved(page) {
         return ({ trackEditor: editVM, artistEditor: artistVM, albumEditor: albumVM })[page]?.isDirty ?? false
     }
-    // Asks before a page with unsaved edits goes. True when it did.
-    // `pages` is one page or several, which are one question.
+    // Asks before a page with unsaved edits goes. True when it did. `pages` is one page or
+    // several, which are one question, in the window they are in.
     function guard(pages, proceed) {
         const edited = [].concat(pages).filter(page => unsaved(page))
         if (!edited.length) return false
         content.confirmDiscard(() => {
             edited.forEach(page => content.modelOf(Workspace.records[page]).revert())
             proceed()
-        })
+        }, dock.windowOf(dock.panelOf(edited[0])))
         return true
     }
 

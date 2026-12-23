@@ -208,12 +208,54 @@ def test_only_a_whole_state_is_valid(layouts, two, change):
     assert not layouts("Layouts.valid", {**two, **change})
 
 
-def test_only_lyrics_and_artwork_have_windows(layouts, two):
-    window = {"x": 0, "y": 0, "width": 400, "height": 400, "layout": leaf("panel-3")}
-    apart = {**two, "layout": {**two["layout"], "windows": [window]}, "recent": ["panel-1", "panel-2", "panel-3"]}
-    assert layouts("Layouts.valid", {**apart, "shows": {**two["shows"], "panel-3": "lyrics"}})
-    assert not layouts("Layouts.valid", {**apart, "shows": {**two["shows"], "panel-3": "songs"}})
-    assert layouts("Layouts.migrate", apart, "")["shows"]["panel-3"] == "lyrics"
+def apart(two, *pages, **changes):
+    """`two` with a window for each of these pages."""
+    ids = [f"panel-{number + 3}" for number in range(len(pages))]
+    windows = [{"id": f"window-{number + 1}", "x": 0, "y": 0, "width": 400, "height": 400, "layout": leaf(one), **changes}
+               for number, one in enumerate(ids)]
+    return {**two, "layout": {**two["layout"], "windows": windows}, "recent": ["panel-1", "panel-2", *ids],
+            "shows": {**two["shows"], **dict(zip(ids, pages))}}
+
+
+def test_any_page_can_have_a_window(layouts, two):
+    for page in ("lyrics", "songs", "settings", "trackEditor"):
+        state = apart(two, page)
+        assert layouts("Layouts.valid", state) and layouts("Layouts.migrate", state, "")["shows"]["panel-3"] == page
+    assert not layouts("Layouts.valid", apart(two, "nonsense"))
+    assert layouts("Layouts.migrate", apart(two, "nonsense"), "")["shows"]["panel-3"] != "nonsense"
+    pages = ["albums", "artists", "playlists", "search", "settings", "import", "statistics", "lyrics", "history"]
+    assert layouts("Layouts.valid", apart(two, *pages[:8]))
+    assert not layouts("Layouts.valid", apart(two, *pages)), "eleven"
+
+
+@pytest.mark.parametrize("change", [{"id": "main"}, {"id": 1}, {"id": "window-0"}, {"maximized": "yes"}, {"width": 0}, {"layout": None}])
+def test_a_damaged_window_is_refused(layouts, two, change):
+    assert layouts("Layouts.valid", apart(two, "songs", maximized=True))
+    assert not layouts("Layouts.valid", apart(two, "songs", **change))
+
+
+def test_two_windows_have_two_names(layouts, two):
+    assert not layouts("Layouts.valid", apart(two, "songs", "albums", id="window-1"))
+    nameless = apart(two, "songs", "albums")
+    for one in nameless["layout"]["windows"]:
+        del one["id"]
+    assert layouts("Layouts.valid", nameless), "older versions gave them none"
+
+
+def test_where_a_window_is_changes_nothing(layouts, two):
+    here = apart(two, "songs", "albums")
+    there = apart(two, "songs", "albums", x=90, y=-20, width=700, height=300, maximized=True)
+    saved = {**layouts("Layouts.define", here), "id": "own-1", "name": "Mine"}
+    assert all("id" not in one for one in saved["layout"]["windows"])
+    assert layouts("Layouts.unmoved", here, there) and layouts("Layouts.matches", there, saved)
+    assert not layouts("Layouts.unmoved", here, two) and not layouts("Layouts.matches", two, saved)
+
+
+def test_windows_that_are_open_are_used_again(layouts, two):
+    live = {"shows": two["shows"], "copies": [], "last": 8, "windows": ["window-7"]}
+    state = layouts("Layouts.migrate", apart(two, "songs", "home"), "")
+    ids = [one.get("id") for one in layouts("Layouts.seat", state, live)["layout"]["windows"]]
+    assert ids == ["window-7", None]
 
 
 # --------------------------------------------------------------------- workspaces
@@ -318,21 +360,6 @@ def test_older_workspaces_are_brought_along(layouts, old, name):
 
 
 # ----------------------------------------------------------------- opening and undoing
-
-def test_without_windows_their_panels_are_docked_on_the_right(layouts, two):
-    window = {"x": 0, "y": 0, "width": 400, "height": 400, "layout": leaf("panel-3")}
-    apart = {**two, "layout": {**two["layout"], "windows": [window]}, "recent": ["panel-1", "panel-2", "panel-3"],
-             "shows": {**two["shows"], "panel-3": "lyrics"}}
-    new = layouts("Layouts.docked", apart)
-    assert layouts("Layouts.valid", new) and new["layout"]["windows"] == []
-    assert [(one["tabs"], one["size"]) for one in new["layout"]["main"]["row"]] == [
-        (["panel-1"], pytest.approx(.4)), (["panel-2"], pytest.approx(4 / 15)), (["panel-3"], pytest.approx(1 / 3))]
-    alone = {**apart, "layout": {**apart["layout"], "main": leaf("panel-1")}, "recent": ["panel-1", "panel-3"],
-             "shows": {"panel-1": "queue", "panel-3": "lyrics"}, "homes": {}}
-    new = layouts("Layouts.docked", alone)
-    assert layouts("Layouts.valid", new) and within(new["layout"]["main"]) == ["panel-1", "panel-3"]
-    assert layouts("Layouts.docked", two) == two
-
 
 def test_the_highest_number_in_use(layouts, two):
     extra = {"id": "browse-9", "kind": "album", "entity": 1, "scroll": 0, "selected": []}

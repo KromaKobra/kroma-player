@@ -95,7 +95,7 @@ Item {
         interval: 150
         onTriggered: root.workspace?.foresee(root.resting?.route ?? null)
     }
-    // The command that is on both menus.
+    // The commands that are on both menus.
     component OpenRow: ActionMenuItem {
         property var route: null
         property bool possible: false
@@ -105,6 +105,13 @@ Item {
         enabled: possible
         function look() { possible = !!route && !root.pages.holding(route) && root.workspace.roomToAdd() }
         onTriggered: root.workspace.add(route)
+    }
+    component WindowRow: ActionMenuItem {
+        property var route: null
+        text: "Open in new window"; iconName: "external"
+        visible: !!root.workspace && !!route
+        height: visible ? implicitHeight : 0
+        onTriggered: root.workspace.addWindow(route)
     }
     function wantsMenu(event) {
         return event.key === Qt.Key_Menu || event.key === Qt.Key_F10 && (event.modifiers & Qt.ShiftModifier)
@@ -360,6 +367,7 @@ Item {
         property var route: null
         onAboutToShow: openPage.look()
         OpenRow { id: openPage; route: pageMenu.route }
+        WindowRow { route: openPage.route }
     }
     S.Menu {
         id: pinMenu
@@ -368,6 +376,7 @@ Item {
         readonly property string contentType: entry?.contentType ?? ""
         onAboutToShow: openPin.look()
         OpenRow { id: openPin; route: root.pages && pinMenu.entry ? root.pinRoute(pinMenu.entry) : null }
+        WindowRow { route: openPin.route }
         ActionMenuItem {
             objectName: "unpinFromSidebar"
             text: "Unpin from sidebar"; iconName: "pin"

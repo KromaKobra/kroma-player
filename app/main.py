@@ -20,7 +20,7 @@ from app.bootstrap import create_service_registry, persist_app_state
 from app.backup.identity import ensure_vault_id
 from app.library.track_query import TrackQuery
 from app.gui import quilt
-from app.gui.native_window import enable_for_root_objects
+from app.gui.native_window import NativeFrame, enable_for_root_objects
 from app.gui.nocturne import gui_root
 from app.gui.pointer import Pointer
 from app.gui.wheel_forwarder import WheelForwarder
@@ -218,6 +218,7 @@ def _register_qml_types(registry=None) -> None:
             "ScrollGestureController",
         )
         qmlRegisterType(Pointer, QML_MODULE, QML_MODULE_MAJOR, QML_MODULE_MINOR, "Pointer")
+        qmlRegisterType(NativeFrame, QML_MODULE, QML_MODULE_MAJOR, QML_MODULE_MINOR, "NativeFrame")
         _register_settings_singleton_type()
         _qml_types_registered = True
     if registry is not None:

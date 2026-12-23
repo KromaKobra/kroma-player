@@ -19,8 +19,9 @@ Item {
     // where the heading of the panel does, see PanelChrome.
     property int sideMargin: width < 420 ? theme.metrics.spacing : theme.metrics.spacingHuge
     property bool showBack: false
-    // A live panel has its title in its heading, and Back is in the title bar.
-    readonly property bool bare: !!root.Window.window?.workspace
+    // A live panel has its title in its heading, and Back is in the title bar. On its way
+    // from one window to another it is in none.
+    readonly property bool bare: !root.Window.window || !!root.Window.window.workspace
     readonly property bool hasBack: showBack && !bare
     // Names where the arrow goes, not just that it goes back.
     property string backTooltip: "Back"
@@ -67,7 +68,10 @@ Item {
         y: root.stacked ? theme.metrics.spacingSmall : Math.floor((root.height - height) / 2)
         width: root.stacked ? root.room : actionRow.x - theme.metrics.spacing - x
         spacing: 3
-        readonly property real wanted: Math.max(root.bare ? 0 : heading.implicitWidth, note.implicitWidth)
+        // Text that is asked its width for the first time works it out there and then, which
+        // is no time to be in the middle of this. So it is asked from the start.
+        readonly property real title: heading.implicitWidth
+        readonly property real wanted: Math.max(root.bare ? 0 : title, note.implicitWidth)
 
         C.Label {
             id: heading

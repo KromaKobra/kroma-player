@@ -625,7 +625,6 @@ Item {
     FilterPopup {
         id: filterPopup
         objectName: "searchFilterPopup"
-        parent: Overlay.overlay
     }
 
     Toast { id: toast }

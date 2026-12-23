@@ -23,7 +23,6 @@ C.ApplicationWindow {
 
     width: settingsVM.sessionValue("window.width", 1280)
     height: settingsVM.sessionValue("window.height", 780)
-    property bool quiltWindows: Qt.application.arguments.includes("--quilt-windows")
     property bool resetLayout: Qt.application.arguments.includes("--reset-layout")
     // Added panels can ask for more than the screen has. They are squeezed
     // then, which beats a window whose far side cannot be reached.
@@ -91,14 +90,37 @@ C.ApplicationWindow {
         danger: true
         onConfirmed: proceed()
     }
-    Toast { id: navigationToast }
+    Toast { id: navigationToast; objectName: "navigationToast" }
     Connections {
         target: pinsVM
-        function onError(message) { navigationToast.show(message, true) }
+        function onError(message) { mainWindow.bring(navigationToast).show(message, true) }
     }
     Connections {
         target: feedbackVM
-        function onError(message) { navigationToast.show(message, true) }
+        function onError(message) { mainWindow.bring(navigationToast).show(message, true) }
+    }
+
+    // All of the questions and messages in this file but the one about quitting show in
+    // the window they are about. That is the one in use, unless something says another. If
+    // it closes under one, that goes on in this window.
+    readonly property list<QtObject> travelling: [replaceEditor, discardEdits, closeGuard, downloadBlocked, consentDialog,
+        pluginNotice, upgradeNotice, backupDialog, updateDialog, navigationToast, backupToast]
+    function bring(what, windowId) {
+        const space = shell.spaceBy(windowId || shell.front) ?? shell.main
+        what.parent = space.area.Window.window.contentItem
+        return what
+    }
+    Connections {
+        target: shell
+        function onSpacesChanged() {
+            const there = shell.spaces.map(space => space.area.Window.window?.contentItem)
+            for (const one of mainWindow.travelling) {
+                if (there.includes(one.parent)) continue
+                one.parent = mainWindow.contentItem
+                // Escape only closes a dialog that has moved if the keyboard is in it.
+                if (one.visible && one.modal) Qt.callLater(() => one.forceActiveFocus(Qt.PopupFocusReason))
+            }
+        }
     }
 
     // -------------------------------------------------------------- backdrop
@@ -142,7 +164,7 @@ C.ApplicationWindow {
             searchPlaceholder: content.search.searchPlaceholder
             onSearchEdited: function (text) { content.typeSearch(text) }
             onSearchAccepted: function (text) { content.submitSearch(text) }
-            onSearchDismissed: shell.takeKeys()
+            onSearchDismissed: shell.takeKeys(false, "main")
         }
         trailing: C.IconButton {
             id: workspaceButton
@@ -234,21 +256,30 @@ C.ApplicationWindow {
             anchors.fill: parent
             focus: true
             commands: content
+            playerHeight: player.height
         }
         anchors.fill: parent
         anchors.leftMargin: nav.displayedWidth
         workspace: mainWindow.workspace
-        onConfirmDiscard: action => { closeGuard.proceed = action; closeGuard.open() }
+        onConfirmDiscard: (action, windowId) => {
+            closeGuard.proceed = action
+            mainWindow.bring(closeGuard, windowId).open()
+            shell.bringForward(windowId)
+        }
         onBackupRequested: thenUpdate => mainWindow.openBackup(thenUpdate)
-        onNavigationFailed: message => navigationToast.show(message, true)
-        onDiscardRequested: action => { discardEdits.proceed = action; discardEdits.open() }
-        onReplaceRequested: action => { replaceEditor.proceed = action; replaceEditor.open() }
+        onNavigationFailed: message => mainWindow.bring(navigationToast).show(message, true)
+        onDiscardRequested: action => { discardEdits.proceed = action; mainWindow.bring(discardEdits).open() }
+        onReplaceRequested: action => { replaceEditor.proceed = action; mainWindow.bring(replaceEditor).open() }
+        onFindRequested: {
+            shell.bringForward("main")
+            tools.focusSearch()
+        }
     }
 
     Binding {
         target: LiveResize
         property: "active"
-        value: nav.moving || shell.resizing || shell.settling || !!shell.leaving
+        value: nav.moving || shell.moving
     }
 
     // ---------------------------------------------------------------- player
@@ -267,30 +298,7 @@ C.ApplicationWindow {
         sequence: "Ctrl+B"
         onActivated: nav.toggle()
     }
-    Shortcut {
-        sequence: "Escape"
-        enabled: !!mainWindow.workspace?.carried
-        onActivated: mainWindow.workspace.cancelDrag()
-    }
-    Shortcut {
-        sequence: "Ctrl+F"
-        onActivated: tools.focusSearch()
-    }
-    TapHandler {
-        acceptedButtons: Qt.BackButton | Qt.ForwardButton
-        onTapped: (point, button) => content.step(button === Qt.BackButton ? -1 : 1)
-    }
-    // A text box with the keyboard takes this one for its own typing.
-    Shortcut { sequence: "Ctrl+Z"; enabled: shell.undoStack.length > 0; onActivated: shell.undo() }
-    Shortcut { sequence: "Alt+Left"; onActivated: content.step(-1) }
-    Shortcut { sequence: "Alt+Right"; onActivated: content.step(1) }
-    Shortcut { sequence: "Ctrl+1"; onActivated: content.selectTab(0) }
-    Shortcut { sequence: "Ctrl+2"; onActivated: content.selectTab(1) }
-    Shortcut { sequence: "Ctrl+3"; onActivated: content.selectTab(2) }
-    Shortcut { sequence: "Ctrl+4"; onActivated: content.selectTab(3) }
-    Shortcut { sequence: "Ctrl+5"; onActivated: content.selectTab(4) }
-    Shortcut { sequence: "Ctrl+6"; onActivated: content.selectTab(5) }
-    Shortcut { sequence: "Ctrl+I"; onActivated: content.openDetails() }
+    WindowKeys { shell: mainWindow.workspace }
 
     // -------------------------------------------------------- blocked download
 
@@ -303,11 +311,12 @@ C.ApplicationWindow {
     // an action attached.
     ConfirmDialog {
         id: downloadBlocked
+        objectName: "downloadBlockedDialog"
         title: "This can't be downloaded yet"
         body: ""
         confirmText: "Open plugins"
         cancelText: "Close"
-        onConfirmed: content.openSettings("Plugins")
+        onConfirmed: content.fromWindow(shell.front, () => content.openSettings("Plugins"))
 
         function openWith(reason) {
             body = String(reason || "")
@@ -319,12 +328,12 @@ C.ApplicationWindow {
 
     Connections {
         target: sourceVM
-        function onDownload_blocked(uid, reason) { downloadBlocked.openWith(reason) }
+        function onDownload_blocked(uid, reason) { mainWindow.bring(downloadBlocked).openWith(reason) }
     }
 
     Connections {
         target: importVM
-        function onDownload_blocked(uid, reason) { downloadBlocked.openWith(reason) }
+        function onDownload_blocked(uid, reason) { mainWindow.bring(downloadBlocked).openWith(reason) }
     }
 
     // ---------------------------------------------------------------- plugins
@@ -340,14 +349,14 @@ C.ApplicationWindow {
     Connections {
         target: pluginsVM
         function onConsent_required(pluginId, name, text) {
-            consentDialog.openFor(pluginId, name, text)
+            mainWindow.bring(consentDialog).openFor(pluginId, name, text)
         }
         function onPlugin_crashed(name, reason) {
             pluginNotice.title = name + " stopped"
             pluginNotice.body = String(reason || "") + "\n\nIt will be started again "
                 + "the next time it is needed. If it keeps stopping, it can be "
                 + "turned off in Settings → Plugins."
-            pluginNotice.open()
+            mainWindow.bring(pluginNotice).open()
         }
     }
 
@@ -355,7 +364,7 @@ C.ApplicationWindow {
         id: pluginNotice
         confirmText: "Open plugins"
         cancelText: "Close"
-        onConfirmed: content.openSettings("Plugins")
+        onConfirmed: content.fromWindow(shell.front, () => content.openSettings("Plugins"))
     }
 
     // Once, for a library from before plugins: it holds ids that nothing
@@ -370,7 +379,7 @@ C.ApplicationWindow {
         cancelText: "Not now"
         onConfirmed: {
             pluginsVM.dismissNotice()
-            content.openSettings("Plugins")
+            content.fromWindow(shell.front, () => content.openSettings("Plugins"))
         }
         onClosed: if (pluginsVM.notice !== "")
                       pluginsVM.dismissNotice()
@@ -380,7 +389,7 @@ C.ApplicationWindow {
         interval: 1500
         running: pluginsVM.notice !== ""
         repeat: false
-        onTriggered: upgradeNotice.open()
+        onTriggered: mainWindow.bring(upgradeNotice).open()
     }
 
     // ------------------------------------------------------------- an update
@@ -392,19 +401,19 @@ C.ApplicationWindow {
     // One shared dialog keeps Settings and update prompts in their own context.
     function openBackup(thenUpdate) {
         updateAfterBackup = !!thenUpdate
-        backupDialog.openDialog()
+        bring(backupDialog).openDialog()
     }
 
     BackupDialog {
         id: backupDialog
         objectName: "backupDialog"
-        onNotify: function (message, isError) { backupToast.show(message, isError) }
+        onNotify: function (message, isError) { mainWindow.bring(backupToast).show(message, isError) }
         onClosed: {
             if (!mainWindow.updateAfterBackup)
                 return
             mainWindow.updateAfterBackup = false
             if (updatesVM.updateAvailable)
-                updateDialog.openDialog()
+                mainWindow.bring(updateDialog).openDialog()
         }
     }
 
@@ -422,7 +431,7 @@ C.ApplicationWindow {
 
     Connections {
         target: updatesVM
-        function onUpdate_available(version) { updateDialog.openDialog() }
+        function onUpdate_available(version) { mainWindow.bring(updateDialog).openDialog() }
     }
 
     // An update the previous launch handed to the installer did not take. Said
@@ -432,7 +441,7 @@ C.ApplicationWindow {
         interval: 1500
         running: updatesVM.lastUpdateFailed
         repeat: false
-        onTriggered: updateDialog.openDialog()
+        onTriggered: mainWindow.bring(updateDialog).openDialog()
     }
 
     // Not in Component.onCompleted: the backend decides whether this runs at

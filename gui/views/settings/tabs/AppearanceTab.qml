@@ -82,6 +82,18 @@ SettingsPane {
     }
     SettingsGroup {
         width: parent.width
+        label: "Windows"
+        ToggleSwitch {
+            width: parent.width
+            label: "Player in every window"
+            info: "Show the player at the bottom of the windows that panels are opened in too, and not only in the main one."
+            keywords: "controls transport bar playback panel popout detach"
+            checked: Appearance.playerInWindows
+            onToggled: value => Appearance.playerInWindows = value
+        }
+    }
+    SettingsGroup {
+        width: parent.width
         label: "Motion"
         ToggleSwitch {
             width: parent.width

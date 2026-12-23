@@ -1,0 +1,182 @@
+#!/usr/bin/env python3
+"""Drag panels between windows with a real pointer.
+
+    python scripts/check-window-drag [--shots FOLDER]
+
+tests/test_window_drag.py sends the events a desktop would. This has a desktop send them:
+a virtual X11 display of its own, which nobody sees. Kroma runs there with an empty
+library in a temporary folder. It needs Xvfb and xdotool.
+"""
+import argparse
+import os
+from pathlib import Path
+import shutil
+import subprocess
+import sys
+import tempfile
+import threading
+import time
+
+ROOT = Path(__file__).resolve().parents[1]
+
+
+def start(shots):
+    """Runs this file again on a display of its own."""
+    if missing := [name for name in ("Xvfb", "xdotool") if not shutil.which(name)]:
+        sys.exit(f"Install {' and '.join(missing)} first")
+    read, write = os.pipe()
+    display = subprocess.Popen(["Xvfb", "-displayfd", str(write), "-screen", "0", "2560x1200x24", "-nolisten", "tcp"],
+                               pass_fds=[write], stderr=subprocess.DEVNULL)
+    os.close(write)
+    try:
+        with os.fdopen(read) as said:
+            number = said.readline().strip()
+        if not number:
+            sys.exit("Xvfb did not start")
+        with tempfile.TemporaryDirectory() as work:
+            env = {key: value for key, value in os.environ.items()
+                   if key not in ("WAYLAND_DISPLAY", "WAYLAND_SOCKET", "XAUTHORITY", "DBUS_SESSION_BUS_ADDRESS")}
+            env.update(DISPLAY=f":{number}", QT_QPA_PLATFORM="xcb", QT_QUICK_BACKEND="software", KROMA_TESTING="1",
+                       HOME=work, KROMA_DATA_DIR=work, PYTHONFAULTHANDLER="1",
+                       **{f"XDG_{name}_HOME": f"{work}/{name.lower()}" for name in ("CONFIG", "DATA", "CACHE", "STATE")})
+            return subprocess.run([sys.executable, __file__, "--here", *(["--shots", shots] if shots else [])],
+                                  env=env, timeout=150).returncode
+    finally:
+        display.terminate()
+        display.wait()
+
+
+def check(shots):
+    sys.path[:0] = [str(ROOT), str(ROOT / "tests")]
+    from PySide6.QtCore import QPoint
+    from PySide6.QtWidgets import QApplication
+
+    app = QApplication([])
+    from app.bootstrap import create_service_registry
+    from app.main import _build_engine, _register_qml_types
+    from app.utils.library_paths import set_library_root
+
+    vault = Path(os.environ["KROMA_DATA_DIR"]) / "vault"
+    vault.mkdir()
+    set_library_root(vault)
+    registry = create_service_registry()
+    _register_qml_types(registry)
+    registry.get_service("plugins_view_model").dismissNotice()
+    registry.get_service("updates_view_model").checkOnLaunch = False
+    engine, warnings = _build_engine(registry), []
+    engine.warnings.connect(lambda group: warnings.extend(one.toString() for one in group))
+
+    from nocturne_shell import wait
+    from test_quilt_windows import Windows
+
+    live = Windows(registry, (engine, ROOT / "gui", registry.get_service("settings_view_model"), warnings))
+    main = live.window
+
+    def pointer(*steps):
+        """Moves the real one. Kroma is in the desktop's hands meanwhile, so this waits outside."""
+        def go():
+            for step in steps:
+                words = ["mousemove", str(step.x()), str(step.y())] if isinstance(step, QPoint) else step.split()
+                subprocess.run(["xdotool", *words], check=True)
+                time.sleep(.06)
+        hand = threading.Thread(target=go)
+        hand.start()
+        while hand.is_alive():
+            wait(20)
+        wait(400)
+
+    def at(win, place, x=.5, y=.5):
+        item = live.find(win, place) if isinstance(place, str) else place
+        return win.mapToGlobal(live.at(item, x, y))
+
+    def drag(win, what, *to, end="mouseup 1"):
+        first = at(win, what, .3)
+        # Two moves in each place: Qt starts its drag with the second.
+        pointer(first, "mousedown 1", first + QPoint(20, 3), first + QPoint(40, 6),
+                *(one for place in to for one in (place + QPoint(-6, -4), place)), end)
+        if end != "mouseup 1":
+            pointer("mouseup 1")
+
+    def lay():
+        """Songs and Home in the main window, Queue in one beside it."""
+        live.lay("songs", "home", "queue")
+        for win in live.apart:
+            live.dock.sendBack(win.property("windowId"))
+        main.resize(1200, 800)
+        main.setPosition(40, 40)
+        win = live.detach("queue")
+        win.resize(900, 800)
+        win.setPosition(1300, 40)
+        wait(300)
+        return win
+
+    def saw():
+        return live.tree, [live.inside(win) for win in live.apart]
+
+    results = []
+
+    def expect(name, main_window, others):
+        fine = saw() == (main_window, others) and not live.dock.property("carried") and not warnings
+        results.append(fine)
+        print("ok    " if fine else "FAILED", name, "" if fine else (saw(), warnings), flush=True)
+        if shots:
+            for number, win in enumerate([main, *live.apart]):
+                win.grabWindow().save(f"{shots}/{len(results):02}-{number}.png")
+
+    nowhere = QPoint(1000, 1100)
+    win = lay()
+    drag(main, "heading-home", at(win, live.panel("queue"), .9))
+    expect("a panel beside one in another window", "songs", [["queue", "home"]])
+    win = lay()
+    drag(main, "heading-home", at(win, live.panel("queue")))
+    expect("a panel in place of one in another window", ["songs", "queue"], [["home"]])
+    win = lay()
+    drag(win, "heading-queue", at(main, live.panel("songs"), .1))
+    expect("the last panel of a window into the main one", ["queue", "songs", "home"], [])
+    win = lay()
+    drag(main, "nav_Lyrics", at(win, live.panel("queue"), .5, .9))
+    expect("a page from the sidebar into another window", ["songs", "home"], [["queue", "lyrics"]])
+    win = lay()
+    drag(main, "heading-home", at(win, live.panel("queue"), .9), nowhere)
+    expect("a panel let go of outside", "songs", [["queue"], ["home"]])
+    win = lay()
+    drag(main, "nav_Lyrics", nowhere)
+    expect("a page let go of outside", ["songs", "home"], [["queue"], ["lyrics"]])
+    win = lay()
+    drag(main, "heading-songs", nowhere, at(main, live.panel("home"), .9))
+    expect("a panel out of its window and back", ["home", "songs"], [["queue"]])
+    win = lay()
+    win.setPosition(500, 200)
+    wait(200)
+    drag(main, "heading-songs", at(win, live.panel("queue"), .1))
+    expect("a panel into a window in front of its own", "home", [["songs", "queue"]])
+    win = lay()
+    drag(main, "heading-home", at(main, live.panel("songs"), .1))
+    expect("a panel within its window, with another open", ["home", "songs"], [["queue"]])
+    win = lay()
+    drag(main, "heading-home", at(win, "appLogo"))
+    expect("a panel let go of on a title bar", ["songs", "home"], [["queue"]])
+    win = lay()
+    drag(main, "heading-home", at(win, live.panel("queue"), .9), end="key Escape")
+    expect("Escape over another window", ["songs", "home"], [["queue"]])
+    win = lay()
+    drag(main, "heading-home", at(main, live.panel("songs"), .1), end="key Escape")
+    expect("Escape over its own window", ["songs", "home"], [["queue"]])
+    # With another window X11 cannot tell this from letting go. See DockShell.land().
+    live.lay("songs", "home")
+    drag(main, "heading-home", nowhere, end="key Escape")
+    expect("Escape outside of the only window", ["songs", "home"], [])
+
+    main.setProperty("quitApproved", True)
+    main.close()
+    wait(200)
+    print(f"{sum(results)} of {len(results)}")
+    sys.stdout.flush()
+    os._exit(not all(results))
+
+
+parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+parser.add_argument("--shots", help="folder for pictures of the windows after each")
+parser.add_argument("--here", action="store_true", help=argparse.SUPPRESS)
+args = parser.parse_args()
+sys.exit(check(args.shots) if args.here else start(args.shots))

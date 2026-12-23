@@ -26,7 +26,11 @@ Item {
     readonly property int inset: key === "queue" ? theme.metrics.spacing : margin
     readonly property string place: pane.panelId
     readonly property string key: pane.page
-    readonly property bool alone: shell.order.length < 2 && !pane.isPoppedOut
+    // The PanelSpace of the window it is in. One that has closed is in none. See ClosingPanel.
+    readonly property var space: shell.spaceOf(place)
+    readonly property bool alone: space?.order.length === 1
+    // Whether a window of its own would be another one than this.
+    readonly property bool canLeave: !!space && !(alone && !space.isMain)
     readonly property bool inUse: shell.inUse === place
     anchors.fill: parent
     z: 20
@@ -61,7 +65,7 @@ Item {
     function openMenu(x, y, given) {
         if (shell.carried) return
         byKey = given === true
-        const menu = (pane.isPoppedOut ? apart : commands).createObject(bar)
+        const menu = commands.createObject(bar)
         menu.closed.connect(() => menu.destroy())
         menu.popup(heading, x, y)
     }
@@ -93,6 +97,7 @@ Item {
     Component {
         id: commands
         S.Menu {
+            id: panelMenu
             objectName: "panelMenu"
             Move { text: "Move left"; side: "left" }
             Move { text: "Move right"; side: "right" }
@@ -101,6 +106,22 @@ Item {
             Open { title: "Open to the right"; side: "right" }
             Open { title: "Open below"; side: "bottom" }
             S.MenuItem {
+                text: "Open in new window"
+                visible: bar.canLeave
+                height: visible ? implicitHeight : 0
+                onTriggered: bar.settle(bar.shell.detach(bar.place))
+            }
+            S.Menu {
+                id: mover
+                objectName: "moveToMenu"
+                title: "Move to"
+                Component.onCompleted: {
+                    const others = bar.shell.windowsFor(bar.place)
+                    for (const one of others) addItem(other.createObject(contentItem, { win: one }))
+                    if (!others.length) panelMenu.removeMenu(mover)
+                }
+            }
+            S.MenuItem {
                 text: "Close panel"
                 visible: bar.pane.closable
                 height: visible ? implicitHeight : 0
@@ -108,10 +129,14 @@ Item {
             }
         }
     }
+    // Another window, by what it shows.
     Component {
-        id: apart
-        S.Menu {
-            S.MenuItem { text: "Return to the main window"; onTriggered: bar.Window.window.close() }
+        id: other
+        S.MenuItem {
+            required property var win       // see DockShell.windowsFor()
+            text: win.label
+            enabled: win.fits
+            onTriggered: bar.settle(bar.shell.moveTo([bar.place], win.windowId))
         }
     }
     Keys.onPressed: event => {
@@ -144,6 +169,7 @@ Item {
 
     PlaceDrag {
         id: heading
+        subject: bar.pane
         acceptedButtons: Qt.LeftButton | Qt.RightButton
         activeFocusOnTab: true
         Accessible.role: Accessible.ButtonMenu
@@ -164,12 +190,8 @@ Item {
         width: parent.width
         cursorShape: containsPress ? Qt.ClosedHandCursor : Qt.OpenHandCursor
         dock: bar.shell
-        // Another window can only be reached by Quilt's own drag.
-        action: () => {
-            if (!bar.pane.isPoppedOut && !(bar.pane.floatable && bar.pane.closable)) return { panel: bar.place }
-            bar.pane.dockArea.startDrag(bar.pane)
-            return null
-        }
+        space: bar.space
+        action: () => ({ panel: bar.place })
         onTapped: event => {
             if (event.button === Qt.RightButton) bar.openMenu(event.x, event.y)
             else bar.pane.takeKeys()
@@ -210,9 +232,10 @@ Item {
         y: (bar.headingHeight - height) / 2
         opacity: revealed ? 1 : 0
         Action {
-            visible: bar.pane.floatable && !bar.pane.isPoppedOut && bar.pane.closable
+            objectName: "detach-" + bar.key
+            visible: bar.canLeave
             iconName: "external"; tip: "Open in new window"
-            onClicked: bar.pane.popOut()
+            onClicked: bar.shell.detach(bar.place)
         }
         Action {
             id: closer

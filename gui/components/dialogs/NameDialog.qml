@@ -34,9 +34,8 @@ Popup {
     padding: 0
     closePolicy: Popup.CloseOnEscape | Popup.CloseOnPressOutside
 
-    parent: Overlay.overlay
-    anchors.centerIn: parent
-    width: 400
+    anchors.centerIn: Overlay.overlay
+    width: Math.min(400, (Overlay.overlay?.width ?? Infinity) - 32)
 
     // The general opener. Every label is an argument because every label is
     // stateful: leave one out and it keeps whatever the previous caller set.

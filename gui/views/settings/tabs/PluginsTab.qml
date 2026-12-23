@@ -476,9 +476,8 @@ SettingsPane {
         dim: true
         padding: 0
         closePolicy: Popup.CloseOnEscape
-        parent: Overlay.overlay
-        anchors.centerIn: parent
-        width: 500
+        anchors.centerIn: Overlay.overlay
+        width: Math.min(500, (Overlay.overlay?.width ?? Infinity) - 32)
 
         background: S.Part { name: "dialog"; kind: S.Part.Popup; theme: S.ThemeScope.instance }
 

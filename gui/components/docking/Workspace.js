@@ -18,7 +18,7 @@ const icons = ["stage-mic","nav-queue","nav-search","nav-playlist","nav-song","n
 function iconOf(id, kind) { return icons[routes.indexOf(kind || id)] || (kind === "playlist" ? "nav-playlist" : "panel") }
 const detailsView = routes.indexOf("details")
 const statisticsView = routes.indexOf("statistics")
-// The pages that can have a window of their own.
+// The pages that could have a window of their own in version 2 of a saved layout.
 const detachable = ["lyrics","artwork"]
 const modes = ["songs","artists","albums"]
 function destination(view, mode) {

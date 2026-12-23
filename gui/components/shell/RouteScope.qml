@@ -17,12 +17,14 @@ FocusScope {
     readonly property bool dirty: editVM.isDirty || artistVM.isDirty || albumVM.isDirty || !!pages.lyrics?.editing
 
     signal backupRequested(bool thenUpdate)
+    signal findRequested()                  // the search box
     signal navigationFailed(string message)
     // Each of these asks about unsaved edits, and runs what it was given if they
-    // may go: leaving an editor, opening another record in it, closing its panel.
+    // may go: leaving an editor, opening another record in it, closing its panel, which
+    // says the window that is in.
     signal discardRequested(var proceed)
     signal replaceRequested(var proceed)
-    signal confirmDiscard(var proceed)
+    signal confirmDiscard(var proceed, string windowId)
 
     LiveRoutes { id: live; content: scope; pages: pages }
 
@@ -50,6 +52,12 @@ FocusScope {
         const before = live.origin
         live.origin = id
         try { action() } finally { live.origin = before }
+    }
+    // The same for what is in a window but on no page: a question, or a player.
+    function fromWindow(windowId, action) {
+        const before = live.windowId
+        live.windowId = windowId
+        try { action() } finally { live.windowId = before }
     }
 
     // Let both visibility changes settle before deciding whether Details
@@ -201,6 +209,10 @@ FocusScope {
         if (shows("source") && !shows("search") && text.trim() === sourceVM.query.trim()) return
         typeSearch(text)
         pages.searchPage.submitQuery(text)
+        // The results may be in another window. Typing leaves the keyboard here, and Enter
+        // is done with the search box.
+        const at = workspace?.panelOf("search")
+        if (at && workspace.windowOf(at) !== "main") workspace.reveal(at)
     }
 
     // The track lists' column layouts, instantiated once and handed down, so a

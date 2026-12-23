@@ -367,6 +367,8 @@ scrolls them into view wearing an accent wash that fades.
 player all end in `navigate()` in `LiveRoutes`, which asks `DockShell` for the panel.
 The rule is `target()` in `Panels.js`: the panel that has the page, the one a library
 link is in, the one the page was last put in, the latest of its kind, the largest.
+With several windows that is about the panels of the window the click was in, which a
+page says by running its commands through `from()`, and otherwise about the main one's.
 An editor is a library page, so editing a track from Queue leaves Queue open when
 another panel has the library. The rail lights every page on screen, Artists for an artist. Finishing an editor or a
 record returns to what it was opened from, or to its collection when there is nothing

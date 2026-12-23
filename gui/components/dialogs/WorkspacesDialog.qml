@@ -27,10 +27,9 @@ Popup {
     padding: 0
     closePolicy: Popup.CloseOnEscape | Popup.CloseOnPressOutside
 
-    parent: Overlay.overlay
-    anchors.centerIn: parent
-    width: 440
-    height: Math.min(parent ? parent.height - 48 : 520, 520, 148 + list.contentHeight)
+    anchors.centerIn: Overlay.overlay
+    width: Math.min(440, (Overlay.overlay?.width ?? Infinity) - 32)
+    height: Math.min((Overlay.overlay?.height ?? Infinity) - 48, 520, 148 + list.contentHeight)
 
     onOpened: {
         list.currentIndex = Math.max(0, list.rows.findIndex(one => one.id === currentId))

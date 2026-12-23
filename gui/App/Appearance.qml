@@ -7,8 +7,8 @@ import Nocturne
 import Quilt.Style as S
 
 // The listener's look choices: the mode, the accent, whether the accent follows
-// the artwork, the ambient backdrop and reduced motion. Only the settings page
-// writes them.
+// the artwork, the ambient backdrop, reduced motion and the player in every
+// window. Only the settings page writes them.
 //
 // Real properties rather than reads of `SettingsStore.value()` where they are
 // used: `value()` is a method, not a notifying property, so a binding to it
@@ -48,6 +48,10 @@ QtObject {
 
     property bool reducedMotion: SettingsStore.value("reducedMotion", false)
     onReducedMotionChanged: if (root._ready) SettingsStore.setValue("reducedMotion", reducedMotion)
+
+    // The main window always has one.
+    property bool playerInWindows: SettingsStore.value("playerInWindows", false)
+    onPlayerInWindowsChanged: if (root._ready) SettingsStore.setValue("playerInWindows", playerInWindows)
 
     // ----------------------------------------------------------------- mode
 

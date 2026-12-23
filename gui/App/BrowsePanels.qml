@@ -9,5 +9,6 @@ QtObject {
     readonly property var kinds: Workspace.kinds
     property Item dock: null
     readonly property bool available: dock !== null
-    function open(kind, id) { if (dock) dock.add({ view: Workspace.views[kind], entityId: id }) }
+    // Beside the panel it was asked for in, so in the same window.
+    function open(kind, id) { if (dock) dock.addTo({ view: Workspace.views[kind], entityId: id }, dock.front) }
 }

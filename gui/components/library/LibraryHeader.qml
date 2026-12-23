@@ -44,7 +44,7 @@ Item {
         C.Label {
             objectName: root.actionPrefix + "Title"
             text: root.title
-            visible: !root.Window.window?.workspace
+            visible: !!root.Window.window && !root.Window.window.workspace
             color: theme.palette.text
             textStyle: "hero"
             font.weight: Font.Bold

@@ -67,9 +67,8 @@ Popup {
     padding: 0
     closePolicy: Popup.CloseOnEscape
 
-    parent: Overlay.overlay
-    anchors.centerIn: parent
-    width: 520
+    anchors.centerIn: Overlay.overlay
+    width: Math.min(520, (Overlay.overlay?.width ?? Infinity) - 32)
 
     // Escape is a cancel, and a cancel throws the scan away — see the Cancel
     // button. Routed through onClosed so both doors out mean the same thing.

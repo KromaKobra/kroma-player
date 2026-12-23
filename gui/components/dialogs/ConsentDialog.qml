@@ -43,9 +43,8 @@ Popup {
     // scrim should not count as either answer. Escape still cancels.
     closePolicy: Popup.CloseOnEscape
 
-    parent: Overlay.overlay
-    anchors.centerIn: parent
-    width: 540
+    anchors.centerIn: Overlay.overlay
+    width: Math.min(540, (Overlay.overlay?.width ?? Infinity) - 32)
 
     enter: Transition {
         ParallelAnimation {

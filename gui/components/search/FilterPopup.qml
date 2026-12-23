@@ -51,6 +51,8 @@ Popup {
         return textA.trim() === "" || (ranged && textB.trim() === "")
     }
     readonly property var units: ["days", "weeks", "months"]
+    // From its top to the bottom of the window.
+    property real _below: 600
 
     function openToAdd(anchor) {
         editIndex = -1
@@ -70,12 +72,14 @@ Popup {
     }
 
     function _place(anchor) {
-        var at = anchor.mapToItem(root.parent, 0, anchor.height + 6)
+        var at = anchor.mapToItem(null, 0, anchor.height + 6)
         // Under the control that asked, left edges together — or right edges,
         // for one that sits against the right of the window.
-        var fits = at.x + width <= root.parent.width - 12
-        x = Math.round(fits ? at.x : at.x + anchor.width - width)
-        y = Math.round(at.y)
+        var fits = at.x + width <= anchor.Window.width - 12
+        var to = root.parent.mapFromItem(null, fits ? at.x : at.x + anchor.width - width, at.y)
+        x = Math.round(to.x)
+        y = Math.round(to.y)
+        _below = anchor.Window.height - at.y
     }
 
     function _list(value) {
@@ -233,7 +237,7 @@ Popup {
     Timer { id: previewTimer; interval: 140; onTriggered: root._refreshPreview() }
     Timer { id: choiceTimer; interval: 120; onTriggered: root._refreshChoices() }
 
-    width: 328
+    width: Math.min(328, (Overlay.overlay?.width ?? Infinity) - 24)
     padding: 8
     margins: 12
     focus: true
@@ -277,9 +281,7 @@ Popup {
                 width: parent.width
                 // Every field at once where the window has the room for it:
                 // a list this short should not need scrolling to be read.
-                height: Math.min(contentHeight,
-                                 Math.max(200, (root.parent ? root.parent.height : 600)
-                                               - root.y - 64))
+                height: Math.min(contentHeight, Math.max(200, root._below - 64))
                 clip: true
                 boundsBehavior: Flickable.StopAtBounds
                 model: Filters.pickerRows("")

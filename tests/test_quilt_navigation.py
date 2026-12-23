@@ -415,8 +415,8 @@ def test_a_heading_can_be_gone_through_with_the_keyboard(live):
             names.append(live.window.activeFocusItem().objectName())
         return names
 
-    assert reached("heading-albums", 1) == ["heading-albums", "close-albums"]
-    assert reached("heading-queue", 1) == ["heading-queue", "close-queue"]
+    assert reached("heading-albums", 2) == ["heading-albums", "detach-albums", "close-albums"]
+    assert reached("heading-queue", 2) == ["heading-queue", "detach-queue", "close-queue"]
     live.key(Qt.Key_Space)
     assert live.tree == "albums"
 

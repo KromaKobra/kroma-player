@@ -73,14 +73,14 @@ def test_a_click_on_a_heading_changes_nothing(live, where):
 def test_the_arrange_menu_only_offers_what_works(live):
     live.lay("songs", "queue", "lyrics")
     arrange(live, "queue")
-    assert rows(live) == ["Move left", "Move right", "Open to the right", "Open below", "Close panel"]
+    assert rows(live) == ["Move left", "Move right", "Open to the right", "Open below", "Open in new window", "Close panel"]
     live.key(Qt.Key_Escape)
     arrange(live, "songs")
-    assert rows(live) == ["Move right", "Open to the right", "Open below", "Close panel"]
+    assert rows(live) == ["Move right", "Open to the right", "Open below", "Open in new window", "Close panel"]
     live.key(Qt.Key_Escape)
     live.lay("songs")
     arrange(live, "songs")
-    assert rows(live) == ["Open to the right", "Open below"]
+    assert rows(live) == ["Open to the right", "Open below", "Open in new window"]
 
 
 def test_the_menu_moves_a_panel(live):
@@ -132,7 +132,7 @@ def test_the_menu_opens_from_the_keyboard(live, keys):
     live.lay("songs", "queue")
     live.seen("heading-queue").forceActiveFocus(Qt.TabFocusReason)
     live.key(*keys)
-    assert rows(live) == ["Move left", "Open to the right", "Open below", "Close panel"]
+    assert rows(live) == ["Move left", "Open to the right", "Open below", "Open in new window", "Close panel"]
 
 
 def test_a_panel_can_be_arranged_from_the_keyboard(live):
@@ -159,22 +159,6 @@ def test_a_panel_can_be_arranged_from_the_keyboard(live):
     wait(200)
     assert live.tree == ["songs", "home", "lyrics"] and live.focused() == "lyrics"
     live.sound()
-
-
-def test_a_panel_in_its_own_window_can_only_come_back(live):
-    live.window.setProperty("quiltWindows", True)
-    live.lay("songs", "lyrics")
-    live.dock.popOut(live.dock.panelOf("lyrics"))
-    settle()
-    panel = live.panel("lyrics")
-    apart = panel.window()
-    QTest.mouseClick(apart, Qt.RightButton, Qt.NoModifier, panel.mapToScene(QPointF(200, 20)).toPoint())
-    wait(100)
-    texts = [i.property("text") for i in below(apart.contentItem()) if i.isVisible() and i.inherits("QQuickMenuItem")]
-    assert texts == ["Return to the main window"]
-    apart.close()
-    settle()
-    assert sorted(live.tree) == ["lyrics", "songs"]
 
 
 # ----------------------------------------------------------------------- the sidebar

@@ -27,10 +27,6 @@ REPO_ROOT = Path(__file__).resolve().parents[1]
 if str(REPO_ROOT) not in sys.path:
     sys.path.insert(0, str(REPO_ROOT))
 
-pytestmark = pytest.mark.skipif(
-    sys.platform != "win32", reason="native window management is Windows-only"
-)
-
 # Style bits the shell requires: without WS_THICKFRAME and WS_MAXIMIZEBOX a
 # window cannot be snapped, and without WS_MINIMIZEBOX its taskbar button
 # cannot minimise it.
@@ -58,7 +54,29 @@ def _probe() -> dict:
 
 @pytest.fixture(scope="module")
 def probe() -> dict:
+    if sys.platform != "win32":
+        pytest.skip("native window management is Windows-only")
     return _probe()
+
+
+def test_a_window_that_has_gone_is_forgotten():
+    """Windows gives the handle of a closed window to a later one, which may be a menu."""
+    import ctypes
+    from ctypes import wintypes
+
+    from app.gui.native_window import HTCLIENT, WM_NCDESTROY, WM_NCHITTEST, _FramelessFilter
+
+    def says(kind):
+        message = wintypes.MSG(hWnd=77, message=kind)
+        return watcher.nativeEventFilter(b"windows_generic_MSG", ctypes.addressof(message))
+
+    watcher = _FramelessFilter()
+    assert says(WM_NCHITTEST) == (False, 0)
+    watcher.watch(77)
+    assert says(WM_NCHITTEST) == (True, HTCLIENT)
+    # Qt has to see it too.
+    assert says(WM_NCDESTROY) == (False, 0)
+    assert says(WM_NCHITTEST) == (False, 0)
 
 
 def test_frameless_window_is_adopted(probe):

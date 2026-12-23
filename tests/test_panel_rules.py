@@ -32,12 +32,27 @@ def test_where_a_page_opens(rules, page, more, origin, there, expected):
     assert (found["panel"], found["why"]) == expected
 
 
-def test_a_panel_in_its_own_window_only_gets_what_it_shows(rules):
-    """It is in `shows` and `homes`, and never in `order`."""
-    now = state(THREE, homes={"lyrics": "panel-4"}, recent=["panel-4", "panel-2", "panel-1", "panel-3"])
-    now["shows"] = {**THREE, "panel-4": "artwork"}
-    assert rules("Panels.target", now, "lyrics", "", "") == {"panel": "panel-2", "why": "kind"}
-    assert rules("Panels.target", now, "artwork", "", "panel-4") == {"panel": "panel-4", "why": "here"}
+def test_a_page_stays_in_the_window_it_was_asked_for_in(rules):
+    """`order` is the main window's, and `here` the one it was asked for in. Every panel is in `shows`."""
+    def opens(page, here=("panel-4", "panel-5"), origin="", there="", **more):
+        now = state(THREE, recent=["panel-5", "panel-4", "panel-2", "panel-1", "panel-3"], **more)
+        now.update(shows={**THREE, "panel-4": "artwork", "panel-5": "home"}, here=list(here))
+        found = rules("Panels.target", now, page, origin, there)
+        return found["panel"], found["why"]
+
+    # Its own link, then where the page was put, then one of its kind.
+    assert opens("album", origin="panel-5") == ("panel-5", "link")
+    assert opens("album", origin="panel-4") == ("panel-5", "kind")
+    assert opens("lyrics", origin="panel-5") == ("panel-4", "kind")
+    assert opens("songs", homes={"songs": "panel-4"}) == ("panel-4", "home")
+    # Nothing like it there, so the main window has it, by the same rules.
+    assert opens("album", here=["panel-4"], origin="panel-4") == ("panel-1", "kind")
+    assert opens("lyrics", here=["panel-5"], homes={"lyrics": "panel-3"}) == ("panel-3", "home")
+    # One that is on screen is shown where it is.
+    assert opens("artwork", here=["panel-5"], there="panel-4") == ("panel-4", "here")
+    # The main window never opens anything in another.
+    assert opens("lyrics", here=THREE, homes={"lyrics": "panel-4"}) == ("panel-2", "kind")
+    assert opens("album", here=THREE) == ("panel-1", "kind")
 
 
 def test_with_nothing_like_it_the_largest_panel_is_used(rules):

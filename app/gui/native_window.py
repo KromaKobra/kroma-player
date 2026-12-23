@@ -54,7 +54,7 @@ import logging
 import sys
 from ctypes import wintypes
 
-from PySide6.QtCore import QAbstractNativeEventFilter, Qt
+from PySide6.QtCore import QAbstractNativeEventFilter, QObject, Qt, Slot
 from PySide6.QtGui import QGuiApplication, QWindow
 
 logger = logging.getLogger(__name__)
@@ -63,6 +63,7 @@ IS_WINDOWS = sys.platform == "win32"
 
 # -- Win32 --------------------------------------------------------------------
 
+WM_NCDESTROY = 0x0082
 WM_NCCALCSIZE = 0x0083
 WM_NCHITTEST = 0x0084
 
@@ -208,6 +209,10 @@ class _FramelessFilter(QAbstractNativeEventFilter):
             # Every pixel belongs to the GUI; see the module docstring.
             return True, HTCLIENT
 
+        if msg.message == WM_NCDESTROY:
+            # The last one a window gets. Windows may give its handle to another.
+            self._hwnds.discard(msg.hWnd)
+
         return False, 0
 
 
@@ -284,3 +289,11 @@ def enable_for_root_objects(root_objects) -> None:
     for obj in root_objects:
         if isinstance(obj, QWindow):
             enable_native_frameless(obj)
+
+
+class NativeFrame(QObject):
+    """The same for a window that QML makes later. It has to be on screen by then."""
+
+    @Slot(QWindow)
+    def adopt(self, window):
+        enable_native_frameless(window)
