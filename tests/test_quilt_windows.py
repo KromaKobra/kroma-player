@@ -248,6 +248,24 @@ def test_the_size_is_the_panels(live):
     assert win.width() == pytest.approx(max(480, wide), abs=2)
 
 
+def test_the_corners_are_rounded_until_maximized(live):
+    def corners(win):
+        shot = win.grabWindow()
+        right, bottom = shot.width() - 1, shot.height() - 1
+        assert shot.pixelColor(right // 2, bottom // 2).alpha() == 255
+        return [shot.pixelColor(x, y).alpha() for x in (0, right) for y in (0, bottom)]
+
+    live.lay("songs", "queue")
+    for win in (live.window, live.detach("queue")):
+        assert corners(win) == [0] * 4
+        win.showMaximized()
+        settle()
+        assert corners(win) == [255] * 4
+        win.showNormal()
+        settle()
+        assert corners(win) == [0] * 4
+
+
 def test_the_window_buttons(live):
     live.lay("songs", "queue")
     win = live.detach("queue")

@@ -71,6 +71,7 @@ S.ThemeSpec {
         radius: 10
         controlRadius: 6
         innerRadius: 6
+        windowRadius: 8     // not when maximized. Quilt's TitleBar cuts the corners
         focusWidth: 2
         switchWidth: 46
         switchHeight: 26
