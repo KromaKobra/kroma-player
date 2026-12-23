@@ -318,6 +318,139 @@ def test_the_queue_moves_on_while_carrying(drops):
     assert drops.uids() == [old[row] for row in (1, 2, 4, 5, 3)]
 
 
+# A row that is in view before and after, wherever the list begins by then.
+STAYS = 20
+
+
+@pytest.fixture
+def scrolled(drops):
+    """The queue some way down, with room above for rows to come and go."""
+    drops.play(up_next=40)
+    _run(drops.list("queue"), "contentY = 900")
+    drops.rest()
+    return drops
+
+
+def change_above(drops, change):
+    if change == "two are taken out":
+        drops.queue.removeAtRows([1, 2])
+    elif change == "two are added":
+        drops.queue.insertEntriesAt([{"id": 1}, {"id": 2}], 1)
+    else:
+        drops.player.next()
+        drops.player.next()
+    drops.rest()
+
+
+ABOVE = ["two are taken out", "two are added", "two have played"]
+
+
+@pytest.mark.parametrize("change", ABOVE)
+def test_a_hand_finds_its_row_after_a_change_above(scrolled, change):
+    """The list leaves what is in view where it is, and begins somewhere else instead."""
+    change_above(scrolled, change)
+    top = scrolled.top("queue", STAYS)
+    hand = Hand(scrolled.table("queue"))
+    hand.drag(QPointF(300, top + 15), QPointF(300, top + ROW + 15))
+    assert scrolled.queue.selectedRows() == [STAYS, STAYS + 1]
+
+    # And at the top of the list, whose first row is not at 0 now.
+    _run(scrolled.list("queue"), "contentY = originY")
+    scrolled.rest()
+    top = scrolled.top("queue", 2)
+    hand.drag(QPointF(300, top + 15), QPointF(300, top + ROW + 15))
+    assert scrolled.queue.selectedRows() == [2, 3]
+
+
+@pytest.mark.parametrize("change", ABOVE)
+def test_the_line_is_right_after_a_change_above(scrolled, change):
+    change_above(scrolled, change)
+    top, old = scrolled.top("queue", STAYS), scrolled.uids()
+    scrolled.pick_up("library", 6)
+    scrolled.over("queue", top + 5)
+    assert scrolled.table("queue").property("dropRow") == STAYS
+    assert scrolled.line("queue") == pytest.approx(top, abs=1)
+    scrolled.let_go()
+    assert scrolled.uids()[:STAYS] + scrolled.uids()[STAYS + 1:] == old
+
+
+@pytest.mark.parametrize("change", ABOVE)
+def test_a_change_above_under_a_still_hand(scrolled, change):
+    """Nothing moves but the numbers of the rows, so the line stays, and so does what it means."""
+    table, model = scrolled.table("queue"), scrolled.queue
+    scrolled.pick_up("library", 6)
+    scrolled.over("queue", scrolled.top("queue", STAYS) + 5)
+    line, below_it = scrolled.line("queue"), model.uidAt(STAYS)
+    change_above(scrolled, change)
+    assert scrolled.line("queue") == pytest.approx(line, abs=1)
+    row = table.property("dropRow")
+    assert model.uidAt(row) == below_it
+    scrolled.let_go()
+    assert model.uidAt(row + 1) == below_it
+
+
+def test_a_playlist_changes_above_under_a_still_hand(drops):
+    """It has no headings, for which the queue looks where its rows are after every change."""
+    drops.evening = drops.playlist("Evening", *range(1, 9))
+    drops.panels.lay("queue", "playlists")
+    drops.window.resize(1200, 640)
+    drops.window.openPlaylist(drops.evening)
+    drops.rest()
+    rows, table = drops.list("playlist"), drops.table("playlist")
+    model = table.property("listVM")
+    _run(rows, "contentY = originY + contentHeight - height")
+    drops.rest()
+    assert rows.property("contentY") >= 2 * ROW
+    drops.pick_up("playlist", 7)
+    drops.over("playlist", rows.height() / 2)       # away from both ends, where it would scroll
+    line, row = drops.line("playlist"), table.property("dropRow")
+    below_it = model.uidAt(row)
+    model.removeAtRows([0, 1])
+    drops.rest()
+    assert drops.line("playlist") == pytest.approx(line, abs=1)
+    assert table.property("dropRow") == row - 2 and model.uidAt(row - 2) == below_it
+    drops.let_go()
+    left = [3, 4, 5, 6, 7]
+    assert in_playlist(drops) == left[:row - 2] + [8] + left[row - 2:]
+
+
+@pytest.mark.parametrize("change", ABOVE)
+def test_below_the_last_row_after_a_change_above(scrolled, change):
+    """A sweep can begin there too, with the last row. The list has become a short one."""
+    change_above(scrolled, change)
+    scrolled.queue.removeAtRows(list(range(5, scrolled.queue.rowCount())))
+    scrolled.rest()
+    rows = scrolled.list("queue")
+    last = scrolled.top("queue", 4)
+    Hand(scrolled.table("queue")).drag(QPointF(300, rows.height() - 10), QPointF(300, last - 20))
+    assert scrolled.queue.selectedRows() == [3, 4]
+
+
+def test_what_is_in_view_is_read_after_a_change_above(scrolled):
+    """The model reads the details of the rows it is told are in view, and no others."""
+    scrolled.queue.removeAtRows(list(range(1, 11)))
+    scrolled.rest()
+    rows = scrolled.list("queue")
+    _run(rows, "contentY += 30")
+    scrolled.rest()
+    drawn = [i.property("index") for i in rows.property("contentItem").childItems()
+             if i.property("rowUid") is not None and i.property("index") >= 0 and not i.property("_pooled")
+             and 0 <= i.mapToItem(rows, QPointF(0, ROW / 2)).y() <= rows.height()]
+    assert len(drawn) > 8
+    assert scrolled.queue._visible_first <= min(drawn) and max(drawn) <= scrolled.queue._visible_last
+
+
+@pytest.mark.parametrize("change", ["nothing", *ABOVE])
+def test_new_rows_are_shown_after_a_change_above(scrolled, change):
+    """revealAdded() leaves one of the old rows above them. The heading is above that here."""
+    if change != "nothing":
+        change_above(scrolled, change)
+    _run(scrolled.table("queue"), "revealAdded(26, 2)")
+    wait(200)
+    scrolled.rest()
+    assert scrolled.top("queue", 25) == pytest.approx(GAP, abs=1)
+
+
 # ----------------------------------------------------------- to and from a playlist
 
 

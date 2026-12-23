@@ -37,6 +37,7 @@ Item {
     property real radius: theme.metrics.controlRadius
     property string placeholderText: ""
     property bool showPlaceholderGlyph: true
+    property bool fades: true               // in, once the artwork is there
 
     // A rounded-rect item to use as the corner mask, shared with other covers
     // of the same size. Null means "make a private one", which is fine for the
@@ -47,6 +48,7 @@ Item {
                                    : (filePath !== "" ? "image://localart/" + filePath
                                    : (url !== "" ? url : ""))
     readonly property bool ready: art.status === Image.Ready && art.implicitWidth > 1
+    readonly property bool loading: art.status === Image.Loading
 
     // ------------------------------------------------------------ placeholder
 
@@ -136,7 +138,7 @@ Item {
         maskSpreadAtMin: 1.0
 
         opacity: root.ready ? 1 : 0
-        Behavior on opacity { NumberAnimation { duration: theme.motion.duration } }
+        Behavior on opacity { enabled: root.fades; NumberAnimation { duration: theme.motion.duration } }
     }
 
     // Hairline so pale artwork does not bleed into a pale surface behind it.

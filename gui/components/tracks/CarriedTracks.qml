@@ -24,6 +24,7 @@ Item {
     property bool _taken: false
     // What the desktop shows. Qt drops a picture that nothing holds.
     property var _shot: null
+    property bool _asked: false             // for it
     readonly property url picture: _shot?.url ?? ""
     signal handedOver()
 
@@ -47,16 +48,14 @@ Item {
         if (live) {
             leaving.stop()
             stack.scale = 1
+            _shot = null
+            _asked = false
             _shown = TrackDrag.carried
             _from = TrackDrag.point
             _taken = false
             _follow()
             TrackDrag.covers = root
-            _shot = null
-            whole.grabToImage(shot => {
-                _shot = shot
-                _leave()
-            })
+            _photograph()
         } else if (TrackDrag.away) {
             _shown = null
         } else {
@@ -79,6 +78,18 @@ Item {
         }
     }
 
+    // One picture is all the desktop gets, so it is taken once the artwork is there. Mostly
+    // that is at once, because the rows show the same.
+    function _photograph() {
+        if (!live || _asked) return
+        for (let n = 0; n < cards.count; n++)
+            if (cards.itemAt(n).loading) return
+        _asked = true
+        whole.grabToImage(shot => {
+            _shot = shot
+            _leave()
+        })
+    }
     // Gives them to the desktop if it is time, and comes back when that is done with them.
     function _leave() {
         const at = TrackDrag.point
@@ -162,11 +173,14 @@ Item {
                     layer.smooth: true
                     layer.samples: 4            // tilted edges are jagged without
                     Repeater {
+                        id: cards
                         model: 3
                         // The one in the hand is on top, and is the first.
                         Item {
                             required property int index
                             readonly property var cover: root._shown?.covers[index]
+                            readonly property alias loading: art.loading
+                            onLoadingChanged: if (!loading) root._photograph()
                             objectName: "carriedCover" + index
                             x: pile.margin + 5 * index; y: x
                             z: -index
@@ -185,6 +199,7 @@ Item {
                                 id: art
                                 anchors.fill: parent
                                 radius: 7
+                                fades: false        // or the picture is of an empty sleeve
                                 hash: parent.cover?.hash ?? ""
                                 placeholderText: parent.cover?.title ?? ""
                             }

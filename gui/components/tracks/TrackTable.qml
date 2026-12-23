@@ -363,11 +363,11 @@ Item {
     // RowDivider.qml.
     //
     // The list underneath knows nothing about them. To the ListView, and to all
-    // the arithmetic in this file, row n is n row heights down. Each row is then
-    // drawn lower by the gaps above it, through the same offset that a drag moves
-    // it with. Rows of different heights would be the obvious alternative, but a
-    // ListView only guesses where those are while they are off screen, and it has
-    // no transition for a gap that opens or closes.
+    // the arithmetic in this file, row n is n row heights below startOf(list).
+    // Each row is then drawn lower by the gaps above it, through the same offset
+    // that a drag moves it with. Rows of different heights would be the obvious
+    // alternative, but a ListView only guesses where those are while they are off
+    // screen, and it has no transition for a gap that opens or closes.
 
     // Which rows have a gap above them, in ascending order. A function, because a
     // drag has to know it for places the block has not been put down in: it is
@@ -569,12 +569,17 @@ Item {
     // the rows that were selected before. Null when nothing is being swept.
     property var sweep: null                // { from, to, kept }
 
+    // Where the first row of a view is, in the view's own coordinates. At 0 until a row
+    // above the ones on screen comes or goes: a ListView leaves those where they are then,
+    // and lets the list begin somewhere else. A header is above the first row.
+    function startOf(view) { return view.originY + (view.headerItem ? view.headerItem.height : 0) }
+
     // Where the first row can be on screen, below a header that is pinned there.
     readonly property real rowsTop: _sticky ? _headerY + columnHeaderHeight : 0
 
     // The row drawn at *y* of the list on screen. -1 on a heading and off either end.
     function rowAt(y) {
-        const at = y + list.contentY
+        const at = y + list.contentY - startOf(list)
         let above = 0
         while (above < _shownGaps.length
                && at >= _shownGaps[above] * rowHeight + (above + 1) * gapHeight)
@@ -588,7 +593,7 @@ Item {
     }
     // Off the rows it is the nearest one, and on a heading the last one before it.
     function sweepTo(y) {
-        const down = y + list.contentY >= sweep.from * rowHeight + gapsAbove(sweep.from)
+        const down = y + list.contentY - startOf(list) >= sweep.from * rowHeight + gapsAbove(sweep.from)
         let row = rowAt(y)
         if (row < 0) {
             const near = rowAt(down ? y - gapHeight : y + gapHeight)
@@ -680,9 +685,10 @@ Item {
     // The row they would be put down before, which is the count for the end. -1 while they
     // are not above this list.
     readonly property int dropRow: {
+        _revision
         if (!dropPlace.over) return -1
         // The first row whose middle is further down.
-        const at = dropPlace.at.y - list.y + list.contentY
+        const at = dropPlace.at.y - list.y + list.contentY - startOf(list)
         let above = 0, row = Math.floor(at / rowHeight + 0.5)
         while (above < _gaps.length && row >= _gaps[above]) {
             above++
@@ -692,13 +698,14 @@ Item {
     }
     // moveRows() counts without the rows that move.
     readonly property int _moveTo: dropRow - (_ownRows ?? []).filter(row => row < dropRow).length
-    // How far down the rows' own coordinates the line is.
+    // Where in the view the line is.
     readonly property real _dropY: {
+        _revision
         if (dropRow < 0) return 0
         const under = !landsUnderGap || _gaps.indexOf(dropRow) < 0 || landsUnderGap(
             _ownRows ? { row: dropRow, rows: _ownRows, to: _moveTo }
                      : { row: dropRow, count: TrackDrag.carried.uids.length, to: dropRow })
-        return dropRow * rowHeight + _gapsAbove(_gaps, under ? dropRow : dropRow - 1)
+        return startOf(list) + dropRow * rowHeight + _gapsAbove(_gaps, under ? dropRow : dropRow - 1)
     }
     function _putDown(carried) {
         if (_ownRows) {
@@ -940,6 +947,13 @@ Item {
     function _changed() {
         _revision++
         reportSelection()
+        if (dropPlace.over) Qt.callLater(_lookAgain)
+    }
+    // The list lays its rows out later than that, and does not always say that it begins
+    // somewhere else then. Tracks that are held over it may not move either.
+    function _lookAgain() {
+        list.forceLayout()
+        _revision++
     }
 
     function selectedTrackIds() {
@@ -1205,25 +1219,24 @@ Item {
         var n = root.count
         if (n <= 0)
             return
-        // Row 0 sits at content y 0 whether or not there is a header: a header
-        // occupies negative content coordinates, which is what originY records.
-        // So this arithmetic needs no adjusting for one. Nor for gaps, which come
-        // to less than the four spare rows it reports at either end.
+        // Gaps need no adjusting for. They come to less than the four spare rows it
+        // reports at either end.
         var view = gridMode ? songGrid : list
         if (!view)
             return
         var stride = gridMode ? songGrid.cellHeight : rowHeight
         var columns = gridMode ? songGrid.columns : 1
-        var first = Math.max(0, (Math.floor(view.contentY / stride) - 4) * columns)
-        var last = Math.min(n - 1, (Math.ceil((view.contentY + view.height) / stride) + 4) * columns)
+        var top = view.contentY - startOf(view)
+        var first = Math.max(0, (Math.floor(top / stride) - 4) * columns)
+        var last = Math.min(n - 1, (Math.ceil((top + view.height) / stride) + 4) * columns)
         listVM.setVisibleRange(first, last)
     }
 
     // Keep the first visible song in view when changing presentation. Only the
     // current presentation creates delegates; selection stays on this owner.
     onGridModeChanged: {
-        var row = gridMode ? Math.max(0, Math.floor(list.contentY / rowHeight))
-                           : songGrid ? Math.max(0, Math.floor(songGrid.contentY / songGrid.cellHeight) * songGrid.columns) : 0
+        var row = gridMode ? Math.max(0, Math.floor((list.contentY - startOf(list)) / rowHeight))
+                           : songGrid ? Math.max(0, Math.floor((songGrid.contentY - startOf(songGrid)) / songGrid.cellHeight) * songGrid.columns) : 0
         Qt.callLater(function() {
             var view = root.gridMode ? songGrid : list
             if (view && view.count > 0)
@@ -1267,10 +1280,6 @@ Item {
      * One row of lead-in, so the last of the old rows stays on screen above the
      * first of the new ones and the seam between them reads.
      *
-     * Row 0 sits at content y 0 whether or not there is a header — a header
-     * lives at negative content coordinates, which is what originY records — so
-     * this needs no adjusting for one, the same as `_pushVisibleRange`.
-     *
      * The clamp is what handles a tail too short to lift: when there are not
      * enough rows below to raise these to the top, no scroll position puts them
      * there, so the list goes as far as it can and they stay where they are, at
@@ -1279,7 +1288,7 @@ Item {
     function _revealTargetY(firstRow) {
         var minY = list.originY
         var maxY = list.originY + list.contentHeight - list.height
-        return Math.max(minY, Math.min((firstRow - 1) * root.rowHeight,
+        return Math.max(minY, Math.min(root.startOf(list) + (firstRow - 1) * root.rowHeight,
                                        Math.max(minY, maxY)))
     }
 
@@ -1821,6 +1830,7 @@ Item {
             if (Math.abs(contentY - _lastOriginY) < 0.5)
                 contentY = originY
             _lastOriginY = originY
+            root._pushVisibleRange()
         }
 
         delegate: root.gridMode ? null : trackRowDelegate

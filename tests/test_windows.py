@@ -2,12 +2,19 @@
 
 What one window is, and closing it, is in test_quilt_windows.py.
 """
+import io
+import time
+
 import pytest
+from PIL import Image
 from PySide6.QtCore import QPoint, QPointF, Qt
 from PySide6.QtTest import QTest
 
+from app.artwork import THUMB_SIZE
+from app.artwork.cover_store import CoverStore
 from app.gui.quilt import runtime_root
 from app.models.track import Album
+from app.utils.library_paths import covers_db_path
 from nocturne_shell import active, wait
 from test_panels import answer, guard, js
 from test_player_bar import _run
@@ -676,6 +683,64 @@ def test_the_covers_are_the_desktops_to_draw(live):  # noqa: F811
     tracks.carry("library", 3, look)
     tracks.done()
     assert seen == [(False, True)]
+
+
+def artwork(monkeypatch, letter):
+    """A cover that takes a while to read. Qt remembers one that it has, in other tests too."""
+    data, read = io.BytesIO(), CoverStore.get
+    Image.new("RGB", (THUMB_SIZE, THUMB_SIZE), "#c03020").save(data, "PNG")
+    CoverStore(covers_db_path()).put(letter * 32, THUMB_SIZE, data.getvalue(), "png")
+    monkeypatch.setattr(CoverStore, "get", lambda *what: time.sleep(.3) or read(*what))
+    return letter * 32
+
+
+def pictures(tracks):
+    """How the first cover looks at each moment that a picture is made."""
+    stack, cover, seen = tracks.drops.carried.stack, tracks.drops.carried.cover(0).childItems()[1], []
+    covers = stack.parentItem()
+    tracks.drops.kept += [stack, covers, cover]
+
+    def look():
+        if covers.property("picture").toString():
+            effect, = [i for i in cover.childItems() if i.metaObject().className().startswith("QQuickMultiEffect")]
+            seen.append((cover.property("hash"), cover.property("ready"), effect.opacity()))
+
+    covers.pictureChanged.connect(look)
+    return seen
+
+
+def test_the_desktops_picture_has_the_artwork(live, monkeypatch):  # noqa: F811
+    """It is taken once, so what only fades in on the covers would never be in it."""
+    art = artwork(monkeypatch, "c")
+    live.lay("songs", "queue")
+    live.detach("queue")
+    tracks = Tracks(live)
+    tracks.drops.tracks.update_track_metadata(
+        tracks.drops.table("library").property("listVM").trackIdAt(3), {"cover_hash": art})
+    _run(live.window, "Appearance.reducedMotion = false")
+    tracks.drops.rest()
+    seen = pictures(tracks)
+    assert tracks.carry("library", 3) == [True]
+    tracks.done()
+    assert seen == [(art, True, 1)]
+
+
+def test_the_picture_waits_for_artwork(live, monkeypatch):  # noqa: F811
+    """A tile shows a larger one than the covers do, which have to read theirs then."""
+    art = artwork(monkeypatch, "d")
+    live.lay("songs", "queue")
+    tracks = Tracks(live)
+    _run(live.window, "Appearance.reducedMotion = false")
+    seen = pictures(tracks)
+    what = "table: root, order: '', uids: [1], trackIds: [1], entries: [{ id: 1 }]"
+    _run(tracks.drops.table("library"),
+         f"TrackDrag.pickUp({{ {what}, covers: [{{ hash: '{art}', title: 'A' }}] }}, Qt.point(400, 300))")
+    wait(150)
+    assert seen == []
+    wait(500)
+    assert seen == [(art, True, 1)]
+    _run(live.window, "TrackDrag.cancel()")
+    tracks.drops.rest()
 
 
 def test_a_panel_is_no_track_and_a_track_no_panel(live):  # noqa: F811

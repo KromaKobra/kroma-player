@@ -53,7 +53,7 @@ Item {
         const row = _trackAt(x, y)
         if (row >= 0 || tiles) return row
         const at = y + view.contentY
-        const end = view.count * table.rowHeight + table.gapSpace
+        const end = table.startOf(view) + view.count * table.rowHeight + table.gapSpace
         const footer = view.footerItem ? table.footerY - table.gapSpace + view.footerItem.height : end
         return at >= Math.max(end, footer) ? view.count - 1 : -1
     }
