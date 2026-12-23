@@ -62,7 +62,7 @@ class PlaylistTracksViewModel(TrackListModel):
         listening = Subscriptions(event_bus, self)
         listening.add("track.deleted", self._on_track_deleted)
         listening.add("track.updated", self._on_track_updated)
-        listening.add("playlist.track_added", self._on_membership_changed)
+        listening.add("playlist.track_added", self._on_track_added)
         listening.add("playlist.track_removed", self._on_membership_changed)
         listening.add("playlist.reordered", self._on_reordered)
         listening.add("playlist.deleted", self._on_playlist_deleted)
@@ -153,6 +153,34 @@ class PlaylistTracksViewModel(TrackListModel):
             if self._has_playlist
             else ""
         )
+
+    # ------------------------------------------------------------------
+    # Adding to the playlist
+    # ------------------------------------------------------------------
+
+    @Slot("QVariantList", int, result=int)
+    def insertEntriesAt(self, entries: list, to: int) -> int:  # noqa: N802
+        """Add tracks as one block at row *to*. Returns how many were added.
+
+        One that is in the playlist already stays where it is. The same slot as
+        ``QueueViewModel``'s, which also needs to know where a track came from.
+        A playlist does not, so of each entry only the ``id`` counts here.
+        """
+        if not self._has_playlist:
+            return 0
+        to = max(0, min(int(to), len(self._ids)))
+        with self._mutating():
+            added = self._playlist_service.insert_tracks(
+                self._playlist_id, [int(entry["id"]) for entry in entries], to)
+        if not added:
+            return 0
+        self.beginInsertRows(QModelIndex(), to, to + len(added) - 1)
+        ids = self._ids[:to] + added + self._ids[to:]
+        self._set_vectors(ids, ids)
+        self.endInsertRows()
+        self._refresh_cover()
+        self.playlist_changed.emit()
+        return len(added)
 
     # ------------------------------------------------------------------
     # Removal from playlist
@@ -331,6 +359,12 @@ class PlaylistTracksViewModel(TrackListModel):
             self._refresh_cover()
             if previous != self._cover_hash:
                 self.playlist_changed.emit()
+
+    def _on_track_added(self, playlist_id: int, track_id: int) -> None:
+        # Several are saved together and announced one by one, so the first of
+        # them has already brought in the others.
+        if track_id not in self._ids:
+            self._on_membership_changed(playlist_id, track_id)
 
     def _on_membership_changed(self, playlist_id: int, _track_id: int) -> None:
         # `_own_write` is this model's own change coming back around — already

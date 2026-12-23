@@ -57,6 +57,7 @@ class PlaylistsViewModel(CollectionListModel):
     counts_changed   = Signal()      # any add/remove/create/delete (for empty-state)
     sort_changed = Signal()
     _reload_requested = Signal()
+    _track_added = Signal(int)
 
     def __init__(self, playlist_service: PlaylistService, event_bus: EventBus,
                  parent=None) -> None:
@@ -66,10 +67,11 @@ class PlaylistsViewModel(CollectionListModel):
         self._sort_field = "recentlyModified"
         self._sort_ascending = False
         self._reload_requested.connect(self._reload_after_change)
+        self._track_added.connect(self._reload_if_newer)
 
         for evt in (
             "playlist.created", "playlist.deleted", "playlist.updated",
-            "playlist.track_added", "playlist.track_removed",
+            "playlist.track_removed",
             # Leading tracks determine the artwork, so rearranging can change it.
             "playlist.reordered",
             # A deleted track cascades out of playlist_tracks at the DB level, so
@@ -77,6 +79,7 @@ class PlaylistsViewModel(CollectionListModel):
             "track.deleted", "track.updated",
         ):
             event_bus.subscribe(evt, self._on_playlists_changed)
+        event_bus.subscribe("playlist.track_added", lambda playlist_id, _track: self._track_added.emit(playlist_id))
         event_bus.subscribe("playlist.cover_changed", self._on_cover_changed)
 
         self._reload()
@@ -164,6 +167,14 @@ class PlaylistsViewModel(CollectionListModel):
         self.endResetModel()
         self.counts_changed.emit()
 
+    @Slot(int)
+    def _reload_if_newer(self, playlist_id: int) -> None:
+        """Tracks that are saved together are announced one by one. Read them once."""
+        playlist = self._service.get_playlist(playlist_id)
+        shown = next((row["updated_at"] for row in self._rows if row["id"] == playlist_id), None)
+        if playlist is None or playlist.updated_at != shown:
+            self._reload_after_change()
+
     def _on_cover_changed(self, playlist_id: int) -> None:
         """Artwork finishing must not rebuild delegates or disturb selection."""
         for index, row in enumerate(self._rows):
@@ -194,12 +205,14 @@ class PlaylistsViewModel(CollectionListModel):
     def renamePlaylist(self, playlist_id: int, name: str) -> None:
         self._service.rename_playlist(playlist_id, name)
 
-    @Slot(int, "QVariantList")
-    def addTracksToPlaylist(self, playlist_id: int, track_ids: list) -> None:
-        """Add the given track ids to a playlist (duplicates skipped)."""
+    @Slot(int, "QVariantList", result=int)
+    def addTracksToPlaylist(self, playlist_id: int, track_ids: list) -> int:
+        """Add the given track ids to a playlist (duplicates skipped).
+
+        Returns how many were not in it yet.
+        """
         ids = [int(t) for t in track_ids if t is not None and int(t) > 0]
-        if ids:
-            self._service.add_tracks(playlist_id, ids)
+        return self._service.add_tracks(playlist_id, ids) if ids else 0
 
     @Slot(result="QVariantList")
     def playlistList(self) -> list:

@@ -122,13 +122,19 @@ class PlaylistService:
 
     def add_tracks(self, playlist_id: int, track_ids: List[int]) -> int:
         """Append several tracks (skipping duplicates). Returns the number added."""
-        added = 0
-        for track_id in track_ids:
-            if self.playlist_repo.add_track(playlist_id, track_id):
-                added += 1
-                self.event_bus.emit('playlist.track_added', playlist_id, track_id)
+        return len(self.insert_tracks(playlist_id, track_ids))
+
+    def insert_tracks(self, playlist_id: int, track_ids: List[int],
+                      at: Optional[int] = None) -> List[int]:
+        """Add tracks at row *at*, or at the end. Returns the ids that were new.
+
+        One transaction for the lot, then one event per track, as when removing.
+        """
+        added = self.playlist_repo.insert_tracks(playlist_id, track_ids, at)
+        for track_id in added:
+            self.event_bus.emit('playlist.track_added', playlist_id, track_id)
         if added:
-            logger.info(f"Added {added} track(s) to playlist {playlist_id}")
+            logger.info(f"Added {len(added)} track(s) to playlist {playlist_id}")
         return added
 
     def remove_track(self, playlist_id: int, track_id: int) -> bool:

@@ -916,6 +916,60 @@ def test_random_actions_never_break_the_rules(seed):
     assert min(seen.values()) > 50, "an action this never tried has proved nothing"
 
 
+# ------------------------------------------------------------ adding at a row
+
+
+@pytest.mark.parametrize("seed", SEEDS)
+def test_a_block_lands_where_it_is_put(seed):
+    """At every row of every kind of queue, and in the part that was promised."""
+    rng = Random(seed)
+    kinds = Counter()
+    for _ in range(40):
+        made = QueueManager(rng=Random(rng.random()))
+        for _ in range(rng.randrange(1, 25)):
+            act(made, rng)
+        was = uids(made)
+        first = 1 if made.loaded and was else 0
+        kinds[made.hand_built, made.shuffle, made.loaded, bool(was)] += 1
+        for to in range(-1, len(was) + 2):
+            mgr = copy.deepcopy(made)
+            some = songs(*(rng.randrange(1, 15) for _ in range(rng.randrange(1, 4))))
+            before = mgr.snapshot()
+            promised = mgr.parts_after_insert(len(some), to)
+            assert mgr.snapshot() == before, "asking is not adding"
+
+            row = max(first, min(to, len(was)))
+            assert mgr.insert_at(some, to) == (row, row + len(some) - 1)
+            got = uids(mgr)
+            assert ids(mgr)[row:row + len(some)] == [song["id"] for song in some]
+            assert got[:row] + got[row + len(some):] == was
+            assert mgr.part_sizes() == promised, "it landed in another part"
+            check(mgr)
+    assert len(kinds) > 6
+
+
+def test_on_the_line_it_joins_the_part_above():
+    mgr = album(4)
+    mgr.loaded = True
+    mgr.insert_tracks(songs(11, 12), None)
+    assert mgr.part_sizes() == (2, 3, 0)
+
+    above, below = copy.deepcopy(mgr), copy.deepcopy(mgr)
+    above.insert_at(songs(21), 3)
+    assert ids(above) == [1, 11, 12, 21, 2, 3, 4] and above.part_sizes() == (3, 3, 0)
+    below.insert_at(songs(21), 4)
+    assert ids(below) == [1, 11, 12, 2, 21, 3, 4] and below.part_sizes() == (2, 4, 0)
+
+
+def test_never_above_the_playing_track():
+    mgr = album(4)
+    mgr.loaded = True
+    assert mgr.insert_at(songs(21), 0) == (1, 1)
+    assert ids(mgr) == [1, 21, 2, 3, 4]
+    assert mgr.insert_at([], 2) is None
+    assert mgr.part_sizes() == mgr.parts_after_insert(0, 2)
+
+
 # ---------------------------------------------------------- across a restart
 
 
@@ -1076,6 +1130,22 @@ def test_a_view_that_follows_the_signals_ends_up_right(qt_app, cache, library, s
         assert view.rows == uids(mgr) == [vm.uidAt(r) for r in range(vm.rowCount())]
 
     assert view.resets == 0, "every one of these can be shown as rows moving"
+
+
+def test_adding_at_a_row_is_one_insert(qt_app, cache, library):
+    mgr = album(6)
+    mgr.loaded = True
+    vm = QueueViewModel(mgr, EventBus(), cache)
+    view, said = Follower(vm), []
+    vm.rowsInserted.connect(lambda _p, first, last: said.append((first, last)))
+    vm.rowsMoved.connect(lambda *_: said.append("moved"))
+
+    assert vm.insertEntriesAt([{"id": 21, "sourceType": "search"}, {"id": 22}], 4) == 2
+    assert said == [(4, 5)] and view.resets == 0
+    assert view.rows == uids(mgr) and ids(mgr) == [1, 2, 3, 4, 21, 22, 5, 6]
+    assert [e["via"] for e in mgr.queue_entries()[4:6]] == ["queued", "queued"]
+    assert mgr.queue_entries()[4]["sourceType"] == "search"
+    assert vm.insertEntriesAt([], 2) == 0 and len(said) == 1
 
 
 def test_a_drag_does_not_add_the_playing_time_up_again(qt_app, cache, library, monkeypatch):
@@ -1301,6 +1371,21 @@ def test_the_heading_stays_when_the_similar_songs_begin_to_play(named):
     assert similar_parts(vm) == (3, "Discovery", [0, 0, 1], "stop")
     assert parts(vm)[:2] == (0, 0), "they are not a second album"
     assert len(named.told) == 1, "seen once, and as a whole"
+
+
+def test_a_new_song_shows_where_it_would_land(named):
+    vm = named.vm
+    assert vm.partRows == [0, 1, 0]
+    assert vm.partRowsAfterInsert(1, 1) == [1, 2, 0], "it makes a heading of its own"
+    assert vm.partRowsAfterInsert(2, 3) == [0, 1, 0]
+    vm.appendEntries(songs(11, 12))
+    assert vm.partRowsAfterInsert(3, 3) == [1, 6, 0]
+    assert vm.partRowsAfterInsert(3, 4) == [1, 3, 0]
+    assert vm.partRows == [1, 3, 0], "asking is not adding"
+    vm.clearAll()
+    assert vm.partRowsAfterInsert(3, 0) == [0, 0, 0]
+    vm.insertEntriesAt(songs(1, 2, 3), 0)
+    assert vm.partRows == [0, 0, 0]
 
 
 def test_a_song_put_among_them_shows_where_it_would_land(named):

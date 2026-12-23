@@ -6,7 +6,7 @@ never have to think about positions or aggregates.
 
 Responsibilities:
 - Create / rename / delete playlists.
-- Add / remove a track to / from a playlist (append at the end, de-duped).
+- Add / remove tracks to / from a playlist (at the end or at a row, de-duped).
 - Rearrange one: `set_order` rewrites the whole ordering.
 - Fetch a playlist's tracks in order, with artists/genres eager-loaded.
 - Produce lightweight summaries (track count, total duration, cover) for the grid.
@@ -99,30 +99,46 @@ class PlaylistRepository(BaseRepository[Playlist]):
     # ------------------------------------------------------------------
 
     def add_track(self, playlist_id: int, track_id: int) -> bool:
-        """Append a track to the end of a playlist.
+        """Append a track to the end of a playlist. False if it is in there already."""
+        return bool(self.insert_tracks(playlist_id, [track_id]))
 
-        De-dupes: if the track is already in the playlist, nothing happens and
-        False is returned. Returns True when a new entry was inserted.
+    def insert_tracks(self, playlist_id: int, track_ids: List[int],
+                      at: Optional[int] = None) -> List[int]:
+        """Add tracks as one block at row *at*, or at the end, in one transaction.
+
+        One that is in the playlist already stays where it is, and one that has
+        left the library is skipped. Returns the ids that were added, in order.
         """
-        exists = (
-            self.session.query(PlaylistTrack.id)
-            .filter_by(playlist_id=playlist_id, track_id=track_id)
-            .first()
-        )
-        if exists is not None:
-            return False
-        max_pos = (
-            self.session.query(func.max(PlaylistTrack.position))
+        entries = (
+            self.session.query(PlaylistTrack.track_id, PlaylistTrack.position)
             .filter_by(playlist_id=playlist_id)
-            .scalar()
+            .order_by(PlaylistTrack.position)
+            .all()
         )
-        next_pos = 0 if max_pos is None else max_pos + 1
-        self.session.add(
-            PlaylistTrack(playlist_id=playlist_id, track_id=track_id, position=next_pos)
+        there = {entry.track_id for entry in entries}
+        new = [i for i in dict.fromkeys(int(t) for t in track_ids) if i not in there]
+        known = set()
+        for start in range(0, len(new), 500):       # SQLite takes only so many at once
+            known.update(self.session.scalars(
+                select(Track.id).where(Track.id.in_(new[start:start + 500]))))
+        new = [i for i in new if i in known]
+        if not new:
+            return []
+
+        if at is None or at >= len(entries):
+            position = entries[-1].position + 1 if entries else 0
+        else:
+            position = entries[max(0, at)].position
+            self.session.query(PlaylistTrack).filter(
+                PlaylistTrack.playlist_id == playlist_id, PlaylistTrack.position >= position,
+            ).update({PlaylistTrack.position: PlaylistTrack.position + len(new)})
+        self.session.add_all(
+            PlaylistTrack(playlist_id=playlist_id, track_id=track_id, position=position + offset)
+            for offset, track_id in enumerate(new)
         )
         self._touch(playlist_id)
         self.session.commit()
-        return True
+        return new
 
     def remove_track(self, playlist_id: int, track_id: int) -> bool:
         """Remove a track from a playlist. Returns False if it wasn't present."""

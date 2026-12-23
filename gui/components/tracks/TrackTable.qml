@@ -547,7 +547,7 @@ Item {
     // A row's selection shape as it is drawn. The two sides of a gap are not
     // joined, whatever is selected: each has round corners of its own.
     function _shapeOf(uid, index) {
-        var shape = _selectionShapes[uid] || 0
+        var shape = sweep ? _sweptShape(index) : _selectionShapes[uid] || 0
         if (shape > 1 && _shownGaps.length > 0) {
             var slot = _slotOf(index)
             if (_shownGaps.indexOf(slot) >= 0)
@@ -556,6 +556,58 @@ Item {
                 shape &= ~4
         }
         return shape
+    }
+
+    // -------------------------------------------------------------- sweeping
+    //
+    // Dragging up or down over the rows selects them. See TrackGestures, which has the
+    // hand. The table draws what is swept, and the model is told once it is let go:
+    // writing a selection takes longer the longer the list is, and far too long to do
+    // for every row that is crossed.
+
+    // The rows from the one the drag began on to the one it has come to, and with Ctrl
+    // the rows that were selected before. Null when nothing is being swept.
+    property var sweep: null                // { from, to, kept }
+
+    // Where the first row can be on screen, below a header that is pinned there.
+    readonly property real rowsTop: _sticky ? _headerY + columnHeaderHeight : 0
+
+    // The row drawn at *y* of the list on screen. -1 on a heading and off either end.
+    function rowAt(y) {
+        const at = y + list.contentY
+        let above = 0
+        while (above < _shownGaps.length
+               && at >= _shownGaps[above] * rowHeight + (above + 1) * gapHeight)
+            above++
+        const row = Math.floor((at - above * gapHeight) / rowHeight)
+        return row < 0 || row >= list.count || row >= _shownGaps[above] ? -1 : row
+    }
+
+    function startSweep(row, adds) {
+        revealScroll.stop()
+        deselectTimer.stop()
+        sweep = { from: row, to: row, kept: adds ? new Set(selectedRows()) : null }
+    }
+    // Off the rows it is the nearest one, and on a heading the last one before it.
+    function sweepTo(y) {
+        const down = y + list.contentY >= sweep.from * rowHeight + gapsAbove(sweep.from)
+        let row = rowAt(y)
+        if (row < 0) {
+            const near = rowAt(down ? y - gapHeight : y + gapHeight)
+            row = near >= 0 ? near : down ? list.count - 1 : 0
+        }
+        if (row !== sweep.to) sweep = { from: sweep.from, to: row, kept: sweep.kept }
+    }
+    function finishSweep() {
+        selection.selectRows(sweep.from, sweep.to, !!sweep.kept)
+        if (active) TrackSelection.use(root)
+        // Only now, so that no row is drawn without either.
+        sweep = null
+    }
+    function _sweptShape(index) {
+        const first = Math.min(sweep.from, sweep.to), last = Math.max(sweep.from, sweep.to)
+        const has = row => row >= first && row <= last || !!sweep.kept && sweep.kept.has(row)
+        return has(index) ? 1 | (has(index - 1) ? 2 : 0) | (has(index + 1) ? 4 : 0) : 0
     }
 
     // The rows a drag starting on `row` carries: the whole selection when `row`
@@ -735,24 +787,25 @@ Item {
     // _dragY already folds contentY in, so the block stays under the cursor
     // while the list moves beneath it.
     //
-    // Reordering only. A removal travels sideways and has nowhere further down
-    // the list to reach for, so scrolling under one would only drag the queue
-    // about while the hand was busy elsewhere.
+    // Reordering and sweeping only. A removal travels sideways and has nowhere
+    // further down the list to reach for, so scrolling under one would only drag
+    // the queue about while the hand was busy elsewhere.
     Timer {
         id: edgeScroll
         interval: 16
         repeat: true
-        running: root._reordering && !root._releasing
+        running: (root._reordering && !root._releasing || gestures.mode === "sweep")
                  && list.contentHeight > list.height
         onTriggered: {
-            var y = list.mapFromGlobal(0, root._dragPointerY).y
+            var y = root._reordering ? list.mapFromGlobal(0, root._dragPointerY).y
+                                     : gestures.handY
             var zone = root.rowHeight
             var step = 0
             if (y < zone)
                 step = -Math.max(2, (zone - y) / 4)
             else if (y > list.height - zone)
                 step = Math.max(2, (y - (list.height - zone)) / 4)
-            if (step === 0)
+            if (step === 0 || !root._reordering && step * gestures.startEdge > 0)
                 return
             var span = Math.max(0, list.contentHeight - list.height)
             list.contentY = Math.max(list.originY,
@@ -955,6 +1008,7 @@ Item {
     }
 
     onListVMChanged: {
+        gestures.cancel()
         _syncFromModel()
         list.positionViewAtBeginning()
         _pushVisibleRange()
@@ -1272,14 +1326,20 @@ Item {
     Connections {
         target: root.listVM
         ignoreUnknownSignals: true
+        function onModelAboutToBeReset() { gestures.settle() }
         function onRowsAboutToBeInserted(parent, first) {
+            gestures.settle()
             root._beforeChange()
             // On screen, everything after it is pushed down for all to see.
             if (root._clearWayTo(first))
                 root._onScreen = []
         }
-        function onRowsAboutToBeRemoved() { root._beforeChange() }
+        function onRowsAboutToBeRemoved() {
+            gestures.settle()
+            root._beforeChange()
+        }
         function onRowsAboutToBeMoved(parent, first, last, to, row) {
+            gestures.settle()
             root._beforeChange()
             root._clearWayTo(row)
         }
@@ -1427,6 +1487,8 @@ Item {
         // A Flickable must not spend the gesture on scrolling while a row is
         // being dragged out of it.
         interactive: !root._dragging
+        // Nor may the mouse, which selects by dragging. The wheel and a finger do.
+        acceptedButtons: Qt.NoButton
 
         /* A removed row goes, and the list closes up behind it.
          *
@@ -2884,6 +2946,16 @@ Item {
             visible: root.gridMode
             onViewportChanged: if (root.gridMode && root.songGrid) root._pushVisibleRange()
         }
+    }
+
+    TrackGestures {
+        id: gestures
+        table: root
+        list: list
+        anchors.fill: list
+        // Under the rows, which take their clicks first. Over them it would lose them.
+        z: -1
+        visible: !root.gridMode
     }
 
     // ---------------------------------------------------------- column header

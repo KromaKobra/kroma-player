@@ -31,6 +31,15 @@ Item {
             next.add(model.uidAt(i))
         write(next)
     }
+    // Rows that lie together, as one change. A Shift-click goes on from the first.
+    function selectRows(from, to, adds) {
+        timer.stop()
+        var next = adds ? new Set(selectedIds) : new Set()
+        for (var i = Math.min(from, to); i <= Math.max(from, to); ++i)
+            next.add(model.uidAt(i))
+        anchor = model.uidAt(from)
+        write(next)
+    }
     function write(next) {
         selectedIds = next
         if (model && typeof model.setSelectedMultiple === "function")

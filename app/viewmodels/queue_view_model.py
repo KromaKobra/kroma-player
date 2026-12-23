@@ -141,6 +141,13 @@ class QueueViewModel(TrackListModel):
         """What ``partRows`` would be after ``moveRows(rows, to)``."""
         return self._rows_of(self._mgr.parts_after_move([int(row) for row in rows], int(to)))
 
+    @Slot(int, int, result="QVariantList")
+    def partRowsAfterInsert(self, count: int, to: int) -> list:  # noqa: N802
+        """What ``partRows`` would be after ``insertEntriesAt`` with *count* entries."""
+        if not self._ids:
+            return [0, 0, 0]        # it becomes a queue built by hand
+        return self._rows_of(self._mgr.parts_after_insert(int(count), int(to)))
+
     def _rows_of(self, sizes: tuple[int, int, int]) -> list[int]:
         up_next, rest, similar = sizes
         first = (1, 1 + up_next, 1 + up_next + rest)
@@ -263,25 +270,35 @@ class QueueViewModel(TrackListModel):
         as a block rather than a loop of single inserts is both the correct
         ordering and one pair of row signals instead of N.
         """
-        self._insert(entries)
+        self._insert(self._mgr.insert_tracks, entries, 1)
 
     @Slot("QVariantList")
     def appendEntries(self, entries: list) -> None:
-        self._insert(entries, index=None)
+        self._insert(self._mgr.insert_tracks, entries, None)
 
-    def _insert(self, entries, index: Optional[int] = 1) -> None:
+    @Slot("QVariantList", int, result=int)
+    def insertEntriesAt(self, entries: list, to: int) -> int:  # noqa: N802
+        """Insert entries as one block at row *to*. Returns how many were added.
+
+        See ``QueueManager.insert_at`` for the part of the queue they join. The
+        same slot and the same name as ``PlaylistTracksViewModel``'s, because a
+        drop calls it on whichever list it is over.
+        """
+        return self._insert(self._mgr.insert_at, entries, int(to))
+
+    def _insert(self, insert, entries, where: Optional[int]) -> int:
         """Insert a block of entries, bracketed in a single row signal pair.
 
         The manager reports the range it actually used. Where "add to queue"
         lands depends on what is playing, and that is not worked out here.
         """
-        used = self._mgr.insert_tracks(
-            [dict(entry, via="queued") for entry in entries], index)
+        used = insert([dict(entry, via="queued") for entry in entries], where)
         if used is None:
-            return
+            return 0
         self.beginInsertRows(QModelIndex(), *used)
         self._pull()
         self.endInsertRows()
+        return used[1] - used[0] + 1
 
     @Slot()
     def removeSelected(self) -> None:  # noqa: N802

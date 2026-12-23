@@ -1,6 +1,6 @@
 # Drag to select tracks, and to carry them
 
-> **Status: proposed (2026-12-22).** Nothing is built. It comes after the [windows plan](WINDOWS_PLAN.md) and uses parts that one makes. [What was tried](#what-was-tried) lists what throwaway tests showed.
+> **Status: phases 1 and 2 are built (2026-12-22), on the branch `track-dragging`.** Phase 6 comes after the [windows plan](WINDOWS_PLAN.md) and uses parts that one makes. [What was tried](#what-was-tried) lists what throwaway tests showed.
 
 Read this if you are changing what the mouse does on a track list, or how tracks get into the queue or a playlist.
 
@@ -167,29 +167,32 @@ Every phase leaves Kroma working.
 
 This plan was written before the windows plan was built.
 
-- [ ] Look up what became of `PanelWindow`, `WindowKeys` and `WindowDrag`. Where a name or signature differs, change it in phases 1, 3 and 6 here before starting.
-- [ ] Run every GUI test, `.venv/bin/python scripts/test-gui`, and note what fails already.
+- [x] Look up what became of `PanelWindow`, `WindowKeys` and `WindowDrag`. All three exist, and `PanelDrop` is the `DropArea` that phase 6 speaks of. They are not on `unstable` yet, so phases 1 to 5 do without them:
+  - Escape is a `Shortcut` in `TrackGestures`, which works in any window. `WindowKeys` needs nothing.
+  - `TrackDrag` comes in phase 3, without `by`.
+- [ ] Look again before phase 6, when the windows plan is on `unstable`.
+- [x] Run every GUI test, `.venv/bin/python scripts/test-gui`, and note what fails already.
 
 ## Phase 1: Select by dragging
 
-**Files:** create `TrackGestures.qml` and `TrackDrag.qml`. Change `gui/components/tracks/TrackTable.qml`, `gui/components/library/LibrarySelection.qml`, `gui/App/qmldir`, and `WindowKeys` from the windows plan. Tests in a new `test_track_sweep.py`, with the `table` fixture of `tests/test_track_selection_qml.py`.
+**Files:** create `TrackGestures.qml`. Change `gui/components/tracks/TrackTable.qml` and `gui/components/library/LibrarySelection.qml`. Tests in a new `test_track_sweep.py`, with the `table` fixture of `tests/test_track_selection_qml.py`.
 
 **Produces**
 
-- `TrackGestures { table }`, with `mode`: `""`, `"sweep"`, `"carry"` or `"none"`, and `cancel()`. A drag in `"none"` does nothing until release.
-- `TrackDrag.by`: the `TrackGestures` with a drag going on, or null. `TrackDrag.cancel()` ends it. `WindowKeys` calls that on Escape while `by` is set.
+- `TrackGestures { table; list }`, with `mode`: `""`, `"sweep"`, `"carry"` or `"none"`, and `cancel()`. A drag in `"none"` does nothing until release.
 - `TrackTable.rowAt(y)`: the row drawn at a `y` of the list, with the gaps of the queue counted in. -1 on a heading, above the first row and below the last.
-- `TrackTable.sweep`: `{ from, to, adds }` in rows, or null.
+- `TrackTable.sweep`: `{ from, to, kept }` in rows, or null. `kept` has the rows that were selected before, with Ctrl.
 - `LibrarySelection.selectRows(from, to, adds)`: one write. `from` becomes the anchor for a later Shift-click.
 
 **How**
 
-- The handler sits on the table and not in the rows. It ignores a press on the column header, the page's header, a heading or the queue's ending.
+- The handler sits on the table and not in the rows, and under them: over them, clicks are lost. It ignores a press on the column header, the page's header, a heading or the queue's ending.
 - `_shapeOf` answers from `sweep` while there is one. Without `adds`, that is arithmetic on the row number.
-- `edgeScroll` gets its pointer from whichever drag is going on. Its zone of one row and its speed stay as they are.
+- `edgeScroll` gets its pointer from whichever drag is going on. Its zone of one row and its speed stay as they are. An edge the drag began near waits until the hand has left it or gone further out.
+- A press stops the list if it is coasting. Without mouse scrolling, Qt no longer does that by itself.
 - A change of the list ends the sweep first and writes what it had, in the same `onRowsAboutToBe…` handlers that exist now, and before a reset.
 
-- [ ] Write the failing tests:
+- [x] Write the failing tests:
   - `test_dragging_down_selects_what_it_crosses`: from row 1 to 4 gives `[1, 2, 3, 4]`, from 4 to 1 the same, and back to 2 before release `[1, 2]`.
   - `test_the_old_selection_goes`, and `test_ctrl_adds`: 8 selected, Ctrl from 1 to 3 gives `[1, 2, 3, 8]`.
   - `test_the_model_is_told_once`: over 5,000 rows, `setSelectedMultiple` is called once and `uidAt` not at all before release.
@@ -203,7 +206,7 @@ This plan was written before the windows plan was built.
   - `test_the_number_keeps_its_drag`: with a real pointer, two rows down reorders, 120 px right removes, and nothing is selected.
   - `test_wheel_and_finger_scroll`: a finger moves the list and selects nothing.
   - Review focus 1 and 2: `test_the_queue_moves_on_during_a_sweep` keeps the tracks and not the rows, and `test_a_drag_right_after_the_wheel`.
-- [ ] See them fail, implement, and run them with `tests/test_track_selection_qml.py tests/test_queue_dismiss.py tests/test_queue_panel.py tests/test_native_scrolling.py tests/test_scrollbar_priority.py tests/test_delegate_reuse.py tests/test_column_resize.py tests/test_quilt_browse_panels.py`.
+- [x] See them fail, implement, and run them with `tests/test_track_selection_qml.py tests/test_queue_dismiss.py tests/test_queue_panel.py tests/test_native_scrolling.py tests/test_scrollbar_priority.py tests/test_delegate_reuse.py tests/test_column_resize.py tests/test_quilt_browse_panels.py`.
 - [ ] **You try it** in Songs and in the queue.
 
 ## Phase 2: Adding at a row
@@ -221,20 +224,21 @@ Nothing to see. No QML changes.
 - `PlaylistRepository.insert_tracks(playlist_id, track_ids, at=None) -> list[int]`: the ids that were new, in one transaction. `None` is the end. `PlaylistService.insert_tracks` does the same and emits `playlist.track_added` for each. `add_tracks` uses it.
 - `PlaylistTracksViewModel.insertEntriesAt(entries, to) -> int`, the same slot as the queue's. One pair of row signals, no reset.
 - `playlistsVM.addTracksToPlaylist(playlistId, trackIds) -> int`: how many were new. It returned nothing before.
-- An open playlist ignores `playlist.track_added` for a track it already shows. The first event after the transaction reads them all.
+- An open playlist ignores `playlist.track_added` for a track it already shows. The first event after the transaction reads them all. So does the list of all playlists.
+- A track that has left the library by then is skipped when it goes to a playlist.
 
-- [ ] Write the failing tests for the queue:
+- [x] Write the failing tests for the queue:
   - `test_a_block_lands_where_it_is_put`: random queues of every kind, shuffled or not, loaded or not. The block is at `to` in its own order, and the others keep theirs.
   - `test_the_parts_after_adding`: `parts_after_insert` equals `part_sizes` after the real thing, for every row of the same queues.
   - `test_on_the_line_it_joins_the_part_above`: with 2 up next and 3 of an album, `to` 3 gives 3 up next and `to` 4 gives 4 of the album.
   - `test_never_above_the_playing_track`: `to` 0 is 1 while a track is loaded.
   - `test_adding_at_a_row_is_one_insert`: one `rowsInserted`, no `rowsMoved`, no reset.
-- [ ] And for playlists:
+- [x] And for playlists:
   - `test_tracks_go_where_they_are_put`, also in a playlist with gaps in its positions, and after a reload.
   - `test_one_that_is_there_stays`: 8 tracks, adding `[ids[0], new]` at 3 returns 1, and `new` is at row 3.
   - `test_adding_in_the_middle_is_not_a_reset`.
   - Review focus 4 and 5: `test_many_at_once_are_one_transaction_and_one_reset` with 500 tracks and the playlist open, and `test_the_same_track_twice_is_added_once`.
-- [ ] See them fail, implement, and run `.venv/bin/python -m pytest -q -m "not gui" -n 6 --dist loadfile`.
+- [x] See them fail, implement, and run `.venv/bin/python -m pytest -q -m "not gui" -n 6 --dist loadfile`.
 
 ## Phase 3: Pick up
 

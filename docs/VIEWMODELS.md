@@ -801,12 +801,14 @@ nothing left, it is `"stop"`.
 |---|---|
 | `appendEntries(entries)` | Add after the other *up next* rows. In a queue built by hand, add to the end. |
 | `insertNextEntries(entries)` | Insert at position 1, in order — plays after the current track. |
+| `insertEntriesAt(entries, to)` | Insert as one block at row `to`. Returns how many were added. |
 | `removeSelected()` | |
 | `removeAtRows(rows)` | Remove a named set of rows, whatever is selected. |
 | `clearAll()` | Empty the queue. One model reset, not a removal per row. |
 | `clearUpNext()` | Remove what was added by hand. The current track and the album or playlist stay. |
 | `moveRows(rows, to)` | Move a set of rows so they land contiguously at `to`, in their own order. |
 | `partRowsAfterMove(rows, to)` | What `partRows` would be after `moveRows(rows, to)`. Changes nothing. |
+| `partRowsAfterInsert(count, to)` | What `partRows` would be after `insertEntriesAt` with `count` entries. Changes nothing. |
 | `setSelectedExclusive(uid)` · `setSelectedMultiple(uids)` · `clearSelection()` · `selectedUids()` · `selectedRows()` · `selectedTrackIds()` | Selection. |
 | `uidAt(row)` · `trackIdAt(row)` | Row identity. |
 | `trackIds()` | Every library id in the list, in display order. |
@@ -833,6 +835,9 @@ A moved row takes on the part it lands in. Dropped exactly on the line between t
 parts, a block keeps the part its first row came from. Ask `partRowsAfterMove` with
 the same arguments to show where a drag would end up, rather than working the rule
 out again in a view.
+
+Rows added with `insertEntriesAt` take on the part they land in as well. On the line
+between two parts they join the one above, as `appendEntries` does.
 
 `clearUpNext` can move rows as well as remove them. A song of the album can be in
 up next because it was skipped or wanted sooner. That one goes back to its place
@@ -1111,7 +1116,7 @@ List model of playlist summaries (`playlistId`, `name`, `description`, `coverHas
 | `playlistList()` | List of `{id, name, …}` — for building an "add to playlist" menu. |
 | `createPlaylist(name)` | The new playlist's id. |
 | `deletePlaylist(id)` · `renamePlaylist(id, name)` | |
-| `addTracksToPlaylist(playlistId, trackIds)` | |
+| `addTracksToPlaylist(playlistId, trackIds)` | How many were added at the end. Tracks that are in it already are skipped. |
 
 Signals: `counts_changed`, `sort_changed`.
 
@@ -1130,6 +1135,7 @@ them once at `load()`.
 | `load(playlistId)` | Open a playlist. |
 | `trackIds()` | All ids in order. |
 | `removeSelectedFromPlaylist()` | |
+| `insertEntriesAt(entries, to)` | Add as one block at row `to`, and save. Returns how many were added. A track that is in the playlist already stays where it is. |
 | `removeAtRows(rows)` | Remove a named set of rows, whatever is selected. |
 | `moveRows(rows, to)` | Move a set of rows so they land contiguously at `to`, in their own order. |
 

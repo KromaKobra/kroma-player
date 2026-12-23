@@ -22,12 +22,14 @@ re-enters the model through its own subscription and, unguarded, opens a
 from __future__ import annotations
 
 import pytest
+from sqlalchemy import event
 
 from app.models.playlist import PlaylistTrack
 from app.models.track import Track
 from app.repositories.playlist_repository import PlaylistRepository
 from app.services.playlist_service import PlaylistService
 from app.viewmodels.playlist_tracks_view_model import PlaylistTracksViewModel
+from app.viewmodels.playlists_view_model import PlaylistRoles, PlaylistsViewModel
 
 
 @pytest.fixture
@@ -63,7 +65,9 @@ class Signals:
         self.resets: list = []
         self.removed: list = []
         self.moved: list = []
+        self.inserted: list = []
         vm.modelReset.connect(lambda: self.resets.append(True))
+        vm.rowsInserted.connect(lambda _p, first, last: self.inserted.append((first, last)))
         vm.rowsRemoved.connect(lambda _p, first, last: self.removed.append((first, last)))
         vm.rowsMoved.connect(
             lambda _p, first, last, _dp, dest: self.moved.append((first, last, dest))
@@ -149,6 +153,102 @@ def test_a_playlist_holds_a_song_once(playlist):
     assert service.add_tracks(pid, [ids[0], new, new]) == 1
 
     assert vm.trackIds() == ids + [new]
+
+
+# -------------------------------------------------------------- adding at a row
+
+
+def others(repo, ids, count):
+    """Tracks that are not in the playlist yet."""
+    found = repo.session.query(Track.id).filter(Track.id.not_in(ids)).order_by(Track.id)
+    return [row[0] for row in found.limit(count)]
+
+
+def entries(*track_ids):
+    return [{"id": i, "sourceType": "library"} for i in track_ids]
+
+
+@pytest.mark.parametrize("to, row", [(0, 0), (3, 3), (8, 8), (99, 8), (-1, 0)])
+@pytest.mark.parametrize("gaps", [False, True])
+def test_tracks_go_where_they_are_put(playlist, to, row, gaps):
+    vm, service, repo, pid, ids = playlist
+    if gaps:                    # as removing leaves them
+        extra = others(repo, ids, 3)
+        service.add_tracks(pid, extra)
+        vm.moveRows([8], 1)
+        vm.moveRows([9], 5)
+        service.remove_tracks(pid, extra)
+        assert vm.trackIds() == ids
+    new = others(repo, ids, 6)[3:]
+
+    assert vm.insertEntriesAt(entries(*new), to) == 3
+    assert vm.trackIds() == ids[:row] + new + ids[row:]
+    vm.load(pid)
+    assert vm.trackIds() == ids[:row] + new + ids[row:]
+    assert len(set(_positions(repo.session, pid))) == 11
+
+
+def test_one_that_is_there_stays(playlist):
+    vm, _service, repo, pid, ids = playlist
+    new, = others(repo, ids, 1)
+    said = Signals(vm)
+
+    assert vm.insertEntriesAt(entries(ids[0], new), 3) == 1
+    assert vm.trackIds() == ids[:3] + [new] + ids[3:]
+    assert vm.insertEntriesAt(entries(ids[0], new), 6) == 0
+    assert vm.trackIds() == ids[:3] + [new] + ids[3:]
+    assert said.inserted == [(3, 3)]
+
+
+def test_adding_in_the_middle_is_not_a_reset(playlist):
+    vm, _service, repo, _pid, ids = playlist
+    said, counts = Signals(vm), []
+    vm.playlist_changed.connect(lambda: counts.append(vm.trackCount))
+
+    vm.insertEntriesAt(entries(*others(repo, ids, 3)), 2)
+    assert (said.resets, said.inserted, said.moved) == ([], [(2, 4)], [])
+    assert counts == [11]
+
+
+def test_the_same_track_twice_is_added_once(playlist):
+    """The queue can hold it twice, and both can be selected there."""
+    vm, _service, repo, _pid, ids = playlist
+    a, b = others(repo, ids, 2)
+
+    assert vm.insertEntriesAt(entries(a, b, a), 1) == 2
+    assert vm.trackIds() == ids[:1] + [a, b] + ids[1:]
+
+
+def test_a_track_that_is_gone_by_now_is_left_out(playlist):
+    vm, _service, repo, _pid, ids = playlist
+    new, = others(repo, ids, 1)
+
+    assert vm.insertEntriesAt(entries(10 ** 6, new), 1) == 1
+    assert vm.trackIds() == ids[:1] + [new] + ids[1:]
+
+
+def test_nothing_is_added_without_a_playlist(playlist):
+    vm, service, repo, pid, ids = playlist
+    service.delete_playlist(pid)
+
+    assert vm.insertEntriesAt(entries(ids[0]), 0) == 0
+    assert vm.trackIds() == []
+
+
+def test_many_at_once_are_one_transaction_and_one_reset(playlist, event_bus):
+    """From somewhere else, into the playlist that is open."""
+    vm, service, repo, pid, ids = playlist
+    playlists = PlaylistsViewModel(service, event_bus)
+    new, commits, heard = others(repo, ids, 500), [], []
+    event.listen(repo.session, "after_commit", lambda _session: commits.append(True))
+    event_bus.subscribe("playlist.track_added", lambda _playlist, track: heard.append(track))
+    said, page = Signals(vm), Signals(playlists)
+
+    assert playlists.addTracksToPlaylist(pid, [*new, ids[0]]) == 500
+    assert vm.trackIds() == ids + new
+    assert len(commits) == 1 and len(said.resets) == 1 and len(page.resets) == 1
+    assert playlists.data(playlists.index(0), PlaylistRoles.TrackCount) == 508
+    assert heard == new, "everybody else is still told of each"
 
 
 # ------------------------------------------------------------------- grouping

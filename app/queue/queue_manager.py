@@ -580,6 +580,39 @@ class QueueManager:
             self._up_next.extend(added)
         return first, first + len(added) - 1
 
+    def insert_at(self, entries: Iterable[dict], to: int) -> Optional[tuple[int, int]]:
+        """Insert entries as one block at row *to*, the way a drop does.
+
+        They take on the part they land in, and on the line between two the one
+        above, as "add to queue" does. Nothing lands above a track that is
+        loaded. Returns the rows they are in, or None if there were none.
+        """
+        # Up next first, and from there it is a move like any other.
+        used = self.insert_tracks(entries, 1)
+        if used is None or used[0] == 0:
+            return used
+        size = used[1] - used[0] + 1
+        self.move_rows(range(used[0], used[1] + 1), to)
+        first = self._landing(range(size), to)[1]
+        return first, first + size - 1
+
+    def parts_after_insert(self, count: int, to: int) -> tuple[int, int, int]:
+        """What :meth:`part_sizes` would be if :meth:`insert_at` added *count* tracks."""
+        if count < 1:
+            return self.part_sizes()
+        if self._current is None:
+            return 0, count - 1, 0
+        first = 1 if self.loaded else 0
+        to = max(first, min(int(to), len(self)))
+        home = UP_NEXT if self._up_next or not self._hand_built else REST
+        sizes = [len(self._up_next), len(self._rest), len(self._similar)]
+        if not self.loaded:
+            sizes[min(home, self._part_headed_by(self._current))] += 1
+        sizes[self._part_to_land_in(to - first, sizes, home)] += count
+        if not self.loaded:
+            sizes[self._part_at(0, sizes)] -= 1
+        return self._as_shown(*sizes)
+
     def _slot_after_current(self) -> int:
         """Where in the collection's own order "after this one" is."""
         if self._current is not None and self._is_ours(self._current):
