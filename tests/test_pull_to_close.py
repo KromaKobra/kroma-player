@@ -22,6 +22,7 @@ pytestmark = pytest.mark.skipif(
     not (runtime_root() / "Quilt").exists(), reason="run scripts/fetch-quilt")
 
 LEAST = 220
+SHUT = 130     # past halfway across a panel at its minimum, where it shuts
 
 
 def pull(live, page, side, past, release=True, keys=Qt.NoModifier):
@@ -68,7 +69,7 @@ def test_pulling_a_panel_shut_closes_it(live, layout, page, side, into):  # noqa
     shape(live, layout)
     before, tree, ids, undos = live.places(), live.tree, live.ids, live.undos
     old, new = live.rect(page), live.rect(into)
-    end = pull(live, page, side, 90, release=False)
+    end = pull(live, page, side, SHUT, release=False)
     wait(400)
     held = live.rect(into)
     assert live.ids == ids, "nothing closes before the line is let go"
@@ -88,10 +89,12 @@ def test_pulling_a_panel_shut_closes_it(live, layout, page, side, into):  # noqa
     live.sound()
 
 
-def test_letting_go_early_keeps_the_panel(live):  # noqa: F811
+@pytest.mark.parametrize("past", [50, 105])
+def test_letting_go_early_keeps_the_panel(live, past):  # noqa: F811
+    """Making a panel small in one quick move goes well past its minimum."""
     live.lay("songs", "queue")
     undos = live.undos
-    pull(live, "songs", "right", 50)
+    pull(live, "songs", "right", past)
     assert live.tree == ["songs", "queue"] and live.rect("songs")[2] == LEAST
     assert live.undos == undos + 1 and not live.can("Back"), "it is a resize"
 
@@ -107,7 +110,7 @@ def test_a_page_keeps_its_layout_while_it_is_squeezed(live):  # noqa: F811
 def test_it_comes_back_at_its_size_after_something_else_has_moved(live):  # noqa: F811
     shape(live, "columns-3")
     width = live.rect("songs")[2]
-    pull(live, "songs", "right", 90)
+    pull(live, "songs", "right", SHUT)
     pull_line(live, "queue", 60)
     moved = live.rect("lyrics")
     live.back()
@@ -118,7 +121,7 @@ def test_it_comes_back_at_its_size_after_something_else_has_moved(live):  # noqa
 def test_it_comes_back_at_the_page_it_had_just_got_to(live):  # noqa: F811
     live.lay("queue", "songs")
     live.link("songs", "openAlbum", 1)
-    pull(live, "album", "left", 90)
+    pull(live, "album", "left", SHUT)
     assert live.tree == "queue"
     live.back()
     assert live.tree == ["queue", "album"]
@@ -129,12 +132,12 @@ def test_unsaved_edits_are_asked_about(live):  # noqa: F811
     live.link("songs", "editTrack", 1)
     live.vm("editVM").title = "Half typed"
     before, undos = live.places(), live.undos
-    pull(live, "trackEditor", "left", 90)
+    pull(live, "trackEditor", "left", SHUT)
     assert live.places() == before and guard(live), "it is back at its size, and asks"
     answer(live, False)
     assert live.tree == ["queue", "trackEditor"] and live.vm("editVM").title == "Half typed"
     assert live.places() == before and live.undos == undos and not live.can("Forward")
-    pull(live, "trackEditor", "left", 90)
+    pull(live, "trackEditor", "left", SHUT)
     answer(live, True)
     assert live.tree == "queue" and live.undos == undos + 1
     live.back()
@@ -153,7 +156,7 @@ def test_panels_along_the_line_close_together(live, layout, page, side, gone):  
     shape(live, layout)
     before, tree, ids, undos = live.places(), live.tree, live.ids, live.undos
     stay = [one for one in ("songs", "queue", "lyrics", "artwork") if live.panel(one) and one not in gone]
-    end = pull(live, page, side, 90, release=False)
+    end = pull(live, page, side, SHUT, release=False)
     wait(400)
     assert live.ids == ids
     held = [live.rect(one) for one in stay]
@@ -179,7 +182,7 @@ def test_panels_along_the_line_close_together(live, layout, page, side, gone):  
 def test_the_list_has_one_row_for_them(live):  # noqa: F811
     shape(live, "wide-stack")
     live.click("nav_Albums")
-    pull(live, "queue", "left", 90)
+    pull(live, "queue", "left", SHUT)
     live.click("navigationBackButton", Qt.NoModifier, Qt.RightButton)
     assert rows(live) == ["Reopen Queue and Lyrics", "Songs"]
     live.click(live.row("Songs"))
@@ -190,7 +193,7 @@ def test_the_list_has_one_row_for_them(live):  # noqa: F811
 def test_ctrl_closes_only_the_one_beside_it(live):  # noqa: F811
     shape(live, "grid")
     before = live.places()
-    pull(live, "queue", "left", 90, keys=Qt.ControlModifier)
+    pull(live, "queue", "left", SHUT, keys=Qt.ControlModifier)
     assert not live.panel("queue") and all(map(live.panel, ("songs", "lyrics", "artwork")))
     assert live.seen("navigationBackButton").property("tip") == "Back: reopen Queue (Alt+Left)"
     live.back()
@@ -201,7 +204,7 @@ def test_ctrl_closes_only_the_one_beside_it(live):  # noqa: F811
 def test_they_come_back_together_after_something_else_has_moved(live):  # noqa: F811
     shape(live, "grid")
     queue, artwork = live.rect("queue"), live.rect("artwork")
-    pull(live, "queue", "left", 90)
+    pull(live, "queue", "left", SHUT)
     assert live.tree == ["songs", "lyrics"]
     live.drag("nav_Albums", live.edge("left"))
     assert live.tree == ["albums", ["songs", "lyrics"]]
@@ -224,12 +227,12 @@ def test_unsaved_edits_in_one_keep_them_all(live):  # noqa: F811
     live.vm("editVM").title = "Half typed"
     before, tree, undos = live.places(), live.tree, live.undos
     assert tree == ["lyrics", ["queue", "trackEditor"]]
-    pull(live, "queue", "left", 90)
+    pull(live, "queue", "left", SHUT)
     assert live.places() == before and guard(live), "they are back at their sizes, and it asks"
     answer(live, False)
     assert live.tree == tree and live.places() == before and live.undos == undos
     assert live.vm("editVM").title == "Half typed"
-    pull(live, "queue", "left", 90)
+    pull(live, "queue", "left", SHUT)
     answer(live, True)
     assert not guard(live) and live.tree == "lyrics" and live.undos == undos + 1
     live.back()
@@ -248,11 +251,11 @@ def test_two_editors_are_one_question(live):  # noqa: F811
     track.title = "Half typed"
     album.name = "Also half"
     assert track.isDirty and album.isDirty
-    pull(live, "trackEditor", "left", 90)
+    pull(live, "trackEditor", "left", SHUT)
     answer(live, False)
     assert live.tree == ["queue", ["trackEditor", "albumEditor"]]
     assert track.title == "Half typed" and album.name == "Also half"
-    pull(live, "trackEditor", "left", 90)
+    pull(live, "trackEditor", "left", SHUT)
     answer(live, True)
     assert not guard(live) and live.tree == "queue"
     assert not track.isDirty and not album.isDirty
@@ -261,7 +264,7 @@ def test_two_editors_are_one_question(live):  # noqa: F811
 def test_back_waits_until_there_is_room_for_them_all(live):  # noqa: F811
     """One of the two would fit, but that is not what was closed."""
     shape(live, "wide-stack")
-    pull(live, "queue", "left", 90)
+    pull(live, "queue", "left", SHUT)
     live.drag("nav_Albums", live.side("songs", "bottom"))
     live.drag("nav_Artists", live.side("albums", "bottom"))
     assert live.tree == ["songs", "albums", "artists"]
@@ -281,7 +284,7 @@ def test_forward_never_closes_the_last_ones(live):  # noqa: F811
     live.drag("heading-lyrics", live.side("queue", "bottom"))
     live.drag("nav_Songs", live.edge("left"))
     assert live.tree == ["songs", ["queue", "lyrics"]]
-    pull(live, "queue", "left", 90)
+    pull(live, "queue", "left", SHUT)
     assert live.tree == "songs"
     live.back()
     assert live.can("Forward")
@@ -293,7 +296,7 @@ def test_forward_never_closes_the_last_ones(live):  # noqa: F811
 
 def test_the_last_panel_stays(live):  # noqa: F811
     live.lay("songs", "queue")
-    pull(live, "songs", "right", 90)
+    pull(live, "songs", "right", SHUT)
     assert live.tree == "queue"
     whole = live.places()
     y = live.window.height() // 2
@@ -309,7 +312,7 @@ def test_nothing_is_saved_during_a_pull(live):  # noqa: F811
     live.saved()
     writes = []
     live.settings.valueChanged.connect(lambda key: writes.append(key) if key == WORKSPACE else None)
-    end = pull(live, "songs", "right", 90, release=False)
+    end = pull(live, "songs", "right", SHUT, release=False)
     wait(400)
     assert not writes
     let_go(live, end)
@@ -323,7 +326,7 @@ def test_the_panels_beside_it_are_told_while_it_springs_back(live):  # noqa: F81
         return ask(live, "LiveResize.active")
     ask(live, "Appearance.reducedMotion = false")
     live.lay("songs", "queue")
-    end = pull(live, "songs", "right", 58, release=False)
+    end = pull(live, "songs", "right", 100, release=False)
     assert moving()
     QTest.mouseRelease(live.window, Qt.LeftButton, Qt.NoModifier, end)
     assert live.dock.property("settling") and moving()

@@ -13,7 +13,7 @@ Panels should be shaped by hand, directly, and not through menus and options. Cl
 ## Goals
 
 - Pull the line between two panels past a panel's minimum. It resists, snaps shut, and closes when let go.
-- It feels the same as the sidebar.
+- It feels like the sidebar, and takes a longer pull.
 - Back reopens a closed panel, and Forward closes it again.
 - The title bar loses its undo button.
 
@@ -26,11 +26,12 @@ Panels should be shaped by hand, directly, and not through menus and options. Cl
 | The pointer is | The panel | Letting go |
 | --- | --- | --- |
 | Before the minimum, 220 px | Resizes, as now | Keeps that size |
-| Up to 60 px past it | Gives way less and less, 24 px at most. A tint grows along the line | Springs back to 220 px |
-| 60 px past it or more | Snaps shut. Its neighbour fills the space | Closes |
-| Pulled back while shut, by 64 px or to within 40 px of the minimum | Springs open again | Not closed |
+| Up to 110 px past it, which is halfway across the panel | Gives way less and less, about 35 px in all. A tint grows along the line | Springs back to 220 px |
+| Halfway across it or farther | Snaps shut. Its neighbour fills the space | Closes |
+| Pulled back while shut, by 64 px or to 20 px before halfway | Springs open again | Not closed |
 
-- The numbers, the tint and the spring are the sidebar's, including the rules for going back and forth without letting go. **Reduce motion** skips the spring.
+- **It takes a longer pull than the sidebar, which shuts after 60 px.** Shutting the sidebar only collapses it, and closing a panel is more of a commitment. Someone who makes a panel small in one quick move goes well past its minimum. The panel keeps giving way all the way there, so it never seems stuck before it shuts.
+- The start of the pull, the tint and the spring are the sidebar's, and so are the rules for going back and forth without letting go. **Reduce motion** skips the spring.
 - It works for widths and heights, and in both directions. The line closes the panel it is pushed into.
 - The space goes to the neighbour across the line, so nothing moves on release.
 - While it is squeezed, a page keeps the layout it has at 220 px and is covered from the side. No page has to work below its minimum.
@@ -125,7 +126,7 @@ You make every commit, in both repositories.
 
 ## Global constraints
 
-- Minimum 220 px. Shut at 60 px past it. Open again after 64 px back, or within 40 px of the minimum. At most 24 px of give, as `24 * (1 - exp(-0.65 * d / 24))`.
+- Minimum 220 px. Shut at 60 px past it. Open again after 64 px back, or within 40 px of the minimum. At most 24 px of give, as `24 * (1 - exp(-0.65 * d / 24))`. Changed since: see [What turned out differently](#what-turned-out-differently).
 - One pull closes at most one panel. Changed in Task 8.
 - `pullToClose` is false by default. With it off, no existing Quilt test changes.
 - At most 20 closed panels are kept, and none after a restart.
@@ -256,5 +257,6 @@ This replaces what Tasks 1 to 5 say about one panel, and comes before Task 7, si
 - **A panel with no size left still drew its icons over its neighbour** where Qt draws without a graphics card. Quilt no longer draws a panel that is shut.
 - **An interrupted pull puts the old size back**, and not the minimum.
 - **`DockArea.settling` is new.** Kroma's artwork waits for the last size of a panel, and needs to know that it is still springing back.
+- **60 px was too easy to do by accident.** A panel now shuts halfway across its smallest size, `max(60, minimum / 2)`: 110 px in Kroma. It opens again 20 px before that. The give grows with the distance, `0.4 * distance` at most. The sidebar keeps its own numbers, in `ElasticResizeHandle.qml`.
 - **One pull can close several panels.** See [the gesture](#the-gesture) and Task 8.
 - **The new tests for Back** are in `tests/test_closed_panels.py`, so that they run beside the others.

@@ -51,7 +51,7 @@ Moving, adding and resizing panels is for **Undo layout change**, below.
 | Close a panel | The line beside it, past its smallest size until it snaps shut | The × in its heading, or right-click the heading, **Close panel** |
 | Resize | The line between two panels | |
 
-**Pulling a panel shut.** At its smallest size a panel resists. About 60 px farther it snaps shut, and letting go closes it. Pull back before letting go to keep it. The panel across the line gets the space. If the line runs along several panels, they snap shut and close together. Hold Ctrl to close only the one beside the pointer. The line stops at the smallest size where panels are not equally deep, or where one has another panel behind it.
+**Pulling a panel shut.** At its smallest size a panel resists. It snaps shut once the pointer is halfway across it, and letting go then closes it. Let go sooner and it stays, at its smallest size. Pull back before letting go to keep it. The panel across the line gets the space. If the line runs along several panels, they snap shut and close together. Hold Ctrl to close only the one beside the pointer. The line stops at the smallest size where panels are not equally deep, or where one has another panel behind it.
 
 ![Pulling Queue shut](live/pull.png)
 
