@@ -23,11 +23,11 @@ SettingsPane {
         }
         SettingRow {
             width: parent.width
-            label: Appearance.followArtwork ? "Fallback colour" : "Accent colour"
+            label: Appearance.followArtwork ? "Fallback color" : "Accent color"
             info: (Appearance.followArtwork
                    ? "Used for buttons, selections and highlights when the playing track has no artwork."
                    : "Used for buttons, selections and highlights.")
-                  + " A custom colour is made lighter or darker where text would be hard to read."
+                  + " A custom color is made lighter or darker where text would be hard to read."
             keywords: "accent color custom picker hex " + Appearance.accentKeys.map(key => Appearance.accentLabel(key)).join(" ")
             controlWidth: 7 * 36 + 6 * theme.metrics.spacingTiny - 8     // all seven in a row
             Column {
@@ -104,7 +104,7 @@ SettingsPane {
                     swatches: Appearance.accentKeys.map(key => Appearance.accentOf(key))
                     value: Appearance.customAccent || Appearance.accentOf("custom")
                     onEdited: colour => Appearance.customAccent = colour.toString()
-                    Accessible.name: "Custom colour"
+                    Accessible.name: "Custom color"
                 }
             }
         }
@@ -115,8 +115,8 @@ SettingsPane {
         ToggleSwitch {
             width: parent.width
             label: "Follow the artwork"
-            info: "Take the accent colour from the cover of the playing track."
-            keywords: "accent colour color cover match"
+            info: "Take the accent color from the cover of the playing track."
+            keywords: "accent color cover match"
             checked: Appearance.followArtwork
             onToggled: value => Appearance.followArtwork = value
         }
@@ -212,8 +212,8 @@ SettingsPane {
         ToggleSwitch {
             objectName: "playerCoverColoursSetting"
             width: parent.width
-            label: "Cover colours"
-            info: "Fill the player with the colours of the playing track's cover."
+            label: "Cover colors"
+            info: "Fill the player with the colors of the playing track's cover."
             keywords: "player panel artwork album art background tint color"
             checked: Appearance.playerCoverColours
             onToggled: value => Appearance.playerCoverColours = value

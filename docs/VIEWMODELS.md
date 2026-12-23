@@ -606,7 +606,7 @@ stays exactly as picked wherever it can be read, and otherwise gets only as much
 lighter or darker as that takes.
 
 The read-only map `panel` holds the colours for a surface that the cover spills
-into, such as the player with **Cover colours** on:
+into, such as the player with **Cover colors** on:
 
 | Key | Colour |
 |---|---|

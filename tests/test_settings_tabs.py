@@ -420,8 +420,9 @@ def test_the_arc_slider_has_five_stops_and_ctrl_lets_go_of_them(settings):
 
 def test_the_player_takes_the_covers_colours_with_one_switch(settings):
     window, app = settings
-    assert "Cover colours" in _search(window, app, "color"), "however it is spelled"
-    toggle = _search(window, app, "album art")["Cover colours"]
+    assert "Cover colors" in _search(window, app, "color"), "however it is spelled"
+    assert {"Fallback color", "Cover colors"} <= set(_search(window, app, "colour")), "the other spelling still finds them"
+    toggle = _search(window, app, "album art")["Cover colors"]
     assert toggle.property("checked") is False
     for on in (True, False):
         toggle.toggled.emit(on)
