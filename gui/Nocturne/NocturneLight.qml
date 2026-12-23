@@ -17,6 +17,11 @@ NocturneColors {
     borderSoft: Qt.rgba(0, 0, 0, 0.05)
     borderStrong: Qt.rgba(0, 0, 0, 0.16)
     playerBar: "#F7F8FC"
+    keyTop: "#FFFFFF"
+    keyBottom: "#ECEFF5"
+    rimTop: "#FFFFFF"
+    rimBottom: tint(foreground, 0.12)
+    keyShadow: Qt.rgba(0.118, 0.133, 0.235, 0.22)
     panelFill: "#F7F8FC"
     raised: "#FFFFFF"
     dialog: "#FFFFFF"

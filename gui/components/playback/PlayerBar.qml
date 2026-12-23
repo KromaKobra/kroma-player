@@ -151,6 +151,20 @@ S.Part {
         focusPolicy: Qt.TabFocus
     }
 
+    // A raised one. The face, its rim and the icon shrink while it is pressed.
+    // The button keeps its size: if it shrank too, a press at its edge would
+    // end outside it and not count.
+    component DomeButton: TransportButton {
+        id: dome
+        styleName: "playerKey"
+        property real sink: down ? 0.96 : 1
+        Behavior on sink {
+            NumberAnimation { duration: theme.motion.durationFast; easing.type: Easing.OutBack }
+        }
+        Binding { target: dome.background; property: "scale"; value: dome.sink }
+        Binding { target: dome.contentItem; property: "scale"; value: dome.sink }
+    }
+
     // One that stays on. The accent comes from the cover, so there are covers
     // it is too faint to tell apart on: the dot says it as well.
     component ModeButton: TransportButton {
@@ -190,25 +204,32 @@ S.Part {
                 onClicked: playerVM.toggleShuffle()
             }
 
-            TransportButton {
+            DomeButton {
                 iconName: "prev"
                 tip: "Previous"
                 enabled: playerVM.has_current_track
                 onClicked: playerVM.previous()
             }
 
-            C.IconButton {
-                width: 42
-                height: 42
-                anchors.verticalCenter: parent.verticalCenter
-                styleName: "playButton"
-                focusPolicy: Qt.TabFocus
-                iconName: playerVM.is_playing ? "pause" : "play"
+            DomeButton {
+                id: playButton
+                objectName: "playButton"
+                implicitWidth: 42
+                styleName: "playerPlay"
+                contentItem: Item {
+                    PlayPauseGlyph {
+                        objectName: "playGlyph"
+                        anchors.centerIn: parent
+                        size: Math.round(playButton.width * 0.42)
+                        ink: playButton.background.ink
+                        playing: playerVM.is_playing
+                    }
+                }
                 tip: playerVM.is_playing ? "Pause" : "Play"
                 onClicked: playerVM.toggle_playback()
             }
 
-            TransportButton {
+            DomeButton {
                 iconName: "next"
                 tip: "Next"
                 enabled: playerVM.has_current_track || queueVM.rowCount() > 0

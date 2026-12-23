@@ -57,6 +57,27 @@ S.Look {
     Parts.DangerMenuItemStyle { name: "dangerMenuItem"; look: themeLook }
     Parts.PlayerBarStyle { name: "playerBar"; look: themeLook }
     Parts.PlayButtonStyle { name: "playButton"; look: themeLook }
+    Parts.DomeStyle {
+        name: "playerKey"
+        look: themeLook
+        faceTop: themeLook.tokens.keyTop
+        faceBottom: themeLook.tokens.keyBottom
+        rimTop: themeLook.tokens.rimTop
+        rimBottom: themeLook.tokens.rimBottom
+        ink: themeLook.palette.text
+        hoverLight: themeLook.palette.dark ? 1.13 : 0.97
+    }
+    Parts.DomeStyle {
+        name: "playerPlay"
+        look: themeLook
+        faceTop: themeLook.tokens.playTop
+        faceBottom: themeLook.tokens.playBottom
+        rimTop: themeLook.tokens.playRimTop
+        rimBottom: themeLook.tokens.playRimBottom
+        rimWidth: 1.5
+        ink: themeLook.palette.accentInk
+        ring: themeLook.palette.text
+    }
     Parts.SeekTrackStyle { name: "seekTrack"; look: themeLook }
     Parts.SeekFillStyle { name: "seekFill"; look: themeLook }
     Parts.SeekThumbStyle { name: "seekThumb"; look: themeLook }

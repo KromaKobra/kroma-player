@@ -209,6 +209,111 @@ def test_the_buttons_keep_clear_of_each_other_in_the_smallest_window(bar):
     assert column.left() <= places[0].left() and places[-1].right() <= column.right()
 
 
+# ------------------------------------------------------------ the play button
+
+
+def _playback(bar, playing):
+    """What the audio backend reports, whoever started or stopped it."""
+    bar.player.audio_backend.playback_state_changed.emit(playing)
+
+
+def _progress(play):
+    return play.findChild(QQuickItem, "playGlyph").property("progress")
+
+
+@pytest.fixture
+def play(bar):
+    return _shown(bar.window, "playButton")
+
+
+@pytest.fixture
+def appearance(bar):
+    made = _run(bar.shuffle, "Appearance")
+    before = {name: made.property(name) for name in ("reducedMotion", "themeMode", "accent")}
+    yield made
+    for name, value in before.items():
+        made.setProperty(name, value)
+
+
+def test_play_changes_shape_with_playback(bar, play):
+    assert (_progress(play), play.property("tip")) == (0, "Play")
+    _playback(bar, True)
+    seen = []
+    for _ in range(40):
+        _settle(bar.qt_app, 0.02)
+        seen.append(_progress(play))
+    assert any(0 < value < 1 for value in seen), "it moves and does not jump"
+    assert max(seen) <= 1.12
+    assert seen[-1] == 1
+    assert _run(play, "Accessible.name") == "Pause"
+    _playback(bar, False)
+    _settle(bar.qt_app, 0.8)
+    assert _progress(play) == 0
+    assert _run(play, "Accessible.name") == "Play"
+
+
+def test_the_play_icon_is_centred(bar, play, appearance):
+    """A Qt Shape sizes itself to what it draws, so centring one moves with the drawing."""
+    appearance.setProperty("reducedMotion", True)
+    glyph = play.findChild(QQuickItem, "playGlyph")
+    for playing in (True, False):
+        _playback(bar, playing)
+        _settle(bar.qt_app, 0.05)
+        assert (glyph.width(), glyph.height()) == (glyph.property("size"),) * 2
+        middle = glyph.mapToItem(play, QPointF(glyph.width() / 2, glyph.height() / 2))
+        assert (middle.x(), middle.y()) == pytest.approx((play.width() / 2, play.height() / 2), abs=0.51)
+
+
+def test_the_icon_jumps_with_reduced_motion(bar, play, appearance):
+    appearance.setProperty("reducedMotion", True)
+    _playback(bar, True)
+    assert _progress(play) == 1
+    _playback(bar, False)
+    assert _progress(play) == 0
+
+
+def test_pressing_play_twice_quickly_ends_on_the_right_icon(bar, play):
+    _playback(bar, True)
+    _settle(bar.qt_app, 0.06)
+    assert 0 < _progress(play) < 1
+    _playback(bar, False)
+    _settle(bar.qt_app, 0.8)
+    assert _progress(play) == 0
+
+
+def test_domes_have_no_coloured_shadow(bar, play, appearance):
+    """The old mockups lit the panel under Play in the accent. The listener wants it plain."""
+    code = """(function () {
+        const made = background.style.rest.material
+        return [made.raiseA.color, made.insetA.color, made.raiseB.color, made.insetB.color].map(String)
+    })()"""
+    previous = _run(bar.shuffle, "Appearance.accentKeys")
+    accents = previous.toVariant() if hasattr(previous, "toVariant") else previous
+    for mode, shadow in (("dark", "#73000000"), ("light", "#381e223c")):
+        appearance.setProperty("themeMode", mode)
+        for accent in accents:
+            appearance.setProperty("accent", accent)
+            for button in (play, bar.next):
+                found = _run(button, code)
+                found = found.toVariant() if hasattr(found, "toVariant") else found
+                assert found == [shadow, "#66000000", "#00000000", "#00000000"], (mode, accent)
+
+
+def test_a_press_at_the_very_edge_of_a_button_counts(bar, play):
+    """The button sinks under the pointer. It must not slip out from under it."""
+    asked = []
+    bar.player.is_playing_changed.connect(lambda: asked.append(1))
+    corner = play.mapToScene(QPointF(0, play.height() / 2)).toPoint()
+    clicked = []
+    play.clicked.connect(lambda: clicked.append(1))
+    QTest.mousePress(bar.window, Qt.LeftButton, Qt.NoModifier, corner)
+    _settle(bar.qt_app, 0.3)
+    assert play.property("down") and _run(play, "background.scale") == pytest.approx(0.96)
+    QTest.mouseRelease(bar.window, Qt.LeftButton, Qt.NoModifier, corner)
+    _settle(bar.qt_app, 0.3)
+    assert clicked and _run(play, "background.scale") == 1
+
+
 # ------------------------------------------------------------------- the keys
 
 

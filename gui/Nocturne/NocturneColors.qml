@@ -50,6 +50,16 @@ S.Colors {
     property color glassLightFocus      // The first one, over an accent rim
     property real ambientBrightness     // Lightness adjustment for blurred artwork
     property real ambientSaturation     // Colour adjustment for blurred artwork
+    property color keyTop               // Previous and Next, from the top...
+    property color keyBottom            // ...to the bottom
+    property color rimTop               // The rim around them
+    property color rimBottom
+    property color keyShadow            // Under every raised button. Never the accent
+    readonly property color keyInset: Qt.rgba(0, 0, 0, 0.4) // Inside one that is pressed
+    readonly property color playTop: Qt.tint(primary, Qt.rgba(1, 1, 1, 0.09)) // The play button
+    readonly property color playBottom: Qt.tint(primary, Qt.rgba(0, 0, 0, 0.05))
+    readonly property color playRimTop: Qt.rgba(1, 1, 1, 0.55)
+    readonly property color playRimBottom: Qt.rgba(1, 1, 1, 0.10)
     readonly property color imageScrim: Qt.rgba(0, 0, 0, 0.55) // Wash over arbitrary covers
     readonly property color imageInk: "#FFFFFF" // Glyphs over the wash
     readonly property color accentGlow: tint(primary, 0.16) // Drop and selected segment fills

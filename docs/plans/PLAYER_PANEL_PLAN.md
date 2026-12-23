@@ -1,6 +1,6 @@
 # A new player panel
 
-> **Status: proposed (2026-12-22).** Nothing is built.
+> **Status: phase 1 built (2026-12-22).** Phases 2 to 6 are not. [What turned out differently](#what-turned-out-differently) is at the end.
 
 Read this if you are changing the panel at the bottom of the window, its settings, or the colours and loudness it shows.
 
@@ -16,8 +16,8 @@ A new **Player** section in Settings → Appearance:
 
 | Setting | Choices | Starts as | Key in `settings.json` |
 | --- | --- | --- | --- |
-| Layout | No arc, Half arc, Full arc, Compact | Full arc | `playerLayout`: `none`, `half`, `full`, `compact` |
-| Seek bar | Straight, Wave, Bars | Wave | `playerSeekBar`: `straight`, `wave`, `bars` |
+| Layout | No arc, Half arc, Full arc, Compact | Half arc | `playerLayout`: `none`, `half`, `full`, `compact` |
+| Seek bar | Straight, Wave, Bars | Straight | `playerSeekBar`: `straight`, `wave`, `bars` |
 | Cover colours | On or off | Off | `playerCoverColours` |
 
 Any seek bar works with any layout. An unknown stored value counts as the starting one and is not overwritten.
@@ -63,7 +63,7 @@ A control is lost or hard to hit, the panel uses noticeably more power than toda
 | --- | --- |
 | The positions below, at every width from 940 to 3840 px | Nothing overlaps. The line stays at least 8.9 px above the buttons |
 | All three seek bars, drawn by Qt | They match the mockup. Still pictures only |
-| A Quilt style with a gradient rim drawn by a `painter` | Works. A `scale` in the style shrinks the face and **not the rim**, so the button itself has to be scaled |
+| A Quilt style with a gradient rim drawn by a `painter` | Works. A `scale` in the style shrinks the face and **not the rim**, so the whole face has to be scaled |
 | Changing the panel's theme while it runs, with `ThemeScope.spec` | Works, with no reload |
 | A click area that follows a line, with `containmentMask` | Works |
 | Colours picked from 12 made-up covers by the rule in phase 4 | All usable. White text had a contrast of at least 6.5 to 1 |
@@ -137,10 +137,11 @@ New colours in the palettes:
 | `rimTop`, `rimBottom` | white at 30 % and 5 % | white, and `#111318` at 12 % |
 | `playRimTop`, `playRimBottom` | white at 55 % and 10 % | the same |
 | `keyShadow` | black at 45 % | `#1E223C` at 22 % |
+| `keyInset` | black at 40 % | the same |
 
 - `DomeStyle` takes `faceTop`, `faceBottom`, `rimTop`, `rimBottom`, `rimWidth` and `ink`. At rest its elevation is 1 with a shadow 3 px down and 8 px of blur. Pressed is −0.7 with a dark inset 2 px down and 5 px of blur. Hovered is 13 % lighter, or 3 % darker for light keys. Focus shows the usual ring. `DomeRim` is its painter: a ring filled with a gradient from top to bottom.
 - `playerKey` uses the key colours and a 1 px rim. `playerPlay` runs from the accent with 9 % white to the accent with 5 % black, has a 1.5 px rim, and uses `accentInk`.
-- Each dome is scaled to 0.96 while pressed, by the button and not the style.
+- Each dome is scaled to 0.96 while pressed: its face, rim and icon, by the component and not the style. The button keeps its size, or a press at its edge ends outside it and does not count.
 - The glyph is two four-point shapes on a 24 × 24 grid, filled and outlined in `ink` with a 2.6 px round outline. Each point moves in a straight line between its two places:
 
 | Shape | Play | Pause |
@@ -148,16 +149,16 @@ New colours in the palettes:
 | Left | (6, 4.6) (12.8, 8.4) (12.8, 15.6) (6, 19.4) | (6.4, 4.8) (9.2, 4.8) (9.2, 19.2) (6.4, 19.2) |
 | Right | (12.4, 8.2) (19.4, 12) (19.4, 12) (12.4, 15.8) | (14.8, 4.8) (17.6, 4.8) (17.6, 19.2) (14.8, 19.2) |
 
-- [ ] Write the failing tests:
+- [x] Write the failing tests:
   - `test_play_changes_shape_with_playback`: `progress` settles at 1 after playback starts and at 0 after it stops, also when a media key did it.
   - `test_the_icon_jumps_with_reduced_motion`: `progress` is 0 or 1 in the same frame.
   - `test_pressing_play_twice_quickly_ends_on_the_right_icon`.
   - `test_domes_have_no_coloured_shadow`: `keyShadow` is the only shadow colour, and it does not change with the accent.
-- [ ] See them fail.
-- [ ] Add the colours, `DomeStyle`, `DomeRim` and both named kinds.
-- [ ] Add the glyph. A `SpringAnimation` moves `progress` with a small overshoot, over about 0.3 s. It is limited to −0.12 to 1.12, and off with **Reduce motion**.
-- [ ] Use them in `PlayerBar.qml`. The existing names, tips and `Qt.TabFocus` stay. The glyph replaces `contentItem`, so check that a screen reader still hears "Play" or "Pause".
-- [ ] Run the tests and look at both modes with `scripts/preview-quilt`.
+- [x] See them fail.
+- [x] Add the colours, `DomeStyle`, `DomeRim` and both named kinds.
+- [x] Add the glyph. A `SpringAnimation` moves `progress` with a small overshoot, over about 0.3 s. It is limited to −0.12 to 1.12, and off with **Reduce motion**.
+- [x] Use them in `PlayerBar.qml`. The existing names, tips and `Qt.TabFocus` stay. The glyph replaces `contentItem`, so check that a screen reader still hears "Play" or "Pause".
+- [x] Run the tests and look at both modes with `scripts/preview-quilt`.
 
 **Done when** the buttons match the mockup in light and dark mode, and album pages and tiles look as before.
 
@@ -204,7 +205,7 @@ New colours in the palettes:
   - `test_a_song_that_ends_during_a_drag_is_not_seeked`: the next song starts at its beginning.
   - `test_nothing_playing`: no handle, and clicks on the line do nothing.
   - `test_a_long_title_and_a_private_session`: at 940 px, in every layout, the text is cut off with "…" and nothing leaves the panel.
-  - `test_the_layout_setting`: it changes the panel at once, lasts over a restart, and an unknown value gives Full arc without being overwritten.
+  - `test_the_layout_setting`: it changes the panel at once, lasts over a restart, and an unknown value gives Half arc without being overwritten.
   - `test_tab_order`: Shuffle, Previous, Play, Next, Repeat, heart, backing track, Mute in every layout, though Compact draws Shuffle elsewhere.
 - [ ] See them fail, then add the two scripts. The line is part of a circle through its ends and middle, and a straight line when `rise` is 0.
 - [ ] Rebuild `SeekBar`. The rail is 2.5 px, the played part 3.5 px in the accent gradient with a soft glow, and the handle 9 px, growing on hover. A `containmentMask` lets it take the mouse only from 8 px below the line to 4 px above the tallest bar. Hovering shows the time under the pointer in a tooltip.
@@ -347,8 +348,17 @@ Bars are 3 px wide, one every 5 px, and at least 2 px tall. Each shows the loude
 
 Say so if you want any of these otherwise.
 
-1. **Full arc and Wave are what everyone starts with**, also people who update.
+1. **Half arc and Straight are what everyone starts with**, also people who update. The user chose these.
 2. **The heart sits with the buttons on the right.**
-3. **Only the panel's buttons become domes.** Play buttons on albums and pages stay as they are.
+3. **Only the panel's buttons become domes.** Play buttons on albums and pages stay as they are. The user may want the same look on other buttons later: `DomeStyle` takes its colours as properties, so that is a new named kind and not a new style.
 4. **No dragging and no automatic Compact.** You choose the layout in settings.
 5. **Changing to Compact is instant**, and changing the arc is animated.
+
+## What turned out differently
+
+**Phase 1**
+
+- The face, rim and icon shrink, and not the button. A shrinking button slipped out from under a press at its edge, and the click was lost. `test_a_press_at_the_very_edge_of_a_button_counts` holds this.
+- A `Shape` sizes itself to what it draws, which put the pause icon 2 px off centre. It sits in an item of a fixed size. The seek bar in phase 2 needs the same care.
+- The Play button gets a visible focus ring, in the text colour. It had none before.
+- This branch needs the local Quilt build (`scripts/build-quilt --source ../quilt`). The pinned release does not have `panelsPulledShut`, and the window does not load with it.
