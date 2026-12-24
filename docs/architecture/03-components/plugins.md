@@ -5,20 +5,26 @@ plugin — or anything that reads or writes an external id.
 
 **Prerequisites:** [Components](README.md) ·
 [Threading](../cross-cutting/threading.md) ·
-[ADR 0015](../decisions/0015-online-features-are-out-of-process-plugins.md).
+[ADR 0015](../decisions/0015-online-features-are-out-of-process-plugins.md) ·
+[ADR 0025](../decisions/0025-plugins-run-inside-kroma.md).
 Writing a plugin rather than changing the host? [Plugin API](../../PLUGIN_API.md).
 
 ---
 
 ## Responsibility
 
-Everything Kroma does online happens in a plugin, in another process. This
-package is Kroma's half of that: it discovers plugins and reads their manifests
-without running them, installs and removes them, decides which are allowed to
-run, starts and stops their processes, speaks the protocol, and turns their
-answers into the provider calls the rest of the application makes. And it owns
-the one map from a plugin's external-id kinds onto the library's columns —
-through which every id a plugin returns is written, and nothing else.
+This package discovers plugins and reads their manifests without running them, installs
+and removes them, and decides which are allowed to run. A plugin can have two parts, and
+each has its own half of the package:
+
+- **In the background**, a process of its own. Everything Kroma does online happens in
+  one. This package starts and stops it, speaks the protocol, and turns its answers into
+  the provider calls the rest of the application makes.
+- **Inside Kroma**, code and interface files that change what Kroma does and looks like.
+  See [Inside Kroma](#inside-kroma).
+
+It also keeps every external id a plugin returns: `external_ids.py` is the only way to
+one.
 
 ---
 
@@ -37,7 +43,8 @@ flowchart TB
     process["process.py<br/><i>PluginProcess — one child, JSON-RPC</i>"]
     manifest["manifest.py<br/><i>plugin.json, validated</i>"]
     installer["installer.py<br/><i>.kpp in and out</i>"]
-    ids["external_ids.py<br/><i>kinds ↔ columns, and every id write</i>"]
+    inside["inside.py · functions.py · interface.py<br/><i>InsidePlugins — what runs inside Kroma</i>"]
+    ids["external_ids.py<br/><i>every id write</i>"]
     programs["programs.py · paths.py · icons.py"]
   end
 
@@ -50,6 +57,7 @@ flowchart TB
   vms --> host
   registry --> host
   host --> process
+  inside --> host
   host --> manifest
   host --> store
   process -->|"stdin / stdout"| child
@@ -66,8 +74,14 @@ flowchart TB
 | `app/plugins/host_entry.py` | The plugin's interpreter's first file. Imports nothing from `app`; puts the plugin, its `lib/` and the SDK on the path and runs `main.py`. In a release it also hides the folders Kroma's own packages leave in the shared `_internal`, which Python would import as empty packages |
 | `sdk/python/kroma_plugin.py` | The plugin's end of the protocol. Shipped to plugins, not imported by Kroma |
 | `app/plugins/providers.py` | The six provider kinds as Python objects, `ProviderRegistry` that hands them out in the user's order, and the translation between protocol rows and core rows |
-| `app/plugins/external_ids.py` | The id map. The only module that names a column an id lives in |
-| `app/plugins/installer.py` | `inspect()`, `install()`, `uninstall()`, `sweep_leftovers()` — `.kpp` zips, checked before anything is written |
+| `app/plugins/external_ids.py` | Where ids are kept, and the rules for writing one. The only module that names their tables |
+| `app/plugins/parts.py` | `read_parts()`: what a plugin's folder holds. `needs_restart()`: whether turning it on waits for the next launch |
+| `app/plugins/inside.py` | `InsidePlugins`: loads the plugins that run inside Kroma, switches them off, and says what the next launch will change |
+| `app/plugins/functions.py` | `wrap()`: a plugin's function around one of Kroma's |
+| `app/plugins/interface.py` | `InterfaceStack`: a plugin's files in the place of those in `gui/` |
+| `app/plugins/kroma_object.py` | `Kroma`: what a plugin's `activate(kroma)` is given |
+| `app/plugins/launch_guard.py` | `LaunchGuard`: a note that a launch with plugins inside is under way, so that one that never finished is noticed |
+| `app/plugins/installer.py` | `inspect()`, `install()`, `uninstall()`, `sweep_leftovers()` — `.kpp` zips, checked before anything is written. `finish_pending()` does what had to wait for a restart |
 | `app/plugins/programs.py` | Whether a program a plugin requires is installed, and how old it is |
 | `app/plugins/paths.py` | Where plugin code, plugin data and per-request temp folders live |
 | `app/plugins/icons.py` | `PluginIconProvider` — `image://plugin/<id>/<file>`, path-checked |
@@ -75,22 +89,12 @@ flowchart TB
 
 ---
 
-## The id map — `external_ids.py`
+## External ids — `external_ids.py`
 
-A plugin speaks of ids as `provider:kind` keys (`youtube:video`). The library
-keeps them in columns it already had, and `_SLOTS` is the map:
-
-| Entity | Key | Column | Unique | Identity | Tag |
-|---|---|---|---|---|---|
-| track | `youtube:video` | `tracks.youtube_id` | yes | yes | `YOUTUBEID` |
-| track | `youtube:instrumental-video` | `tracks.instrumental_youtube_id` | no | no | |
-| artist | `youtube:channel` | `artists.youtube_id` | yes | yes | |
-| album | `youtube:release` | `albums.youtube_id` | yes | yes | |
-
-No schema migration and no vault bump were needed for plugins, and a kind with
-no slot is refused by the manifest. Adding a kind is adding a column and a row
-here — the decision a migration deserves, made once, rather than a plugin
-being able to make it.
+A plugin speaks of ids as `provider:kind` keys (`youtube:video`), and declares the kinds
+it deals in. The library keeps them in one table for each entity (`track_external_ids`,
+`artist_external_ids`, `album_external_ids`), as rows of `(owner, provider, kind, value)`.
+Any kind can be declared, and a new one needs nothing from the core.
 
 Every write goes through `write()`, `clear()` or the services that call them,
 and three rules hold for all of them:
@@ -102,10 +106,10 @@ and three rules hold for all of them:
 3. **Ingestion fills, never overwrites.** `fill_only=True` is what import and
    download pass, so a re-import of a track cannot replace the id it has.
 
-Reading is `read()` for an ORM object, `columns()` + `read_row()` for a
-`select`, and `lookup_values()` + `lookup()` / `lookup_rows()` for "which
-library rows already have these ids" — a row's own ids first, then its
-alternates, one query per kind however many values.
+Reading is `read()` for one ORM object, `read_many()` for a list of rows,
+`outer_join()` + `joined_pair()` inside a `select`, and `lookup_values()` + `lookup()` /
+`lookup_rows()` for "which library rows already have these ids" — a row's own ids first,
+then its alternates.
 
 **What the user sees is a separate question.** Ids are always read and always
 kept; whether a GUI is *shown* one depends on whether an enabled plugin declares
@@ -155,6 +159,52 @@ setting. The escape hatch for a plugin that takes Kroma down with it.
 session on POSIX, `CREATE_NEW_PROCESS_GROUP` and a kill-on-close Job Object on
 Windows), so stopping a plugin also stops whatever it started, and Kroma dying
 takes them all with it.
+
+---
+
+## Inside Kroma
+
+A plugin with an `inside/` folder has code that Kroma imports, and one with an
+`interface/` folder has files that take the place of Kroma's. `InsidePlugins` loads both
+at launch, in this order, plugin by plugin in order of id:
+
+```mermaid
+flowchart LR
+  prepare["prepare()<br/><i>import, wrap functions</i>"] --> services["Kroma builds<br/>its services"]
+  services --> activate["activate()<br/><i>each plugin's activate(kroma)</i>"]
+  activate --> attach["attach()<br/><i>compile and place files</i>"]
+  attach --> window["the window loads"]
+  window --> ready["window_ready()"]
+```
+
+- **Functions are wrapped before the services exist**, because a signal connected earlier
+  keeps calling the original. `prepare()` is therefore called in the middle of
+  `app/bootstrap.py`, and `activate()` at its end.
+- **Interface files** go through `InterfaceStack`, a Qt URL interceptor. It is installed only
+  when a plugin has something for it. Every `.qml` file is compiled by itself first, and a
+  plugin with one that does not compile is left out.
+- **A plugin that fails is left out whole**, with the reason as its problem in
+  `PluginHost`. If the window still does not load, `window_failed()` takes every replaced
+  file out and it is loaded once more.
+- **Three errors in one session** switch off its functions and events. What it drew stays
+  on the screen, because taking it away would mean loading the window again.
+- **A launch that never finished** is noticed by `LaunchGuard`. It writes `.starting` in the
+  plugins folder before the first plugin's code runs, and removes it five seconds after the
+  window is up. If a launch finds the note of another one, it runs no part inside Kroma,
+  and Settings offers **Try again** and **Turn off**.
+
+### What waits for a restart
+
+`needs_restart()` reads it from the plugin: a file in `interface/`, a name in
+`functions`, or `"restart": true`. Such a plugin is held as it is, on or off, until the
+next launch. The others go on and off at once.
+
+A plugin whose files are in use cannot be replaced or removed on the spot either. The
+installer keeps the new version beside it, and `finish_pending()` puts it in place at the
+next launch, before any plugin is looked for.
+
+**Restart now** closes the window as the user would, unsaved edits and all, and
+`app/system/restart.py` starts Kroma again once it has quit.
 
 ---
 
@@ -276,13 +326,20 @@ and apply what comes back. The process's own reader, writer and stderr threads
 are plain Python threads that never touch Qt. `PluginHost` signals are emitted
 from whichever thread caused them and are delivered queued to the UI.
 
+**What runs inside Kroma runs on the main thread.** `InsidePlugins` brings events and
+answers there before it calls a plugin with them. A wrapped function is the exception: it
+runs wherever Kroma calls the original.
+
 ---
 
 ## Invariants
 
-- Nothing outside `app/plugins/external_ids.py` names an id column or a
-  service; `tests/test_no_youtube_in_core.py` scans the code for it.
-- A plugin never writes to the database, the vault or a tag.
+- Nothing in the core names an online service;
+  `tests/test_no_online_services_in_core.py` scans the code for it.
+- A plugin's background part never writes to the database, the vault or a tag.
+- Whatever a plugin does wrong at launch, Kroma has a window, and the Plugins tab in it is
+  Kroma's own.
+- Off, a plugin leaves nothing behind but its data: no wrapped function, listener or file.
 - An id is only ever cleared by a user, in an editor.
 - A disabled or uninstalled plugin's ids, settings and consent stay in the vault.
 - No provider call on the UI thread.
@@ -293,7 +350,9 @@ from whichever thread caused them and are delivered queued to the UI.
 
 | I want to… | Do this |
 |---|---|
-| Support a new kind of external id | A column (and migration) for it, then a `Slot` in `_SLOTS` in `app/plugins/external_ids.py`. Nothing else in the core changes |
+| Support a new kind of external id | Nothing here: a plugin declares it in its manifest |
+| Give plugins something new in `activate(kroma)` | `Kroma` in `app/plugins/kroma_object.py`, with whatever takes it back in `InsidePlugins`, and the table in `docs/PLUGIN_API.md`. It is a promise from then on |
+| Change what waits for a restart | `needs_restart()` in `app/plugins/parts.py` |
 | Add a provider kind | `PROVIDER_KINDS` in `app/plugins/manifest.py`, a class and a registry accessor in `app/plugins/providers.py`, a worker that calls it, and the protocol method in `docs/PLUGIN_API.md` and the SDK |
 | Add a manifest field | Parse it in `app/plugins/manifest.py`, refuse what would fail later, and document it in `docs/PLUGIN_API.md`. A new *required* field is a `PLUGIN_API_VERSION` bump |
 | Change how a track source may be asked | A field on `TrackSourceDecl` and its parse in `_provides()` in `app/plugins/manifest.py`, read in `_read_sources()` and `_policy()` in `TrackSourceViewModel`. Default it to what a source that says nothing should get |
@@ -308,18 +367,23 @@ from whichever thread caused them and are delivered queued to the UI.
 
 | File | What it pins |
 |---|---|
-| `tests/test_plugin_manifest.py` | Schema, ids, the API range, namespacing, kinds with no column, regexes, actions, settings |
+| `tests/test_plugin_manifest.py` | Schema, ids, the API number, namespacing, regexes, actions, settings |
 | `tests/test_plugin_install.py` | Hostile zips refused before anything is written, limits, atomic upgrade and rollback, uninstall while running |
 | `tests/test_plugin_process.py` | Out-of-order and concurrent replies, cancel, timeout, crashes, backoff, three-strikes disabling, idle stop, stdout pollution, EOF, the main-thread guard, safe mode |
 | `tests/test_plugin_consent.py` | The hash, changed terms asking again, the three gates, the settings scope a GUI cannot write |
-| `tests/test_external_ids.py` | The map, fill-only, uniqueness, the tag mirror, never cleared by a provider |
+| `tests/test_external_ids.py` | Fill-only, uniqueness, the tag mirror, never cleared by a provider |
 | `tests/test_plugin_toggle_preserves_data.py` | Off, uninstalled, a user's afternoon, reinstalled — every id, portrait and tag unchanged |
 | `tests/test_import_no_plugins.py` | A plain install imports a folder with its own artwork and offers nothing online |
-| `tests/test_no_youtube_in_core.py` | The scan |
+| `tests/test_no_online_services_in_core.py` | The scan |
+| `tests/test_plugin_parts.py`, `tests/test_plugin_functions.py`, `tests/test_plugin_interface.py` | What a folder says, going around each kind of function, files over files over files |
+| `tests/test_plugin_inside.py` | The `kroma` object, turning on and off, errors, what is taken back |
+| `tests/test_plugin_launch.py`, `tests/test_plugin_launch_guard.py` | Real launches: with a puppet, with broken plugins, after a launch that never finished |
+| `tests/test_plugin_restart.py`, `tests/test_restart.py` | What waits, and starting again |
 | `tests/test_track_sources.py` | The declared policy, supersede and cancel, late answers, errors, retry, pages and the cap, the cache, unavailable sources |
 | `tests/test_download_cap.py`, `tests/test_web_search_rows.py`, `tests/test_web_status_cell.py`, `tests/test_import_from_web.py` | One download at a time; source rows served from their own data; the status cell; pairing a row with a local file |
 
 Process tests run the real fixture plugin, `tests/fixtures/plugins/echo/`,
-through the real `host_entry.py`, and carry the `plugin_process` marker. Most
+through the real `host_entry.py`, and carry the `plugin_process` marker. Those for the
+part inside Kroma run `tests/fixtures/plugins/puppet/`. Most
 other tests use the fake providers in `tests/fakes/providers.py`, which answer
 from dictionaries with no process at all.

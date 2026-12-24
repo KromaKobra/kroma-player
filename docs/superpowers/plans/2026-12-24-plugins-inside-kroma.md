@@ -216,7 +216,7 @@ def needs_restart(manifest: PluginManifest, parts: PluginParts) -> bool
 - `PluginManifest.functions: Mapping[str, str]`, `PluginManifest.restart: bool`, `PluginRecord.parts: PluginParts`.
 - `needs_restart` is true with any interface file, any function, or `"restart": true`.
 
-- [ ] **Step 1: Write the failing tests** for `load_manifest` on a folder, one per rule:
+- [x] **Step 1: Write the failing tests** for `load_manifest` on a folder, one per rule:
 
 | Folder | Result |
 |---|---|
@@ -229,7 +229,7 @@ def needs_restart(manifest: PluginManifest, parts: PluginParts) -> bool
 | `functions` key not `app.…:name`, or value not `module:name` | refused, quotes it |
 | `interface/views/settings/tabs/PluginsTab.qml` or `interface/components/dialogs/ConsentDialog.qml` | refused, names the file |
 
-- [ ] **Step 2: Run, fail, implement, pass.** `.venv/bin/python -m pytest -q tests/test_plugin_parts.py tests/test_plugin_manifest.py`
+- [x] **Step 2: Run, fail, implement, pass.** `.venv/bin/python -m pytest -q tests/test_plugin_parts.py tests/test_plugin_manifest.py`
 
 ### Task 6: Going around a function
 
@@ -252,7 +252,7 @@ class Wrapped:
 def wrap(target: str, hook: Callable, report: Callable[[Exception], None]) -> Wrapped
 ```
 
-- [ ] **Step 1: Write the failing tests**, over classes and a module made in the test:
+- [x] **Step 1: Write the failing tests**, over classes and a module made in the test:
   - a method, a `@Slot`, a `classmethod`, a `staticmethod`, a Python property and a Qt `Property` are each wrapped; a Qt `Property` keeps its notify signal and stays writable, and QML reads the new value on an object made before
   - a method inherited from a base class is wrapped on the class named, and the base keeps its own
   - a module function is replaced in every loaded `app` module that imported it by name
@@ -268,8 +268,8 @@ def test_two_plugins_on_one_function_and_the_upper_one_fails():
     # calls == ["lower", "original"], result is the lower one's, one error reported
 ```
 
-- [ ] **Step 2: Run them and see them fail.**
-- [ ] **Step 3: Implement.** Copy `_slots`, `__name__` and `__doc__` to the wrapper. Make the new property with the old one's `getter`, which keeps everything else. The call itself:
+- [x] **Step 2: Run them and see them fail.**
+- [x] **Step 3: Implement.** Copy `_slots`, `__name__` and `__doc__` to the wrapper. Make the new property with the old one's `getter`, which keeps everything else. The call itself:
 
 ```python
 def call(*args, **kwargs):
@@ -298,7 +298,7 @@ def call(*args, **kwargs):
         return result
 ```
 
-- [ ] **Step 4: Run them.** They pass.
+- [x] **Step 4: Run them.** They pass.
 
 ### Task 7: Taking the place of an interface file
 
@@ -328,7 +328,7 @@ class InterfaceStack(QQmlAbstractUrlInterceptor):
 def missing_files(gui: Path, layer: Layer) -> list[str]       # paths with nothing at them in gui/
 ```
 
-- [ ] **Step 1: Write the failing tests**, over a small `gui/` in `tmp_path`:
+- [x] **Step 1: Write the failing tests**, over a small `gui/` in `tmp_path`:
   - with plugins `a.one` and `b.two` on one file, the page draws b around a around Kroma's
   - `@kroma/` from the lowest plugin gives Kroma's own file, and also for a file that plugin does not replace
   - a replaced `.js` file and a replaced theme singleton take effect
@@ -337,8 +337,8 @@ def missing_files(gui: Path, layer: Layer) -> list[str]       # paths with nothi
   - the same with no layers, on an engine that has already loaded something
   - the first test again in folders named `Plug ins – Zoë #1` and `50% off`
 
-- [ ] **Step 2: Run them and see them fail.**
-- [ ] **Step 3: Implement.** Compare paths as `QUrl.toLocalFile` gives them, for `gui` too. The `/./` marks an original so that it is not swapped a second time. Without it Qt reports a cyclic dependency. In a layer, `home` is the plugin's folder and `root` its `interface/`, both in that form. This code passed the tests above in a trial.
+- [x] **Step 2: Run them and see them fail.**
+- [x] **Step 3: Implement.** Compare paths as `QUrl.toLocalFile` gives them, for `gui` too. The `/./` marks an original so that it is not swapped a second time. Without it Qt reports a cyclic dependency. In a layer, `home` is the plugin's folder and `root` its `interface/`, both in that form. This code passed the tests above in a trial.
 
 ```python
 def _below(self, rel, top, original):
@@ -366,7 +366,7 @@ def intercept(self, url, kind):
 
 `check` compiles each layer's `.qml` files with `QQmlComponent` and ends with `clearComponentCache`.
 
-- [ ] **Step 4: Run them.** `.venv/bin/python scripts/test-gui tests/test_plugin_interface.py` passes.
+- [x] **Step 4: Run them.** `.venv/bin/python scripts/test-gui tests/test_plugin_interface.py` passes.
 
 ### Task 8: Running a plugin's own code
 
@@ -408,8 +408,8 @@ class InsidePlugins(QObject):                  # service name "inside_plugins"
 - `pluginsVM.part(id)` gives QML the exposed object, or `null`.
 - `done(result, error)` runs on the main thread, and `error` is `""` when it worked.
 
-- [ ] **Step 1: Write the fixture.** `test.puppet`: `inside/__init__.py` with `activate` that exposes a `QObject` with an `int` property `beats`; `inside/hooks.py` wrapping `app.queue.queue_manager:QueueManager.advance`, which adds one to it; `interface/components/playback/PlayerBar.qml` drawing an `Item` with `objectName: "testPuppet"` over `Kroma.PlayerBar`, from a file in `pages/`.
-- [ ] **Step 2: Write the failing tests:**
+- [x] **Step 1: Write the fixture.** `test.puppet`: `inside/__init__.py` with `activate` that exposes a `QObject` with an `int` property `beats`; `inside/hooks.py` wrapping `app.queue.queue_manager:QueueManager.advance`, which adds one to it; `interface/components/playback/PlayerBar.qml` drawing an `Item` with `objectName: "testPuppet"` over `Kroma.PlayerBar`, from a file in `pages/`.
+- [x] **Step 2: Write the failing tests:**
   - two plugins that both have an `inside/hooks.py` each run their own, and `from . import hooks` works
   - a wrap, an event listener and an exposed object all work after `prepare` and `activate`
   - an `activate` that raises, an import that fails, a function that is not in Kroma, and an interface path that is not in `gui/` each leave that plugin with no wrap, listener, object or layer, and with the reason as its problem, while a good plugin beside it still runs
@@ -417,9 +417,9 @@ class InsidePlugins(QObject):                  # service name "inside_plugins"
   - `kroma.call` does not block the main thread and answers on it
   - three errors in a session switch off its functions and events and emit `plugin_crashed` once, also when they come from a worker thread
   - a listener is gone from the event bus after `switch_off`
-- [ ] **Step 3: Run them and see them fail.**
-- [ ] **Step 4: Implement.** Load `inside/` as a package named `inside:<id with . as />`, with `spec_from_file_location` and its folder as the search location. Go through plugins in order of id, so the last is the outermost wrap and the top layer. `report` only counts and logs on the calling thread. Switching off goes through a queued signal.
-- [ ] **Step 5: Run them.** They pass.
+- [x] **Step 3: Run them and see them fail.**
+- [x] **Step 4: Implement.** Load `inside/` as a package named `inside:<id with . as />`, with `spec_from_file_location` and its folder as the search location. Go through plugins in order of id, so the last is the outermost wrap and the top layer. `report` only counts and logs on the calling thread. Switching off goes through a queued signal.
+- [x] **Step 5: Run them.** They pass.
 
 ### Task 9: Starting Kroma with plugins inside
 
@@ -450,13 +450,13 @@ def window_ready(self, window: QObject) -> None
 def _load_nocturne(engine, inside: InsidePlugins | None = None) -> bool
 ```
 
-- [ ] **Step 1: Write the failing tests**
+- [x] **Step 1: Write the failing tests**
   - `LaunchGuard`: a file with a dead process id gives its plugins; with a living one it gives `[]`, and `begin` and `good` leave the file alone; with this process's own id it gives its plugins, because a restart can keep the id; so does a file older than two minutes, because ids are used again after the computer restarts; a damaged file gives `[]`; `begin` and `good` never raise when the folder cannot be written
   - with plugins held back, nothing inside Kroma is imported, and the file stays until someone decides
   - `test_plugin_launch.py`, one engine per test: the puppet is on the player bar and a wrapped `advance` reaches it; with no plugin inside, no interceptor is added and no file is written; a plugin that breaks the window by a bad `.js` file is left out with a reason, and the window still loads; a function given to `kroma.on_window` gets the window
-- [ ] **Step 2: Run them and see them fail.**
-- [ ] **Step 3: Implement.** In `create_service_registry`, build `InsidePlugins` and call `prepare` right after the provider registry, and `activate` as the last thing. `_load_nocturne` sets both import paths, attaches, then loads. If that fails and `window_failed` says so, it loads once more **with the same engine**: `window_failed` takes the interceptor off, clears the component cache, and calls `set_problem` for every plugin that replaced a file. A second engine does not work, because the first one deletes the image providers. The check for a living process is `_pid_alive` in `app/plugins/paths.py`: drop its underscore and use it. Never use `os.kill` for this on Windows, where it ends the process. Call `good` 5 seconds after the window is up and on `aboutToQuit`.
-- [ ] **Step 4: Run them,** then `scripts/test-gui tests/test_quilt_shell.py tests/test_smoke_mode.py` and the plain suite. All pass.
+- [x] **Step 2: Run them and see them fail.**
+- [x] **Step 3: Implement.** In `create_service_registry`, build `InsidePlugins` and call `prepare` right after the provider registry, and `activate` as the last thing. `_load_nocturne` sets both import paths, attaches, then loads. If that fails and `window_failed` says so, it loads once more **with the same engine**: `window_failed` takes the interceptor off, clears the component cache, and calls `set_problem` for every plugin that replaced a file. A second engine does not work, because the first one deletes the image providers. The check for a living process is `_pid_alive` in `app/plugins/paths.py`: drop its underscore and use it. Never use `os.kill` for this on Windows, where it ends the process. Call `good` 5 seconds after the window is up and on `aboutToQuit`.
+- [x] **Step 4: Run them,** then `scripts/test-gui tests/test_quilt_shell.py tests/test_smoke_mode.py` and the plain suite. All pass.
 
 ### Task 10: Restarting when it is needed
 
@@ -495,16 +495,16 @@ Which switch does what:
 | Has `inside/` that ran, and nothing that needs a restart | at once: `activate` again, or `switch_off` | `later=True` |
 | Has neither | as today | as today |
 
-- [ ] **Step 1: Write the failing tests**
+- [x] **Step 1: Write the failing tests**
   - each cell of that table, and that turning a plugin off and on again clears `pending`
   - after turning the puppet off and starting again, nothing of it is left: no layer, wrap, listener, object or marker file
   - `later=True` leaves the installed folder untouched until `finish_pending`, which then replaces or removes it, also after two updates in a row; a file read from the old folder in between is still there
   - `restart_command`: from source it runs the same interpreter and script; in an AppImage it runs `$APPIMAGE`; frozen it runs the executable; `--safe-mode` and `--reset-layout` are dropped; the environment comes from `handoff_environment`
   - Settings shows the texts, exactly: `Restart Kroma to turn this on.`, `Restart Kroma to turn this off.`, `Restart Kroma to finish updating this.`, `Restart Kroma to finish removing this.`, `Also changes PlayerBar: Night Player`
   - after a launch that never finished, Settings shows `Kroma did not finish starting last time, so these plugins were left out: Test Puppet`, with **Try again** and **Turn off**
-- [ ] **Step 2: Run them and see them fail.**
-- [ ] **Step 3: Implement.** **Restart now** closes the main window, so the question about unsaved edits is still asked, and cancelling it cancels the restart. Once the window has closed, call `request` and quit. `main` calls `restart_if_requested` after the event loop ends, when `persist_app_state` has run: `os.execve` on Linux, a detached `subprocess.Popen` on Windows. **Try again** removes the marker and restarts.
-- [ ] **Step 4: Run them.** They pass, with the plain suite.
+- [x] **Step 2: Run them and see them fail.**
+- [x] **Step 3: Implement.** **Restart now** closes the main window, so the question about unsaved edits is still asked, and cancelling it cancels the restart. Once the window has closed, call `request` and quit. `main` calls `restart_if_requested` after the event loop ends, when `persist_app_state` has run: `os.execve` on Linux, a detached `subprocess.Popen` on Windows. **Try again** removes the marker and restarts.
+- [x] **Step 4: Run them.** They pass, with the plain suite.
 
 ### Task 11: The puppet, and writing it down
 
@@ -517,9 +517,9 @@ Modify: docs/PLUGIN_API.md, docs/architecture/03-components/plugins.md, docs/sys
 Test:   plugins/beat-puppet/tests/
 ```
 
-- [ ] **Step 1: Write the plugin.** Id `kroma.beat-puppet`. In `activate`, find the players with `kroma.service("audio_backend").findChildren(QMediaPlayer)`. There are two, and they swap when vocals are switched, so listen to both. Give each a `QAudioBufferOutput`, or use the one it already has. A beat is a buffer whose average level, over every 16th sample, is more than 1.4 times the average of the last 43, and at least 250 ms after the last beat. Expose a `QObject` with a `beat` signal. The QML puppet bounces on it, and rests when nothing plays.
-- [ ] **Step 2: Test the beat finder** on made-up buffers: a click every 500 ms gives a beat every 500 ms, silence gives none, and a steady tone gives none after the first.
-- [ ] **Step 3: Write the docs.** ADR 0025 records that plugins run inside Kroma and may add, change and hide but not delete. It amends ADR 0015 and ADR 0017, which each get a line pointing to it. PLUGIN_API.md gains the folder, `functions`, `interface/`, `@kroma/`, the `kroma` object, the restart rules and a warning not to assign to Kroma's classes. Fix what the design calls out of date.
+- [x] **Step 1: Write the plugin.** Id `kroma.beat-puppet`. In `activate`, find the players with `kroma.service("audio_backend").findChildren(QMediaPlayer)`. There are two, and they swap when vocals are switched, so listen to both. Give each a `QAudioBufferOutput`, or use the one it already has. A beat is a buffer whose average level, over every 16th sample, is more than 1.4 times the average of the last 43, and at least 250 ms after the last beat. Expose a `QObject` with a `beat` signal. The QML puppet bounces on it, and rests when nothing plays.
+- [x] **Step 2: Test the beat finder** on made-up buffers: a click every 500 ms gives a beat every 500 ms, silence gives none, and a steady tone gives none after the first.
+- [x] **Step 3: Write the docs.** ADR 0025 records that plugins run inside Kroma and may add, change and hide but not delete. It amends ADR 0015 and ADR 0017, which each get a line pointing to it. PLUGIN_API.md gains the folder, `functions`, `interface/`, `@kroma/`, the `kroma` object, the restart rules and a warning not to assign to Kroma's classes. Fix what the design calls out of date.
 - [ ] **Step 4: Phase check, by the owner.** `KROMA_PLUGIN_DIR=../kroma-player-plugins/plugins/beat-puppet .venv/bin/python run.py`, turn it on, press **Restart now**, and play something. Then break its `PlayerBar.qml` and start again: Kroma opens without the puppet and Settings says why.
 
 ---

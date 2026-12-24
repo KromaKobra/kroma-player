@@ -1,0 +1,16 @@
+{
+  "id": "test.puppet",
+  "name": "Test Puppet",
+  "version": "1.0.0",
+  "api": 15,
+  "author": "Kroma tests",
+  "description": "The plugin that runs inside Kroma in the tests: one of each thing it can do.",
+  "functions": {
+    "app.queue.queue_manager:QueueManager.advance": "hooks:advance"
+  },
+  "contributes": {
+    "settings": {
+      "size": { "type": "int", "label": "Size", "default": 24, "min": 8, "max": 64 }
+    }
+  }
+}

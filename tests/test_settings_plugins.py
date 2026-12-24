@@ -32,6 +32,8 @@ class _PluginsVM(QObject):
     def __init__(self):
         super().__init__()
         self._plugins = [_plugin()]
+        self._held = []
+        self.calls = []
 
     def put(self, plugins):
         self._plugins = plugins
@@ -41,6 +43,19 @@ class _PluginsVM(QObject):
     contestedKinds = Property("QVariantList", lambda self: [], notify=changed)
     jobs = Property("QVariantList", lambda self: [], notify=changed)
     safeMode = Property(bool, lambda self: False, notify=changed)
+    heldBack = Property("QVariantList", lambda self: self._held, notify=changed)
+
+    def hold_back(self, names):
+        self._held = names
+        self.changed.emit()
+
+    @Slot()
+    def restart(self):
+        self.calls.append("restart")
+
+    @Slot()
+    def turnOffHeldBack(self):  # noqa: N802
+        self.calls.append("off")
 
     @Slot()
     def refresh(self):
@@ -122,3 +137,48 @@ def test_a_change_to_the_plugins_is_announced_for_a_search_that_is_up(tab):
     vm.put([_plugin(), _plugin(id="test.two", name="Second")])
     app.processEvents()
     assert window.property("rebuilt") > before
+
+
+def _texts(item):
+    for child in item.childItems():
+        if child.isVisible():
+            if isinstance(child.property("text"), str):
+                yield child.property("text"), child
+            yield from _texts(child)
+
+
+def _shown(page):
+    return [text for text, _ in _texts(page)]
+
+
+def _press(page, text):
+    next(item for shown, item in _texts(page) if shown == text).clicked.emit()
+
+
+def test_what_waits_for_a_restart_says_so_and_offers_one(tab):
+    window, page, vm, app = tab
+    assert "Restart now" not in _shown(page)
+
+    vm.put([_plugin(restart="Restart Kroma to turn this on.",
+                    alsoChanges=[{"part": "PlayerBar", "plugins": ["Night Player", "Other"]}])])
+    app.processEvents()
+    shown = _shown(page)
+
+    assert "Restart Kroma to turn this on." in shown
+    assert "Also changes PlayerBar: Night Player, Other" in shown
+    _press(page, "Restart now")
+    assert vm.calls == ["restart"]
+
+
+def test_after_a_launch_that_never_finished_there_are_two_ways_on(tab):
+    window, page, vm, app = tab
+    assert not any("did not finish" in text for text in _shown(page))
+
+    vm.hold_back(["Test Puppet", "Night Player"])
+    app.processEvents()
+
+    assert ("Kroma did not finish starting last time, so these plugins were left out: "
+            "Test Puppet, Night Player") in _shown(page)
+    _press(page, "Try again")
+    _press(page, "Turn off")
+    assert vm.calls == ["restart", "off"]

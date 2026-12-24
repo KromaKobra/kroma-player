@@ -672,6 +672,37 @@ def test_quitting_asks_too(live):
     asked.close()
 
 
+@pytest.fixture
+def restarted(monkeypatch):
+    """How often Kroma was told to start again, without this process doing it."""
+    from app.system import restart
+    from app.viewmodels import plugins_view_model
+
+    calls = []
+    monkeypatch.setattr(restart, "request", lambda: calls.append(1))
+    monkeypatch.setattr(plugins_view_model.QCoreApplication, "quit", staticmethod(lambda: None))
+    return calls
+
+
+@pytest.mark.parametrize("answer", ["keep editing", "discard"])
+def test_restarting_asks_too(live, restarted, answer):
+    editing(live)
+    live.vm("pluginsVM").restart()
+    settle()
+    asked = live.window.findChild(QObject, "quitGuard")
+    assert asked.property("visible") and live.window.isVisible() and restarted == []
+    if answer == "discard":
+        asked.confirmed.emit()
+        settle()
+        assert not live.window.isVisible() and restarted == [1]
+        return
+    asked.close()
+    live.vm("editVM").revert()
+    live.window.close()                 # later, and only to quit
+    settle()
+    assert not live.window.isVisible() and restarted == []
+
+
 # --------------------------------------------------------------------- search
 
 

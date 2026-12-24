@@ -205,10 +205,10 @@ Three things make that safe, and all three are in
 
 | Not present | Why |
 |---|---|
-| Swappable interfaces | There is one, Nocturne, and it ships with the application. It is themed and rearranged from inside, not replaced ([ADR 0017](decisions/0017-kroma-ships-one-interface.md)) |
+| Swappable interfaces | There is one, Nocturne, and it ships with the application. It is themed and rearranged from inside, and a plugin can change parts of it, but not take its place ([ADR 0017](decisions/0017-kroma-ships-one-interface.md)) |
 | Any server, account or sync service | The library is a folder. Portability is achieved by copying it, and backup is a file diff |
 | Online code in the core | Every online feature is a plugin, in its own process, and none of it ships with Kroma — so a plain install has none of it, and a plugin's upstream can change without a Kroma release ([ADR 0015](decisions/0015-online-features-are-out-of-process-plugins.md)) |
-| In-process plugins | A plugin that crashes, hangs or prints to stdout would take the application with it. A process boundary makes that the plugin's problem |
+| A sandbox for plugins | A plugin has the user's permissions, in a process of its own or inside Kroma. The user decides whom to trust ([ADR 0025](decisions/0025-plugins-run-inside-kroma.md)) |
 | Bundled ffmpeg, plugin programs or PyTorch | Ordinary programs a user installs once, and a plugin's may need updating faster than any release; PyTorch depends on the user's accelerator and pinning one build would be wrong for most people |
 
 ---

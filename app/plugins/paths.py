@@ -66,7 +66,8 @@ def dev_dirs() -> List[Path]:
         part = part.strip()
         if not part:
             continue
-        root = Path(part).expanduser()
+        # Whole, because a plugin's process starts in the plugin's own folder.
+        root = Path(part).expanduser().resolve()
         if (root / "plugin.json").is_file():
             found.append(root)
         elif root.is_dir():
@@ -86,7 +87,8 @@ def temp_root() -> Path:
     return path
 
 
-def _pid_alive(pid: int) -> bool:
+def pid_alive(pid: int) -> bool:
+    """Whether a process with this id is running."""
     if pid <= 0:
         return False
     if pid == os.getpid():
@@ -126,7 +128,7 @@ def sweep_stale_temp() -> int:
         return 0
     for candidate in candidates:
         suffix = candidate.name[len(TEMP_PREFIX):]
-        if not suffix.isdigit() or _pid_alive(int(suffix)):
+        if not suffix.isdigit() or pid_alive(int(suffix)):
             continue
         shutil.rmtree(candidate, ignore_errors=True)
         removed += 1

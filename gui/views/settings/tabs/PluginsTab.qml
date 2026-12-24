@@ -92,10 +92,41 @@ SettingsPane {
         }
     }
 
+    // ================================== left out after a launch that failed
+    S.Part {
+        name: "warningNotice"
+        kind: S.Part.Panel
+        theme: S.ThemeScope.instance
+        width: parent.width
+        visible: pluginsVM.heldBack.length > 0
+        height: visible ? held.implicitHeight + theme.metrics.spacing * 2 : 0
+
+        Column {
+            id: held
+            x: theme.metrics.spacing
+            y: theme.metrics.spacing
+            width: parent.width - x * 2
+            spacing: theme.metrics.spacingSmall
+
+            C.Label {
+                width: parent.width
+                wrapMode: Text.WordWrap
+                text: "Kroma did not finish starting last time, so these plugins were left out: "
+                    + pluginsVM.heldBack.join(", ")
+                textStyle: "small"
+            }
+            Row {
+                spacing: theme.metrics.spacingSmall
+                C.Button { text: "Try again"; onClicked: pluginsVM.restart() }
+                C.Button { text: "Turn off"; flat: true; onClicked: pluginsVM.turnOffHeldBack() }
+            }
+        }
+    }
+
     // ============================================================ installed
     SettingsGroup {
         label: "Installed plugins"
-        info: "Plugins add what Kroma does not do on its own: searching online, fetching audio, identifying tracks, making instrumentals.\n\nEach runs as a program of its own, and only reaches your library through Kroma."
+        info: "Plugins add what Kroma does not do on its own: searching online, fetching audio, identifying tracks, making instrumentals.\n\nMost run as a program of their own. Those that change Kroma itself run inside it, and start and stop with it."
         keywords: "extensions add-ons"
         width: parent.width
 
@@ -341,6 +372,33 @@ SettingsPane {
                     wrapMode: Text.WordWrap
                     text: modelData
                     textStyle: "warningNote"
+                }
+            }
+
+            // What the next launch does to it. Until then it is as it was.
+            Flow {
+                width: parent.width
+                visible: String(entry.plugin.restart || "") !== ""
+                bottomPadding: 6
+                spacing: theme.metrics.spacing
+                C.Label {
+                    height: theme.metrics.controlHeight
+                    verticalAlignment: Text.AlignVCenter
+                    text: String(entry.plugin.restart || "")
+                    textStyle: "caption"
+                }
+                C.Button { text: "Restart now"; onClicked: pluginsVM.restart() }
+            }
+
+            Repeater {
+                model: entry.plugin.alsoChanges || []
+                delegate: C.Label {
+                    required property var modelData
+                    width: body.width
+                    bottomPadding: 6
+                    wrapMode: Text.WordWrap
+                    text: "Also changes " + modelData.part + ": " + modelData.plugins.join(", ")
+                    textStyle: "caption"
                 }
             }
 

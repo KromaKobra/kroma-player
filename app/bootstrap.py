@@ -11,7 +11,10 @@ from app.repositories.artist_repository import ArtistRepository
 from app.repositories.genre_repository import GenreRepository
 from app.repositories.lyrics_repository import LyricsRepository
 from app.repositories.playlist_repository import PlaylistRepository
+from app.gui.nocturne import gui_root
 from app.plugins.host import PluginHost, safe_mode_requested
+from app.plugins.inside import InsidePlugins
+from app.plugins.launch_guard import LaunchGuard
 from app.plugins.providers import ProviderRegistry
 from app.services.album_service import AlbumService
 from app.services.artist_service import ArtistService
@@ -143,6 +146,11 @@ def create_service_registry() -> ServiceRegistry:
     registry.register('plugin_host', plugin_host)
     provider_registry = ProviderRegistry(plugin_host)
     registry.register('provider_registry', provider_registry)
+    # Plugins that run inside Kroma go around some of its functions. That has to
+    # happen before the services below are built and connected to each other.
+    inside_plugins = InsidePlugins(plugin_host, gui_root(), LaunchGuard())
+    registry.register('inside_plugins', inside_plugins)
+    inside_plugins.prepare()
     # Said on the bus as well as by the host's own signal, so the list models
     # that already listen there — every TrackQuery a GUI declares — repaint
     # their id columns without each being handed the host.
@@ -406,6 +414,7 @@ def create_service_registry() -> ServiceRegistry:
     # Settings → Plugins, and every slot a plugin fills in a GUI.
     plugins_vm = PluginsViewModel(
         plugin_host, provider_registry, settings_store, track_service, activity=recorder,
+        inside=inside_plugins,
     )
     registry.register('plugins_view_model', plugins_vm)
 
@@ -518,6 +527,8 @@ def create_service_registry() -> ServiceRegistry:
         update_settings, before_apply=plugin_host.shutdown,
     ))
 
+    # Last: everything a plugin inside Kroma may ask for is there.
+    inside_plugins.activate(registry)
     return registry
 
 
@@ -533,6 +544,9 @@ def persist_app_state(registry: ServiceRegistry) -> None:
     plugin_host = registry.get_service('plugin_host')
     if plugin_host is not None:
         plugin_host.shutdown()
+    inside_plugins = registry.get_service('inside_plugins')
+    if inside_plugins is not None:
+        inside_plugins.shutdown()
     source_vm = registry.get_service('track_source_view_model')
     if source_vm is not None:
         source_vm.shutdown()

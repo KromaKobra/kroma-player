@@ -41,9 +41,9 @@ old one into agreeing with the new code.
 | [0012](0012-yt-dlp-is-the-users-to-install.md) | yt-dlp is the user's to install, and to keep updated | Superseded by [0015](0015-online-features-are-out-of-process-plugins.md) |
 | [0013](0013-releases-are-installed-not-unzipped.md) | Releases are installed, not unzipped | Accepted |
 | [0014](0014-kroma-updates-itself.md) | Kroma updates itself | Accepted |
-| [0015](0015-online-features-are-out-of-process-plugins.md) | Online features are out-of-process plugins | Accepted |
+| [0015](0015-online-features-are-out-of-process-plugins.md) | Online features are out-of-process plugins | Accepted, amended by [0025](0025-plugins-run-inside-kroma.md) |
 | [0016](0016-activity-history-is-its-own-database.md) | Listening history owns a separate database | Accepted |
-| [0017](0017-kroma-ships-one-interface.md) | Kroma ships one interface, as plain QML | Accepted |
+| [0017](0017-kroma-ships-one-interface.md) | Kroma ships one interface, as plain QML | Accepted, amended by [0025](0025-plugins-run-inside-kroma.md) |
 | [0018](0018-shuffle-and-repeat-are-modes-the-queue-holds.md) | Shuffle and repeat are modes the queue holds, and the desktop shows them | Accepted |
 | [0019](0019-panels-are-places.md) | Panels are places, and none is the main one | Accepted |
 | [0020](0020-back-is-for-the-whole-window.md) | Back is for the whole window, and undo is separate | Superseded in part by [0021](0021-closing-a-panel-is-a-step-of-back.md) and [0022](0022-every-panel-can-have-a-window.md) |
@@ -52,6 +52,7 @@ old one into agreeing with the new code.
 | [0022](0022-every-panel-can-have-a-window.md) | Every panel can have a window, with a Back of its own | Accepted |
 | [0023](0023-the-way-a-drag-goes-decides.md) | The way a drag goes decides what it does | Accepted |
 | [0024](0024-editing-happens-over-the-page.md) | Editing happens over the page | Accepted |
+| [0025](0025-plugins-run-inside-kroma.md) | Plugins can run inside Kroma | Accepted |
 
 ---
 

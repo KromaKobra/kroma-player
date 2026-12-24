@@ -2734,9 +2734,13 @@ settings. This object is how the interface lists, installs and turns plugins on,
 it asks what the enabled ones add. With none enabled every list here is empty
 and every capability false, and nothing online is drawn at all.
 
+A plugin can also run inside Kroma and change its files and functions. Nothing here is
+about how it does that, only about whether it waits for a restart.
+
 | Property | Type |
 |---|---|
-| `plugins` | list — every plugin known: `{id, name, version, author, description, source, enabled, active, running, error, disabledReason, needsConsent, hasTerms, declares, provides, programs, settings, iconUrl}`. `source` is `installed`, `dev`, or `missing` (on in this library, not installed on this computer) |
+| `plugins` | list — every plugin known: `{id, name, version, author, description, source, enabled, active, running, error, disabledReason, needsConsent, hasTerms, declares, provides, programs, settings, iconUrl, restart, alsoChanges}`. `source` is `installed`, `dev`, or `missing` (on in this library, not installed on this computer). `restart` is what the next launch does to it: `on`, `off`, `update`, `remove` or `""`. `alsoChanges` is `[{part, plugins}]`: the parts of the interface that other enabled plugins change too, and their names |
+| `heldBack` | list of string — names of the plugins left out because the last launch with them never finished. Offer `restart()` and `turnOffHeldBack()` |
 | `safeMode` | bool — Kroma was started with plugins off for the session |
 | `hasAudioSource` | bool — something can fetch audio: what Download and CSV import need |
 | `hasIdentity` | bool — something can identify a local file: what the matching options need |
@@ -2757,10 +2761,15 @@ and every capability false, and nothing online is drawn at all.
 | `setProviderOrder(kind, ids)` | Which plugin is asked first for one of `contestedKinds`. |
 | `actionsFor(context, listVM, uid)` | The plugin actions for one row: `[{id, label, kind, value, iconName, iconUrl}]`, `kind` being `openUrl` or `copy` with `value` already filled in. `context` is `track` (with the row's list and uid), `artist` or `album` (with its id as `uid`). |
 | `dismissNotice()` | Never show the upgrade notice again for this library. |
+| `part(id)` | The object a plugin inside Kroma offers to its own QML, or `null`. For plugins, never for Kroma's interface. |
+| `restart()` | Emits `restart_wanted`. The window closes as it would for the user, who may still say no. |
+| `restartNow()` | The window has closed: quit and start again. |
+| `turnOffHeldBack()` | Turn off everything in `heldBack`. |
 
 Signals: `plugins_changed`, `jobs_changed`, `notice_changed`,
 `error_occurred(message)`, `consent_required(id, name, text)`,
-`installed(id, version)`, `plugin_crashed(name, reason)`.
+`installed(id, version)`, `restart_wanted`,
+`plugin_crashed(name, reason, startsAgain)` — `startsAgain` is false for one that stays off.
 
 What the QML is expected to do:
 

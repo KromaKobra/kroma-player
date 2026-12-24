@@ -1,10 +1,11 @@
 # Plugin API
 
-Read this if you are **writing a plugin** — something that adds an online
-source, a way to identify tracks, or a way to fetch audio to Kroma Player.
+Read this if you are **writing a plugin** for Kroma Player: something that finds or
+fetches music, or that changes how Kroma looks and works.
 
 **Prerequisites:** none for writing one. For why plugins are shaped like this,
-[ADR 0015](architecture/decisions/0015-online-features-are-out-of-process-plugins.md);
+[ADR 0015](architecture/decisions/0015-online-features-are-out-of-process-plugins.md) and
+[ADR 0025](architecture/decisions/0025-plugins-run-inside-kroma.md);
 for how Kroma's side works, [plugins](architecture/03-components/plugins.md).
 
 **API version 15.** A plugin's `api` has to equal `PLUGIN_API_VERSION` in
@@ -16,21 +17,41 @@ started. The number moves only when existing plugins would stop working.
 
 ## What a plugin is
 
-A folder with a `plugin.json`, a `main.py`, and — usually — a `lib/`
-folder of the pure-Python packages it needs. Kroma starts it as its own
-process and talks to it in JSON-RPC 2.0 over stdin and stdout, one message per
-line. A plugin never touches the library: it answers questions, returns rows
-and writes files into folders it is handed, and Kroma does every database,
-vault and tag write itself.
+A folder with a `plugin.json`, and whichever of these parts it needs:
 
 ```
 example-plugin/
   plugin.json          the manifest — everything Kroma can know without running it
-  main.py              the backend; ends in plugin.run()
-  agreement.md         terms the user agrees to before it can be turned on (optional)
-  icons/source.svg     pictures the manifest names (optional)
-  lib/                 vendored pure-Python dependencies (optional)
+
+  main.py              the background part: a process of its own; ends in plugin.run()
+  lib/                 the pure-Python packages it needs
+
+  inside/__init__.py   code that runs in Kroma; has activate(kroma)
+  interface/           files that take the place of Kroma's, at the same paths as in gui/
+  pages/               QML of its own, which the files in interface/ use
+
+  agreement.md         terms the user agrees to before it can be turned on
+  icons/source.svg     pictures the manifest names
 ```
+
+| You want to | Write |
+|---|---|
+| Find, identify or fetch music, or make instrumentals | [the background part](#the-background-part) |
+| Run a program, use a package Kroma does not ship, or do anything slow | the background part |
+| Change what is on the screen | [`interface/`](#changing-the-interface) |
+| Change what Kroma does, or react to it | [`inside/`](#code-inside-kroma) |
+
+One plugin can do all of it. Whatever it does, **it adds, changes or hides, and never
+deletes**: Kroma's own files and functions stay underneath, and are back when it is off.
+
+---
+
+## The background part
+
+Kroma starts `main.py` as its own process and talks to it in JSON-RPC 2.0 over stdin
+and stdout, one message per line. It never touches the library: it answers questions,
+returns rows and writes files into folders it is handed, and Kroma does every database,
+vault and tag write itself.
 
 It runs under an interpreter that sees **the standard library, the SDK
 (`kroma_plugin`), the plugin's folder and its `lib/`** — nothing else. From a
@@ -40,13 +61,150 @@ the same thing, so a plugin that works for its developer works for its users.
 The packages Kroma itself uses are not importable, in either.
 The working directory is the plugin's folder.
 
+The questions are in [the protocol](#the-protocol), and the Python side of it is
+[the SDK](#the-sdk--kroma_plugin).
+
+---
+
+## Changing the interface
+
+A file in `interface/` is used in place of the one at the same path in `gui/`. Rather
+than copy the original, put yourself around it:
+
+```qml
+// interface/components/playback/PlayerBar.qml
+import QtQuick
+import "@kroma/components/playback" as Kroma
+import "../../../pages"                        // your own Puppet.qml
+
+Kroma.PlayerBar {
+    Puppet { anchors.bottom: parent.top }
+}
+```
+
+- **`@kroma/`** is `gui/` as it would be without you. If another plugin changes the same
+  file, you get its version, and it gets Kroma's. Use it for any of Kroma's parts, in
+  `pages/` as well.
+- **`.js` files and the theme** in `gui/Nocturne/` are replaced in the same way.
+- **To hide something**, wrap it and set `visible: false`, and its height or width to 0 if
+  it keeps its place. An empty `Item` does not do: Kroma sets properties on the original,
+  and a window that finds them missing does not open.
+- A file whose path matches nothing in `gui/` keeps the plugin from loading. That catches
+  a typing mistake, and a file Kroma has renamed.
+- Plugins go in order of id, and the last one is on top. Settings says so when two
+  change the same file.
+- `PluginsTab.qml` and `ConsentDialog.qml` cannot be replaced.
+
+Kroma's files are its own and change with any version. The less of one you rely on, the
+longer your plugin works.
+
+---
+
+## Code inside Kroma
+
+`inside/` is a Python package that Kroma imports. It has PySide6, everything else Kroma
+ships and all of `app`. **It runs on the main thread, so anything slow freezes the
+window**: do that in the background part, and ask for it with `kroma.call`.
+
+Import your own modules with a dot: `from . import hooks`. What is in `lib/` is only for
+the background part, because two plugins in one process cannot each have their own
+version of a package.
+
+### `activate(kroma)`
+
+Called once, when Kroma's services exist and the window does not yet.
+
+```python
+from PySide6.QtCore import QObject, Signal
+
+
+class Puppet(QObject):
+    jumped = Signal()
+
+
+def activate(kroma):
+    puppet = Puppet()
+    kroma.expose(puppet)
+    kroma.on("track.added", lambda *_: puppet.jumped.emit())
+```
+
+| Member | |
+|---|---|
+| `kroma.settings` | `.get(key, default)` reads one of your settings; `.changed` is a signal |
+| `kroma.on(event, function)` | Listens on Kroma's event bus. The [events](architecture/cross-cutting/events-and-invalidation.md) are its own, and so is what they carry |
+| `kroma.expose(object)` | What your QML gets from `pluginsVM.part("<your id>")`. One `QObject` |
+| `kroma.call(method, params, done)` | Asks your own `main.py`. `done(result, error)` comes back on the main thread: `error` is `""`, or what went wrong and `result` is `None`. There is no time limit |
+| `kroma.service(name)` | One of Kroma's own objects, by its name in `app/bootstrap.py` |
+| `kroma.on_window(function)` | Calls it with the main window once that is up |
+| `kroma.data_dir` | A folder of your own on this computer, as a `Path` |
+| `kroma.log` | A logger, in Kroma's log under `plugin.<your id>` |
+
+Whatever you ask for here is taken back when the plugin is turned off, so there is
+nothing to clean up. What you do through `kroma.service` or `kroma.on_window` is not.
+
+### `functions`
+
+To go around one of Kroma's functions, name it in the manifest with yours:
+
+```json
+"functions": {
+  "app.queue.queue_manager:QueueManager.advance": "hooks:advance"
+}
+```
+
+```python
+# inside/hooks.py
+def advance(original, self, *args, **kwargs):
+    ...                                        # before
+    result = original(self, *args, **kwargs)
+    ...                                        # after, or never call it at all
+    return result
+```
+
+It is `module:function` or `module:Class.method`. Methods, slots and properties work, and
+so do functions of a module, wherever Kroma has imported them. Nothing in `app.plugins`
+can be named.
+
+If your function raises, whoever called it gets the original's result, and the original
+never runs twice. If the function you name is not in this Kroma, the plugin is not loaded
+and Settings says what is missing.
+
+**Do not assign to Kroma's classes yourself** (`QueueManager.advance = mine`). Kroma cannot
+see it, so it would not be undone, and the user would not be told to restart. If there is
+no other way, put `"restart": true` in the manifest.
+
+### When Kroma has to restart
+
+You do not have to say. Kroma sees it from what the plugin has, and offers **Restart now**.
+
+| The plugin | Goes on and off |
+|---|---|
+| has only a background part, settings, or code in `inside/` | at once |
+| has a file in `interface/`, names `functions`, or says `"restart": true` | when Kroma restarts |
+
+Updating or removing a plugin whose `interface/` or `inside/` was loaded waits for a
+restart as well.
+
+### When something goes wrong
+
+| | |
+|---|---|
+| `inside/` cannot be imported, `activate` raises, or a file in `interface/` does not compile | All of the plugin is left out, and Settings says why |
+| It raises three times while Kroma runs | Its functions and events are switched off, and the user is told |
+| Kroma crashes or freezes while it starts | The next launch leaves out every plugin with a part inside, and asks |
+
+---
+
+## Installing and developing
+
 Distributed as a **`.kpp`**: a zip of that folder. Settings → Plugins → *Install
 from file…* shows the user what the package declares, then installs it atomically
 into `plugins/<id>/` in Kroma's per-machine folder, beside `kord-config.json` —
 code is per computer, while which plugins are on, their settings and the user's
 agreement live in the vault.
 For development, point `KROMA_PLUGIN_DIR` at a checkout (several, separated by
-the platform's path separator) and Kroma loads it in place.
+the platform's path separator) and Kroma loads it in place. A change to `interface/`,
+`pages/` or `inside/` shows after a restart.
 
 ---
 
@@ -72,6 +230,9 @@ An annotated example. Every key not marked *required* may be left out.
         "install": "winget install --id=Example.Fetcher -e" }
     ]
   },
+
+  "functions": { "app.module:Class.method": "hooks:name" },   // see Code inside Kroma
+  "restart": true,                    // only if you change Kroma in a way it cannot see
 
   "consent": "agreement.md",          // terms shown before it can be turned on
   "declares": ["network", "runs-programs"],
@@ -361,17 +522,22 @@ plugin.run()
 
 ## Rules worth knowing before you start
 
-- **Never write to the library.** Return rows; Kroma decides what to keep. An
-  id Kroma already holds for a row is never replaced by one a plugin returns,
+- **Never write to the library** from the background part. Return rows; Kroma decides
+  what to keep. An id Kroma already holds for a row is never replaced by one a plugin returns,
   and an id another row holds is never taken.
 - **Return ids, not guesses.** For `identify` on an artist or album, an empty
   answer is right whenever you are not sure: an id written wrongly is wrong for
   good, and so is every picture fetched from it.
+- **Inside Kroma, go through its services**, on the main thread. The library has one
+  database session for the whole application, and two threads that use it at once damage
+  what is being saved.
 - **Vendor pure-Python dependencies into `lib/`.** Compiled extensions are tied
   to one Python and one platform, and the release's interpreter is not yours.
   Programs go in `requires.programs` for the user to install.
 - **Changing your terms asks every user again.** That is the point of hashing
   them.
 
-The Fetch Audio Online plugin (`kroma.fetch-audio`) is a complete, real example
-of every part of this, in its own repository.
+Two complete, real examples are in the
+[plugins repository](https://github.com/KromaKobra/kroma-player-plugins): Fetch Audio
+Online (`kroma.fetch-audio`) for the background part, and Beat Puppet
+(`kroma.beat-puppet`) for the parts inside Kroma.

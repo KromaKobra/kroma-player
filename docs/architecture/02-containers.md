@@ -319,6 +319,10 @@ plugin vendors its pure-Python packages, and runs under an interpreter that sees
 only the standard library, the SDK and its own folder. See
 [ADR 0015](decisions/0015-online-features-are-out-of-process-plugins.md).
 
+**Some plugins also run inside Kroma**, to change how it looks or works rather than to
+answer questions. Those share the application's process and its fate. See
+[ADR 0025](decisions/0025-plugins-run-inside-kroma.md).
+
 **The boundary is one-way for writes.** A plugin returns rows and files; it
 never touches the database, the vault or a tag. Every id it returns is written by
 the host, through `app/plugins/external_ids.py`, under rules no plugin can

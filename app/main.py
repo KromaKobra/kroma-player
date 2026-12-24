@@ -5,6 +5,7 @@ import logging
 import os
 import sys
 from pathlib import Path
+from typing import Callable
 
 from PySide6.QtCore import QUrl
 from PySide6.QtGui import QGuiApplication, QIcon
@@ -27,11 +28,13 @@ from app.gui.wheel_forwarder import WheelForwarder
 from app.gui.scroll_gesture import ScrollGestureController, configure_wheel_scrolling
 from app.system import MediaControlsUnavailable
 from app.system.mpris import IDENTITY
+from app.system.restart import restart_if_requested
 from app.versions import APP_VERSION
 from app.viewmodels.library_types import LIBRARY_TYPES
 from app.viewmodels.settings_view_model import SettingsViewModel
 from app.plugins.icons import SCHEME as PLUGIN_ICON_SCHEME, PluginIconProvider
-from app.plugins.installer import sweep_leftovers
+from app.plugins.inside import InsidePlugins
+from app.plugins.installer import finish_pending, sweep_leftovers
 from app.plugins.paths import sweep_stale_temp
 from app.smoke import run_smoke_test, smoke_args
 from app.update.download import sweep_downloads
@@ -256,9 +259,11 @@ def _build_engine(registry) -> QQmlApplicationEngine:
     return engine
 
 
-def _load_qml(engine: QQmlApplicationEngine, import_root: Path, entry: Path) -> bool:
+def _load_qml(engine: QQmlApplicationEngine, import_root: Path, entry: Path,
+              before: Callable[[], None] | None = None) -> bool:
     """Load the window in the file *entry*, with *import_root* on the import path.
 
+    *before* runs once the engine can find every module, and before it loads one.
     Returns True if a window was created. Otherwise the reason is logged with
     the path it was loaded from, and the caller decides what that means.
     """
@@ -267,6 +272,8 @@ def _load_qml(engine: QQmlApplicationEngine, import_root: Path, entry: Path) -> 
     # native modules shipped with the application are the ones found.
     engine.addImportPath(str(import_root))
     quilt.add_import_path(engine)
+    if before is not None:
+        before()
     previous = len(engine.rootObjects())
     errors = []
 
@@ -294,10 +301,18 @@ def _load_qml(engine: QQmlApplicationEngine, import_root: Path, entry: Path) -> 
     return True
 
 
-def _load_nocturne(engine: QQmlApplicationEngine) -> bool:
-    """Load the application's window. There is no other interface to fall back to."""
+def _load_nocturne(engine: QQmlApplicationEngine, inside: InsidePlugins | None = None) -> bool:
+    """Load the application's window, with the files that plugins put in place of its own.
+
+    There is no other interface to fall back to. If it does not load with theirs, it is
+    loaded once more without.
+    """
     root = gui_root()
-    return _load_qml(engine, root, root / "main.qml")
+    entry = root / "main.qml"
+    if inside is None:
+        return _load_qml(engine, root, entry)
+    return _load_qml(engine, root, entry, lambda: inside.attach(engine)) or (
+        inside.window_failed(engine) and _load_qml(engine, root, entry))
 
 
 def _log_runtime() -> None:
@@ -312,7 +327,8 @@ def _log_runtime() -> None:
 
 
 def _sweep_plugin_leftovers() -> None:
-    """Clear what crashed plugin work left behind: temp output, half installs.
+    """Finish the plugin updates and removals that waited for this launch, and clear
+    what crashed plugin work left behind: temp output, half installs.
 
     Each sweep only ever touches folders this application made and no running
     process owns, and neither is worth failing a launch over.
@@ -320,6 +336,7 @@ def _sweep_plugin_leftovers() -> None:
     try:
         sweep_stale_temp()
         sweep_leftovers()
+        finish_pending()
     except Exception as exc:  # noqa: BLE001
         logger.debug("Could not sweep plugin leftovers: %s", exc)
 
@@ -536,8 +553,10 @@ def _main():
     # Create QML engine, with the providers and view models in place.
     engine = _build_engine(registry)
 
-    if not _load_nocturne(engine):
+    inside = registry.get_service('inside_plugins')
+    if not _load_nocturne(engine, inside):
         return 1
+    inside.window_ready(engine.rootObjects()[0])
 
     # SMTC binds to the native window handle. MPRIS needs the window for Raise.
     media_controls = registry.get_service('media_controls')
@@ -554,7 +573,10 @@ def _main():
     # asked it to store — rather than relying on the GUI to call in on the way out.
     app.aboutToQuit.connect(lambda: persist_app_state(registry))
 
-    return app.exec()
+    code = app.exec()
+    # Everything is on disk now. This does not return if it does start again.
+    restart_if_requested()
+    return code
 
 
 if __name__ == "__main__":

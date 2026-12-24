@@ -30,8 +30,8 @@ from app.gui import nocturne
 if root := os.environ.get("KROMA_TEST_ROOT"):
     nocturne.application_root = lambda: Path(root)
 load = main._load_nocturne
-def and_quit(engine):
-    loaded = load(engine)
+def and_quit(engine, inside):
+    loaded = load(engine, inside)
     if loaded:
         def leave():
             window, = engine.rootObjects()

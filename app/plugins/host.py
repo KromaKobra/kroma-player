@@ -55,6 +55,7 @@ from app.plugins.manifest import (
     PluginManifestError,
     load_manifest,
 )
+from app.plugins.parts import PluginParts, read_parts
 from app.plugins.process import (
     PluginCrashed,
     PluginError,
@@ -129,6 +130,7 @@ class PluginRecord:
     path: Optional[Path]
     source: str
     error: str = ""
+    parts: PluginParts = PluginParts()
     process: Optional[PluginProcess] = None
     start_lock: threading.Lock = field(default_factory=threading.Lock)
     startup_crashes: int = 0
@@ -184,6 +186,10 @@ class PluginHost(QObject):
         self._guard_main_thread = guard_main_thread
         self._idle_seconds = idle_seconds
         self._records: Dict[str, PluginRecord] = {}
+        # What went wrong with a plugin inside Kroma, for the rest of the session.
+        self._problems: Dict[str, str] = {}
+        # Plugins that stay as they were at launch, whatever their switch says.
+        self._holds: Dict[str, bool] = {}
         self._lock = threading.RLock()
         self._jobs: Dict[int, Job] = {}
         self._job_tokens = 0
@@ -273,7 +279,23 @@ class PluginHost(QObject):
                 expect_id, None, directory, source,
                 f"is installed as {expect_id!r} but its manifest says {manifest.id!r}",
             )
-        return PluginRecord(manifest.id, manifest, directory, source)
+        return PluginRecord(
+            manifest.id, manifest, directory, source,
+            self._problems.get(manifest.id, ""), read_parts(directory),
+        )
+
+    def set_problem(self, plugin_id: str, reason: str) -> None:
+        """Keep a plugin off until Kroma starts again, and say why.
+
+        For one that failed inside Kroma: its code was imported once and cannot be
+        again, so there is nothing to try before then.
+        """
+        self._problems[plugin_id] = reason
+        record = self.record(plugin_id)
+        if record is not None:
+            record.error = reason
+            self.stop(plugin_id)
+        self._changed()
 
     def _changed(self) -> None:
         """Forget every derived answer, and say that something moved."""
@@ -372,9 +394,10 @@ class PluginHost(QObject):
                 record.backoff_until = 0.0
         else:
             self._store.plugin_set(plugin_id, KEY_ENABLED, False)
-            self.stop(plugin_id)
         self._store.flush()
         self._changed()
+        if not enabled and not self.usable(plugin_id):
+            self.stop(plugin_id)
         return ""
 
     def settings(self, plugin_id: str) -> Dict[str, Any]:
@@ -423,14 +446,33 @@ class PluginHost(QObject):
 
     def usable(self, plugin_id: str) -> bool:
         """Every condition in the module docstring, at once."""
-        if self._safe_mode or self._shut_down:
-            return False
+        held = self._holds.get(plugin_id)
+        return self._sound(plugin_id) and (self.wanted(plugin_id) if held is None else held)
+
+    def _sound(self, plugin_id: str) -> bool:
+        """Whether nothing but the user's own choice stands in its way."""
         record = self.record(plugin_id)
-        if record is None or record.manifest is None or record.error:
-            return False
-        if not self.is_enabled(plugin_id):
-            return False
-        return not self.needs_consent(plugin_id)
+        return not (self._safe_mode or self._shut_down
+                    or record is None or record.manifest is None or record.error)
+
+    def wanted(self, plugin_id: str) -> bool:
+        """Whether it is on and could run, also if that has to wait for a restart."""
+        return (self._sound(plugin_id) and self.is_enabled(plugin_id)
+                and not self.needs_consent(plugin_id))
+
+    def hold(self, plugin_id: str, usable: Optional[bool]) -> None:
+        """Keep a plugin as it was at launch, whatever its switch says. None lets go.
+
+        For one that only changes at the next launch. All of it waits, its process and
+        its menu rows too, so that it is never half on.
+        """
+        if self._holds.get(plugin_id) is usable:
+            return
+        if usable is None:
+            del self._holds[plugin_id]
+        else:
+            self._holds[plugin_id] = usable
+        self._changed()
 
     def active(self) -> List[PluginManifest]:
         """Manifests of every usable plugin, in id order. Cached until anything changes."""
@@ -540,6 +582,8 @@ class PluginHost(QObject):
             return f"{name} is not installed"
         if record.error:
             return f"{name}: {record.error}"
+        if self.wanted(plugin_id) and self._holds.get(plugin_id) is False:
+            return f"{name} starts when Kroma is started again"
         if not self.is_enabled(plugin_id):
             reason = self.disabled_reason(plugin_id)
             return f"{name} is turned off" + (f" — {reason}" if reason else "")

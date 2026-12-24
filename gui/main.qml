@@ -361,11 +361,18 @@ C.ApplicationWindow {
         function onConsent_required(pluginId, name, text) {
             mainWindow.bring(consentDialog).openFor(pluginId, name, text)
         }
-        function onPlugin_crashed(name, reason) {
+        // As closing the window: with unsaved edits it asks first.
+        function onRestart_wanted() {
+            mainWindow.restarting = true
+            mainWindow.close()
+        }
+        function onPlugin_crashed(name, reason, startsAgain) {
             pluginNotice.title = name + " stopped"
-            pluginNotice.body = String(reason || "") + "\n\nIt will be started again "
-                + "the next time it is needed. If it keeps stopping, it can be "
-                + "turned off in Settings → Plugins."
+            pluginNotice.body = String(reason || "") + "\n\n" + (startsAgain
+                ? "It will be started again the next time it is needed. If it keeps "
+                  + "stopping, it can be turned off in Settings → Plugins."
+                : "It stays off until Kroma starts again. It can be turned off for good "
+                  + "in Settings → Plugins.")
             mainWindow.bring(pluginNotice).open()
         }
     }
@@ -480,15 +487,19 @@ C.ApplicationWindow {
     // into session.json. Keys are scoped to `gui.nocturne`, so they never
     // collide with the ones kroma writes under the same names.
     property bool quitApproved: false
+    // Whether Kroma starts again once this window has closed.
+    property bool restarting: false
     ConfirmDialog {
         id: quitGuard
         objectName: "quitGuard"
+        property bool restarts: false
         title: "Discard unsaved edits and quit?"
         body: "You have unsaved changes in an editor."
         confirmText: "Discard and quit"
         danger: true
         onConfirmed: {
             mainWindow.quitApproved = true
+            mainWindow.restarting = restarts
             mainWindow.close()
         }
     }
@@ -496,6 +507,9 @@ C.ApplicationWindow {
         content.routes.editing.commit()
         if (content.dirty && !quitApproved) {
             close.accepted = false
+            // To be forgotten if the answer is no.
+            quitGuard.restarts = restarting
+            restarting = false
             quitGuard.open()
             return
         }
@@ -507,5 +521,7 @@ C.ApplicationWindow {
             settingsVM.setSessionValue("window.height", Math.round(height))
         }
         settingsVM.sync()
+        if (restarting)
+            pluginsVM.restartNow()
     }
 }

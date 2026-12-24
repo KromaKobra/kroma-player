@@ -41,6 +41,7 @@ from typing import Any, List, Mapping, Optional, Sequence, Tuple
 
 from app.importer.core_tags import CORE_TAGS
 from app.plugins import external_ids
+from app.plugins.parts import PluginParts, read_parts
 from app.versions import PLUGIN_API_VERSION
 
 MANIFEST_FILENAME = "plugin.json"
@@ -48,6 +49,16 @@ MANIFEST_FILENAME = "plugin.json"
 MADE_FOR_ANOTHER = "Made for a different version of Kroma. Install a version made for this one."
 
 ID_RE = re.compile(r"^[a-z0-9]+(\.[a-z0-9-]+)+$")
+# `app.queue.queue_manager:QueueManager.advance`, and `hooks:advance` around it.
+_FUNCTION_RE = re.compile(r"app(\.[^\W\d]\w*)+:[^\W\d]\w*(\.[^\W\d]\w*)*")
+_HOOK_RE = re.compile(r"[^\W\d]\w*(\.[^\W\d]\w*)*:[^\W\d]\w*")
+
+#: Interface files that stay Kroma's, with everything in ``app.plugins``, so that
+#: turning a plugin off is always within reach. A guard rail and not security: code
+#: that runs inside Kroma could get around it.
+KEPT_FILES = frozenset({
+    "views/settings/tabs/PluginsTab.qml", "components/dialogs/ConsentDialog.qml",
+})
 _LOCAL_ID_RE = re.compile(r"^[a-z0-9][a-z0-9._-]*$")
 
 #: What a plugin may say it does. Shown at install, never enforced — see Trust
@@ -273,6 +284,11 @@ class PluginManifest:
     actions: Tuple[ActionDecl, ...] = ()
     settings: Tuple[SettingDecl, ...] = ()
     icon: str = ""
+    #: The functions of Kroma's this plugin goes around, and what goes around each:
+    #: ``{"app.queue.queue_manager:QueueManager.advance": "hooks:advance"}``.
+    functions: Mapping[str, str] = field(default_factory=dict)
+    #: Whether it changes something at a launch that Kroma cannot see for itself.
+    restart: bool = False
 
     def provides_kind(self, kind: str) -> bool:
         if kind == "importSources":
@@ -656,6 +672,24 @@ def _contributes(data: Mapping, plugin_id: str, kinds: Sequence[IdKind], where: 
     return tuple(imports), tuple(actions), tuple(settings)
 
 
+def _functions(data: Mapping, where: str) -> Mapping[str, str]:
+    raw = data.get("functions") or {}
+    if not isinstance(raw, Mapping):
+        raise PluginManifestError(f"{where}: 'functions' must be an object")
+    for target, hook in raw.items():
+        if not _FUNCTION_RE.fullmatch(target):
+            raise PluginManifestError(
+                f"{where}: function {target!r} must look like 'app.module:Class.name'"
+            )
+        if f"{target.partition(':')[0]}.".startswith("app.plugins."):
+            raise PluginManifestError(f"{where}: {target!r} is Kroma's own plugin code")
+        if not isinstance(hook, str) or not _HOOK_RE.fullmatch(hook):
+            raise PluginManifestError(
+                f"{where}: {hook!r}, around {target}, must look like 'module:name'"
+            )
+    return dict(raw)
+
+
 def _relative_file(value: str, where: str, key: str) -> str:
     # By Windows' rules on every system, since they refuse what any would. There
     # "/x" is not absolute, but it has an anchor, and joined to a folder leaves it.
@@ -723,15 +757,16 @@ def parse(raw: str | bytes, source: str = MANIFEST_FILENAME) -> PluginManifest:
         actions=actions,
         settings=settings,
         icon=icon,
+        functions=_functions(data, source),
+        restart=_opt_bool(data, "restart", False, source),
     )
 
 
 def load_manifest(directory: Path) -> PluginManifest:
-    """Load and validate ``<directory>/plugin.json``.
+    """Load and validate ``<directory>/plugin.json``, and that the folder has what it names.
 
-    Also checks that there is a ``main.py`` to run, or a compiled one, and that the
-    consent text is there. A plugin whose agreement is missing would otherwise be
-    enabled with nothing to agree to, which is worse than refusing it.
+    A plugin whose agreement is missing would otherwise be enabled with nothing to
+    agree to, which is worse than refusing it.
     """
     path = Path(directory) / MANIFEST_FILENAME
     try:
@@ -742,8 +777,18 @@ def load_manifest(directory: Path) -> PluginManifest:
         raise PluginManifestError(f"{path}: cannot be read ({exc})") from exc
 
     manifest = parse(raw, str(path))
-    if not any((Path(directory) / name).is_file() for name in ("main.py", "main.pyc")):
-        raise PluginManifestError(f"{path}: there is no main.py")
+    parts = read_parts(directory)
+    asked = [*manifest.provides, *(["importSources"] if manifest.import_sources else ())]
+    if asked and not parts.background:
+        raise PluginManifestError(f"{path}: it offers {asked[0]}, but there is no main.py")
+    if manifest.functions and not parts.inside:
+        raise PluginManifestError(f"{path}: it lists 'functions', but there is no inside/__init__.py")
+    for kept in sorted(KEPT_FILES.intersection(parts.interface)):
+        raise PluginManifestError(f"{path}: {kept} cannot be replaced")
+    if parts == PluginParts() and not (
+        manifest.external_ids or manifest.actions or manifest.settings
+    ):
+        raise PluginManifestError(f"{path}: the plugin has nothing in it")
     if manifest.consent and not (Path(directory) / manifest.consent).is_file():
         raise PluginManifestError(f"{path}: consent file '{manifest.consent}' does not exist")
     return manifest

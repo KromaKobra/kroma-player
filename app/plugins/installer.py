@@ -18,6 +18,11 @@ copy is kept until that move has succeeded, and put back if it has not — so a
 failed upgrade leaves the previous version installed and working, never a
 folder half one and half the other.
 
+**A plugin whose code is running inside Kroma is changed at the next launch.** Its
+folder has to stay as it is until then: a page or a module of it may be loaded at any
+moment. ``later=True`` puts the new copy, or a note to remove the old one, beside it,
+and :func:`finish_pending` does the rest before the host looks at the folder.
+
 **Uninstalling removes code, never data.** Whether the plugin was on, its
 consent and its settings live in the vault and stay there, and the ids it
 identified tracks with are columns the core owns. Reinstalling brings all of it
@@ -56,6 +61,9 @@ MAX_FILE_BYTES = 256 * 1024 * 1024
 
 STAGING_PREFIX = ".new-"
 BACKUP_PREFIX = ".old-"
+# What waits for the next launch: a whole new copy, and an empty note.
+NEXT_PREFIX = ".next-"
+REMOVE_PREFIX = ".remove-"
 
 
 class InstallError(Exception):
@@ -160,14 +168,16 @@ def _extract(archive: zipfile.ZipFile, target: Path) -> None:
 
 
 def install(
-    path: Path | str, *, stop: Optional[Callable[[str], None]] = None
+    path: Path | str, *, stop: Optional[Callable[[str], None]] = None, later: bool = False,
 ) -> PluginManifest:
     """Install the package at *path*, replacing any installed copy.
 
     *stop* is called with the plugin id after the new copy has been validated
     and before anything is moved, so the running process is not executing out
-    of a folder that is about to be renamed. Raises :class:`InstallError`; on
-    any failure the previously installed copy is left as it was.
+    of a folder that is about to be renamed. With *later* nothing is moved: the new
+    copy waits for the next launch, and an earlier one that waited is dropped. Raises
+    :class:`InstallError`; on any failure the previously installed copy is left as
+    it was.
     """
     inspection = inspect(path)
     manifest = inspection.manifest
@@ -175,8 +185,6 @@ def install(
     root.mkdir(parents=True, exist_ok=True)
     token = uuid.uuid4().hex[:8]
     staging = root / f"{STAGING_PREFIX}{manifest.id}-{token}"
-    backup = root / f"{BACKUP_PREFIX}{manifest.id}-{token}"
-    target = plugin_dir(manifest.id)
 
     try:
         staging.mkdir()
@@ -190,19 +198,13 @@ def install(
         if staged.id != manifest.id:
             raise InstallError("The package's manifest changed while it was being read")
 
+        if later:
+            _forget_pending(manifest.id)
+            staging.rename(root / f"{NEXT_PREFIX}{manifest.id}")
+            return staged
         if stop is not None:
             stop(manifest.id)
-
-        moved_old = False
-        if target.exists():
-            target.rename(backup)
-            moved_old = True
-        try:
-            staging.rename(target)
-        except OSError as exc:
-            if moved_old and not target.exists():
-                backup.rename(target)
-            raise InstallError(f"Could not install {manifest.name}: {exc}") from exc
+        _put_in_place(staging, manifest.id)
     except InstallError:
         shutil.rmtree(staging, ignore_errors=True)
         raise
@@ -210,13 +212,31 @@ def install(
         shutil.rmtree(staging, ignore_errors=True)
         raise InstallError(f"Could not install {manifest.name}: {exc}") from exc
 
-    shutil.rmtree(backup, ignore_errors=True)
     logger.info("Installed plugin %s %s", manifest.id, manifest.version)
     return staged
 
 
-def uninstall(plugin_id: str, *, stop: Optional[Callable[[str], None]] = None) -> bool:
-    """Remove *plugin_id*'s code. Returns whether there was any.
+def _put_in_place(new: Path, plugin_id: str) -> None:
+    """Make the folder *new* the installed copy. The old one is back if that fails."""
+    target = plugin_dir(plugin_id)
+    backup = plugins_root() / f"{BACKUP_PREFIX}{plugin_id}-{uuid.uuid4().hex[:8]}"
+    moved_old = False
+    if target.exists():
+        target.rename(backup)
+        moved_old = True
+    try:
+        new.rename(target)
+    except OSError:
+        if moved_old and not target.exists():
+            backup.rename(target)
+        raise
+    shutil.rmtree(backup, ignore_errors=True)
+
+
+def uninstall(
+    plugin_id: str, *, stop: Optional[Callable[[str], None]] = None, later: bool = False,
+) -> bool:
+    """Remove *plugin_id*'s code, or with *later* at the next launch. Returns whether there was any.
 
     Its vault-side record — enabled, consent, settings — is deliberately left
     alone; see the module docstring.
@@ -224,6 +244,13 @@ def uninstall(plugin_id: str, *, stop: Optional[Callable[[str], None]] = None) -
     target = plugin_dir(plugin_id)
     if not target.exists():
         return False
+    if later:
+        try:
+            _forget_pending(plugin_id)
+            (plugins_root() / f"{REMOVE_PREFIX}{plugin_id}").touch()
+        except OSError as exc:
+            raise InstallError(f"Could not remove {plugin_id}: {exc}") from exc
+        return True
     if stop is not None:
         stop(plugin_id)
     graveyard = plugins_root() / f"{BACKUP_PREFIX}{plugin_id}-{uuid.uuid4().hex[:8]}"
@@ -237,6 +264,42 @@ def uninstall(plugin_id: str, *, stop: Optional[Callable[[str], None]] = None) -
     shutil.rmtree(graveyard, ignore_errors=True)
     logger.info("Uninstalled plugin %s", plugin_id)
     return True
+
+
+def pending(plugin_id: str) -> str:
+    """What waits for the next launch: ``"update"``, ``"remove"`` or ``""``."""
+    root = plugins_root()
+    if (root / f"{REMOVE_PREFIX}{plugin_id}").exists():
+        return "remove"
+    return "update" if (root / f"{NEXT_PREFIX}{plugin_id}").is_dir() else ""
+
+
+def _forget_pending(plugin_id: str) -> None:
+    (plugins_root() / f"{REMOVE_PREFIX}{plugin_id}").unlink(missing_ok=True)
+    waiting = plugins_root() / f"{NEXT_PREFIX}{plugin_id}"
+    if waiting.exists():
+        shutil.rmtree(waiting)
+
+
+def finish_pending() -> None:
+    """Do what waited for this launch. Before the host looks at the folder.
+
+    What cannot be done now still waits, and the plugin is as it was.
+    """
+    root = plugins_root()
+    if not root.is_dir():
+        return
+    for child in sorted(root.iterdir()):
+        try:
+            if child.name.startswith(NEXT_PREFIX):
+                plugin_id = child.name.removeprefix(NEXT_PREFIX)
+                _put_in_place(child, plugin_id)
+                logger.info("Updated plugin %s", plugin_id)
+            elif child.name.startswith(REMOVE_PREFIX):
+                uninstall(child.name.removeprefix(REMOVE_PREFIX))
+                child.unlink()
+        except (OSError, InstallError) as exc:
+            logger.warning("Could not finish %s: %s", child.name, exc)
 
 
 def sweep_leftovers() -> None:

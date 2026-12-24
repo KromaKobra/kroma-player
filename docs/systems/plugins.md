@@ -4,18 +4,20 @@ Read this if you want to understand what installing, enabling, and removing a Kr
 
 **Prerequisites:** none.
 
-**Implementation reviewed:** commit `c2766f3`, on 2026-10-10. File references below are relative to the repository root. Its plugin API is **13** and its `.kpp` package format is **1**.
+**Implementation reviewed:** on 2026-12-24, with plugin API **15**. File references below are relative to the repository root.
 
 ## What is a plugin?
 
 Kroma Player is a desktop music player and library manager. Your music, library database, and preferences live in a folder called a **vault**.
 
-A plugin adds capabilities such as searching an online catalogue, identifying a song, fetching artwork, or downloading audio. It has two main parts:
+A plugin adds to Kroma or changes it. It always has **a description**: `plugin.json` tells Kroma its name, capabilities, settings, and menu entries. This file is called the *manifest*. Beside it, a plugin has one or both of these:
 
-- **A description:** `plugin.json` tells Kroma its name, capabilities, settings, and menu entries. This file is called the *manifest*.
-- **A small program:** Python code that Kroma starts when it needs an answer from the plugin.
+- **A background part:** a small Python program that Kroma starts when it needs an answer. This is for searching an online catalogue, identifying a song, fetching artwork, or downloading audio.
+- **A part inside Kroma:** code and interface files that Kroma loads as it starts. This is for changing how Kroma looks and works, such as a puppet on the player that moves to the beat.
 
-Think of the plugin as a helper Kroma can ask for information or files. Kroma displays the results and handles the normal library changes itself.
+Think of a background part as a helper Kroma can ask for information or files. Kroma displays the results and handles the normal library changes itself. Think of a part inside Kroma as a transparent sheet laid over it: Kroma's own code stays underneath, and is back when you turn the plugin off.
+
+The picture shows the background part:
 
 ```mermaid
 flowchart LR
@@ -33,15 +35,14 @@ This diagram shows the intended workflow. It is **not a security boundary**: plu
 
 ## What happens when I install a `.kpp` file?
 
-A `.kpp` is a ZIP archive with a different extension. It contains the plugin's files plus a small package record named `kpp.json`.
+A `.kpp` is a ZIP archive with a different extension. It contains the plugin's files.
 
 For example, the contents of `example-music.kpp` might be:
 
 ```text
 example-music.kpp
-├── kpp.json                 Package format information
 ├── plugin.json              Plugin ID, version, capabilities, and settings
-├── main.py                  Plugin's program
+├── main.py                  The background part
 ├── agreement.md             Optional terms
 ├── icons/
 │   └── source.svg
@@ -49,18 +50,19 @@ example-music.kpp
     └── some_package/
 ```
 
+A plugin that runs inside Kroma has an `inside/` folder with its code, an `interface/` folder with the files that take the place of Kroma's, or both.
+
 These files must be at the archive root as shown. An extra enclosing `example-music/` folder would hide the required manifest from the installer.
 
 ### The installation steps
 
 1. In **Settings → Plugins → Install from file…**, you choose the package.
-2. Kroma reads the archive and manifest without running the plugin backend. It checks the package format, file names, size limits, and manifest structure.
+2. Kroma reads the archive and manifest without running any of the plugin. It checks the file names, size limits, and manifest structure.
 3. A confirmation screen shows the name, author, version, declared activities, required programs, and whether it replaces an installed version. These are the package author's claims, not verified publisher information.
 4. After confirmation, Kroma extracts the files into a temporary staging folder beside the installed plugins.
-5. It removes `kpp.json` from the extracted copy. That record is for the package reader; it is not needed to run the plugin.
-6. It checks the extracted manifest and that the named backend and agreement files exist.
-7. If this replaces an existing plugin, Kroma stops its running process, moves the old folder aside, and moves the new folder into place.
-8. After a successful replacement, it deletes the old folder and refreshes the plugin list.
+5. It checks the extracted manifest, that the plugin has what it says it has, and that its agreement file exists.
+6. If this replaces an existing plugin, Kroma stops its running process, moves the old folder aside, and moves the new folder into place. If the old one has a part inside Kroma that is in use, the new folder waits beside it until Kroma restarts.
+7. After a successful replacement, it deletes the old folder and refreshes the plugin list.
 
 **The original `.kpp` stays where you selected it.** Kroma reads and extracts it; it does not move or delete your download. You can delete that archive afterward without uninstalling the plugin, or keep it for reinstalling later.
 
@@ -101,15 +103,15 @@ After installation, and later use, the layout looks like this:
     └── settings.json        Remembers enabled state, settings, and agreement
 ```
 
-The internal folders are preserved. Files are **not flattened**, mixed into other plugins, or copied into Kroma's own code. Only the extracted `kpp.json` is deliberately removed.
+The internal folders are preserved. Files are **not flattened**, mixed into other plugins, or copied into Kroma's own code.
 
 Temporary downloads and artwork use separate request folders under the system temporary directory, beneath `kroma-plugins-<Kroma-process-id>/`. Kroma normally removes request folders afterward and sweeps stale process folders on startup.
 
 ### What does installation check?
 
-It rejects unsafe archive paths, symbolic links, duplicate entry names including case-only duplicates, malformed manifests, and unsupported package formats. Limits are 10,000 files, 256 MiB per file, and 512 MiB total uncompressed file data.
+It rejects unsafe archive paths, symbolic links, duplicate entry names including case-only duplicates, malformed manifests, and plugins made for another plugin API. Limits are 10,000 files, 256 MiB per file, and 512 MiB total uncompressed file data.
 
-The current Settings interface also blocks installation of a plugin with an incompatible API version. If an incompatible plugin is already present on disk, discovery lists it with a reason and does not make it usable.
+A plugin for another API that is already on disk is listed with the reason and never started.
 
 These checks catch bad packages and common extraction attacks. They do not inspect the Python program for malicious behavior or authenticate its author.
 
@@ -126,9 +128,9 @@ These checks catch bad packages and common extraction attacks. They do not inspe
 | Plugin preferences | Enabling, agreement, and setting changes are stored separately in the vault. Installation preserves existing preferences. |
 | Library data and audio files | Installation itself does not change them. Later import, identify, refresh, or download operations can change them through Kroma. |
 
-There is no source-code patching, build step, or merging of plugin functions into Kroma's functions. Normal Python execution may later create bytecode caches, but that is different from changing the application's source.
+There is no build step, and Kroma's files on disk stay as they are. A part inside Kroma changes Kroma only while it runs: as it starts, Kroma reads the plugin's interface files instead of its own, and puts the plugin's functions around its own. Without the plugin the next start is the plain one. Normal Python execution may later create bytecode caches, but that is different from changing the application's source.
 
-Each plugin runs in its own Python process. From a source checkout, Kroma launches its isolated Python entry point; packaged releases use the supplied `kroma-plugin-host` executable. The normal import path exposes the standard library, the plugin SDK, the plugin folder, and its bundled `lib/` dependencies.
+Each background part runs in its own Python process. From a source checkout, Kroma launches its isolated Python entry point; packaged releases use the supplied `kroma-plugin-host` executable. The normal import path exposes the standard library, the plugin SDK, the plugin folder, and its bundled `lib/` dependencies.
 
 This separates plugins' normal Python dependencies. It does not make their processes unable to read other files or change their own import paths.
 
@@ -139,9 +141,9 @@ This separates plugins' normal Python dependencies. It does not make their proce
 | **Installed** | Its code exists on this computer. |
 | **Enabled** | This vault remembers that you want to use it. |
 | **Active** | It is enabled, valid, compatible, has the required agreement, and is allowed in this session. Its features are available. |
-| **Running** | Its helper process is currently alive. |
+| **Running** | Its background part is currently alive. |
 
-An active plugin can be idle with no running process. An enabled plugin can be unavailable because its code is missing, its terms changed, or Kroma is in safe mode.
+An active plugin can be idle with no running process. An enabled plugin can be unavailable because its code is missing, its terms changed, Kroma is in safe mode, or it is waiting for a restart.
 
 **A first installation is off by default.** However, upgrading or reinstalling a known plugin preserves the vault's previous enabled state. If it was enabled and the other checks still pass, its features become available again without another toggle.
 
@@ -151,15 +153,19 @@ An active plugin can be idle with no running process. An enabled plugin can be u
 2. If it has terms you have not accepted, Kroma shows them. Declining leaves it unavailable.
 3. Kroma saves the enabled preference. Agreement is recorded as a fingerprint of the exact agreement file plus the acceptance time.
 4. Kroma refreshes the available features: search sources, import entries, actions, ID fields, and provider choices.
-5. **Its backend starts only when a feature needs it.** Turning the switch on does not, by itself, start the Python program.
+5. **Its background part starts only when a feature needs it.** Turning the switch on does not, by itself, start the Python program.
 
-Kroma can build menus and fields from the manifest without running the backend. Opening a declared website link or copying an ID also needs no backend call.
+Kroma can build menus and fields from the manifest without running the plugin. Opening a declared website link or copying an ID does not run it either.
 
-When a backend is first needed, Kroma starts it and sends its settings, data-folder path, resolved external-program paths, host version, and agreement status. Then it sends the actual request.
+When the background part is first needed, Kroma starts it and sends its settings, data-folder path, resolved external-program paths, host version, and agreement status. Then it sends the actual request.
 
 They exchange small JSON messages through private input/output pipes: effectively, “search for this” followed by “here are the results.” Plugin calls run from workers rather than blocking the main interface thread.
 
-No app restart is normally needed to install, enable, disable, or replace a plugin.
+### When does Kroma have to restart?
+
+Never for a plugin with only a background part. A plugin that changes Kroma's interface files or functions goes on and off when Kroma starts, because by the time you press the switch those are already in use. Settings then says "Restart Kroma to turn this on", with a **Restart now** button. Until you do, the plugin stays exactly as it was, and is never half on.
+
+Kroma sees this from what is in the plugin. Its author does not have to say so.
 
 ## What happens when I disable it?
 
@@ -168,6 +174,8 @@ Kroma saves the disabled preference, stops using its capabilities, and asks its 
 The interface reacts to the change. Its search source disappears; if you were viewing that source, Browse switches back to the local library. Plugin-specific actions and ID fields disappear where no other active plugin supplies them.
 
 **Disabling does not delete your downloaded music, metadata, saved artwork, external IDs, plugin settings, agreement, or plugin cache.** An external ID is simply a catalogue's identifier for a track, artist, or album.
+
+A part inside Kroma is taken back whole, at once or at the next start: its functions, its interface files, and what it was listening to.
 
 Turning it on again makes the supported features available again. Its process starts afresh on the next request, so unsaved information held only in the old process's memory is gone.
 
@@ -205,6 +213,10 @@ Plugins explicitly ordered by you come first. Remaining plugins follow by plugin
 
 For example, if A and B both fetch the same kind of audio and A has priority, a failure in A can mean you need to move B above A and retry. “First priority” does **not** mean “automatic fallback for everything.”
 
+### Two plugins change the same part of Kroma
+
+Both work. They are laid over each other in alphabetical order of plugin ID, and each is given what the ones below it made of the original. Settings names the part and the other plugin, so you know where to look if the result is odd. Plugins that follow the guide build on what they find; one that ignores it hides those below it.
+
 ### Two plugins use the same names or identifiers
 
 - **Same displayed name:** their permanent plugin IDs still distinguish them.
@@ -238,20 +250,21 @@ Through the current supported API, a plugin can:
 | Import sources | Turn a link, text input, or selected file into rows for the import workflow. |
 | Catalogue ID support | Define ID fields, link parsing, tag reading, CSV columns, and optional custom ID tags written by Kroma. |
 | Small interface additions | Declare search pages, settings forms, icons, and context-menu entries that open a web URL or copy text. |
+| Changes to the interface | Put its own version of any part of the window in place of Kroma's, usually built around the original: add to it, change it, or hide it. |
+| Changes to what Kroma does | Run its own code before, after, or instead of any of Kroma's functions, and react to events such as a track being added. |
 | Its own working data | Keep caches, cookies, or other persistent files in its supplied data folder. |
 | External services and programs | Contact services or run tools needed to answer requests, using your machine's permissions. |
 
 **New catalogue ID kinds are supported.** The reviewed implementation stores IDs in generic tables for tracks, artists, and albums. A plugin does not need a new database column for each new catalogue.
 
-Some older project documentation describes a fixed list of YouTube ID columns. That description is outdated for this checkout. The current manifest parser, ID storage code, and `test_any_catalogue_can_be_declared()` demonstrate the broader support.
-
 ## What can't plugins do through the supported API?
 
-- Replace the interface, load arbitrary plugin-supplied QML pages, or act as a theme. A plugin's “page” here is a declared search-source presentation.
-- Replace the playback engine, intercept every app function, or add arbitrary new core features. There are only the supported capability types listed above.
+- Delete anything of Kroma's. The original always stays underneath and returns when the plugin is off.
+- Replace the Plugins tab, the dialog that shows a plugin's terms, or Kroma's own plugin code. The switch that turns a plugin off stays within reach.
+- Change the sound. A plugin can listen to what is playing, but the player has no place to put an equaliser yet.
+- Add a page of its own to the sidebar, or a menu entry that runs its code. Both are planned.
 - Add arbitrary database tables, columns, or new entity types. Custom IDs are supported for tracks, artists, and albums; that does not make the entire schema extensible.
-- Turn a context-menu action into an arbitrary backend command. Current actions are website links or copied text.
-- Directly call library database, vault-write, or tag-editing methods through the plugin protocol. It returns results and Kroma applies its rules.
+- Directly call library database, vault-write, or tag-editing methods from its background part. It returns results and Kroma applies its rules.
 - Hand Kroma any file path and ask it to import it as a download result. Returned audio and artwork files must resolve inside the output folder Kroma provided.
 - Use the custom ID-tag declaration to overwrite reserved core tags such as the title, lyrics, or Kroma's local track ID.
 - Assume that Python packages installed in your personal environment are available. Dependencies should be bundled as compatible pure-Python packages; native extensions are not a portable dependency strategy.
@@ -262,13 +275,13 @@ These are **API limits**. They are not a promise that a malicious Python program
 
 **It is not sandboxed. A running plugin has your user's permissions.**
 
-A malicious or badly written plugin can read, change, or delete files your account can access, contact the network, inspect inherited environment variables, or launch other programs. That includes the vault, other plugin folders, and application files where your account has write access.
+A malicious or badly written plugin can read, change, or delete files your account can access, contact the network, inspect inherited environment variables, or launch other programs. That includes the vault, other plugin folders, and application files where your account has write access. A part inside Kroma can also reach the open library directly.
 
 The manifest's `network`, `runs-programs`, and `files-outside-vault` declarations tell you what the author says the plugin does. They are **not enforced permission switches**. Leaving a declaration out does not remove the corresponding operating-system access.
 
 Likewise, “Kroma does the library writes” describes the supported design. It does not mean the operating system blocks a plugin from opening the library database itself.
 
-Separate processes help contain crashes and dependency problems. They do not prevent excessive CPU or memory use, malicious file access, or every possible application failure. Some manifest data, including parsing patterns, is also handled inside Kroma itself.
+Separate processes help contain crashes and dependency problems, for the background parts. They do not prevent excessive CPU or memory use, malicious file access, or every possible application failure. Some manifest data, including parsing patterns, is also handled inside Kroma itself.
 
 The installer currently has no publisher-signature verification. The agreement fingerprint only records which text you accepted; it does not verify the plugin code. Treat installing and enabling a plugin as trusting another desktop program.
 
@@ -314,9 +327,11 @@ Several vaults used by the same operating-system user share the installed plugin
 
 **Does installing a plugin install those programs too?** No. Kroma finds declared programs, shows availability/version information in Settings, and passes their paths to the plugin. A suggested install command is information for you; the plugin installer does not execute it. Missing programs can make particular operations fail even while the plugin is enabled. An “out of date” warning is not a universal startup block.
 
-**Can a disabled plugin still appear in Settings?** Yes. Kroma reads its manifest to show its name, preferences, and requirements. That does not start its backend. Dependency status checks can separately run an external program's version command.
+**Can a disabled plugin still appear in Settings?** Yes. Kroma reads its manifest to show its name, preferences, and requirements. That does not run any of its code. Dependency status checks can separately run an external program's version command.
 
-**What happens if it crashes?** Pending requests fail with an error. A later request can restart it. Repeated crashes cause increasing retry delays, capped at 30 seconds. Three consecutive failed starts switch it off with a reason; this is specifically startup failure, not every three ordinary request errors.
+**What happens if a part inside Kroma is broken?** Kroma starts without that plugin, and Settings names the file and line or what is missing. If it fails three times while Kroma runs, what it changed in Kroma's functions is switched off and you are told. If it freezes or crashes Kroma as it starts, the next start leaves out every part inside Kroma and Settings asks whether to **Try again** or **Turn off**.
+
+**What happens if a background part crashes?** Pending requests fail with an error. A later request can restart it. Repeated crashes cause increasing retry delays, capped at 30 seconds. Three consecutive failed starts switch it off with a reason; this is specifically startup failure, not every three ordinary request errors.
 
 **What happens if it hangs?** Initialization has a 15-second limit, searches normally 45 seconds, and lookups normally 90 seconds. Audio fetching has no automatic request timeout; the user cancels it. A normal request timeout stops waiting and sends cancellation, so cooperation still matters. A startup timeout triggers process termination.
 
@@ -324,15 +339,15 @@ Several vaults used by the same operating-system user share the installed plugin
 
 **What happens when I change a plugin setting?** Kroma stores the value and notifies a running plugin. If it is stopped, it receives the current values on its next start. How the plugin applies that setting is up to its implementation.
 
-**Can a developer load a folder directly?** Yes. `KROMA_PLUGIN_DIR` can name a plugin folder, or a parent holding plugin folders. Multiple locations use the platform's path separator. Kroma runs those copies in place. “Check again” rereads manifests; it is not guaranteed to reload changed Python code when the manifest and path are unchanged. Stop and restart the plugin to reload its backend.
+**Can a developer load a folder directly?** Yes. `KROMA_PLUGIN_DIR` can name a plugin folder, or a parent holding plugin folders. Multiple locations use the platform's path separator. Kroma runs those copies in place. Turn the plugin off and on to reload its background part. A part inside Kroma needs a restart.
 
 ## Is this a good or bad system?
 
-**It is a sound design for trusted music-provider plugins, with incomplete protection against untrusted code.**
+**It suits plugins from people you trust, and does not protect you from the others.**
 
-The useful choices are concrete: plugin installation does not patch the application, each plugin has its own code and normal dependency environment, backend crashes are separated from Kroma's process, and the core remains responsible for ordinary library writes. Disabling and uninstalling preserve your library. Features can appear and disappear without restarting the app, and plugins can be released separately from Kroma.
+The useful choices are concrete: installing a plugin does not patch the application, a plugin can change almost anything without Kroma having prepared for it, and turning one off brings back the original. Slow and risky work runs in a process of its own, with its own dependencies, and the core remains responsible for what comes back from it. Disabling and uninstalling preserve your library. Plugins can be released separately from Kroma.
 
-The tradeoffs are also concrete: each running plugin costs another process, the extension points are deliberately limited, most provider types lack automatic fallback, and overlapping declarations have rules that may surprise users. Installation rollback handles ordinary errors better than sudden interruption.
+The tradeoffs are also concrete: a bad part inside Kroma can crash it, and an update of Kroma can break a plugin that changes something it renamed. Each running background part costs another process, most provider types lack automatic fallback, and overlapping declarations have rules that may surprise users. Installation rollback handles ordinary errors better than sudden interruption.
 
 The largest weakness is trust. A consent screen and a separate process are not substitutes for a sandbox. If the goal is accepting arbitrary third-party plugins safely, further work would include enforced file/network permissions, publisher verification, resource limits, and stronger recovery from interrupted installation. Clearer conflict reporting and broader provider fallback would improve everyday usability too.
 
@@ -347,10 +362,12 @@ These are the main implementation files checked, rather than assumptions about h
 | Manifest rules and supported features | `app/plugins/manifest.py`; `app/versions.py` |
 | Discovery, consent, toggles, idle shutdown, ordering, and recovery | `app/plugins/host.py`: `PluginHost` |
 | Process startup, messages, cancellation, and shutdown | `app/plugins/process.py`; `app/plugins/host_entry.py`; `sdk/python/kroma_plugin.py` |
+| What runs inside Kroma, and how it is taken back | `app/plugins/inside.py`: `InsidePlugins`; `app/plugins/functions.py`; `app/plugins/interface.py`; `app/plugins/launch_guard.py` |
+| Restarting | `app/plugins/parts.py`: `needs_restart()`; `app/system/restart.py` |
 | Provider selection and artwork fallback | `app/plugins/providers.py`: `ProviderRegistry`, `first_artwork()`; `app/importer/fetch.py` |
 | External-ID storage and conflict rules | `app/plugins/external_ids.py`: `write()`, `conflict()`; `app/models/track.py` |
 | Settings persistence | `app/settings/file.py`; `app/settings/store.py` |
 | Settings interface and live source changes | `app/viewmodels/plugins_view_model.py`; `app/viewmodels/search_view_model.py`; `gui/views/settings/tabs/PluginsTab.qml` |
-| Existing regression coverage | `tests/test_plugin_install.py`, `tests/test_plugin_manifest.py`, `tests/test_plugin_process.py`, `tests/test_plugin_consent.py`, `tests/test_plugin_toggle_preserves_data.py`, `tests/test_external_ids.py` |
+| Existing regression coverage | `tests/test_plugin_install.py`, `tests/test_plugin_manifest.py`, `tests/test_plugin_process.py`, `tests/test_plugin_consent.py`, `tests/test_plugin_toggle_preserves_data.py`, `tests/test_external_ids.py`, `tests/test_plugin_inside.py`, `tests/test_plugin_launch.py` |
 
-The existing `docs/PLUGIN_API.md` and architecture documents provide additional author-facing details, but their fixed-column ID-storage descriptions lag behind the implementation reviewed here.
+To write a plugin, read [the Plugin API](../PLUGIN_API.md).

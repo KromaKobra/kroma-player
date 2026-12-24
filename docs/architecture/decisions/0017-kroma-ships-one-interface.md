@@ -1,6 +1,7 @@
 # 0017. Kroma ships one interface, as plain QML
 
-**Status:** Accepted · **Date:** 2026-12
+**Status:** Accepted, amended by [0025](0025-plugins-run-inside-kroma.md) — a plugin can put its
+own files in the place of some of the interface · **Date:** 2026-12
 **Supersedes:** [0001](0001-the-gui-is-loaded-from-disk.md) · [0010](0010-guis-ship-as-compiled-kpi-bundles.md)
 **Affects:** `gui/`, `app/gui/`, `app/main.py`, `app/viewmodels/`, `kroma-player.spec`
 

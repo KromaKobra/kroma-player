@@ -22,18 +22,28 @@ path to it.
 from __future__ import annotations
 
 import logging
+from pathlib import PurePosixPath
 from typing import Any, Dict, List, Optional
 
-from PySide6.QtCore import Property, QObject, QUrl, Signal, Slot
+from PySide6.QtCore import Property, QCoreApplication, QObject, QUrl, Signal, Slot
 
 from app.plugins import external_ids, installer, programs
 from app.plugins.icons import icon_url
 from app.plugins.manifest import PROVIDER_KINDS, fill
+from app.system import restart as system_restart
 
 logger = logging.getLogger(__name__)
 
 #: Where the upgrade notice's dismissal is remembered, in the ``app`` scope.
 NOTICE_DISMISSED_KEY = "plugins_notice_dismissed"
+
+#: What a plugin waits for, by what `InsidePlugins.pending` says.
+_RESTART_TEXTS = {
+    "on": "Restart Kroma to turn this on.",
+    "off": "Restart Kroma to turn this off.",
+    "update": "Restart Kroma to finish updating this.",
+    "remove": "Restart Kroma to finish removing this.",
+}
 
 _PROVIDER_LABELS = {
     "trackSources": "Online search",
@@ -76,8 +86,11 @@ class PluginsViewModel(QObject):
     consent_required = Signal(str, str, str)   # plugin id, name, text
     #: An install finished. The id, and the version now installed.
     installed = Signal(str, str)
-    #: A plugin crashed; ``(name, reason)``. For a toast, not a dialog.
-    plugin_crashed = Signal(str, str)
+    #: A plugin crashed: its name, why, and whether it starts again when it is needed.
+    plugin_crashed = Signal(str, str, bool)
+    #: The user wants Kroma to start again. The window closes, and asks about unsaved
+    #: edits as ever; once it has closed it calls `restartNow`.
+    restart_wanted = Signal()
 
     def __init__(
         self,
@@ -87,12 +100,14 @@ class PluginsViewModel(QObject):
         track_service: Any = None,
         parent: Optional[QObject] = None,
         activity=None,
+        inside: Any = None,
     ) -> None:
         super().__init__(parent)
         from app.activity.recorder import NullRecorder
         self._activity = activity if activity is not None else NullRecorder()
         self._host = host
         self._registry = registry
+        self._inside = inside
         self._store = store
         self._track_service = track_service
         self._notice = ""
@@ -100,6 +115,8 @@ class PluginsViewModel(QObject):
             host.plugins_changed.connect(self._on_plugins_changed)
             host.jobs_changed.connect(self.jobs_changed)
             host.plugin_crashed.connect(self._on_plugin_crashed)
+        if inside is not None:
+            inside.changed.connect(self.plugins_changed)
         self._refresh_notice()
 
     # ==================================================================
@@ -117,9 +134,12 @@ class PluginsViewModel(QObject):
 
         ``{id, name, version, author, description, source, enabled,
         active, running, error, disabledReason, needsConsent, hasTerms,
-        declares, provides, programs, settings, iconUrl}``. ``source`` is
-        ``installed``, ``dev`` (from ``$KROMA_PLUGIN_DIR``) or ``missing`` —
-        enabled in this library and not on this computer.
+        declares, provides, programs, settings, iconUrl, restart,
+        alsoChanges}``. ``source`` is ``installed``, ``dev`` (from
+        ``$KROMA_PLUGIN_DIR``) or ``missing`` — enabled in this library and not
+        on this computer. ``restart`` says what waits for one, or is ``""``.
+        ``alsoChanges`` is ``[{part, plugins}]``, the parts of the interface
+        that other enabled plugins change too, with their names.
         """
         if self._host is None:
             return []
@@ -153,9 +173,51 @@ class PluginsViewModel(QObject):
                 ],
                 "settings": self._settings_form(record.id),
                 "iconUrl": icon_url(record.id, manifest.icon) if manifest and manifest.icon else "",
+                "restart": _RESTART_TEXTS.get(self._inside.pending(record.id), "") if self._inside else "",
+                "alsoChanges": self._also_changes(record),
             }
             out.append(entry)
         return out
+
+    def _also_changes(self, record: Any) -> List[Dict[str, Any]]:
+        if not self._host.is_enabled(record.id):
+            return []
+        others = [other for other in self._host.records()
+                  if other.id != record.id and self._host.is_enabled(other.id)]
+        out = []
+        for path in record.parts.interface:
+            names = [other.name for other in others if path in other.parts.interface]
+            if names:
+                out.append({"part": PurePosixPath(path).stem, "plugins": names})
+        return out
+
+    # ==================================================================
+    # Restarting
+    # ==================================================================
+
+    @Property("QStringList", notify=plugins_changed)
+    def heldBack(self) -> List[str]:  # noqa: N802
+        """Names of the plugins left out because the last launch never finished."""
+        held = self._inside.held_back if self._inside is not None else []
+        return [self._host.record(i).name for i in held if self._host.is_enabled(i)]
+
+    @Slot()
+    def turnOffHeldBack(self) -> None:  # noqa: N802
+        if self._inside is not None:
+            self._inside.turn_off_held_back()
+
+    @Slot()
+    def restart(self) -> None:
+        """Ask the window to close and Kroma to start again. The user may still say no."""
+        self.restart_wanted.emit()
+
+    @Slot()
+    def restartNow(self) -> None:  # noqa: N802
+        """The window has closed: quit, and start again. Tries what was held back again."""
+        if self._inside is not None:
+            self._inside.try_again()
+        system_restart.request()
+        QCoreApplication.quit()
 
     def _settings_form(self, plugin_id: str) -> List[Dict[str, Any]]:
         record = self._host.record(plugin_id)
@@ -193,7 +255,13 @@ class PluginsViewModel(QObject):
     def _on_plugin_crashed(self, plugin_id: str, reason: str) -> None:
         self._activity.event('plugin.crashed', ok=0, detail=dict(plugin_id=plugin_id, reason='plugin_exit'))
         record = self._host.record(plugin_id) if self._host is not None else None
-        self.plugin_crashed.emit(record.name if record else plugin_id, reason)
+        self.plugin_crashed.emit(
+            record.name if record else plugin_id, reason, not (record and record.error))
+
+    @Slot(str, result=QObject)
+    def part(self, plugin_id: str) -> Optional[QObject]:
+        """What a plugin that runs inside Kroma exposes to its own QML, or ``null``."""
+        return self._inside.part(str(plugin_id)) if self._inside is not None else None
 
     # ==================================================================
     # Installing and removing
@@ -238,31 +306,48 @@ class PluginsViewModel(QObject):
         """Install a ``.kpp``. True on success; ``error_occurred`` says why not.
 
         Installing does not turn a plugin on. That is a separate, deliberate
-        step — and for a plugin with terms, the step where they are shown.
+        step — and for a plugin with terms, the step where they are shown. One whose
+        code is loaded is updated at the next launch, and its row says so.
         """
         if self._host is None:
             return False
+        path = _to_local_path(url)
         try:
-            manifest = installer.install(_to_local_path(url), stop=self._host.stop)
+            later = self._loaded(installer.inspect(path).manifest.id)
+            manifest = installer.install(path, stop=self._host.stop, later=later)
         except installer.InstallError as exc:
             self.error_occurred.emit(str(exc))
             return False
+        if later:
+            self.plugins_changed.emit()
+            return True
         self._host.discover()
         self.installed.emit(manifest.id, manifest.version)
         return True
 
     @Slot(str, result=bool)
     def uninstall(self, plugin_id: str) -> bool:
-        """Remove a plugin's code. Its settings, consent and the ids it wrote stay."""
+        """Remove a plugin's code. Its settings, consent and the ids it wrote stay.
+
+        True if it is gone. One whose code is loaded goes at the next launch, and its
+        row says so.
+        """
         if self._host is None:
             return False
+        later = self._loaded(str(plugin_id))
         try:
-            removed = installer.uninstall(str(plugin_id), stop=self._host.stop)
+            removed = installer.uninstall(str(plugin_id), stop=self._host.stop, later=later)
         except installer.InstallError as exc:
             self.error_occurred.emit(str(exc))
             return False
+        if later:
+            self.plugins_changed.emit()
+            return False
         self._host.discover()
         return removed
+
+    def _loaded(self, plugin_id: str) -> bool:
+        return self._inside is not None and self._inside.loaded(plugin_id)
 
     # ==================================================================
     # Enabled and consent

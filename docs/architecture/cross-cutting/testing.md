@@ -241,9 +241,13 @@ dictionaries — so they run with no plugin process and no network.
 | `tests/test_plugin_install.py` | Hostile `.kpp` files, limits, atomic upgrade and rollback, uninstall |
 | `tests/test_plugin_process.py` | The process and the protocol: concurrency, cancel, timeout, crashes, backoff, idle stop, safe mode |
 | `tests/test_plugin_consent.py` | The three consent gates |
-| `tests/test_external_ids.py` | The id map and its three rules |
+| `tests/test_external_ids.py` | Where ids are kept, and the rules for writing one |
 | `tests/test_plugin_toggle_preserves_data.py` | Off, uninstalled, edited around, reinstalled — nothing lost |
-| `tests/test_no_youtube_in_core.py` | That no service is named outside the id map |
+| `tests/test_no_online_services_in_core.py` | That the core names no online service |
+| `tests/test_plugin_parts.py`, `tests/test_plugin_functions.py`, `tests/test_plugin_interface.py` | What a plugin inside Kroma is made of: its folder, its functions, its files |
+| `tests/test_plugin_inside.py` | Running one, and taking back what it was given |
+| `tests/test_plugin_launch.py`, `tests/test_plugin_launch_guard.py` | Real launches with good and broken ones. There is always a window |
+| `tests/test_plugin_restart.py`, `tests/test_restart.py` | What waits for a restart, and restarting |
 
 The process tests start the real fixture plugin, `tests/fixtures/plugins/echo/`,
 through the real `app/plugins/host_entry.py`, and carry the `plugin_process`

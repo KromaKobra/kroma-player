@@ -270,3 +270,82 @@ def test_reinstalling_brings_back_what_it_was(tmp_path):
     host.discover()
 
     assert host.usable(ECHO), "enabled and agreed to, as it was"
+
+
+# -- later, for a plugin whose code is running inside Kroma ------------------
+
+
+def _version() -> str:
+    return json.loads((plugin_dir(ECHO) / "plugin.json").read_text())["version"]
+
+
+def test_an_update_can_wait_for_the_next_launch(tmp_path):
+    install(_kpp(tmp_path / "a.kpp", files={"only-old.txt": "old"}))
+
+    for version in ("2.0.0", "3.0.0"):
+        assert install(_kpp(tmp_path / "b.kpp", version=version), later=True).version == version
+        installer.sweep_leftovers()
+        # What is loaded late still finds its files: a page, a picture, a module.
+        assert _version() == "1.0.0" and (plugin_dir(ECHO) / "only-old.txt").read_text() == "old"
+        assert installer.pending(ECHO) == "update"
+
+    installer.finish_pending()
+
+    assert _version() == "3.0.0" and not (plugin_dir(ECHO) / "only-old.txt").exists()
+    assert installer.pending(ECHO) == ""
+    assert [child.name for child in plugins_root().iterdir()] == [ECHO]
+
+
+def test_a_removal_can_wait_too(tmp_path):
+    install(_kpp(tmp_path / "a.kpp"))
+
+    assert uninstall(ECHO, later=True)
+    assert _version() == "1.0.0" and installer.pending(ECHO) == "remove"
+    installer.finish_pending()
+
+    assert installer.pending(ECHO) == "" and list(plugins_root().iterdir()) == []
+
+
+def test_the_last_of_the_two_counts(tmp_path):
+    install(_kpp(tmp_path / "a.kpp"))
+    newer = _kpp(tmp_path / "b.kpp", version="2.0.0")
+
+    uninstall(ECHO, later=True)
+    install(newer, later=True)
+    assert installer.pending(ECHO) == "update"
+    uninstall(ECHO, later=True)
+    assert installer.pending(ECHO) == "remove"
+    install(newer, later=True)
+    installer.finish_pending()
+
+    assert _version() == "2.0.0"
+
+
+def test_removing_later_what_is_not_there_says_so(tmp_path):
+    assert not uninstall(ECHO, later=True)
+    assert installer.pending(ECHO) == ""
+
+
+def test_an_update_that_cannot_be_finished_keeps_the_old_one(tmp_path, monkeypatch):
+    install(_kpp(tmp_path / "a.kpp"))
+    install(_kpp(tmp_path / "b.kpp", version="2.0.0"), later=True)
+    real = Path.rename
+
+    def failing(self, target):
+        if self.name.startswith(".next-"):
+            raise PermissionError("in use")
+        return real(self, target)
+
+    with monkeypatch.context() as patched:
+        patched.setattr(Path, "rename", failing)
+        installer.finish_pending()
+    assert _version() == "1.0.0" and installer.pending(ECHO) == "update"
+
+    installer.finish_pending()
+    assert _version() == "2.0.0"
+
+
+def test_there_may_be_nothing_to_finish(tmp_path):
+    installer.finish_pending()
+
+    assert not plugins_root().exists()

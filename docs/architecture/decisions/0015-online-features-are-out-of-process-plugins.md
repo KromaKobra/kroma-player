@@ -1,6 +1,7 @@
 # 0015. Online features are out-of-process plugins
 
-**Status:** Accepted · **Date:** 2026-10
+**Status:** Accepted, amended by [0025](0025-plugins-run-inside-kroma.md) — a plugin can also
+have a part that runs inside Kroma · **Date:** 2026-10
 **Affects:** `app/plugins/`, `sdk/python/kroma_plugin.py`, `app/importer/`,
 `app/plugins/source_worker.py`, `app/viewmodels/plugins_view_model.py`,
 `app/viewmodels/import_view_model.py`, `app/viewmodels/search_view_model.py`,

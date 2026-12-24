@@ -309,7 +309,7 @@ def _load(app, registry, warnings: list[str], engine_box: list) -> dict:
     engine.warnings.connect(
         lambda errors: warnings.extend(error.toString() for error in errors)
     )
-    if not _load_nocturne(engine):
+    if not _load_nocturne(engine, registry.get_service("inside_plugins")):
         raise RuntimeError(f"Nocturne did not load: {warnings}")
 
     deadline = time.monotonic() + SETTLE_SECONDS

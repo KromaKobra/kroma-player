@@ -68,6 +68,21 @@ def test_a_request_gets_its_answer(process):
     assert process.call("ping", timeout=TIMEOUT) == {"pong": True}
 
 
+def test_a_checkout_may_be_named_from_the_current_folder(tmp_path, monkeypatch):
+    """Its process starts in the plugin's own folder, where that name means nothing."""
+    isolate(tmp_path, monkeypatch)
+    checkout = copy_fixture(tmp_path)
+    monkeypatch.chdir(checkout.parent)
+    monkeypatch.setenv("KROMA_PLUGIN_DIR", checkout.name)
+    host = PluginHost(SettingsStore({}, {}), guard_main_thread=False)
+    host.accept_consent(ECHO)
+    assert host.set_enabled(ECHO, True) == ""
+    try:
+        assert host.call(ECHO, "ping", timeout=TIMEOUT) == {"pong": True}
+    finally:
+        host.shutdown()
+
+
 def test_replies_arrive_out_of_order_and_each_finds_its_caller(process):
     """A thirty-second download must not hold up an echo sent after it."""
     slow, slow_box = _in_thread(lambda: process.call("sleep", {"seconds": 1.0}, timeout=TIMEOUT))
