@@ -9,6 +9,8 @@ anything about the bundle.
 from __future__ import annotations
 
 import json
+import runpy
+import shutil
 import sys
 import tempfile
 from pathlib import Path
@@ -20,6 +22,7 @@ if str(REPO_ROOT) not in sys.path:
     sys.path.insert(0, str(REPO_ROOT))
 
 from app import smoke  # noqa: E402
+from tests.fakes.plugin_env import FIXTURES, kroma_package  # noqa: E402
 
 
 # ---------------------------------------------------------------------------
@@ -64,6 +67,15 @@ def test_qt_arguments_around_it_are_ignored(tmp_path):
     report = tmp_path / "r.json"
     args = smoke.smoke_args(["kroma-player", "-platform", "offscreen", f"--smoke-test={report}"])
     assert args.report == report
+
+
+def test_a_plugin_to_try_it_with(tmp_path):
+    kpp = tmp_path / "a plugin.kpp"
+    args = smoke.smoke_args(["kroma-player", "--smoke-test", f'--smoke-plugin="{kpp}"'])
+
+    assert args.plugin == kpp
+    assert smoke.smoke_args(["kroma-player", "--smoke-test"]).plugin is None
+    assert smoke.smoke_args(["kroma-player", f"--smoke-plugin={kpp}"]) is None
 
 
 # ---------------------------------------------------------------------------
@@ -136,3 +148,47 @@ def test_a_failing_stage_fails_the_run_and_says_which(qt_app, tmp_path, monkeypa
     imports = document["stages"][0]
     assert imports["name"] == "imports" and not imports["ok"]
     assert "QtMultimedia" in imports["error"]
+
+
+# ---------------------------------------------------------------------------
+# With a plugin inside
+# ---------------------------------------------------------------------------
+
+
+@pytest.fixture
+def with_plugin(qt_app, tmp_path):                      # qt_app only marks these as GUI tests
+    """Runs Kroma from source with a package, as scripts/smoke-plugin does, and says how it went."""
+    script = runpy.run_path(str(REPO_ROOT / "scripts" / "smoke-plugin"))
+
+    def run(package, **env):
+        report = script["run"]([sys.executable, str(REPO_ROOT / "run.py")], package, **env)
+        return report["ok"], {stage["name"]: stage for stage in report["stages"]}
+    run.puppet = script["pack_puppet"]
+    return run
+
+
+def test_a_compiled_plugin_works_inside_kroma(with_plugin, tmp_path):
+    ok, stages = with_plugin(with_plugin.puppet(tmp_path))
+
+    assert ok, stages
+    assert stages["plugin_install"]["detail"] == "test.puppet"
+    assert stages["plugin"]["ok"]
+
+
+def test_one_that_does_not_fails_the_run(with_plugin, tmp_path):
+    folder = shutil.copytree(FIXTURES / "puppet", tmp_path / "puppet")
+    (folder / "inside" / "hooks.py").write_text("raise ImportError('No module named ssl')\n")
+    ok, stages = with_plugin(kroma_package.write_package(folder, tmp_path / "broken.kpp"))
+
+    assert not ok and stages["gui"]["ok"], "Kroma itself still starts"
+    assert "No module named ssl" in stages["plugin"]["error"]
+
+
+def test_the_users_own_plugins_are_left_alone(with_plugin, tmp_path):
+    config = tmp_path / "config"
+    theirs = config / "kord" / "plugins" / "test.puppet"
+    theirs.mkdir(parents=True)
+    ok, stages = with_plugin(with_plugin.puppet(tmp_path), XDG_CONFIG_HOME=str(config), APPDATA=str(config))
+
+    assert not ok and "empty" in stages["plugin_install"]["error"]
+    assert list(theirs.iterdir()) == []

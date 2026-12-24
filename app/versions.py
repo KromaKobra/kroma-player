@@ -18,6 +18,10 @@ APP_VERSION = "1.5.0"
 # plugins would stop working and for nothing else. Adding something new does not.
 PLUGIN_API_VERSION = 15
 
+# The Python that releases ship. A compiled plugin only runs on the one it was compiled
+# for, so changing this means a new build of every plugin.
+RELEASE_PYTHON = "3.12"
+
 VAULT_VERSION = 1
 MIN_VAULT_VERSION = 1
 

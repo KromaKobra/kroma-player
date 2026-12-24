@@ -195,16 +195,82 @@ restart as well.
 
 ---
 
-## Installing and developing
+## While you work on it
 
-Distributed as a **`.kpp`**: a zip of that folder. Settings → Plugins → *Install
-from file…* shows the user what the package declares, then installs it atomically
-into `plugins/<id>/` in Kroma's per-machine folder, beside `kord-config.json` —
-code is per computer, while which plugins are on, their settings and the user's
-agreement live in the vault.
-For development, point `KROMA_PLUGIN_DIR` at a checkout (several, separated by
-the platform's path separator) and Kroma loads it in place. A change to `interface/`,
-`pages/` or `inside/` shows after a restart.
+Point `KROMA_PLUGIN_DIR` at the plugin's folder, or at a folder of plugins, and Kroma runs
+it from there. Several are separated by the platform's path separator. A change to
+`interface/`, `pages/` or `inside/` shows after a restart, and one to the background part
+when the plugin is turned off and on.
+
+Nothing has to be built or signed for this, whatever its `id`.
+
+---
+
+## Making a `.kpp`
+
+A plugin is handed out as one file. `build-kpp`, in the
+[plugins repository](https://github.com/KromaKobra/kroma-player-plugins), makes it from any
+folder:
+
+```bash
+scripts/build-kpp path/to/example-plugin      # → dist/<id>-<version>.kpp
+```
+
+A `.kpp` is a file format of Kroma's own: the manifest, a list of files with their sizes
+and hashes, any signatures, and the contents, compressed together. Everything in the folder
+goes in, except `tests/`, `requirements.txt`, dotfiles and Python's caches.
+
+### It is compiled
+
+The package holds no source, unless you ask for it with `--with-source`.
+
+| In your folder | In the package |
+|---|---|
+| Python, in `inside/`, `main.py` and the modules beside it | Bytecode, **without docstrings and without `assert`** |
+| Python in `lib/` | Bytecode that keeps both, since some packages use them |
+| QML and JavaScript | Qt's bytecode, beside an empty file of the same name |
+| `sidecar/` | As it is. It is for code that another Python runs, one that the user has |
+| Everything else | As it is |
+
+- **Do not rely on `assert`** for anything your plugin needs. Python leaves them out when it
+  compiles like this.
+- Compiling makes your source hard to get back, not secret. The names of functions and
+  properties, texts and web addresses can still be read, so never put a password or a
+  private key in a plugin.
+- **Bytecode fits one version.** Python's fits the one Kroma's releases run, which is
+  `RELEASE_PYTHON` in `app/versions.py`, and QML's the same `6.x` of Qt. When Kroma moves on,
+  build the plugin again. A plugin without QML does not depend on Qt.
+- With `--with-source` it runs on any version. Its code can then be read by anyone, and the
+  first start after installing it is a little slower.
+
+### What is refused
+
+| Kroma says | Why |
+|---|---|
+| Made for a different version of Kroma. Install a version made for this one. | Its `api` is not Kroma's, or it is from before the format changed |
+| Needs a build for this version of Kroma. | It is compiled for another Python or Qt. This is checked at every launch too, so an update of Kroma can turn a plugin off until there is a new build |
+| This plugin was changed after it was signed. | A file or the manifest is not what was signed |
+| Only Kroma can sign plugins whose id starts with "kroma." | Choose an `id` of your own |
+
+A package that is damaged, or has a file name that could lead out of its folder, is refused
+as well. The limits are 10,000 files, 256 MiB for one and 512 MiB together.
+
+### What the user is shown
+
+Before it is installed, Kroma lists what the plugin changes: how many parts of the
+interface and which, which functions, and whether it starts after a restart. **It works
+this out from the package.** Only `declares` is taken from you, and is introduced with "It
+says it".
+
+Above that stands who vouches for it:
+
+| | |
+|---|---|
+| **Not checked by Kroma** | With a warning. Every plugin starts out like this, and it works all the same |
+| **Endorsed by Kroma** | Kroma's owner has looked at this very file and signed it |
+| **Made by Kroma** | It is one of Kroma's own |
+
+A signature covers one file, so a new version is unsigned until it is signed as well.
 
 ---
 
@@ -280,7 +346,8 @@ An annotated example. Every key not marked *required* may be left out.
 
 - **`id`** matches `^[a-z0-9]+(\.[a-z0-9-]+)+$` — `author.name`. It names the
   plugin's folder, its settings and every id it contributes, and the vault
-  records which plugins are enabled by it, so it never changes.
+  records which plugins are enabled by it, so it never changes. Ids that start with
+  `kroma.` are for plugins made by Kroma.
 - **`api`** is checked before anything else. When it is not Kroma's own number the
   rest is not read, so the plugin is listed by its id.
 

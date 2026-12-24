@@ -556,12 +556,12 @@ def open_package(path: Path) -> Package                       # reads the header
 def unpack(package: Package, target: Path) -> None            # writes plugin.json too
 ```
 
-- [ ] **Step 1: Write the failing tests**
+- [x] **Step 1: Write the failing tests**
   - what `write_package` writes, `open_package` and `unpack` read back, executable bit included
   - a zip, today's `.kpp`, is refused with `MADE_FOR_ANOTHER`; any other file with `Not a Kroma plugin package`
   - every hostile name in `tests/test_plugin_install.py` is refused before anything is written
   - a file with a wrong hash, a size that does not match, a stream that ends early or goes on too long, and a header over 4 MB are each refused; the limits in `installer.py` still hold
-- [ ] **Step 2: Run, fail, implement, pass.** Move the name checks and limits from the installer. Unpack as a stream that never holds more than one file's declared size.
+- [x] **Step 2: Run, fail, implement, pass.** Move the name checks and limits from the installer. Unpack as a stream that never holds more than one file's declared size.
 
 ### Task 13: Compiling
 
@@ -579,17 +579,17 @@ Test:   tests/test_plugin_compile.py, tests/test_versions.py
 def compile_folder(source: Path, target: Path, *, python: str, qmlcachegen: str) -> dict[str, str]   # built_for
 ```
 
-- [ ] **Step 1: Write the failing tests**, compiling the puppet with this interpreter and the `.venv`'s `pyside6-qmlcachegen`:
+- [x] **Step 1: Write the failing tests**, compiling the puppet with this interpreter and the `.venv`'s `pyside6-qmlcachegen`:
   - no `.py` is left, and every `.qml` and `.js` is empty with a `.qmlc` or `.jsc` beside it
   - no docstring of the plugin's own, and no path of the build folder, is anywhere in the package's unpacked bytes
   - files under `lib/` keep their docstrings, since packages may read them
   - the compiled puppet loads in the test from Task 9
   - the compiled echo plugin answers through `host_entry.py`
   - `RELEASE_PYTHON` equals every `python-version` in `.github/workflows/release.yml`
-- [ ] **Step 2: Run them and see them fail.**
-- [ ] **Step 3: Implement.** Python with `py_compile.compile(…, dfile=<path in the plugin>, invalidation_mode=UNCHECKED_HASH)`, `optimize=2` for the plugin's own code and `0` under `lib/`, run by the interpreter named in `python`. This also drops `assert`, so say that in the guide. QML and JS with `qmlcachegen --only-bytecode`, run from the plugin's folder with relative paths.
-- [ ] **Step 4: Change `build-kpp`.** It compiles by default, with `$KPP_PYTHON` or `python3.12`. If there is none, it stops and says `Kroma's releases run Python 3.12. Install it, set $KPP_PYTHON, or use --with-source.` `--with-source` packs the source instead.
-- [ ] **Step 5: Run everything.** On Fedora the owner installs it once: `sudo dnf install python3.12`.
+- [x] **Step 2: Run them and see them fail.**
+- [x] **Step 3: Implement.** Python with `py_compile.compile(…, dfile=<path in the plugin>, invalidation_mode=UNCHECKED_HASH)`, `optimize=2` for the plugin's own code and `0` under `lib/`, run by the interpreter named in `python`. This also drops `assert`, so say that in the guide. QML and JS with `qmlcachegen --only-bytecode`, run from the plugin's folder with relative paths.
+- [x] **Step 4: Change `build-kpp`.** It compiles by default, with `$KPP_PYTHON` or `python3.12`. If there is none, it stops and says `Kroma's releases run Python 3.12. Install it, set $KPP_PYTHON, or use --with-source.` `--with-source` packs the source instead.
+- [x] **Step 5: Run everything.** On Fedora the owner installs it once: `sudo dnf install python3.12`.
 
 ### Task 14: Signing
 
@@ -611,12 +611,12 @@ def trust(header: bytes, signatures: Sequence[Mapping[str, str]], keys: Sequence
     # "made", "endorsed" or ""; "made" wins
 ```
 
-- [ ] **Step 1: Write the failing tests**
+- [x] **Step 1: Write the failing tests**
   - `verify` on tests 1 and 2 of RFC 8032 section 7.1, and false for a changed message, a changed signature, and keys and signatures of the wrong length
   - `trust` with a throwaway key made by `openssl` in the test: each role, both roles, none, and an unknown key (which counts as none)
   - a known key whose signature does not fit raises `Tampered`, and so does one moved from "endorsed" to "made"
-- [ ] **Step 2: Run, fail, implement, pass.** Verification only, as RFC 8032 section 6 describes it, with the standard library.
-- [ ] **Step 3: Write `sign-kpp`:** `scripts/sign-kpp FILE (--made | --endorsed)`. It signs with `openssl pkeyutl -sign -rawin` and the key named in `$KROMA_SIGNING_KEY`, then adds the signature with `add_signature`. It refuses a key that lies inside a Git repository.
+- [x] **Step 2: Run, fail, implement, pass.** Verification only, as RFC 8032 section 6 describes it, with the standard library.
+- [x] **Step 3: Write `sign-kpp`:** `scripts/sign-kpp FILE (--made | --endorsed)`. It signs with `openssl pkeyutl -sign -rawin` and the key named in `$KROMA_SIGNING_KEY`, then adds the signature with `add_signature`. It refuses a key that lies inside a Git repository.
 - [ ] **Step 4: Owner, once.** Make the key, keep a copy somewhere safe, and put the printed public half in `KROMA_KEYS`:
 
 ```bash
@@ -638,16 +638,16 @@ Test:   tests/test_plugin_install.py, tests/test_settings_plugins.py, tests/test
 - Consumes: `open_package`, `unpack`, `trust`, `Tampered`, `read_parts`, `needs_restart`.
 - Produces: `built_for_problem(built_for: Mapping[str, str]) -> str` in `app/plugins/package.py`. The installer writes `kpp.json` (`{"built_for", "trust"}`) into the installed folder, and `PluginRecord.trust: str` comes from it. `pluginsVM.inspect` and the rows of `pluginsVM.plugins` gain `trust`; `inspect` also gains `parts` (`["PlayerBar"]`), `functions` (`["QueueManager.advance"]`) and `restart` (bool).
 
-- [ ] **Step 1: Write the failing tests**
+- [x] **Step 1: Write the failing tests**
   - an id starting with `kroma.` without a "made" signature is refused: `Only Kroma can sign plugins whose id starts with "kroma."`; the same folder through `KROMA_PLUGIN_DIR` loads
   - a changed package is refused: `This plugin was changed after it was signed.`
   - built for another Python, or another Qt when it has QML, is refused: `Needs a build for this version of Kroma.`
   - an installed plugin whose `kpp.json` names another Python shows that text in Settings, none of it is imported, and Kroma starts
   - the install dialog shows, for an unsigned puppet: `Not checked by Kroma`, `1 part of the interface: PlayerBar`, `1 function: QueueManager.advance` and `Starts after a restart`; for a signed one `Made by Kroma` or `Endorsed by Kroma` in place of the warning
   - a plugin's row in Settings says the same three words
-- [ ] **Step 2: Run them and see them fail.**
-- [ ] **Step 3: Implement,** with the dialog laid out as sketched in the design. Terms, needed programs and "It says it" stay.
-- [ ] **Step 4: Run them, the plain suite and `scripts/test-gui tests/test_settings_plugins.py`.** All pass.
+- [x] **Step 2: Run them and see them fail.**
+- [x] **Step 3: Implement,** with the dialog laid out as sketched in the design. Terms, needed programs and "It says it" stay.
+- [x] **Step 4: Run them, the plain suite and `scripts/test-gui tests/test_settings_plugins.py`.** All pass.
 
 ### Task 16: Release builds
 
@@ -661,10 +661,10 @@ Test:   tests/test_smoke_mode.py, tests/test_apprun.py
 **Interfaces:**
 - Produces: `--smoke-plugin=<file.kpp>`, a `plugin: Path | None` field on `SmokeArgs`, and a stage named `plugin`.
 
-- [ ] **Step 1: Write the failing tests:** the argument is read; a smoke run from source with the compiled puppet passes the stage; one with a broken puppet fails it; `AppRun` keeps `qmlc-read` in its default.
-- [ ] **Step 2: Implement the stage.** Before the registry is built it installs the file and turns it on in the throwaway vault. After the window loads it checks that `testPuppet` is there and that a wrapped `advance` reached it.
-- [ ] **Step 3: Ship the whole standard library** in Kroma's own executable, with the list the plugin host already uses.
-- [ ] **Step 4: Write `scripts/smoke-plugin dist/kroma-player`.** It compiles and packs the puppet fixture with the Python that runs it, points `XDG_CONFIG_HOME` and `APPDATA` at an empty folder, and runs the smoke test. Add it after the plugin host's smoke test in both release jobs.
+- [x] **Step 1: Write the failing tests:** the argument is read; a smoke run from source with the compiled puppet passes the stage; one with a broken puppet fails it; `AppRun` keeps `qmlc-read` in its default.
+- [x] **Step 2: Implement the stage.** Before the registry is built it installs the file and turns it on in the throwaway vault. After the window loads it checks that `testPuppet` is there and that a wrapped `advance` reached it.
+- [x] **Step 3: Ship the whole standard library** in Kroma's own executable, with the list the plugin host already uses.
+- [x] **Step 4: Write `scripts/smoke-plugin dist/kroma-player`.** It compiles and packs the puppet fixture with the Python that runs it, points `XDG_CONFIG_HOME` and `APPDATA` at an empty folder, and runs the smoke test. Add it after the plugin host's smoke test in both release jobs.
 - [ ] **Step 5: Check.** `python scripts/smoke-plugin` from source passes here. The frozen Windows and Linux runs happen in the release workflow, so ask the owner to push a branch and start it. Until those are green, Windows and release builds are **not** verified.
 
 ### Task 17: The official plugins, signed
@@ -676,7 +676,7 @@ Modify: docs/PLUGIN_API.md, docs/architecture/03-components/plugins.md, docs/sys
 ```
 
 - [ ] **Step 1: Build all three** with `scripts/build-kpp`. The owner signs them with `scripts/sign-kpp dist/<file> --made`.
-- [ ] **Step 2: Write the docs:** the container, compiling, what stays readable, `--with-source`, signing, and the four refusals with what to do about each.
+- [x] **Step 2: Write the docs:** the container, compiling, what stays readable, `--with-source`, signing, and the four refusals with what to do about each.
 - [ ] **Step 3: Phase check, by the owner.** On Windows and Linux, in a release build: install the three signed files and use each. Then change one byte in a copy and see it refused. From here on, Kroma can be released.
 
 ---

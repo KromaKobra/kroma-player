@@ -25,6 +25,7 @@ from app.versions import (  # noqa: E402
     APP_VERSION,
     MIN_VAULT_VERSION,
     PLUGIN_API_VERSION,
+    RELEASE_PYTHON,
     VAULT_VERSION,
     version_report,
 )
@@ -54,6 +55,13 @@ def test_the_app_version_is_a_semver_string():
 
     assert isinstance(APP_VERSION, str)
     assert len(version_tuple(APP_VERSION)) >= 2
+
+
+def test_releases_are_built_with_the_python_that_plugins_are_compiled_for():
+    import re
+
+    workflow = (REPO_ROOT / ".github/workflows/release.yml").read_text(encoding="utf-8")
+    assert set(re.findall(r"python-version: *'?\"?([0-9.]+)", workflow)) == {RELEASE_PYTHON}
 
 
 CHANGELOG_DIR = REPO_ROOT / "docs" / "changelog"

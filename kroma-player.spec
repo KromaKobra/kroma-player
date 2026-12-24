@@ -144,6 +144,41 @@ playback_plugin = "kroma_playback.dll" if sys.platform == "win32" else "kroma_pl
 if not (Path("build/playback-runtime") / playback_plugin).is_file():
     raise SystemExit("Run python scripts/build-playback before packaging")
 
+# ---------------------------------------------------------------------------
+# The standard library
+# ---------------------------------------------------------------------------
+# All of it that exists on the build platform, in both executables, and not just what
+# analysis finds: a plugin may import any of it, inside Kroma or in a process of its own,
+# and nothing here can see that.
+_NOT_FOR_PLUGINS = {
+    "tkinter", "_tkinter", "turtle", "turtledemo", "idlelib", "test",
+    "lib2to3", "ensurepip", "venv", "pydoc_data", "this", "antigravity",
+    "msilib", "_msi", "nis", "spwd", "ossaudiodev",
+}
+
+
+def _stdlib_imports():
+    names = []
+    for name in sorted(getattr(sys, "stdlib_module_names", ())):
+        if name in _NOT_FOR_PLUGINS or name.startswith("__"):
+            continue
+        try:
+            __import__(name)
+        except Exception:
+            continue  # not on this platform
+        names.append(name)
+        module = sys.modules.get(name)
+        if module is not None and hasattr(module, "__path__"):
+            names.extend(
+                sub for sub in collect_submodules(name)
+                if not any(part in _NOT_FOR_PLUGINS or part == "tests"
+                           for part in sub.split("."))
+            )
+    return names
+
+
+STDLIB = _stdlib_imports()
+
 a = Analysis(
     ["run.py"],
     pathex=[],
@@ -186,6 +221,7 @@ a = Analysis(
         "mutagen.oggvorbis",
         "mutagen.oggopus",
         "mutagen.wave",
+        *STDLIB,
     ],
     hookspath=["hooks"],
     hooksconfig={},
@@ -278,44 +314,15 @@ pyz = PYZ(a.pure, a.zipped_data)
 # nothing a plugin could lean on that a source checkout (`python -I -S`) would
 # not also give it.
 #
-# What it does carry is the standard library — all of it that exists on the
-# build platform, not just what host_entry.py imports, because the plugin's own
-# vendored packages are what will import from it and static analysis cannot see
-# them — and the SDK, `kroma_plugin`. A plugin's third-party packages live in
-# its own lib/ and are never frozen into anything.
-_NOT_FOR_PLUGINS = {
-    "tkinter", "_tkinter", "turtle", "turtledemo", "idlelib", "test",
-    "lib2to3", "ensurepip", "venv", "pydoc_data", "this", "antigravity",
-    "msilib", "_msi", "nis", "spwd", "ossaudiodev",
-}
-
-
-def _stdlib_imports():
-    names = []
-    for name in sorted(getattr(sys, "stdlib_module_names", ())):
-        if name in _NOT_FOR_PLUGINS or name.startswith("__"):
-            continue
-        try:
-            __import__(name)
-        except Exception:
-            continue  # not on this platform
-        names.append(name)
-        module = sys.modules.get(name)
-        if module is not None and hasattr(module, "__path__"):
-            names.extend(
-                sub for sub in collect_submodules(name)
-                if not any(part in _NOT_FOR_PLUGINS or part == "tests"
-                           for part in sub.split("."))
-            )
-    return names
-
-
+# What it does carry is the whole standard library, as above, and the SDK,
+# `kroma_plugin`. A plugin's third-party packages live in its own lib/ and are never
+# frozen into anything.
 plugin_host = Analysis(
     ["app/plugins/host_entry.py"],
     pathex=["sdk/python"],
     binaries=[],
     datas=[*certifi_datas],
-    hiddenimports=["kroma_plugin", *_stdlib_imports()],
+    hiddenimports=["kroma_plugin", *STDLIB],
     hookspath=[],
     hooksconfig={},
     # certifi, so a plugin's HTTPS verifies against the bundled roots. Not

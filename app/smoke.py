@@ -1,7 +1,7 @@
 """``--smoke-test``: start the real application against a throwaway vault, and say
 whether it worked.
 
-    kroma-player.exe --smoke-test=C:\\path\\to\\report.json [--smoke-linger=15]
+    kroma-player.exe --smoke-test=C:\\path\\to\\report.json [--smoke-linger=15] [--smoke-plugin=puppet.kpp]
 
 For CI, and for the frozen build above all. A PyInstaller bundle fails in ways a
 source checkout cannot: a module static analysis did not see, a Qt plugin the
@@ -18,6 +18,9 @@ through every step a launch takes and writes down how each one went:
 ``vault``
     :func:`app.vault.startup.open_problem` on a vault whose database is one
     version behind, so the snapshot and the migration both run for real.
+``plugin_install``
+    Only with ``--smoke-plugin``, which ``scripts/smoke-plugin`` gives it: the package it
+    names is installed, and turned on in the throwaway vault.
 ``registry``
     :func:`app.bootstrap.create_service_registry`.
 ``qml_types``
@@ -28,6 +31,9 @@ through every step a launch takes and writes down how each one went:
     are how a missing QML plugin shows itself, and the window may still appear.
 ``quilt_theme``
     A preview of Quilt's controls, drawn in Nocturne's theme.
+``plugin``
+    Only with ``--smoke-plugin``: the test puppet stands in the window, and a function of
+    Kroma's that it goes around reaches it. So compiled code and QML both work.
 ``updates``
     What :mod:`app.update.install_kind` makes of this copy: the CI install test
     reads ``install_kind`` and ``installer_scope`` out of the report.
@@ -65,6 +71,7 @@ logger = logging.getLogger(__name__)
 
 SMOKE_FLAG = "--smoke-test"
 LINGER_FLAG = "--smoke-linger"
+PLUGIN_FLAG = "--smoke-plugin"
 DEFAULT_REPORT = "kroma-player-smoke.json"
 
 # Fragments of a QML warning that mean a module or a type did not resolve. The
@@ -81,15 +88,18 @@ SETTLE_SECONDS = 1.5
 class SmokeArgs:
     report: Path
     linger: float
+    plugin: Path | None = None
 
 
 def smoke_args(argv: list[str]) -> SmokeArgs | None:
     """The smoke-test request on *argv*, or ``None`` if there is none.
 
     ``--smoke-test=<path>`` names the report; a bare ``--smoke-test`` writes it
-    to the temp directory. ``--smoke-linger=<seconds>`` is ignored without it.
+    to the temp directory. ``--smoke-linger=<seconds>`` and
+    ``--smoke-plugin=<file.kpp>`` are ignored without it.
     """
     report: Path | None = None
+    plugin: Path | None = None
     linger = 0.0
     for arg in argv[1:]:
         if arg == SMOKE_FLAG:
@@ -97,6 +107,8 @@ def smoke_args(argv: list[str]) -> SmokeArgs | None:
         elif arg.startswith(SMOKE_FLAG + "="):
             value = arg.split("=", 1)[1].strip().strip('"')
             report = Path(value) if value else Path(tempfile.gettempdir()) / DEFAULT_REPORT
+        elif arg.startswith(PLUGIN_FLAG + "="):
+            plugin = Path(arg.split("=", 1)[1].strip().strip('"'))
         elif arg.startswith(LINGER_FLAG + "="):
             try:
                 linger = max(0.0, float(arg.split("=", 1)[1]))
@@ -104,7 +116,7 @@ def smoke_args(argv: list[str]) -> SmokeArgs | None:
                 linger = 0.0
     if report is None:
         return None
-    return SmokeArgs(report=report, linger=linger)
+    return SmokeArgs(report=report, linger=linger, plugin=plugin)
 
 
 class _Run:
@@ -190,7 +202,7 @@ def _open_vault(vault: Path) -> dict:
     return {"snapshots": snapshots, "schema": version}
 
 
-def run_smoke_test(app, report: Path, linger: float = 0.0) -> int:
+def run_smoke_test(app, report: Path, linger: float = 0.0, plugin: Path | None = None) -> int:
     """Run every stage, write the report, and return the exit code.
 
     *app* is the ``QGuiApplication`` ``main`` built. Never raises: a stage that
@@ -215,12 +227,16 @@ def run_smoke_test(app, report: Path, linger: float = 0.0) -> int:
     # second engine takes it from Nocturne's and leaves none when it goes.
     run.stage("quilt", lambda: _check_quilt(app))
     if run.stage("vault", lambda: _open_vault(vault)):
+        if plugin is not None:
+            run.stage("plugin_install", lambda: _install_plugin(plugin))
         if run.stage("registry", lambda: _build_registry(registry_box)):
             registry = registry_box[0]
             run.stage("qml_types", lambda: _register_types(registry))
             run.stage("gui", lambda: _load(app, registry, warnings, engine_box))
             engine = engine_box[0] if engine_box else None
             run.stage("quilt_theme", lambda: _check_quilt_theme(app, engine))
+            if plugin is not None:
+                run.stage("plugin", lambda: _check_plugin(registry, engine))
     run.stage("updates", lambda: _update_facts(run))
 
     if engine is not None:
@@ -285,6 +301,42 @@ def _release_vault(registry) -> None:
     cover_store = registry.get_service("cover_store")
     if cover_store is not None:
         cover_store.close()
+
+
+def _install_plugin(package: Path) -> str:
+    """Install *package*, and turn it on in the vault that is open."""
+    from app.plugins.host import KEY_ENABLED
+    from app.plugins.installer import install
+    from app.plugins.paths import plugins_root
+    from app.settings.store import SettingsStore
+
+    if plugins_root().exists():
+        raise RuntimeError(f"This is for an empty config folder, and there are plugins in {plugins_root()}")
+    manifest = install(package)
+    store = SettingsStore()
+    store.plugin_set(manifest.id, KEY_ENABLED, True)
+    store.flush()
+    return manifest.id
+
+
+def _check_plugin(registry, engine) -> str:
+    """Whether the puppet of ``tests/fixtures/plugins`` does what it is there for."""
+    from PySide6.QtCore import QObject
+    from app.queue.queue_manager import QueueManager
+
+    for record in registry.get_service("plugin_host").records():
+        if record.error:
+            raise RuntimeError(f"{record.id} was left out: {record.error}")
+    if engine is None:
+        raise RuntimeError("There is no window")
+    window = engine.rootObjects()[0]        # held on to: PySide lets go of its children with it
+    puppet = window.findChild(QObject, "testPuppet")
+    if puppet is None:
+        raise RuntimeError("The puppet is not in the window")
+    QueueManager().advance()
+    if puppet.property("beats") != 1:
+        raise RuntimeError("The queue moved on, and the puppet did not hear of it")
+    return "drawn, and called"
 
 
 def _build_registry(registry_box: list) -> str:

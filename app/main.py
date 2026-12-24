@@ -494,7 +494,7 @@ def _main():
     # brings a throwaway one of its own and must never touch the user's.
     smoke = smoke_args(sys.argv)
     if smoke is not None:
-        return run_smoke_test(app, smoke.report, smoke.linger)
+        return run_smoke_test(app, smoke.report, smoke.linger, smoke.plugin)
 
     # Locate the vault before anything else. The databases and the artwork cache
     # live inside it, so nothing below can be built until it is known. If the

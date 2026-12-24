@@ -11,7 +11,7 @@ from pathlib import Path
 
 import pytest
 
-from tests.fakes.plugin_env import PUPPET, FIXTURES, copy_fixture, write_plugin
+from tests.fakes.plugin_env import PUPPET, FIXTURES, compile_plugin, copy_fixture, write_plugin
 from test_startup import machine  # noqa: F401 - a fixture
 
 # Says how the plugins stand once the window is up. More steps can add to `found`.
@@ -88,6 +88,20 @@ found["window"] = sys.modules["inside:test/puppet.hooks"].window is window
     assert found["beats"] == 1 and found["window"]
     assert found["errors"] == {PUPPET: ""} and ".qml:" not in said
     assert found["note"] and not kroma.note.exists()    # gone once Kroma was closed
+
+
+def test_a_compiled_plugin_is_the_same_plugin(kroma):
+    compile_plugin(FIXTURES / "puppet", kroma.folder / "checkouts" / "puppet")
+    kroma.turn_on(PUPPET)
+
+    found, said = kroma.found("""
+from app.queue.queue_manager import QueueManager
+QueueManager().advance()
+found["beats"] = puppet.property("beats")
+""")
+
+    assert found["puppet"] and found["bar"] and found["replaced"] == [PUPPET]
+    assert found["beats"] == 1 and found["errors"] == {PUPPET: ""} and ".qml:" not in said
 
 
 def test_a_plugin_folder_may_have_any_name(kroma):

@@ -238,7 +238,8 @@ dictionaries — so they run with no plugin process and no network.
 | File | Covers |
 |---|---|
 | `tests/test_plugin_manifest.py` | What a `plugin.json` may say, and what it is refused for |
-| `tests/test_plugin_install.py` | Hostile `.kpp` files, limits, atomic upgrade and rollback, uninstall |
+| `tests/test_plugin_package.py`, `tests/test_plugin_compile.py`, `tests/test_plugin_signing.py` | The `.kpp` file: hostile and damaged ones, what compiling leaves in it, who signed it |
+| `tests/test_plugin_install.py` | What is refused leaves nothing behind, atomic upgrade and rollback, uninstall |
 | `tests/test_plugin_process.py` | The process and the protocol: concurrency, cancel, timeout, crashes, backoff, idle stop, safe mode |
 | `tests/test_plugin_consent.py` | The three consent gates |
 | `tests/test_external_ids.py` | Where ids are kept, and the rules for writing one |

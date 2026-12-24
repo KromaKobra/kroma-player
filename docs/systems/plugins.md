@@ -35,14 +35,16 @@ This diagram shows the intended workflow. It is **not a security boundary**: plu
 
 ## What happens when I install a `.kpp` file?
 
-A `.kpp` is a ZIP archive with a different extension. It contains the plugin's files.
+A `.kpp` is one file that holds the whole plugin, in a format of Kroma's own. It begins with a list: the plugin's description, every file in it with its size and fingerprint, and any signatures. Then come the files, compressed. A ZIP program cannot open it.
 
-For example, the contents of `example-music.kpp` might be:
+**It normally holds no source code.** The plugin's author has it compiled first, into the form that Python and Qt run. This makes the code hard to get back, not impossible, and names and texts in it can still be read. An author may also choose to leave the source in.
+
+For example, `example-music.kpp` might hold:
 
 ```text
 example-music.kpp
 ├── plugin.json              Plugin ID, version, capabilities, and settings
-├── main.py                  The background part
+├── main.pyc                 The background part, compiled
 ├── agreement.md             Optional terms
 ├── icons/
 │   └── source.svg
@@ -52,19 +54,17 @@ example-music.kpp
 
 A plugin that runs inside Kroma has an `inside/` folder with its code, an `interface/` folder with the files that take the place of Kroma's, or both.
 
-These files must be at the archive root as shown. An extra enclosing `example-music/` folder would hide the required manifest from the installer.
-
 ### The installation steps
 
 1. In **Settings → Plugins → Install from file…**, you choose the package.
-2. Kroma reads the archive and manifest without running any of the plugin. It checks the file names, size limits, and manifest structure.
-3. A confirmation screen shows the name, author, version, declared activities, required programs, and whether it replaces an installed version. These are the package author's claims, not verified publisher information.
-4. After confirmation, Kroma extracts the files into a temporary staging folder beside the installed plugins.
-5. It checks the extracted manifest, that the plugin has what it says it has, and that its agreement file exists.
+2. Kroma reads the list at the start of the file without running any of the plugin. It checks the file names, size limits, description, signatures, and which Python and Qt it was compiled for.
+3. A confirmation screen shows two kinds of things. **What Kroma worked out itself:** who vouches for the plugin, which parts of the interface and which functions it changes, and whether it starts after a restart. **What the author says:** the name, version, declared activities, and required programs.
+4. After confirmation, Kroma unpacks the files into a temporary staging folder beside the installed plugins, and compares each with its fingerprint.
+5. It checks that the plugin has what it says it has, and that its agreement file exists.
 6. If this replaces an existing plugin, Kroma stops its running process, moves the old folder aside, and moves the new folder into place. If the old one has a part inside Kroma that is in use, the new folder waits beside it until Kroma restarts.
 7. After a successful replacement, it deletes the old folder and refreshes the plugin list.
 
-**The original `.kpp` stays where you selected it.** Kroma reads and extracts it; it does not move or delete your download. You can delete that archive afterward without uninstalling the plugin, or keep it for reinstalling later.
+**The original `.kpp` stays where you selected it.** Kroma reads and unpacks it; it does not move or delete your download. You can delete that file afterward without uninstalling the plugin, or keep it for reinstalling later.
 
 ### Where does it go?
 
@@ -89,7 +89,8 @@ After installation, and later use, the layout looks like this:
 ├── plugins/
 │   └── example.music/
 │       ├── plugin.json
-│       ├── main.py
+│       ├── kpp.json         Kroma's note: who vouches for it, and what it was compiled for
+│       ├── main.pyc
 │       ├── agreement.md
 │       ├── icons/
 │       │   └── source.svg
@@ -109,11 +110,27 @@ Temporary downloads and artwork use separate request folders under the system te
 
 ### What does installation check?
 
-It rejects unsafe archive paths, symbolic links, duplicate entry names including case-only duplicates, malformed manifests, and plugins made for another plugin API. Limits are 10,000 files, 256 MiB per file, and 512 MiB total uncompressed file data.
+It rejects damaged files, unsafe names, the same name twice even in different capitals, malformed manifests, and plugins made for another plugin API. Limits are 10,000 files, 256 MiB per file, and 512 MiB in total once unpacked.
+
+Three more are refused, each with its own message:
+
+- **"Needs a build for this version of Kroma."** Compiled code runs on one version of Python and Qt. After an update of Kroma, an installed plugin may need a new build from its author. It is then listed with this message and not started, and nothing you set for it is lost.
+- **"This plugin was changed after it was signed."** Somebody altered a file that Kroma's owner had signed.
+- **"Only Kroma can sign plugins whose id starts with "kroma.""** So nobody else can pass a plugin off as one of Kroma's.
 
 A plugin for another API that is already on disk is listed with the reason and never started.
 
-These checks catch bad packages and common extraction attacks. They do not inspect the Python program for malicious behavior or authenticate its author.
+These checks catch bad packages. They do not inspect the plugin's code for malicious behavior.
+
+### Who vouches for a plugin?
+
+| It says | Meaning |
+|---|---|
+| **Made by Kroma** | Signed by Kroma's owner as one of Kroma's own plugins. |
+| **Endorsed by Kroma** | Somebody else made it, and Kroma's owner signed this exact file. |
+| **Not checked by Kroma** | Nobody Kroma knows has signed it. The confirmation screen warns you. It may still be perfectly good. |
+
+You see the same words in the confirmation screen and under the plugin's name in Settings. A signature is like a seal on one particular file: it cannot be moved to another, and a new version needs a new one.
 
 ## Exactly what happens to the code?
 
@@ -122,13 +139,13 @@ These checks catch bad packages and common extraction attacks. They do not inspe
 | Part | What changes? |
 |---|---|
 | Kroma's Python files, executable, and GUI files | The plugin installer does not modify them. |
-| The plugin's files | Extracted into its own folder, retaining their contents and relative layout. |
+| The plugin's files | Unpacked into its own folder, as they are in the package. |
 | An older copy with the same plugin ID | Its whole code folder is replaced. Files absent from the new package do not survive there. |
-| Python dependencies | Packages already bundled under the plugin's `lib/` are extracted with it. The installer does not run `pip`. |
+| Python dependencies | Packages already bundled under the plugin's `lib/` are unpacked with it. The installer does not run `pip`. |
 | Plugin preferences | Enabling, agreement, and setting changes are stored separately in the vault. Installation preserves existing preferences. |
 | Library data and audio files | Installation itself does not change them. Later import, identify, refresh, or download operations can change them through Kroma. |
 
-There is no build step, and Kroma's files on disk stay as they are. A part inside Kroma changes Kroma only while it runs: as it starts, Kroma reads the plugin's interface files instead of its own, and puts the plugin's functions around its own. Without the plugin the next start is the plain one. Normal Python execution may later create bytecode caches, but that is different from changing the application's source.
+Nothing is built on your computer, and Kroma's files on disk stay as they are. A part inside Kroma changes Kroma only while it runs: as it starts, Kroma reads the plugin's interface files instead of its own, and puts the plugin's functions around its own. Without the plugin the next start is the plain one. Normal Python execution may later create bytecode caches, but that is different from changing the application's source.
 
 Each background part runs in its own Python process. From a source checkout, Kroma launches its isolated Python entry point; packaged releases use the supplied `kroma-plugin-host` executable. The normal import path exposes the standard library, the plugin SDK, the plugin folder, and its bundled `lib/` dependencies.
 
@@ -283,7 +300,7 @@ Likewise, “Kroma does the library writes” describes the supported design. It
 
 Separate processes help contain crashes and dependency problems, for the background parts. They do not prevent excessive CPU or memory use, malicious file access, or every possible application failure. Some manifest data, including parsing patterns, is also handled inside Kroma itself.
 
-The installer currently has no publisher-signature verification. The agreement fingerprint only records which text you accepted; it does not verify the plugin code. Treat installing and enabling a plugin as trusting another desktop program.
+A signature tells you who vouches for a file and that it was not altered. **It does not limit what the plugin can do.** Without one, nobody vouches for it. The agreement fingerprint only records which text you accepted. Treat installing and enabling a plugin as trusting another desktop program.
 
 ## Updates, uninstalling, and moving computers
 
@@ -297,7 +314,7 @@ Settings and private plugin data stay. The previous enabled preference stays. If
 
 ### What if an update fails?
 
-Extraction and validation happen before the old installed folder is replaced. If moving the new folder into place fails normally, the installer attempts to restore the old folder. This avoids deliberately leaving a mixture of old and new files.
+Unpacking and checking happen before the old installed folder is replaced. If moving the new folder into place fails normally, the installer attempts to restore the old folder. This avoids deliberately leaving a mixture of old and new files.
 
 However, this is not a complete power-loss recovery system: replacing an existing plugin uses two folder moves, and startup cleanup deletes leftover staging/backup folders. A sudden termination between moves is a weaker case than an ordinary caught error. Keeping the original packages makes manual reinstall possible.
 
@@ -337,6 +354,8 @@ Several vaults used by the same operating-system user share the installed plugin
 
 **How do I recover from a troublesome plugin?** Disable it in Settings. You can also launch Kroma with `--safe-mode` or `KROMA_SAFE_MODE=1` to make all plugins unavailable for that session without erasing enabled preferences. Restart normally to leave safe mode.
 
+**Can I read a plugin's code?** Usually not from the package, since most are compiled. Ask its author for the source, or install only plugins that say **Made by Kroma** or **Endorsed by Kroma**.
+
 **What happens when I change a plugin setting?** Kroma stores the value and notifies a running plugin. If it is stopped, it receives the current values on its next start. How the plugin applies that setting is up to its implementation.
 
 **Can a developer load a folder directly?** Yes. `KROMA_PLUGIN_DIR` can name a plugin folder, or a parent holding plugin folders. Multiple locations use the platform's path separator. Kroma runs those copies in place. Turn the plugin off and on to reload its background part. A part inside Kroma needs a restart.
@@ -349,7 +368,7 @@ The useful choices are concrete: installing a plugin does not patch the applicat
 
 The tradeoffs are also concrete: a bad part inside Kroma can crash it, and an update of Kroma can break a plugin that changes something it renamed. Each running background part costs another process, most provider types lack automatic fallback, and overlapping declarations have rules that may surprise users. Installation rollback handles ordinary errors better than sudden interruption.
 
-The largest weakness is trust. A consent screen and a separate process are not substitutes for a sandbox. If the goal is accepting arbitrary third-party plugins safely, further work would include enforced file/network permissions, publisher verification, resource limits, and stronger recovery from interrupted installation. Clearer conflict reporting and broader provider fallback would improve everyday usability too.
+The largest weakness is trust. A signature, a consent screen and a separate process are not substitutes for a sandbox, and compiled code is harder for others to look through. If the goal is accepting arbitrary third-party plugins safely, further work would include enforced file/network permissions, resource limits, and stronger recovery from interrupted installation. Clearer conflict reporting and broader provider fallback would improve everyday usability too.
 
 ## Where these answers come from
 
@@ -357,7 +376,8 @@ These are the main implementation files checked, rather than assumptions about h
 
 | Topic | Source |
 |---|---|
-| Package inspection, extraction, replacement, and removal | `app/plugins/installer.py`: `inspect()`, `install()`, `uninstall()`, `sweep_leftovers()` |
+| The package file, its checks, and signatures | `app/plugins/package.py`; `app/plugins/signing.py`; `sdk/python/kroma_package.py` |
+| Installation, replacement, and removal | `app/plugins/installer.py`: `inspect()`, `install()`, `uninstall()`, `sweep_leftovers()` |
 | Code, data, and temporary-folder locations | `app/plugins/paths.py`; `app/config/kord_config.py` |
 | Manifest rules and supported features | `app/plugins/manifest.py`; `app/versions.py` |
 | Discovery, consent, toggles, idle shutdown, ordering, and recovery | `app/plugins/host.py`: `PluginHost` |

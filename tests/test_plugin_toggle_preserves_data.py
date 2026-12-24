@@ -23,10 +23,10 @@ only on the album whose membership the claim changed.
 from __future__ import annotations
 
 import json
+import shutil
 import subprocess
 import sys
 import time
-import zipfile
 from pathlib import Path
 
 import pytest
@@ -37,7 +37,7 @@ if str(REPO_ROOT) not in sys.path:
 
 from app.utils.binaries import ffmpeg_path  # noqa: E402
 from app.utils.proc import no_window  # noqa: E402
-from tests.fakes.plugin_env import ECHO, FIXTURE, isolate  # noqa: E402
+from tests.fakes.plugin_env import ECHO, FIXTURE, isolate, kroma_package  # noqa: E402
 from tests.fakes.providers import held_id, id_rows  # noqa: E402
 
 FFMPEG = ffmpeg_path()
@@ -72,12 +72,9 @@ def _kpp(tmp_path: Path) -> Path:
         {"entity": "album", "provider": "echo", "kind": "release",
          "label": "Echo release", "parse": ["^(MPREb_[A-Za-z0-9_-]+)$"]},
     ]
-    package = tmp_path / "echo.kpp"
-    with zipfile.ZipFile(package, "w") as archive:
-        archive.writestr("plugin.json", json.dumps(manifest))
-        for name in ("main.py", "agreement.md"):
-            archive.writestr(name, (FIXTURE / name).read_text())
-    return package
+    folder = shutil.copytree(FIXTURE, tmp_path / "echo", dirs_exist_ok=True)
+    (folder / "plugin.json").write_text(json.dumps(manifest))
+    return kroma_package.write_package(folder, tmp_path / "echo.kpp")
 
 
 def _opus(path: Path, tags: dict) -> Path:

@@ -2739,7 +2739,7 @@ about how it does that, only about whether it waits for a restart.
 
 | Property | Type |
 |---|---|
-| `plugins` | list — every plugin known: `{id, name, version, author, description, source, enabled, active, running, error, disabledReason, needsConsent, hasTerms, declares, provides, programs, settings, iconUrl, restart, alsoChanges}`. `source` is `installed`, `dev`, or `missing` (on in this library, not installed on this computer). `restart` is what the next launch does to it: `on`, `off`, `update`, `remove` or `""`. `alsoChanges` is `[{part, plugins}]`: the parts of the interface that other enabled plugins change too, and their names |
+| `plugins` | list — every plugin known: `{id, name, version, author, description, source, trust, enabled, active, running, error, disabledReason, needsConsent, hasTerms, declares, provides, programs, settings, iconUrl, restart, alsoChanges}`. `source` is `installed`, `dev`, or `missing` (on in this library, not installed on this computer). `trust` is who vouches for an installed one: `made` or `endorsed` by Kroma, or `""`. `version` is `""` when its manifest could not be read. `restart` is a sentence that says what waits for one, such as "Restart Kroma to turn this on.", or `""`. `alsoChanges` is `[{part, plugins}]`: the parts of the interface that other enabled plugins change too, and their names |
 | `heldBack` | list of string — names of the plugins left out because the last launch with them never finished. Offer `restart()` and `turnOffHeldBack()` |
 | `safeMode` | bool — Kroma was started with plugins off for the session |
 | `hasAudioSource` | bool — something can fetch audio: what Download and CSV import need |
@@ -2752,7 +2752,7 @@ about how it does that, only about whether it waits for a restart.
 | Slot | Effect |
 |---|---|
 | `refresh()` | Look at the disk again. |
-| `inspect(url)` | What a `.kpp` is, without installing it: `{id, name, version, author, description, declares, programs, provides, installedVersion, files, size, hasTerms, error}`. Show it before installing. |
+| `inspect(url)` | What a `.kpp` is, without installing it: `{id, name, version, author, description, trust, parts, functions, restart, declares, programs, provides, installedVersion, files, size, hasTerms, error}`. `parts` and `functions` name what it changes of Kroma (`["PlayerBar"]`, `["QueueManager.advance"]`), and `restart` is whether it starts at the next launch. Those three and `trust` are worked out from the package; `declares` is what it says of itself. For one that cannot be installed there is only `error`. Show it before installing. |
 | `install(url)` | Install a `.kpp`. Does **not** turn it on. |
 | `uninstall(id)` | Remove a plugin's code. Its ids, settings and consent stay with the library. |
 | `setEnabled(id, on)` | Turn a plugin on or off. One with terms not yet agreed emits `consent_required` instead. |

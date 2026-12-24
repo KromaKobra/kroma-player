@@ -230,6 +230,11 @@ jobs:
       - name: Smoke-test the plugin host
         run: python scripts/smoke-plugin-host dist/kroma-player
 
+      # And the other half: a compiled plugin inside Kroma itself, with code that
+      # imports from all over the standard library and QML in place of Kroma's.
+      - name: Smoke-test a plugin inside Kroma
+        run: python scripts/smoke-plugin dist/kroma-player
+
       - name: Install Inno Setup
         run: choco install innosetup --version=$env:INNO_VERSION --allow-downgrade -y --no-progress
 
@@ -337,6 +342,11 @@ jobs:
       # rather than on the first user whose plugin imports it.
       - name: Smoke-test the plugin host
         run: python scripts/smoke-plugin-host dist/kroma-player
+
+      # And the other half: a compiled plugin inside Kroma itself, with code that
+      # imports from all over the standard library and QML in place of Kroma's.
+      - name: Smoke-test a plugin inside Kroma
+        run: python scripts/smoke-plugin dist/kroma-player
 
       - name: Fetch appimagetool
         run: |

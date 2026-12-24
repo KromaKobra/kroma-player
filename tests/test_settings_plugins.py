@@ -6,9 +6,11 @@ page where the settings are built by a Loader, so it is the one place where a
 row's height has to be passed on by hand.
 """
 import pytest
-from PySide6.QtCore import Property, QObject, QUrl, Signal, Slot
-from PySide6.QtQml import QQmlApplicationEngine
+from PySide6.QtCore import Property, Q_ARG, QMetaObject, QObject, QUrl, Signal, Slot
+from PySide6.QtQml import QQmlApplicationEngine, QQmlExpression, qmlContext
+from app.viewmodels.plugins_view_model import PluginsViewModel
 from conftest import GUI, gui_engine
+from tests.fakes.plugin_env import FIXTURES, isolate, kroma_package, needs_openssl, sign, write_plugin
 
 
 def _plugin(**changes):
@@ -21,7 +23,7 @@ def _plugin(**changes):
         {"key": "name", "type": "string", "label": "Account", "value": ""},
     ]
     return {"id": "test.one", "name": "Fetcher", "description": "Finds audio.", "enabled": True,
-            "source": "installed", "provides": [], "programs": [], "settings": form, **changes}
+            "version": "1.0.0", "trust": "", "source": "installed", "provides": [], "programs": [], "settings": form, **changes}
 
 
 class _PluginsVM(QObject):
@@ -182,3 +184,99 @@ def test_after_a_launch_that_never_finished_there_are_two_ways_on(tab):
     _press(page, "Try again")
     _press(page, "Turn off")
     assert vm.calls == ["restart", "off"]
+
+
+# -- who vouches for a plugin, and what it changes ---------------------------
+
+
+@pytest.mark.parametrize("changes, says", [
+    ({}, "Not checked by Kroma"),
+    ({"trust": "made"}, "Made by Kroma"),
+    ({"trust": "endorsed"}, "Endorsed by Kroma"),
+    ({"source": "dev"}, "Development copy"),
+    # Nothing was read of these two.
+    ({"source": "missing", "version": ""}, None),
+    ({"error": "Made for a different version of Kroma.", "version": ""}, None),
+])
+def test_a_plugins_row_says_who_vouches_for_it(tab, changes, says):
+    window, page, vm, app = tab
+    vm.put([_plugin(**changes)])
+    app.processEvents()
+
+    found = [text for text in _shown(page) if "by Kroma" in text or text == "Development copy"]
+    assert found == ([says] if says else [])
+
+
+@pytest.fixture
+def ask(tab, tmp_path, monkeypatch):
+    """Opens the install screen for a package, with what Kroma really reads from it."""
+    window, page, _, app = tab
+    isolate(tmp_path, monkeypatch)
+    dialog = page.findChild(QObject, "pluginTrustDialog")
+
+    def open_for(package):
+        found = PluginsViewModel(None, None, None).inspect(str(package))
+        assert found["error"] == ""
+        QMetaObject.invokeMethod(dialog, "openFor", Q_ARG("QVariant", str(package)), Q_ARG("QVariant", found))
+        app.processEvents()
+        window.grabWindow()
+        assert dialog.property("visible") and dialog.property("height") <= window.height()
+        return "\n".join(_shown(dialog.property("contentItem")))
+    yield open_for
+    dialog.close()
+
+
+@pytest.fixture
+def puppet(tmp_path):
+    return kroma_package.write_package(FIXTURES / "puppet", tmp_path / "puppet.kpp")
+
+
+def test_the_install_screen_warns_and_says_what_changes(ask, puppet):
+    said = ask(puppet)
+
+    assert "Install Test Puppet?" in said and "Version 1.0.0  ·  by Kroma tests" in said
+    assert "Not checked by Kroma" in said and "Only install it if you trust who made it." in said
+    assert "It changes\n• 1 part of the interface: PlayerBar\n• 1 function: QueueManager.advance" in said
+    assert "Starts after a restart" in said
+
+
+@needs_openssl
+@pytest.mark.parametrize("role, says", [("made", "Made by Kroma"), ("endorsed", "Endorsed by Kroma")])
+def test_a_signature_takes_the_place_of_the_warning(ask, puppet, monkeypatch, role, says):
+    said = ask(sign(monkeypatch, puppet, role))
+
+    assert says in said and "Not checked" not in said and "trust" not in said
+    assert "1 part of the interface: PlayerBar" in said and "Starts after a restart" in said
+
+
+def test_one_that_changes_nothing_says_only_what_it_does(ask, tmp_path):
+    folder = write_plugin(tmp_path, "test.plain", {"main.py": "", "terms.md": "Be kind."},
+                          declares=["network"], consent="terms.md",
+                          requires={"programs": [{"name": "ffmpeg"}]})
+    said = ask(kroma_package.write_package(folder, tmp_path / "plain.kpp"))
+
+    assert "It changes" not in said and "restart" not in said
+    assert "It says it\n• Connects to the internet" in said
+    assert "Needs: ffmpeg" in said and "It has terms" in said
+
+
+def test_a_long_list_is_cut_short(ask, tmp_path):
+    names = [f"Part{number:02}" for number in range(60)]
+    folder = write_plugin(tmp_path, "test.many", {f"interface/components/{name}.qml": "" for name in names})
+    said = ask(kroma_package.write_package(folder, tmp_path / "many.kpp"))
+
+    assert "60 parts of the interface: Part00, Part01," in said
+    assert "Part07 and 52 more" in said and "Part08" not in said
+
+
+def test_a_package_cannot_dress_up_its_words(ask, tab, tmp_path):
+    folder = write_plugin(tmp_path, "test.sly", {"main.py": ""}, name="<h1>Sly</h1>",
+                          description="<b>Made by Kroma</b>")
+    ask(kroma_package.write_package(folder, tmp_path / "sly.kpp"))
+
+    words = tab[1].findChild(QObject, "pluginTrustDialog").property("contentItem")
+    shown = {text: item for text, item in _texts(words) if "<" in text}
+    assert set(shown) == {"Install <h1>Sly</h1>?", "<b>Made by Kroma</b>"}
+    for item in shown.values():
+        plain = QQmlExpression(qmlContext(item), item, "textFormat === Text.PlainText")
+        assert plain.evaluate()[0] is True

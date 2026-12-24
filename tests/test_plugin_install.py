@@ -1,26 +1,31 @@
 """Installing a plugin from a .kpp: safely, atomically, and reversibly.
 
-A ``.kpp`` is a zip somebody else wrote, so every name in it is hostile until
-proven otherwise — these tests build the classic attacks and check each is
-refused *before anything is written*. Then the two promises an install makes:
-an upgrade that fails leaves the previous version installed and working, and an
+What is refused, and that a refusal leaves nothing behind: a package that is damaged,
+signed and changed, made for another Kroma, or calling itself Kroma's. What a package
+may look like at all is in ``test_plugin_package.py``. Then the two promises an install
+makes: an upgrade that fails leaves the previous version installed and working, and an
 uninstall takes the code and nothing else.
 """
 from __future__ import annotations
 
 import json
-import stat
-import zipfile
+import shutil
+import sys
 from pathlib import Path
 
 import pytest
 
 from app.plugins import installer
 from app.plugins.installer import InstallError, inspect, install, uninstall
+from app.plugins.host import PluginHost
 from app.plugins.manifest import MADE_FOR_ANOTHER
 from app.plugins.paths import plugin_dir, plugins_root
 from app.settings.store import SettingsStore
-from tests.fakes.plugin_env import ECHO, FIXTURE, isolate
+from app.viewmodels.plugins_view_model import PluginsViewModel
+from tests.fakes.plugin_env import (
+    ECHO, FIXTURE, FIXTURES, PUPPET, all_host, compile_plugin, isolate, kroma_package,
+    needs_openssl, sign, write_plugin,
+)
 
 
 @pytest.fixture(autouse=True)
@@ -30,17 +35,15 @@ def scratch_config(tmp_path, monkeypatch):
 
 def _kpp(path: Path, *, files=None, manifest=None, version="1.0.0") -> Path:
     """A package of the fixture plugin, with whatever the test wants changed."""
+    folder = path.with_suffix("")
+    shutil.copytree(FIXTURE, folder, dirs_exist_ok=True)
     data = json.loads((FIXTURE / "plugin.json").read_text())
-    data["version"] = version
-    if manifest:
-        data.update(manifest)
-    with zipfile.ZipFile(path, "w") as archive:
-        archive.writestr("plugin.json", json.dumps(data))
-        archive.writestr("main.py", (FIXTURE / "main.py").read_text())
-        archive.writestr("agreement.md", (FIXTURE / "agreement.md").read_text())
-        for name, payload in (files or {}).items():
-            archive.writestr(name, payload)
-    return path
+    for name, text in {
+        **(files or {}), "plugin.json": json.dumps({**data, "version": version, **(manifest or {})}),
+    }.items():
+        (folder / name).parent.mkdir(parents=True, exist_ok=True)
+        (folder / name).write_text(text)
+    return kroma_package.write_package(folder, path)
 
 
 def _nothing_written():
@@ -57,8 +60,7 @@ def test_inspect_reads_without_writing(tmp_path):
     found = inspect(_kpp(tmp_path / "echo.kpp"))
 
     assert found.manifest.id == ECHO
-    assert found.files == 3 and found.size > 0
-    assert found.installed_version == ""
+    assert found.installed_version == "" and found.trust == ""
     assert _nothing_written()
 
 
@@ -76,84 +78,198 @@ def test_inspect_says_which_version_it_would_replace(tmp_path):
     assert inspect(_kpp(tmp_path / "two.kpp", version="2.0.0")).installed_version == "1.0.0"
 
 
-# -- hostile packages ------------------------------------------------------------
+# -- what is refused -------------------------------------------------------------
 
 
-@pytest.mark.parametrize("name", [
-    "../evil.py",
-    "lib/../../evil.py",
-    "/etc/evil",
-    "C:/evil.py",
-    "lib\\evil.py",
-])
-def test_an_unsafe_name_is_refused_before_anything_is_written(tmp_path, name):
-    package = _kpp(tmp_path / "bad.kpp", files={name: "boom"})
-    # On Windows zipfile writes "/" for "\\". Whoever made this one did not.
-    package.write_bytes(package.read_bytes().replace(name.replace("\\", "/").encode(), name.encode()))
-
-    with pytest.raises(InstallError):
+def _refusal(package) -> str:
+    """Why it is not installed, which the install screen says as well."""
+    with pytest.raises(InstallError) as refused:
         install(package)
+    root = plugins_root()
+    assert not root.exists() or list(root.iterdir()) == [], "something was left behind"
+    return str(refused.value)
 
-    assert _nothing_written()
-    assert not (tmp_path / "evil.py").exists()
 
-
-def test_a_symlink_is_refused(tmp_path):
+def test_a_package_that_turns_out_damaged_leaves_nothing_behind(tmp_path):
     package = _kpp(tmp_path / "bad.kpp")
-    with zipfile.ZipFile(package, "a") as archive:
-        info = zipfile.ZipInfo("lib/link")
-        info.external_attr = (stat.S_IFLNK | 0o777) << 16
-        archive.writestr(info, "/etc/passwd")
+    data = bytearray(package.read_bytes())
+    data[-20] ^= 1                                      # in the contents, read last
+    package.write_bytes(data)
 
-    with pytest.raises(InstallError, match="symbolic link"):
-        install(package)
-    assert _nothing_written()
+    assert inspect(package).manifest.id == ECHO         # nothing to see from outside
+    assert "damaged" in _refusal(package)
 
 
-def test_a_name_twice_is_refused_even_in_different_case(tmp_path):
-    with pytest.raises(InstallError, match="twice"):
-        install(_kpp(tmp_path / "bad.kpp", files={"Main.py": "x"}))
-
-
-def test_too_many_files_is_refused(tmp_path, monkeypatch):
-    monkeypatch.setattr(installer, "MAX_FILES", 5)
-    with pytest.raises(InstallError, match="more files"):
-        install(_kpp(tmp_path / "bad.kpp", files={f"lib/{n}.py": "" for n in range(3)}))
-
-
-def test_too_many_bytes_is_refused(tmp_path, monkeypatch):
-    monkeypatch.setattr(installer, "MAX_TOTAL_BYTES", 1024)
-    with pytest.raises(InstallError, match="larger"):
-        install(_kpp(tmp_path / "bad.kpp", files={"lib/big.bin": "x" * 4096}))
-
-
-def test_not_a_zip_is_refused(tmp_path):
+def test_what_is_not_a_package_is_refused(tmp_path):
     package = tmp_path / "bad.kpp"
-    package.write_bytes(b"this is not a zip")
-    with pytest.raises(InstallError, match="not a zip"):
-        inspect(package)
+    package.write_bytes(b"this is not one")
+
+    assert _refusal(package) == "Not a Kroma plugin package"
 
 
 @pytest.mark.parametrize("api", [13, 14, 16])
 def test_a_package_for_another_kroma_is_refused_in_plain_words(tmp_path, api):
-    with pytest.raises(InstallError) as refused:
-        install(_kpp(tmp_path / "old.kpp", manifest={"api": api}))
-    assert str(refused.value) == MADE_FOR_ANOTHER
-    assert _nothing_written()
-
-
-def test_a_package_without_a_manifest_is_not_a_plugin(tmp_path):
-    package = tmp_path / "bad.kpp"
-    with zipfile.ZipFile(package, "w") as archive:
-        archive.writestr("readme.txt", "hello")
-    with pytest.raises(InstallError, match="plugin.json"):
-        inspect(package)
+    assert _refusal(_kpp(tmp_path / "old.kpp", manifest={"api": api})) == MADE_FOR_ANOTHER
 
 
 def test_an_invalid_manifest_is_refused(tmp_path):
-    with pytest.raises(InstallError, match="id"):
-        install(_kpp(tmp_path / "bad.kpp", manifest={"id": "../escape"}))
-    assert _nothing_written()
+    assert "id" in _refusal(_kpp(tmp_path / "bad.kpp", manifest={"id": "../escape"}))
+
+
+def test_what_only_shows_once_it_is_unpacked_is_refused_too(tmp_path):
+    package = _kpp(tmp_path / "bad.kpp", manifest={"consent": "missing.md"})
+
+    assert "missing.md" in _refusal(package)
+
+
+# -- who vouches for it ----------------------------------------------------------
+
+
+ONLY_KROMA = 'Only Kroma can sign plugins whose id starts with "kroma."'
+
+
+@needs_openssl
+@pytest.mark.parametrize("role", ["made", "endorsed"])
+def test_a_signature_is_shown_before_and_after(tmp_path, monkeypatch, role):
+    package = sign(monkeypatch, _kpp(tmp_path / "echo.kpp"), role)
+
+    assert inspect(package).trust == role
+    install(package)
+    assert PluginHost(SettingsStore({}, {})).record(ECHO).trust == role
+
+
+def test_a_package_cannot_vouch_for_itself(tmp_path):
+    claim = json.dumps({"trust": "made", "built_for": {}})
+    install(_kpp(tmp_path / "echo.kpp", files={"kpp.json": claim}))
+
+    assert PluginHost(SettingsStore({}, {})).record(ECHO).trust == ""
+
+
+@needs_openssl
+def test_one_that_was_changed_after_it_was_signed_is_refused(tmp_path, monkeypatch):
+    package = sign(monkeypatch, _kpp(tmp_path / "echo.kpp"), "made")
+    package.write_bytes(package.read_bytes().replace(b'"1.0.0"', b'"1.0.1"', 1))
+
+    assert _refusal(package) == "This plugin was changed after it was signed."
+
+
+@needs_openssl
+def test_only_kroma_makes_plugins_in_its_own_name(tmp_path, monkeypatch):
+    package = _kpp(tmp_path / "a.kpp", manifest={"id": "kroma.echo"})
+    assert _refusal(package) == ONLY_KROMA
+    sign(monkeypatch, package, "endorsed")
+    assert _refusal(package) == ONLY_KROMA
+
+    sign(monkeypatch, _kpp(package, manifest={"id": "kroma.echo"}), "made")
+
+    assert install(package).id == "kroma.echo"
+
+
+def test_whoever_works_on_one_needs_no_signature(tmp_path, monkeypatch):
+    write_plugin(tmp_path, "kroma.own", {"main.py": "", "kpp.json": '{"trust": "made"}'})
+    record = all_host(tmp_path, monkeypatch).record("kroma.own")
+
+    assert record.error == "" and record.trust == ""
+
+
+# -- what it was built for -------------------------------------------------------
+
+
+NEEDS_A_BUILD = "Needs a build for this version of Kroma."
+
+
+def _built_for(package: Path, **built_for) -> Path:
+    return kroma_package.write_package(package.with_suffix(""), package, built_for)
+
+
+def test_a_compiled_plugin_is_installed_and_runs(tmp_path):
+    folder = tmp_path / "compiled"
+    built_for = compile_plugin(FIXTURES / "puppet", folder)
+    assert set(built_for) == {"python", "qt"}
+
+    install(kroma_package.write_package(folder, tmp_path / "puppet.kpp", built_for))
+
+    assert PluginHost(SettingsStore({}, {})).record(PUPPET).error == ""
+
+
+@pytest.mark.parametrize("built_for", [
+    {"python": "3.9"}, {"qt": "6.5"}, {"python": "{}.{}".format(*sys.version_info), "qt": "6.5"},
+])
+def test_one_built_for_another_python_or_qt_is_refused(tmp_path, built_for):
+    package = _built_for(_kpp(tmp_path / "echo.kpp"), **built_for)
+
+    assert _refusal(package) == NEEDS_A_BUILD
+
+
+def test_an_installed_one_stays_off_until_it_is_built_again(tmp_path):
+    """Kroma was updated, and has another Python now than the plugin was compiled for."""
+    install(_kpp(tmp_path / "echo.kpp"))
+    note = plugin_dir(ECHO) / "kpp.json"
+    note.write_text(json.dumps({**json.loads(note.read_text()), "built_for": {"python": "3.9"}}))
+    store = SettingsStore({}, {})
+    store.plugin_set(ECHO, "enabled", True)
+    host = PluginHost(store)
+    host.accept_consent(ECHO)
+
+    assert host.record(ECHO).error == NEEDS_A_BUILD and not host.usable(ECHO)
+    assert host.set_enabled(ECHO, True) == NEEDS_A_BUILD
+    assert host.record(ECHO).name                       # it still says which one it is
+
+    install(_kpp(tmp_path / "new.kpp", version="2.0.0"))
+    host.discover()
+    assert host.record(ECHO).error == "" and host.usable(ECHO)
+
+
+@pytest.mark.parametrize("note", [None, "", "[]", '{"trust": 5, "built_for": 5}', '{"trust": "me"}'])
+def test_a_note_that_says_nothing_vouches_for_nothing(tmp_path, note):
+    install(_kpp(tmp_path / "echo.kpp"))
+    path = plugin_dir(ECHO) / "kpp.json"
+    path.unlink()
+    if note is not None:
+        path.write_text(note)
+
+    record = PluginHost(SettingsStore({}, {})).record(ECHO)
+    assert record.trust == "" and record.error == ""
+
+
+# -- the install screen ----------------------------------------------------------
+
+
+def _puppet(tmp_path) -> Path:
+    return kroma_package.write_package(FIXTURES / "puppet", tmp_path / "puppet.kpp")
+
+
+def test_the_screen_says_what_a_plugin_changes(tmp_path):
+    found = PluginsViewModel(None, None, None).inspect(str(_puppet(tmp_path)))
+
+    assert found["error"] == "" and found["id"] == PUPPET and found["trust"] == ""
+    assert found["parts"] == ["PlayerBar"]
+    assert found["functions"] == ["QueueManager.advance"]
+    assert found["restart"] is True
+
+
+def test_and_that_most_change_nothing(tmp_path):
+    found = PluginsViewModel(None, None, None).inspect(str(_kpp(tmp_path / "echo.kpp")))
+
+    assert (found["parts"], found["functions"], found["restart"]) == ([], [], False)
+    assert found["files"] == 3 and found["size"] > 0
+
+
+def test_a_compiled_one_says_the_same(tmp_path):
+    built_for = compile_plugin(FIXTURES / "puppet", tmp_path / "compiled")
+    package = kroma_package.write_package(tmp_path / "compiled", tmp_path / "puppet.kpp", built_for)
+
+    assert PluginsViewModel(None, None, None).inspect(str(package))["parts"] == ["PlayerBar"]
+
+
+@needs_openssl
+def test_settings_says_who_vouches_for_an_installed_one(tmp_path, monkeypatch):
+    install(sign(monkeypatch, _puppet(tmp_path), "endorsed"))
+    install(_kpp(tmp_path / "echo.kpp"))
+
+    rows = PluginsViewModel(PluginHost(SettingsStore({}, {})), None, None).plugins
+
+    assert {row["id"]: row["trust"] for row in rows} == {ECHO: "", PUPPET: "endorsed"}
 
 
 # -- upgrades --------------------------------------------------------------------
@@ -204,8 +320,6 @@ def test_leftovers_of_a_crashed_install_are_swept(tmp_path):
 
 
 def test_uninstall_removes_code_and_keeps_the_vaults_record(tmp_path):
-    from app.plugins.host import PluginHost
-
     install(_kpp(tmp_path / "echo.kpp"))
     store = SettingsStore({}, {})
     host = PluginHost(store, guard_main_thread=False)
@@ -225,8 +339,6 @@ def test_uninstall_removes_code_and_keeps_the_vaults_record(tmp_path):
 
 
 def test_uninstalling_a_running_plugin_stops_it_first(tmp_path):
-    from app.plugins.host import PluginHost
-
     install(_kpp(tmp_path / "echo.kpp"))
     store = SettingsStore({}, {})
     host = PluginHost(store, guard_main_thread=False)
@@ -255,8 +367,6 @@ def test_uninstalling_what_is_not_there_says_so(tmp_path):
 
 def test_reinstalling_brings_back_what_it_was(tmp_path):
     """The other half of "uninstall keeps your data": the same consent applies."""
-    from app.plugins.host import PluginHost
-
     install(_kpp(tmp_path / "echo.kpp"))
     store = SettingsStore({}, {})
     host = PluginHost(store, guard_main_thread=False)

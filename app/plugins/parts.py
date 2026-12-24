@@ -9,8 +9,8 @@ This is also how Kroma knows that a plugin needs a restart. The plugin is not as
 from __future__ import annotations
 
 from dataclasses import dataclass
-from pathlib import Path
-from typing import TYPE_CHECKING, Tuple
+from pathlib import Path, PurePosixPath
+from typing import TYPE_CHECKING, Iterable, Tuple
 
 if TYPE_CHECKING:
     from app.plugins.manifest import PluginManifest
@@ -19,7 +19,10 @@ INSIDE_DIRNAME = "inside"
 INTERFACE_DIRNAME = "interface"
 
 #: What Qt makes of a file, and reads when it stands beside one.
-_COMPILED = (".qmlc", ".jsc")
+_COMPILED = (".qmlc", ".jsc", ".mjsc")
+
+_BACKGROUND = ("main.py", "main.pyc")
+_INSIDE = (f"{INSIDE_DIRNAME}/__init__.py", f"{INSIDE_DIRNAME}/__init__.pyc")
 
 
 @dataclass(frozen=True)
@@ -34,23 +37,29 @@ class PluginParts:
     interface: Tuple[str, ...] = ()
 
 
-def _python(directory: Path, name: str) -> bool:
-    """Whether there is a ``name.py`` in *directory*, or a compiled one."""
-    return any((directory / f"{name}{suffix}").is_file() for suffix in (".py", ".pyc"))
+def parts_of(names: Iterable[str]) -> PluginParts:
+    """What a plugin with these files has. They are named by their paths in its folder.
+
+    Whatever their capitals, because on Windows ``Inside/`` is ``inside/``.
+    """
+    files = [PurePosixPath(name) for name in names]
+    first = {file.as_posix().casefold() for file in files}
+    interface = (file.relative_to(file.parts[0]) for file in files
+                 if len(file.parts) > 1 and file.parts[0].casefold() == INTERFACE_DIRNAME)
+    return PluginParts(
+        background=not first.isdisjoint(_BACKGROUND),
+        inside=not first.isdisjoint(_INSIDE),
+        interface=tuple(sorted(
+            file.as_posix() for file in interface
+            if file.suffix not in _COMPILED and not any(part.startswith(".") for part in file.parts)
+        )),
+    )
 
 
 def read_parts(directory: Path) -> PluginParts:
     root = Path(directory)
-    interface = root / INTERFACE_DIRNAME
-    files = (path.relative_to(interface) for path in interface.rglob("*") if path.is_file())
-    return PluginParts(
-        background=_python(root, "main"),
-        inside=_python(root / INSIDE_DIRNAME, "__init__"),
-        interface=tuple(sorted(
-            file.as_posix() for file in files
-            if file.suffix not in _COMPILED and not any(part.startswith(".") for part in file.parts)
-        )),
-    )
+    files = [*(root / name for name in (*_BACKGROUND, *_INSIDE)), *(root / INTERFACE_DIRNAME).rglob("*")]
+    return parts_of(file.relative_to(root).as_posix() for file in files if file.is_file())
 
 
 def needs_restart(manifest: PluginManifest, parts: PluginParts) -> bool:

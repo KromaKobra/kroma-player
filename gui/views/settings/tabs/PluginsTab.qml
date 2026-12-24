@@ -40,6 +40,22 @@ SettingsPane {
         })
     }
 
+    // Who vouches for a plugin, by the package it was installed from.
+    function describeTrust(trust) {
+        return trust === "made" ? "Made by Kroma"
+             : trust === "endorsed" ? "Endorsed by Kroma" : "Not checked by Kroma"
+    }
+
+    // "2 functions: QueueManager.advance, …", as one line however many there are.
+    function describeChanges(names, one, many) {
+        var all = names || []
+        if (all.length === 0)
+            return ""
+        var more = all.length - 8
+        return "\n• " + all.length + " " + (all.length === 1 ? one : many) + ": "
+             + all.slice(0, 8).join(", ") + (more > 0 ? " and " + more + " more" : "")
+    }
+
     // Which plugin setting the shared picker below is choosing for. One picker
     // for the whole pane, not one per card: storing a setting rebuilds every
     // card, and a dialog inside one would be destroyed inside its own
@@ -345,7 +361,10 @@ SettingsPane {
                     anchors.right: uninstall.left
                     anchors.rightMargin: theme.metrics.spacingSmall
                     anchors.verticalCenter: parent.verticalCenter
-                    description: entry.dev ? "Development copy" : ""
+                    // Without a version its manifest could not be read, and there is
+                    // nothing to vouch for.
+                    description: entry.dev ? "Development copy"
+                               : entry.plugin.version ? pane.describeTrust(entry.plugin.trust) : ""
                 }
                 C.IconButton {
                     id: uninstall
@@ -515,8 +534,9 @@ SettingsPane {
         }
     }
 
-    // What a package says it is and what it will be allowed to do, read from
-    // the package without running any of it — the last moment to say no.
+    // What a package is and what it will change, read from the package without
+    // running any of it — the last moment to say no. Only "It says it" is the
+    // plugin's own word for it.
     Popup {
         id: trustDialog
         objectName: "pluginTrustDialog"
@@ -539,24 +559,26 @@ SettingsPane {
 
         background: S.Part { name: "dialog"; kind: S.Part.Popup; theme: S.ThemeScope.instance }
 
+        // Plain, because most of the words are the package's.
+        component Words: C.Label {
+            width: trustDialog.width - theme.metrics.spacingLarge * 2
+            visible: text !== ""
+            wrapMode: Text.WordWrap
+            textFormat: Text.PlainText
+        }
+
         contentItem: Column {
             spacing: theme.metrics.spacing
             padding: theme.metrics.spacingLarge
 
-            readonly property real inner: trustDialog.width - theme.metrics.spacingLarge * 2
-
-            C.Label {
-                width: parent.inner
-                wrapMode: Text.WordWrap
+            Words {
                 text: "Install " + (trustDialog.info.name || "this plugin") + "?"
                 color: theme.palette.text
                 textStyle: "heading"
                 font.weight: Font.DemiBold
             }
 
-            C.Label {
-                width: parent.inner
-                wrapMode: Text.WordWrap
+            Words {
                 text: [trustDialog.info.version ? "Version " + trustDialog.info.version : "",
                        trustDialog.info.author ? "by " + trustDialog.info.author : "",
                        trustDialog.info.installedVersion
@@ -565,27 +587,64 @@ SettingsPane {
                 textStyle: "meta"
             }
 
-            C.Label {
-                width: parent.inner
-                visible: text !== ""
-                wrapMode: Text.WordWrap
+            Words {
                 text: trustDialog.info.description || ""
                 textStyle: "caption"
             }
 
-            C.Label {
-                width: parent.inner
-                wrapMode: Text.WordWrap
-                text: "A plugin runs with your permissions. Only install one "
-                    + "from someone you trust."
-                    + (pane.describeDeclarations(trustDialog.info.declares).length > 0
-                       ? " It says it:\n• " + pane.describeDeclarations(trustDialog.info.declares).join("\n• ")
-                       : "")
-                    + ((trustDialog.info.programs || []).length > 0
-                       ? "\n\nNeeds: " + trustDialog.info.programs.join(", ") : "")
-                    + (trustDialog.info.hasTerms
-                       ? "\n\nIt has terms you will be asked to agree to before it is turned on."
-                       : "")
+            Words {
+                visible: !unchecked.visible
+                text: pane.describeTrust(trustDialog.info.trust)
+                textStyle: "bodyStrong"
+            }
+
+            S.Part {
+                id: unchecked
+                name: "warningNotice"
+                kind: S.Part.Panel
+                theme: S.ThemeScope.instance
+                visible: !trustDialog.info.trust
+                width: trustDialog.width - theme.metrics.spacingLarge * 2
+                height: warning.implicitHeight + theme.metrics.spacing * 2
+
+                Column {
+                    id: warning
+                    x: theme.metrics.spacing
+                    y: theme.metrics.spacing
+                    spacing: theme.metrics.spacingSmall
+                    Words {
+                        width: unchecked.width - warning.x * 2
+                        text: pane.describeTrust("")
+                        textStyle: "bodyStrong"
+                    }
+                    Words {
+                        width: unchecked.width - warning.x * 2
+                        text: "It can reach your files and your library. Only install it if "
+                            + "you trust who made it."
+                        textStyle: "small"
+                    }
+                }
+            }
+
+            Words {
+                readonly property string changes:
+                    pane.describeChanges(trustDialog.info.parts, "part of the interface", "parts of the interface")
+                    + pane.describeChanges(trustDialog.info.functions, "function", "functions")
+                text: [changes !== "" ? "It changes" + changes : "",
+                       trustDialog.info.restart ? "Starts after a restart" : ""]
+                      .filter(function (s) { return s !== "" }).join("\n")
+                textStyle: "small"
+                lineHeight: 1.3
+            }
+
+            Words {
+                readonly property var says: pane.describeDeclarations(trustDialog.info.declares)
+                text: [says.length > 0 ? "It says it\n• " + says.join("\n• ") : "",
+                       (trustDialog.info.programs || []).length > 0
+                       ? "Needs: " + trustDialog.info.programs.join(", ") : "",
+                       trustDialog.info.hasTerms
+                       ? "It has terms you will be asked to agree to before it is turned on." : ""]
+                      .filter(function (s) { return s !== "" }).join("\n\n")
                 textStyle: "small"
                 lineHeight: 1.3
             }

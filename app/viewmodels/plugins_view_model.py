@@ -30,6 +30,7 @@ from PySide6.QtCore import Property, QCoreApplication, QObject, QUrl, Signal, Sl
 from app.plugins import external_ids, installer, programs
 from app.plugins.icons import icon_url
 from app.plugins.manifest import PROVIDER_KINDS, fill
+from app.plugins.parts import needs_restart, parts_of
 from app.system import restart as system_restart
 
 logger = logging.getLogger(__name__)
@@ -132,12 +133,13 @@ class PluginsViewModel(QObject):
     def plugins(self) -> List[Dict[str, Any]]:
         """Every plugin the host knows about, installed or missing, by id.
 
-        ``{id, name, version, author, description, source, enabled,
+        ``{id, name, version, author, description, source, trust, enabled,
         active, running, error, disabledReason, needsConsent, hasTerms,
         declares, provides, programs, settings, iconUrl, restart,
         alsoChanges}``. ``source`` is ``installed``, ``dev`` (from
         ``$KROMA_PLUGIN_DIR``) or ``missing`` — enabled in this library and not
-        on this computer. ``restart`` says what waits for one, or is ``""``.
+        on this computer. ``trust`` is ``made`` or ``endorsed`` by Kroma, or ``""``.
+        ``restart`` says what waits for one, or is ``""``.
         ``alsoChanges`` is ``[{part, plugins}]``, the parts of the interface
         that other enabled plugins change too, with their names.
         """
@@ -153,6 +155,7 @@ class PluginsViewModel(QObject):
                 "author": manifest.author if manifest else "",
                 "description": manifest.description if manifest else "",
                 "source": record.source,
+                "trust": record.trust,
                 "enabled": self._host.is_enabled(record.id),
                 "active": self._host.usable(record.id),
                 "running": self._host.running(record.id),
@@ -271,23 +274,30 @@ class PluginsViewModel(QObject):
     def inspect(self, url: Any) -> Dict[str, Any]:
         """What a ``.kpp`` is, before it is installed — the install screen's content.
 
-        ``{id, name, version, author, description, declares,
-        programs, provides, installedVersion, files, size, hasTerms, error}``.
-        Nothing is written. ``error`` is non-empty, and the rest empty, for a
-        package that cannot be installed.
+        ``{id, name, version, author, description, trust, parts, functions, restart,
+        declares, programs, provides, installedVersion, files, size, hasTerms, error}``.
+        ``parts`` and ``functions`` are what it changes of Kroma, by name, and
+        ``restart`` whether it starts at the next launch only. All three are worked out
+        from the package. Nothing is written. ``error`` is non-empty, and the rest
+        missing, for a package that cannot be installed.
         """
         path = _to_local_path(url)
         try:
             found = installer.inspect(path)
         except installer.InstallError as exc:
             return {"error": str(exc)}
-        manifest = found.manifest
+        manifest, package = found.manifest, found.package
+        parts = parts_of(file.path for file in package.files)
         return {
             "id": manifest.id,
             "name": manifest.name,
             "version": manifest.version,
             "author": manifest.author,
             "description": manifest.description,
+            "trust": found.trust,
+            "parts": [PurePosixPath(path).stem for path in parts.interface],
+            "functions": [target.partition(":")[2] for target in manifest.functions],
+            "restart": needs_restart(manifest, parts),
             "declares": list(manifest.declares),
             "programs": [p.name for p in manifest.programs],
             "provides": [
@@ -295,8 +305,8 @@ class PluginsViewModel(QObject):
                 for kind in PROVIDER_KINDS if manifest.provides_kind(kind)
             ],
             "installedVersion": found.installed_version,
-            "files": found.files,
-            "size": found.size,
+            "files": len(package.files) + 1,        # and plugin.json
+            "size": package.size,
             "hasTerms": bool(manifest.consent),
             "error": "",
         }

@@ -42,7 +42,8 @@ flowchart TB
     host["host.py<br/><i>PluginHost — records, consent, lifecycle</i>"]
     process["process.py<br/><i>PluginProcess — one child, JSON-RPC</i>"]
     manifest["manifest.py<br/><i>plugin.json, validated</i>"]
-    installer["installer.py<br/><i>.kpp in and out</i>"]
+    installer["installer.py<br/><i>in, out, and at the next launch</i>"]
+    package["package.py · signing.py<br/><i>reading a .kpp, and who vouches for it</i>"]
     inside["inside.py · functions.py · interface.py<br/><i>InsidePlugins — what runs inside Kroma</i>"]
     ids["external_ids.py<br/><i>every id write</i>"]
     programs["programs.py · paths.py · icons.py"]
@@ -61,7 +62,9 @@ flowchart TB
   host --> manifest
   host --> store
   process -->|"stdin / stdout"| child
-  installer --> manifest
+  installer --> package
+  package --> manifest
+  host --> installer
   workers -->|"rows"| ids
   ids --> db
 ```
@@ -75,13 +78,16 @@ flowchart TB
 | `sdk/python/kroma_plugin.py` | The plugin's end of the protocol. Shipped to plugins, not imported by Kroma |
 | `app/plugins/providers.py` | The six provider kinds as Python objects, `ProviderRegistry` that hands them out in the user's order, and the translation between protocol rows and core rows |
 | `app/plugins/external_ids.py` | Where ids are kept, and the rules for writing one. The only module that names their tables |
-| `app/plugins/parts.py` | `read_parts()`: what a plugin's folder holds. `needs_restart()`: whether turning it on waits for the next launch |
+| `sdk/python/kroma_package.py` | The other end of a `.kpp`: compiles a folder, writes the package and signs it. Used by `build-kpp` and `sign-kpp` in the plugins repository, not imported by Kroma |
+| `app/plugins/parts.py` | `read_parts()`: what a plugin's folder holds, and `parts_of()`: the same from a package's list of files. `needs_restart()`: whether turning it on waits for the next launch |
 | `app/plugins/inside.py` | `InsidePlugins`: loads the plugins that run inside Kroma, switches them off, and says what the next launch will change |
 | `app/plugins/functions.py` | `wrap()`: a plugin's function around one of Kroma's |
 | `app/plugins/interface.py` | `InterfaceStack`: a plugin's files in the place of those in `gui/` |
 | `app/plugins/kroma_object.py` | `Kroma`: what a plugin's `activate(kroma)` is given |
 | `app/plugins/launch_guard.py` | `LaunchGuard`: a note that a launch with plugins inside is under way, so that one that never finished is noticed |
-| `app/plugins/installer.py` | `inspect()`, `install()`, `uninstall()`, `sweep_leftovers()` — `.kpp` zips, checked before anything is written. `finish_pending()` does what had to wait for a restart |
+| `app/plugins/package.py` | `open_package()` and `unpack()`: the `.kpp` format, with every name, size and hash checked. `built_for_problem()`: whether compiled code can run here |
+| `app/plugins/signing.py` | `trust()`: who vouches for a package. `KROMA_KEYS`: the public keys Kroma trusts |
+| `app/plugins/installer.py` | `inspect()`, `install()`, `uninstall()`, `sweep_leftovers()`. `finish_pending()` does what had to wait for a restart, and `read_note()` says what is known of an installed package |
 | `app/plugins/programs.py` | Whether a program a plugin requires is installed, and how old it is |
 | `app/plugins/paths.py` | Where plugin code, plugin data and per-request temp folders live |
 | `app/plugins/icons.py` | `PluginIconProvider` — `image://plugin/<id>/<file>`, path-checked |
@@ -159,6 +165,44 @@ setting. The escape hatch for a plugin that takes Kroma down with it.
 session on POSIX, `CREATE_NEW_PROCESS_GROUP` and a kill-on-close Job Object on
 Windows), so stopping a plugin also stops whatever it started, and Kroma dying
 takes them all with it.
+
+---
+
+## Packages
+
+A `.kpp` begins with `KROMAKPP` and two lengths, then a header, the signatures and the
+contents. The header is JSON and holds the manifest, what the package was built for, and the
+path, size and SHA-256 of every file. So the install screen needs nothing but the header,
+and a signature over the header covers every file.
+
+```mermaid
+flowchart LR
+  open["open_package()<br/><i>format, manifest, names, sizes</i>"]
+  signed["trust()<br/><i>made, endorsed or nobody</i>"]
+  ours{"a kroma. id<br/>without 'made'?"}
+  built["built_for_problem()<br/><i>this Python, this Qt?</i>"]
+  screen["the install screen"]
+  unpack["unpack()<br/><i>every hash, in a staging folder</i>"]
+  note["kpp.json<br/><i>trust and built_for</i>"]
+  place["renamed into place<br/><i>or kept for the next launch</i>"]
+  open --> signed --> ours -->|no| built --> screen --> unpack --> note --> place
+  ours -->|yes| refused(["refused"])
+```
+
+- **What a package changes comes from its files and its manifest's `functions`**, through
+  `parts_of()`, and not from what it says about itself.
+- **`kpp.json`** is written into the plugin's folder by `install()`, over any that the package
+  brought along. At every launch the host reads `built_for` from it, because an update of
+  Kroma may come with another Python. The plugin is then listed with the reason, and none of
+  its code is imported.
+- **A plugin from `KROMA_PLUGIN_DIR`** has no package, and none of this applies to it.
+- **Signatures are Ed25519**, checked in plain Python in about 2 ms. Kroma has only the
+  public half of the key. One by a key it does not know counts for nothing. One by a key it
+  does know has to fit, or the package was changed.
+
+A frozen Kroma ships the whole standard library, in both of its executables, because nothing
+at build time can see what a plugin will import. `scripts/smoke-plugin` runs a compiled
+plugin inside every release build.
 
 ---
 
@@ -343,6 +387,8 @@ runs wherever Kroma calls the original.
 - An id is only ever cleared by a user, in an editor.
 - A disabled or uninstalled plugin's ids, settings and consent stay in the vault.
 - No provider call on the UI thread.
+- Nothing of a package is run, or written outside its staging folder, before every check has
+  passed.
 
 ---
 
@@ -358,7 +404,9 @@ runs wherever Kroma calls the original.
 | Change how a track source may be asked | A field on `TrackSourceDecl` and its parse in `_provides()` in `app/plugins/manifest.py`, read in `_read_sources()` and `_policy()` in `TrackSourceViewModel`. Default it to what a source that says nothing should get |
 | Change how a plugin is started | `default_command()` in `app/plugins/host.py`, and `app/plugins/host_entry.py`. Keep source and frozen seeing the same `sys.path` |
 | Change crash handling | `_ensure_started()`, `_startup_failed()` and `_on_exit()` in `app/plugins/host.py` |
-| Change what a `.kpp` may contain | `inspect()` and its limits in `app/plugins/installer.py` |
+| Change what a `.kpp` may contain | `open_package()` and the limits in `app/plugins/package.py`, and what writes one, `sdk/python/kroma_package.py`. If the packages of before no longer open, that is a `PLUGIN_API_VERSION` bump |
+| Trust another key, or replace one | `KROMA_KEYS` in `app/plugins/signing.py`. What an old key signed is then unsigned, and a `kroma.` plugin has to be signed again |
+| Ship another Python | `RELEASE_PYTHON` in `app/versions.py`, the release workflow, and a new build of every plugin |
 | Add something to the Plugins tab | `PluginsViewModel`, then `gui/views/settings/tabs/PluginsTab.qml` |
 
 ---
@@ -368,7 +416,11 @@ runs wherever Kroma calls the original.
 | File | What it pins |
 |---|---|
 | `tests/test_plugin_manifest.py` | Schema, ids, the API number, namespacing, regexes, actions, settings |
-| `tests/test_plugin_install.py` | Hostile zips refused before anything is written, limits, atomic upgrade and rollback, uninstall while running |
+| `tests/test_plugin_package.py` | The format there and back, hostile names, sizes and hashes, damage |
+| `tests/test_plugin_compile.py`, `tests/test_plugin_signing.py` | What compiling leaves in, and signatures: the standard's own vectors, a change anywhere, another key |
+| `tests/test_plugin_install.py` | What is refused leaves nothing behind, who vouches for a plugin, another Python, atomic upgrade and rollback, uninstall while running |
+| `tests/test_settings_plugins.py` | The install screen and a plugin's row |
+| `tests/test_smoke_mode.py` | The check that `scripts/smoke-plugin` makes of a release, from source |
 | `tests/test_plugin_process.py` | Out-of-order and concurrent replies, cancel, timeout, crashes, backoff, three-strikes disabling, idle stop, stdout pollution, EOF, the main-thread guard, safe mode |
 | `tests/test_plugin_consent.py` | The hash, changed terms asking again, the three gates, the settings scope a GUI cannot write |
 | `tests/test_external_ids.py` | Fill-only, uniqueness, the tag mirror, never cleared by a provider |

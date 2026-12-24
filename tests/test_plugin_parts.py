@@ -11,7 +11,7 @@ import json
 import pytest
 
 from app.plugins.manifest import PluginManifestError, load_manifest
-from app.plugins.parts import PluginParts, needs_restart, read_parts
+from app.plugins.parts import PluginParts, needs_restart, parts_of, read_parts
 from app.versions import PLUGIN_API_VERSION
 
 ADVANCE = "app.queue.queue_manager:QueueManager.advance"
@@ -66,6 +66,18 @@ def test_compiled_python_counts(folder):
 
 def test_a_folder_without_its_first_file_is_no_part(folder):
     assert read_parts(folder("inside/hooks.py", "lib/main.py")) == PluginParts(False, False, ())
+
+
+def test_the_names_in_a_package_say_the_same():
+    assert parts_of(["lib/main.py", "main.pyc", BAR, f"{BAR}c", "inside/__init__.pyc"]) == PluginParts(
+        background=True, inside=True, interface=("components/playback/PlayerBar.qml",))
+
+
+def test_other_capitals_hide_nothing():
+    """On Windows these are the same folders, so the install screen has to name them."""
+    parts = parts_of(["Main.py", "Inside/__INIT__.py", "INTERFACE/a.js"])
+
+    assert parts == PluginParts(background=True, inside=True, interface=("a.js",))
 
 
 # -- what loads --------------------------------------------------------------

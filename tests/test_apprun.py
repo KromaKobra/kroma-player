@@ -23,7 +23,8 @@ def run(tmp_path, *arguments, **env):
 
 
 def test_an_appimage_saves_no_compiled_qml(tmp_path):
-    """The mount point is new on every launch, and it is what Qt files them under."""
+    """The mount point is new on every launch, and it is what Qt files them under. It still
+    reads them, without which every plugin's interface would be a set of empty files."""
     assert run(tmp_path, "--reset-layout", "a b") == ["aot,qmlc-read", "--reset-layout", "a b"]
 
 

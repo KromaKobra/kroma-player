@@ -1,0 +1,83 @@
+#!/usr/bin/env python3
+"""Start Kroma with a compiled plugin inside it, and check that the plugin works.
+
+    scripts/smoke-plugin dist/kroma-player     # a frozen build
+    scripts/smoke-plugin                       # this checkout, from source
+
+Compiles and packs the puppet of the tests (tests/fixtures/plugins/puppet), which draws
+in Kroma's window and goes around one of its functions, and runs Kroma's own
+``--smoke-test`` with it. The puppet imports a good part of the standard library as well:
+Kroma freezes all of it for plugins, and one that is left out would fail only when some
+user's plugin needs it.
+
+Run it with the Python that Kroma was built with, since that is what the puppet is
+compiled for, and with the same PySide6. Exits non-zero if anything is wrong.
+"""
+from __future__ import annotations
+
+import json
+import os
+import runpy
+import shutil
+import subprocess
+import sys
+import sysconfig
+import tempfile
+from pathlib import Path
+
+REPO = Path(__file__).resolve().parents[1]
+FIXTURE = REPO / "tests" / "fixtures" / "plugins" / "puppet"
+TIMEOUT = 90
+
+
+def pack_puppet(work: Path) -> Path:
+    """The puppet as a package in the folder *work*, compiled for this Python and its Qt."""
+    sdk = runpy.run_path(str(REPO / "sdk" / "python" / "kroma_package.py"))
+    modules = runpy.run_path(str(REPO / "scripts" / "smoke-plugin-host"))["MODULES"]
+    source, compiled = work / "puppet-source", work / "puppet-compiled"
+    shutil.copytree(FIXTURE, source, ignore=shutil.ignore_patterns("__pycache__"))
+    with open(source / "inside" / "__init__.py", "a", encoding="utf-8") as code:
+        code.writelines(f"import {name}\n" for name in modules)
+    qmlcachegen = shutil.which("pyside6-qmlcachegen", path=sysconfig.get_path("scripts"))
+    if qmlcachegen is None:
+        sys.exit(f"There is no pyside6-qmlcachegen beside {sys.executable}. Run this with Kroma's Python")
+    built_for = sdk["compile_folder"](source, compiled, python=sys.executable, qmlcachegen=qmlcachegen)
+    return sdk["write_package"](compiled, work / "puppet.kpp", built_for)
+
+
+def run(command: list[str], package: Path, **changes: str) -> dict:
+    """The report of a smoke test with *package*, away from the user's own plugins."""
+    env = os.environ.copy()
+    for key in ("QML_IMPORT_PATH", "QML2_IMPORT_PATH", "QT_PLUGIN_PATH", "QT_QPA_PLATFORM_PLUGIN_PATH",
+                "LD_LIBRARY_PATH", "PYTHONPATH", "KROMA_PLUGIN_DIR", "KROMA_SAFE_MODE"):
+        env.pop(key, None)
+    with tempfile.TemporaryDirectory() as work:
+        report, config = Path(work) / "report.json", Path(work) / "config"
+        config.mkdir()
+        env.update({"QT_QPA_PLATFORM": "offscreen", "QT_QUICK_BACKEND": "software", "PYTHONFAULTHANDLER": "1",
+                    "XDG_CONFIG_HOME": str(config), "APPDATA": str(config), **changes})
+        result = subprocess.run([*command, f"--smoke-test={report}", f"--smoke-plugin={package}"],
+                                cwd=work, env=env, timeout=TIMEOUT)
+        if not report.exists():
+            sys.exit(f"Kroma wrote no report, exit {result.returncode}")
+        return json.loads(report.read_text(encoding="utf-8"))
+
+
+def main(argv: list[str]) -> int:
+    dist = Path(argv[1]).resolve() if len(argv) > 1 else None
+    if dist:
+        command = [str(dist / ("kroma-player.exe" if os.name == "nt" else "kroma-player"))]
+    else:
+        command = [sys.executable, str(REPO / "run.py")]
+    with tempfile.TemporaryDirectory() as work:
+        report = run(command, pack_puppet(Path(work)))
+    for stage in report["stages"]:
+        print(f"{'ok  ' if stage['ok'] else 'FAIL'}  {stage['name']}  {stage.get('traceback', '')}")
+    if not report["ok"] or report["frozen"] != bool(dist):
+        sys.exit("A plugin does not work inside this Kroma")
+    print("plugin inside Kroma OK")
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv))

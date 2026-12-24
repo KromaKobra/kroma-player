@@ -10,11 +10,17 @@ its terms without touching the checked-in copy.
 """
 from __future__ import annotations
 
+import importlib.util
 import json
 import shutil
+import subprocess
+import sys
 from pathlib import Path
 
+import pytest
+
 from app.config.kord_config import kord_dir
+from app.plugins import signing
 from app.plugins.host import PluginHost
 from app.settings.store import SettingsStore
 from app.versions import PLUGIN_API_VERSION
@@ -23,6 +29,39 @@ FIXTURES = Path(__file__).resolve().parents[1] / "fixtures" / "plugins"
 FIXTURE = FIXTURES / "echo"
 ECHO = "test.echo"
 PUPPET = "test.puppet"
+
+
+def _sdk(name: str):
+    """A module of the SDK. Kroma never imports one, so its folder is not on the path."""
+    path = Path(__file__).resolve().parents[2] / "sdk" / "python" / f"{name}.py"
+    spec = importlib.util.spec_from_file_location(name, path)
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
+
+
+#: What writes a ``.kpp``.
+kroma_package = _sdk("kroma_package")
+#: Comes with PySide6, as a program beside this Python.
+QMLCACHEGEN = str(Path(sys.executable).with_name("pyside6-qmlcachegen"))
+
+
+def compile_plugin(folder: Path, target: Path, **changes):
+    """*folder* as `build-kpp` compiles it, for this Python and this Qt. Returns `built_for`."""
+    return kroma_package.compile_folder(
+        folder, target, **{"python": sys.executable, "qmlcachegen": QMLCACHEGEN, **changes})
+
+
+needs_openssl = pytest.mark.skipif(shutil.which("openssl") is None, reason="needs openssl")
+
+
+def sign(monkeypatch, package: Path, role: str) -> Path:
+    """Sign *package* with a key made for this test, which Kroma trusts until it ends."""
+    key = package.with_suffix(".pem")
+    subprocess.run(["openssl", "genpkey", "-algorithm", "ed25519", "-out", key], check=True)
+    kroma_package.sign_package(package, key, role)
+    monkeypatch.setattr(signing, "KROMA_KEYS", (kroma_package.public_key(key),))
+    return package
 
 
 def isolate(tmp_path: Path, monkeypatch) -> Path:

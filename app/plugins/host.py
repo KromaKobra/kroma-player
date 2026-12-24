@@ -48,7 +48,7 @@ from typing import Any, Callable, Dict, List, Mapping, Optional, Sequence
 
 from PySide6.QtCore import QCoreApplication, QObject, QTimer, Signal
 
-from app.plugins import paths, programs
+from app.plugins import installer, paths, programs
 from app.plugins.manifest import (
     IdKind,
     PluginManifest,
@@ -130,6 +130,8 @@ class PluginRecord:
     path: Optional[Path]
     source: str
     error: str = ""
+    #: Who vouches for the package it was installed from: "made", "endorsed" or "".
+    trust: str = ""
     parts: PluginParts = PluginParts()
     process: Optional[PluginProcess] = None
     start_lock: threading.Lock = field(default_factory=threading.Lock)
@@ -279,9 +281,10 @@ class PluginHost(QObject):
                 expect_id, None, directory, source,
                 f"is installed as {expect_id!r} but its manifest says {manifest.id!r}",
             )
+        trust, problem = installer.read_note(directory) if source == SOURCE_INSTALLED else ("", "")
         return PluginRecord(
             manifest.id, manifest, directory, source,
-            self._problems.get(manifest.id, ""), read_parts(directory),
+            problem or self._problems.get(manifest.id, ""), trust, read_parts(directory),
         )
 
     def set_problem(self, plugin_id: str, reason: str) -> None:

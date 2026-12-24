@@ -1,15 +1,9 @@
 """Installing a plugin from a ``.kpp``, and removing one.
 
-A ``.kpp`` is a zip of the plugin's folder: ``plugin.json``, the backend, its
-vendored ``lib/``.
-
-**Nothing in the archive is trusted to name its own location.** A zip entry is a
-path the author wrote, and the classic attack is ``../../.bashrc``. Every name
-is refused before anything is written if it is absolute, carries a drive letter
-or a backslash, climbs out with ``..``, is a symlink, or duplicates another name
-— case-insensitively, because on Windows and macOS ``Main.py`` and ``main.py``
-are one file and the second write would silently replace the first. Totals are
-capped too, so a zip bomb runs out of allowance rather than out of disk.
+What a package looks like, and which ones are refused for it, is in
+:mod:`app.plugins.package`. Three more are refused here: one that was changed after a key
+Kroma trusts signed it, one that was compiled for another Python or Qt, and one that calls
+itself Kroma's and is not.
 
 **Installing is atomic.** The package is extracted into a staging folder beside
 the real one, its manifest is validated there, the running plugin is stopped,
@@ -23,6 +17,10 @@ folder has to stay as it is until then: a page or a module of it may be loaded a
 moment. ``later=True`` puts the new copy, or a note to remove the old one, beside it,
 and :func:`finish_pending` does the rest before the host looks at the folder.
 
+**What the package said about itself is kept** beside the plugin, in ``kpp.json``: who
+vouches for it, and what it was compiled for. Kroma's next release may have another
+Python, and then the plugin has to stay off instead of failing somewhere inside.
+
 **Uninstalling removes code, never data.** Whether the plugin was on, its
 consent and its settings live in the vault and stay there, and the ids it
 identified tracks with are columns the core owns. Reinstalling brings all of it
@@ -30,34 +28,25 @@ back exactly as it was.
 """
 from __future__ import annotations
 
+import json
 import logging
 import shutil
-import stat
 import uuid
-import zipfile
 from dataclasses import dataclass
-from pathlib import Path, PurePosixPath
-from typing import Callable, Optional
+from pathlib import Path
+from typing import Any, Callable, Optional
 
-from app.plugins.manifest import (
-    MANIFEST_FILENAME,
-    PluginManifest,
-    PluginManifestError,
-    load_manifest,
-    parse,
-)
+from app.plugins import signing
+from app.plugins.manifest import PluginManifest, PluginManifestError, load_manifest
+from app.plugins.package import Package, PackageError, built_for_problem, open_package, unpack
 from app.plugins.paths import plugin_dir, plugins_root
 
 logger = logging.getLogger(__name__)
 
-KPP_SUFFIX = ".kpp"
-
-#: Ceilings for one package. Generous for a plugin that vendors a handful of
-#: pure-Python wheels — the official one is a few megabytes — and small enough
-#: that a hostile archive cannot fill a disk.
-MAX_FILES = 10_000
-MAX_TOTAL_BYTES = 512 * 1024 * 1024
-MAX_FILE_BYTES = 256 * 1024 * 1024
+#: The ids that only plugins made by Kroma may have.
+OFFICIAL_PREFIX = "kroma."
+#: What the package said about itself, in the folder of the plugin installed from it.
+NOTE_FILENAME = "kpp.json"
 
 STAGING_PREFIX = ".new-"
 BACKUP_PREFIX = ".old-"
@@ -74,97 +63,48 @@ class InstallError(Exception):
 class Inspection:
     """What the install screen shows before anything is written."""
 
-    manifest: PluginManifest
-    path: Path
-    files: int
-    size: int
+    package: Package
+    #: Who vouches for it: ``"made"``, ``"endorsed"`` or ``""``. See :mod:`app.plugins.signing`.
+    trust: str
     installed_version: str = ""
 
-
-def _check_names(archive: zipfile.ZipFile) -> tuple[int, int]:
-    """Refuse every unsafe entry. Returns ``(file count, uncompressed bytes)``."""
-    seen: set[str] = set()
-    files = 0
-    total = 0
-    for info in archive.infolist():
-        # As the package has it. On Windows zipfile makes "\\" a "/" in `filename`.
-        name = info.orig_filename
-        if not name or "\\" in name or name.startswith("/") or "\x00" in name:
-            raise InstallError(f"The package contains an unsafe path: {name!r}")
-        path = PurePosixPath(name)
-        if any(part == ".." for part in path.parts):
-            raise InstallError(f"The package contains an unsafe path: {name!r}")
-        if path.parts and ":" in path.parts[0]:
-            raise InstallError(f"The package contains a drive-letter path: {name!r}")
-        mode = (info.external_attr >> 16) & 0o170000
-        if mode == stat.S_IFLNK:
-            raise InstallError(f"The package contains a symbolic link: {name!r}")
-        folded = name.rstrip("/").casefold()
-        if folded in seen:
-            raise InstallError(f"The package contains {name!r} twice")
-        seen.add(folded)
-        if info.is_dir():
-            continue
-        files += 1
-        if info.file_size > MAX_FILE_BYTES:
-            raise InstallError(f"{name!r} is larger than a plugin file may be")
-        total += info.file_size
-        if files > MAX_FILES:
-            raise InstallError("The package holds more files than a plugin may")
-        if total > MAX_TOTAL_BYTES:
-            raise InstallError("The package is larger than a plugin may be")
-    return files, total
+    @property
+    def manifest(self) -> PluginManifest:
+        return self.package.manifest
 
 
 def inspect(path: Path | str) -> Inspection:
-    """Read a package without installing it. Raises :class:`InstallError`.
-
-    What the install screen is drawn from: the manifest, how big the package
-    is, and which version — if any — it would replace.
-    """
-    path = Path(path)
+    """Read a package without installing it. Raises :class:`InstallError`."""
     try:
-        with zipfile.ZipFile(path) as archive:
-            files, size = _check_names(archive)
-            try:
-                raw = archive.read(MANIFEST_FILENAME)
-            except KeyError as exc:
-                raise InstallError(f"The package has no {MANIFEST_FILENAME}") from exc
-    except zipfile.BadZipFile as exc:
-        raise InstallError("Not a Kroma plugin package — it is not a zip file") from exc
-    except OSError as exc:
-        raise InstallError(f"Could not read the package: {exc}") from exc
-
-    try:
-        manifest = parse(raw, f"{path.name}:{MANIFEST_FILENAME}")
-    except PluginManifestError as exc:
+        package = open_package(Path(path))
+        trust = signing.trust(package.header, package.signatures, signing.KROMA_KEYS)
+    except (PackageError, signing.Tampered) as exc:
         raise InstallError(str(exc)) from exc
+    manifest = package.manifest
+    if manifest.id.startswith(OFFICIAL_PREFIX) and trust != signing.MADE:
+        raise InstallError(f'Only Kroma can sign plugins whose id starts with "{OFFICIAL_PREFIX}"')
+    problem = built_for_problem(package.built_for)
+    if problem:
+        raise InstallError(problem)
 
     installed = ""
     try:
         installed = load_manifest(plugin_dir(manifest.id)).version
     except PluginManifestError:
         pass
-    return Inspection(manifest, path, files, size, installed)
+    return Inspection(package, trust, installed)
 
 
-def _extract(archive: zipfile.ZipFile, target: Path) -> None:
-    """Extract every entry under *target*, re-checking each resolved path."""
-    root = target.resolve()
-    for info in archive.infolist():
-        destination = (target / info.filename).resolve()
-        if destination != root and not destination.is_relative_to(root):
-            raise InstallError(f"The package contains an unsafe path: {info.filename!r}")
-        if info.is_dir():
-            destination.mkdir(parents=True, exist_ok=True)
-            continue
-        destination.parent.mkdir(parents=True, exist_ok=True)
-        with archive.open(info) as source, open(destination, "wb") as sink:
-            shutil.copyfileobj(source, sink)
-        # Keep the executable bit, which zip carries in the high bits and
-        # extract() would drop. Nothing else of the mode is honoured.
-        if (info.external_attr >> 16) & 0o111:
-            destination.chmod(destination.stat().st_mode | 0o755)
+def read_note(directory: Path) -> tuple[str, str]:
+    """``(trust, problem)`` of the plugin installed in *directory*, both ``""`` if there is no note."""
+    try:
+        note: Any = json.loads((directory / NOTE_FILENAME).read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        note = None
+    note = note if isinstance(note, dict) else {}
+    trust, built_for = note.get("trust"), note.get("built_for")
+    return (trust if trust in (signing.MADE, signing.ENDORSED) else "",
+            built_for_problem(built_for) if isinstance(built_for, dict) else "")
 
 
 def install(
@@ -188,32 +128,28 @@ def install(
 
     try:
         staging.mkdir()
-        with zipfile.ZipFile(inspection.path) as archive:
-            _check_names(archive)
-            _extract(archive, staging)
-        try:
-            staged = load_manifest(staging)
-        except PluginManifestError as exc:
-            raise InstallError(str(exc)) from exc
-        if staged.id != manifest.id:
-            raise InstallError("The package's manifest changed while it was being read")
-
+        unpack(inspection.package, staging)
+        # Over one that the package may have brought along to vouch for itself.
+        (staging / NOTE_FILENAME).write_text(json.dumps({
+            "trust": inspection.trust, "built_for": dict(inspection.package.built_for),
+        }), encoding="utf-8")
+        load_manifest(staging)
         if later:
             _forget_pending(manifest.id)
             staging.rename(root / f"{NEXT_PREFIX}{manifest.id}")
-            return staged
+            return manifest
         if stop is not None:
             stop(manifest.id)
         _put_in_place(staging, manifest.id)
-    except InstallError:
+    except (PackageError, PluginManifestError) as exc:
         shutil.rmtree(staging, ignore_errors=True)
-        raise
-    except (OSError, zipfile.BadZipFile) as exc:
+        raise InstallError(str(exc)) from exc
+    except OSError as exc:
         shutil.rmtree(staging, ignore_errors=True)
         raise InstallError(f"Could not install {manifest.name}: {exc}") from exc
 
     logger.info("Installed plugin %s %s", manifest.id, manifest.version)
-    return staged
+    return manifest
 
 
 def _put_in_place(new: Path, plugin_id: str) -> None:

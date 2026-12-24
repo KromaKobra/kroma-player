@@ -94,6 +94,10 @@ It moves only when existing plugins would stop working. A plugin refused for a
 change it was never part of is a feature gone for nothing, so adding something new
 does not move it. `tests/test_versions.py` pins it.
 
+A compiled plugin also needs a build for the Python that Kroma ships, `RELEASE_PYTHON`, and
+for its Qt. That is no version of the plugin's: the same one is built again. See
+[Packages](../03-components/plugins.md#packages).
+
 Up to 1.5.0 there was a range, and a second number for the `.kpp` file. Both went
 when the plugin system was rebuilt: every plugin had to change then anyway, and one
 number that must match needs no code for the versions in between.

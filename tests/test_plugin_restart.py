@@ -6,7 +6,6 @@ plugin stays entirely as it was at launch. Half a plugin is what must never happ
 from __future__ import annotations
 
 import json
-import zipfile
 
 import pytest
 
@@ -16,7 +15,7 @@ from app.plugins.providers import ProviderRegistry
 from app.settings.store import SettingsStore
 from app.system import restart
 from app.viewmodels.plugins_view_model import PluginsViewModel
-from tests.fakes.plugin_env import ECHO, PUPPET, copy_fixture, write_plugin
+from tests.fakes.plugin_env import ECHO, PUPPET, copy_fixture, kroma_package, write_plugin
 from tests.test_plugin_inside import BAR, GOOD, HERE, NAME, code, fresh, kroma  # noqa: F401
 
 # With a background part and declarations beside what needs the restart, to see that
@@ -50,8 +49,13 @@ class Launch:
 
 @pytest.fixture
 def launch(kroma):                                      # noqa: F811
-    store = SettingsStore({}, {})
-    return lambda **options: Launch(kroma(store=store, **options), store)
+    """Starts Kroma with every plugin on but *off*. One that cannot be is *left_on* instead."""
+    def start(*, off=(), left_on=()):
+        store = SettingsStore({}, {})
+        for plugin_id in left_on:
+            store.plugin_set(plugin_id, "enabled", True)
+        return Launch(kroma(store=store, off=(*off, *left_on)), store)
+    return start
 
 
 # -- on and off --------------------------------------------------------------
@@ -153,12 +157,7 @@ def test_one_that_failed_says_that_and_nothing_else(tmp_path, launch):
 def package(tmp_path):
     def make(plugin_id, files, version="1.0.0", **manifest):
         folder = write_plugin(tmp_path / version, plugin_id, files, version=version, **manifest)
-        path = tmp_path / f"{plugin_id}-{version}.kpp"
-        with zipfile.ZipFile(path, "w") as archive:
-            for file in folder.rglob("*"):
-                if file.is_file():
-                    archive.write(file, file.relative_to(folder).as_posix())
-        return str(path)
+        return str(kroma_package.write_package(folder, tmp_path / f"{plugin_id}-{version}.kpp"))
     return make
 
 
@@ -203,6 +202,28 @@ def test_what_was_not_loaded_is_updated_and_removed_at_once(package, installed):
     assert now.vm.install(package("test.one", whole, "2.0.0"))
     assert version("test.one") == "2.0.0" and now.row("test.one")["restart"] == ""
     assert now.vm.uninstall("test.one") and not plugin_dir("test.one").exists()
+
+
+@pytest.mark.parametrize("files", [CODE, {BAR: "import QtQuick\nItem { }"}])
+def test_one_built_for_another_kroma_does_nothing_and_says_so(package, launch, tmp_path, monkeypatch, files):
+    from tests.fakes.plugin_env import isolate
+
+    isolate(tmp_path, monkeypatch)
+    installer.install(package("test.one", files))
+    note = plugin_dir("test.one") / "kpp.json"
+    note.write_text(json.dumps({"trust": "", "built_for": {"python": "3.9"}}))
+
+    now = launch(left_on=("test.one",))
+
+    row = now.row("test.one")
+    assert row["error"] == "Needs a build for this version of Kroma." and row["enabled"]
+    assert not now.inside.loaded("test.one") and now.inside.layers == [] and row["restart"] == ""
+
+    assert now.vm.install(package("test.one", files, "2.0.0"))
+    waits = files is not CODE
+    assert version("test.one") == "2.0.0" and now.row("test.one")["error"] == ""
+    assert now.row("test.one")["restart"] == ("Restart Kroma to turn this on." if waits else "")
+    assert now.host.usable("test.one") is not waits
 
 
 def test_one_with_only_a_background_part_never_waits(package, installed):
