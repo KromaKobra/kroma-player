@@ -62,8 +62,8 @@ Item {
         C.SegmentedButton {
             id: toggle
             model: ["Queue", "History"]
-            value: model[0]
-            onEdited: choice => toggle.value = choice
+            // Not a binding: the control goes back to one after every click.
+            value: "Queue"
         }
 
         C.Button {

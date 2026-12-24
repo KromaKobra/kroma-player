@@ -233,14 +233,21 @@ def test_history_has_no_headings_and_the_queue_gets_them_back(queue):
     toggle = next(i for i in _below(page) if i.property("model") is not None
                   and i.property("currentIndex") is not None and i.inherits("QQuickItem")
                   and _run(i, "Array.isArray(model) && model[1] === 'History'"))
-    toggle.setProperty("value", "History")
+
+    def choose(half):
+        # A real click: setting the value skips what the control does after one.
+        at = toggle.mapToScene(QPointF(toggle.width() * (.25 + .5 * half), toggle.height() / 2))
+        QTest.mouseClick(queue.window, Qt.LeftButton, Qt.NoModifier, at.toPoint())
+
+    choose(1)
     wait(300)
     assert page.property("showingHistory") is True
     assert queue.headings() == {}
     assert not queue.endings()
 
-    toggle.setProperty("value", "Queue")
+    choose(0)
     queue.settle()
+    assert page.property("showingHistory") is False
     assert queue.says() == {1: "Up next", 3: "Next from Discovery"}
     queue.check()
 
