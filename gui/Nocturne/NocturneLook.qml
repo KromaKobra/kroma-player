@@ -127,6 +127,7 @@ S.Look {
     S.TextStyle { name: "fine"; size: 11; color: themeLook.palette.textTertiary; weight: Font.Normal }
     S.TextStyle { name: "hint"; size: 11; color: themeLook.alpha(themeLook.palette.text, 0.3); weight: Font.Normal }
     S.TextStyle { name: "title"; size: themeLook.type.fontSizeTitle; color: themeLook.palette.textTertiary; weight: Font.DemiBold; letterSpacing: themeLook.type.titleLetterSpacing }
+    S.TextStyle { name: "brand"; size: 15; color: themeLook.alpha(themeLook.palette.text, 0.55); weight: Font.Bold }
     S.TextStyle { name: "subheading"; size: 15; color: themeLook.palette.text; weight: Font.DemiBold }
     S.TextStyle { name: "heading"; size: 19; color: themeLook.palette.text; weight: Font.DemiBold }
     S.TextStyle { name: "pageTitle"; size: 27; color: themeLook.palette.text; weight: Font.DemiBold }

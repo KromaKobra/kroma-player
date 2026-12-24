@@ -82,7 +82,7 @@ Item {
             elide: Text.ElideRight
             anchors.verticalCenter: parent.verticalCenter
             text: "Kroma Player"
-            textStyle: "bodyStrong"
+            textStyle: "brand"
         }
     }
 
