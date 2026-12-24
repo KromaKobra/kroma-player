@@ -38,7 +38,7 @@ from __future__ import annotations
 import json
 import re
 from dataclasses import dataclass, field, replace
-from pathlib import Path
+from pathlib import Path, PureWindowsPath
 from typing import Any, Dict, List, Mapping, Optional, Sequence, Tuple
 
 from app.importer.core_tags import CORE_TAGS
@@ -717,8 +717,10 @@ def _contributes(
 
 
 def _relative_file(value: str, where: str, key: str) -> str:
-    candidate = Path(value)
-    if candidate.is_absolute() or ".." in candidate.parts or "\\" in value:
+    # By Windows' rules on every system, since they refuse what any would. There
+    # "/x" is not absolute, but it has an anchor, and joined to a folder leaves it.
+    candidate = PureWindowsPath(value)
+    if candidate.anchor or ".." in candidate.parts or "\\" in value:
         raise PluginManifestError(f"{where}: '{key}' must be a relative path inside the plugin")
     return candidate.as_posix()
 

@@ -92,6 +92,8 @@ def test_inspect_says_which_version_it_would_replace(tmp_path):
 ])
 def test_an_unsafe_name_is_refused_before_anything_is_written(tmp_path, name):
     package = _kpp(tmp_path / "bad.kpp", files={name: "boom"})
+    # On Windows zipfile writes "/" for "\\". Whoever made this one did not.
+    package.write_bytes(package.read_bytes().replace(name.replace("\\", "/").encode(), name.encode()))
 
     with pytest.raises(InstallError):
         install(package)

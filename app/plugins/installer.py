@@ -84,7 +84,8 @@ def _check_names(archive: zipfile.ZipFile) -> tuple[int, int]:
     files = 0
     total = 0
     for info in archive.infolist():
-        name = info.filename
+        # As the package has it. On Windows zipfile makes "\\" a "/" in `filename`.
+        name = info.orig_filename
         if not name or "\\" in name or name.startswith("/") or "\x00" in name:
             raise InstallError(f"The package contains an unsafe path: {name!r}")
         path = PurePosixPath(name)

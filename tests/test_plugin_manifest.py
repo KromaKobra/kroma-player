@@ -83,7 +83,7 @@ def test_another_runtime_is_refused_rather_than_mistaken_for_a_crash():
         _parse(backend={"runtime": "node", "main": "index.js"})
 
 
-@pytest.mark.parametrize("main", ["/etc/passwd", "../main.py", "lib\\main.py"])
+@pytest.mark.parametrize("main", ["/etc/passwd", "C:/main.py", "C:main.py", "../main.py", "lib\\main.py"])
 def test_the_entry_point_must_be_inside_the_plugin(main):
     with pytest.raises(PluginManifestError, match="main"):
         _parse(backend={"runtime": "python", "main": main})
