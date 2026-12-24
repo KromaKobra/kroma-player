@@ -128,7 +128,7 @@ def main(argv: list[str]) -> int:
             return reply.get("result")
 
     try:
-        started = call("initialize", {"api": 13, "hostVersion": "smoke", "settings": {},
+        started = call("initialize", {"api": 15, "hostVersion": "smoke", "settings": {},
                                       "programs": {}, "consented": False, "dataDir": ""})
         assert "echo" in started["methods"], started
         call("ping")

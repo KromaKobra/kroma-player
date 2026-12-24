@@ -109,8 +109,8 @@ def test_artist_refs_order_wins_over_the_string(library):
 #
 # The order a source credits a track in is the one worth having — it is the
 # original, and every other order in the library is derived from it. A plugin
-# hands it over as a row's `artistRefs`, and it has to survive three hops to
-# reach the database: `row_from_protocol` → `track_info_from_row` →
+# hands it over as a row's `artist_refs`, and it has to survive three hops to
+# reach the database: `checked_row` → `track_info_from_row` →
 # `enrich_artist_refs` → `create_track_with_relationships`. Each preserves it,
 # and each could stop. (How the plugin builds the list from what its catalogue
 # says is its own to test.)
@@ -129,24 +129,24 @@ def test_artist_refs_order_wins_over_the_string(library):
 CREDITS = ["Jason Ross", "Crystal Skies", "Seven Lions"]
 CHANNEL = "UCfakeChannel0000000001A"
 
-PROTOCOL_ROW = {
+PLUGIN_ROW = {
     "title": "Falling Away",
-    "artists": list(CREDITS),
+    "artist": ", ".join(CREDITS),
     "duration": 214,
-    "externalIds": [{"provider": "fake", "kind": "video", "value": "abc12345678"}],
-    "artistRefs": [
-        {"name": "Jason Ross", "externalIds": []},
-        {"name": "Crystal Skies", "externalIds": []},
-        {"name": "Seven Lions",
-         "externalIds": [{"provider": "fake", "kind": "channel", "value": CHANNEL}]},
+    "external_ids": {"fake:video": "abc12345678"},
+    "artist_refs": [
+        {"name": "Jason Ross"},
+        {"name": "Crystal Skies"},
+        {"name": "Seven Lions", "external_ids": {"fake:channel": CHANNEL}},
     ],
 }
 
 
-def test_the_credit_order_survives_the_row_conversion():
-    from app.plugins.providers import row_from_protocol
+def test_the_credit_order_survives_the_check():
+    from app.plugins.providers import checked_row
+    from tests.fakes.providers import FAKE_MANIFEST
 
-    refs = row_from_protocol(PROTOCOL_ROW)["artist_refs"]
+    refs = checked_row(PLUGIN_ROW, FAKE_MANIFEST)["artist_refs"]
     assert [r["name"] for r in refs] == CREDITS
     # The one carrying the id is still third, where the source put it.
     assert refs[2]["external_ids"] == {"fake:channel": CHANNEL}
@@ -154,9 +154,10 @@ def test_the_credit_order_survives_the_row_conversion():
 
 
 def test_a_fetched_track_is_stored_in_the_order_its_source_credited_it(library):
-    """The whole chain, from the protocol row to the rows on disk."""
+    """The whole chain, from the plugin's row to the rows on disk."""
     from app.importer.fetch import track_info_from_row
-    from app.plugins.providers import row_from_protocol
+    from app.plugins.providers import checked_row
+    from tests.fakes.providers import FAKE_MANIFEST
 
     track_service, _, track_repo, _, session = library
 
@@ -167,7 +168,7 @@ def test_a_fetched_track_is_stored_in_the_order_its_source_credited_it(library):
         session.add(Artist(name=name))
     session.commit()
 
-    track_info = track_info_from_row(row_from_protocol(PROTOCOL_ROW))
+    track_info = track_info_from_row(checked_row(PLUGIN_ROW, FAKE_MANIFEST))
     track_id = track_service.create_track_with_relationships(track_info)
 
     session.expire_all()
@@ -182,12 +183,13 @@ def test_enrichment_hands_the_refs_back_in_the_order_it_got_them(library):
     given one that answers nothing, to exercise the loop rather than skip it.
     """
     from app.importer.artist_enrichment import enrich_artist_refs
-    from app.plugins.providers import row_from_protocol
+    from app.plugins.providers import checked_row
+    from tests.fakes.providers import FAKE_MANIFEST
     from tests.fakes.providers import FakeArtwork, FakeRegistry
 
     track_service, _, _, _, _ = library
 
-    refs = row_from_protocol(PROTOCOL_ROW)["artist_refs"]
+    refs = checked_row(PLUGIN_ROW, FAKE_MANIFEST)["artist_refs"]
     enriched = enrich_artist_refs(
         refs,
         track_service=track_service,

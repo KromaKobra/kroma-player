@@ -7,20 +7,14 @@ object with ordinary methods, or ``None``. "None" is an ordinary answer: it is
 what a plain install says to every question here, and every caller has a path
 for it.
 
-Each provider is a typed façade over JSON-RPC calls to one plugin. Its job is
-translation in both directions:
+Each provider is a typed façade over JSON-RPC calls to one plugin. Rows go over
+the wire as the dicts the import list and the search results use, with ids as
+``{"provider:kind": value}`` maps — the shape :mod:`app.plugins.external_ids`
+reads — so nothing is translated.
 
-- **Protocol rows** are camelCase and carry ids as lists of
-  ``{provider, kind, value}``, because that is what a plugin in any language can
-  write without knowing Kroma's internals.
-- **Core rows** are the snake_case dicts the import list and the search results
-  have always used, with ids as ``{"provider:kind": value}`` maps — the shape
-  :mod:`app.plugins.external_ids` reads. See :func:`row_from_protocol` for the
-  full list of keys.
-
-Translation is also where a plugin's ids are checked: a row keeps only the
-kinds its plugin declares. The id tables keep any key they are given, so this
-is the one place that stands between a plugin and the library.
+A row that comes back is checked: :func:`checked_row` keeps what a row holds and
+only the kinds of id its plugin declares. The id tables keep any key they are
+given, so this is the one place that stands between a plugin and the library.
 
 Tests replace the registry with in-process fakes (``tests/fakes/providers.py``)
 — subclasses of the classes here that answer from dicts — so everything above
@@ -38,7 +32,6 @@ from app.plugins import external_ids
 from app.plugins.manifest import (
     IdKind,
     ImportSourceDecl,
-    PageDecl,
     PluginManifest,
     TrackSourceDecl,
 )
@@ -78,217 +71,113 @@ class UnsafeOutput(PluginError):
 
 
 # ----------------------------------------------------------------------
-# Row translation
+# Rows
 # ----------------------------------------------------------------------
 
-def ids_from_protocol(entries: Any) -> Dict[str, str]:
-    """``[{provider, kind, value}]`` → ``{"provider:kind": value}``. First of each kind wins."""
-    out: Dict[str, str] = {}
-    for entry in entries or []:
-        if not isinstance(entry, Mapping):
-            continue
-        provider = str(entry.get("provider") or "").strip()
-        kind = str(entry.get("kind") or "").strip()
-        value = str(entry.get("value") or "").strip()
-        if provider and kind and value:
-            out.setdefault(external_ids.make_key(provider, kind), value)
-    return out
-
-
-def alternates_from_protocol(entries: Any) -> Dict[str, List[str]]:
-    """``[{provider, kind, value}]`` → ``{"provider:kind": [values]}``, order kept."""
-    out: Dict[str, List[str]] = {}
-    for entry in entries or []:
-        if not isinstance(entry, Mapping):
-            continue
-        provider = str(entry.get("provider") or "").strip()
-        kind = str(entry.get("kind") or "").strip()
-        value = str(entry.get("value") or "").strip()
-        if provider and kind and value:
-            values = out.setdefault(external_ids.make_key(provider, kind), [])
-            if value not in values:
-                values.append(value)
-    return out
-
-
-def ids_to_protocol(ids: Mapping[str, Any]) -> List[Dict[str, str]]:
-    """The inverse of :func:`ids_from_protocol`."""
-    out: List[Dict[str, str]] = []
-    for key, value in (ids or {}).items():
-        provider, kind = external_ids.split_key(key)
-        cleaned = str(value or "").strip()
-        if provider and cleaned:
-            out.append({"provider": provider, "kind": kind, "value": cleaned})
-    return out
-
-
-def _alternates_to_protocol(alternates: Mapping[str, Any]) -> List[Dict[str, str]]:
-    out: List[Dict[str, str]] = []
-    for key, values in (alternates or {}).items():
-        provider, kind = external_ids.split_key(key)
-        for value in values or []:
-            if provider and value:
-                out.append({"provider": provider, "kind": kind, "value": str(value)})
-    return out
+def _text(value: Any) -> str:
+    return str(value).strip() if isinstance(value, (str, int)) else ""
 
 
 def _int(value: Any) -> int:
     try:
         return int(value or 0)
-    except (TypeError, ValueError):
+    except (TypeError, ValueError, OverflowError):
         return 0
 
 
 def _date(value: Any) -> Optional[int]:
     """A release date as ``YYYYMMDD``, padding a year or a year-month with zeros."""
-    if value in (None, ""):
-        return None
-    digits = "".join(ch for ch in str(value) if ch.isdigit())
-    if not digits:
-        return None
-    return int(digits.ljust(8, "0")[:8])
+    digits = "".join(ch for ch in _text(value) if ch.isdigit())
+    return int(digits.ljust(8, "0")[:8]) if digits else None
 
 
 def _str_list(value: Any) -> List[str]:
-    return [str(v) for v in (value or []) if isinstance(v, str) and v.strip()]
+    return [v for v in value if isinstance(v, str) and v.strip()] if isinstance(value, (list, tuple)) else []
 
 
-def _only(ids: Dict[str, Any], manifest: Optional[PluginManifest], entity: str) -> Dict[str, Any]:
-    """*ids* without the kinds *manifest* does not declare for *entity*.
+def _declared(ids: Any, manifest: PluginManifest, entity: str) -> Dict[str, Any]:
+    """The part of *ids* whose kinds *manifest* declares for *entity*.
 
     This is the trust boundary for ids. Nothing after it checks again, and the
-    tables keep whatever key they are handed, so a kind the plugin never
-    declared is dropped here. No manifest means the caller is the core itself.
+    tables keep whatever key they are handed.
     """
-    if manifest is None:
-        return ids
-    declared = manifest.declared_keys(entity)
-    return {key: held for key, held in ids.items() if key in declared}
+    kinds = manifest.declared_keys(entity)
+    return {key: held for key, held in ids.items() if key in kinds} if isinstance(ids, Mapping) else {}
 
 
-def row_from_protocol(
-    proto: Mapping[str, Any], plugin_id: str = "", manifest: Optional[PluginManifest] = None,
-) -> Dict[str, Any]:
-    """A protocol ``Row`` as the core's result dict.
+def checked_ids(ids: Any, manifest: PluginManifest, entity: str) -> Dict[str, str]:
+    held = {key: _text(value) for key, value in _declared(ids, manifest, entity).items()}
+    return {key: value for key, value in held.items() if value}
 
-    The keys every core row has, whatever produced it::
 
-        title, artist, album, duration, release_date,
-        external_ids   {"provider:kind": value}  — the row's own ids
-        alternate_ids  {"provider:kind": [value]} — other names for it
-        artwork_urls   [url]       — best first; the host walks them
-        cover_url      str         — small, for drawing in a list
-        artist_refs    [{"name", "external_ids"}]
-        album_ref      {"name", "external_ids"} or {}
-        source_path    None        — a local file's path, imports only
-        provider       str         — the plugin that answered
+def checked_ref(ref: Any, manifest: PluginManifest, entity: str) -> Dict[str, Any]:
+    """``{"name", "external_ids"}``, or ``{}`` for what names nobody."""
+    name = _text(ref.get("name")) if isinstance(ref, Mapping) else ""
+    return {"name": name, "external_ids": checked_ids(ref.get("external_ids"), manifest, entity)} if name else {}
+
+
+def checked_row(row: Mapping[str, Any], manifest: PluginManifest) -> Dict[str, Any]:
+    """A row a plugin sent, with only what a row holds and only ids of kinds it declares.
 
     ``artist`` is the credits joined with ", ", which is what tags, MPRIS and the
     display want; ``artist_refs`` is the structured form, which is what keeps a
     group with a comma in its name intact and carries each artist's identity.
     Empty lists and dicts mean "not known here", never "there are none".
-
-    With *manifest*, every id is checked against what that plugin declares
-    for its entity, and the rest are dropped — see :func:`_only`.
+    docs/PLUGIN_API.md lists every key.
     """
-    artists = _str_list(proto.get("artists"))
-    if not artists and isinstance(proto.get("artist"), str) and proto.get("artist"):
-        artists = [str(proto["artist"])]
-    urls = _str_list(proto.get("artworkUrls"))
-    refs = [
-        {
-            "name": str(ref.get("name") or "").strip(),
-            "external_ids": _only(
-                ids_from_protocol(ref.get("externalIds")), manifest, external_ids.ARTIST
-            ),
-        }
-        for ref in (proto.get("artistRefs") or [])
-        if isinstance(ref, Mapping) and str(ref.get("name") or "").strip()
-    ]
-    album_ref_raw = proto.get("albumRef") or {}
-    album_ref: Dict[str, Any] = {}
-    if isinstance(album_ref_raw, Mapping) and str(album_ref_raw.get("name") or "").strip():
-        album_ref = {
-            "name": str(album_ref_raw.get("name")).strip(),
-            "external_ids": _only(
-                ids_from_protocol(album_ref_raw.get("externalIds")), manifest, external_ids.ALBUM
-            ),
-        }
-    row: Dict[str, Any] = {
-        "title": str(proto.get("title") or ""),
-        "artist": ", ".join(artists),
-        "album": str(proto.get("album") or ""),
-        "duration": _int(proto.get("duration")),
-        "release_date": _date(proto.get("releaseDate")),
-        "external_ids": _only(
-            ids_from_protocol(proto.get("externalIds")), manifest, external_ids.TRACK
-        ),
-        "alternate_ids": _only(
-            alternates_from_protocol(proto.get("alternateIds")), manifest, external_ids.TRACK
-        ),
-        "artwork_urls": urls,
-        "cover_url": str(proto.get("thumbnailUrl") or (urls[-1] if urls else "")),
-        "artist_refs": refs,
-        "album_ref": album_ref,
-        "source_path": None,
-        "provider": plugin_id,
-    }
-    # The handful of richer fields a metadata answer may carry. Only present
-    # when given, so a row that never had them cannot blank a stored value.
-    for proto_key, core_key in (
-        ("isrc", "isrc"), ("genres", "genres"), ("bpm", "bpm"),
-        ("key", "musical_key"), ("copyright", "copyright_text"),
-    ):
-        if proto.get(proto_key) not in (None, "", []):
-            value = proto[proto_key]
-            row[core_key] = ", ".join(value) if isinstance(value, list) else value
-    return row
-
-
-def row_to_protocol(row: Mapping[str, Any]) -> Dict[str, Any]:
-    """A core row as a protocol ``Row``, for sending one back to a plugin."""
-    refs = row.get("artist_refs") or []
-    artists = [str(r.get("name") or "") for r in refs if isinstance(r, Mapping) and r.get("name")]
-    if not artists:
-        artists = [a.strip() for a in str(row.get("artist") or "").split(",") if a.strip()]
-    proto: Dict[str, Any] = {
-        "title": str(row.get("title") or ""),
-        "artists": artists,
-        "album": str(row.get("album") or ""),
+    urls, refs = _str_list(row.get("artwork_urls")), row.get("artist_refs")
+    refs = [checked_ref(ref, manifest, external_ids.ARTIST) for ref in refs] if isinstance(refs, list) else []
+    others = _declared(row.get("alternate_ids"), manifest, external_ids.TRACK)
+    checked: Dict[str, Any] = {
+        "title": _text(row.get("title")),
+        "artist": _text(row.get("artist")),
+        "album": _text(row.get("album")),
         "duration": _int(row.get("duration")),
-        "releaseDate": row.get("release_date"),
-        "externalIds": ids_to_protocol(row.get("external_ids") or {}),
-        "alternateIds": _alternates_to_protocol(row.get("alternate_ids") or {}),
-        "artworkUrls": list(row.get("artwork_urls") or []),
-        "artistRefs": [
-            {"name": str(r.get("name") or ""),
-             "externalIds": ids_to_protocol(r.get("external_ids") or {})}
-            for r in refs if isinstance(r, Mapping)
-        ],
+        "release_date": _date(row.get("release_date")),
+        "external_ids": checked_ids(row.get("external_ids"), manifest, external_ids.TRACK),
+        "alternate_ids": {key: _str_list(values) for key, values in others.items() if _str_list(values)},
+        "artwork_urls": urls,
+        "cover_url": _text(row.get("cover_url")) or (urls[-1] if urls else ""),
+        "artist_refs": [ref for ref in refs if ref],
+        "album_ref": checked_ref(row.get("album_ref"), manifest, external_ids.ALBUM),
+        "source_path": None,
+        "provider": manifest.id,
     }
-    album_ref = row.get("album_ref") or {}
-    if isinstance(album_ref, Mapping) and album_ref.get("name"):
-        proto["albumRef"] = {
-            "name": str(album_ref.get("name")),
-            "externalIds": ids_to_protocol(album_ref.get("external_ids") or {}),
-        }
-    return proto
+    # Only present when given, so a row that never had them cannot blank a stored value.
+    for key in ("isrc", "genres", "bpm", "musical_key", "copyright_text"):
+        value = ", ".join(_str_list(row[key])) if isinstance(row.get(key), list) else row.get(key)
+        if value and isinstance(value, (str, int, float)):
+            checked[key] = value
+    return checked
 
 
-def entity_from_protocol(
-    proto: Mapping[str, Any], plugin_id: str = "",
-    manifest: Optional[PluginManifest] = None, entity: str = external_ids.ARTIST,
-) -> Dict[str, Any]:
-    """An artist or album answer: ``{"name", "artwork_urls", "external_ids"}``."""
+def checked_entity(answer: Mapping[str, Any], manifest: PluginManifest, entity: str) -> Dict[str, Any]:
+    """An artist or album answer: ``{"name", "artwork_urls", "external_ids", "provider"}``."""
     return {
-        "name": str(proto.get("name") or proto.get("title") or ""),
-        "artwork_urls": _str_list(proto.get("artworkUrls")),
-        "external_ids": _only(ids_from_protocol(proto.get("externalIds")), manifest, entity),
-        "provider": plugin_id,
+        "name": _text(answer.get("name")),
+        "artwork_urls": _str_list(answer.get("artwork_urls")),
+        "external_ids": checked_ids(answer.get("external_ids"), manifest, entity),
+        "provider": manifest.id,
     }
 
 
-def file_to_protocol(probed: Any) -> Dict[str, Any]:
+_SENT = ("title", "artist", "album", "duration", "release_date", "external_ids", "alternate_ids", "artwork_urls")
+
+
+def sent_row(row: Mapping[str, Any]) -> Dict[str, Any]:
+    """What of a core row a plugin is told. What is not known is left out."""
+    def ref(of: Mapping[str, Any]) -> Dict[str, Any]:
+        return {"name": of.get("name") or "", "external_ids": dict(of.get("external_ids") or {})}
+
+    sent = {key: row[key] for key in _SENT if row.get(key)}
+    if row.get("artist_refs"):
+        sent["artist_refs"] = [ref(one) for one in row["artist_refs"]]
+    if row.get("album_ref"):
+        sent["album_ref"] = ref(row["album_ref"])
+    return sent
+
+
+def sent_file(probed: Any) -> Dict[str, Any]:
     """What a probed file — or a CSV row — tells an identity provider about itself."""
     path = getattr(probed, "path", None)
     return {
@@ -298,9 +187,9 @@ def file_to_protocol(probed: Any) -> Dict[str, Any]:
         "artist": getattr(probed, "artist", "") or "",
         "album": getattr(probed, "album", "") or "",
         "duration": _int(getattr(probed, "duration", 0)),
-        "releaseDate": getattr(probed, "release_date", None),
-        "externalIds": ids_to_protocol(getattr(probed, "external_ids", {}) or {}),
-        "fromCsv": bool(getattr(probed, "from_csv", False)),
+        "release_date": getattr(probed, "release_date", None),
+        "external_ids": dict(getattr(probed, "external_ids", None) or {}),
+        "from_csv": bool(getattr(probed, "from_csv", False)),
     }
 
 
@@ -343,9 +232,10 @@ class Provider:
     def name(self) -> str:
         return self.manifest.name
 
-    def _row(self, proto: Mapping[str, Any]) -> Dict[str, Any]:
-        """A row this plugin sent, holding only ids of kinds it declares."""
-        return row_from_protocol(proto, self.plugin_id, self.manifest)
+    def _rows(self, result: Mapping[str, Any]) -> List[Dict[str, Any]]:
+        rows = result.get("rows")
+        return [checked_row(row, self.manifest) for row in rows
+                if isinstance(row, Mapping)] if isinstance(rows, list) else []
 
     def _call(self, method: str, params: Mapping[str, Any], *, timeout: Optional[float],
               should_stop: StopCheck = None, on_progress: ProgressCallback = None,
@@ -357,13 +247,11 @@ class Provider:
 
 
 class TrackSourceProvider(Provider):
-    """Rows for a plugin's page, and how the plugin wants them asked for."""
+    """Rows for the Search page, and how the plugin wants them asked for."""
 
-    def __init__(self, host: Any, manifest: PluginManifest, source: TrackSourceDecl,
-                 page: Optional[PageDecl] = None) -> None:
+    def __init__(self, host: Any, manifest: PluginManifest, source: TrackSourceDecl) -> None:
         super().__init__(host, manifest)
         self.source = source
-        self.page = page
 
     @property
     def key(self) -> str:
@@ -371,21 +259,18 @@ class TrackSourceProvider(Provider):
 
     @property
     def label(self) -> str:
-        if self.page is not None:
-            return self.page.title
-        return self.source.label or self.manifest.name
+        return self.source.label
 
     @property
     def icon(self) -> str:
-        return self.page.icon if self.page is not None else ""
+        return self.source.icon
 
     def rows(self, query: str, *, offset: int = 0, limit: int = 20,
              should_stop: StopCheck = None) -> List[Dict[str, Any]]:
         result = self._call("trackSource.rows", {
             "source": self.source.id, "query": query, "offset": offset, "limit": limit,
         }, timeout=TIMEOUT_QUERY, should_stop=should_stop) or {}
-        return [self._row(r) for r in result.get("rows") or []
-                if isinstance(r, Mapping)]
+        return self._rows(result)
 
 
 class IdentityProvider(Provider):
@@ -399,28 +284,28 @@ class IdentityProvider(Provider):
                       should_stop: StopCheck = None) -> Optional[Dict[str, Any]]:
         result = self._call("identify", {
             "entity": "track",
-            "file": file_to_protocol(probed),
+            "file": sent_file(probed),
             "options": {"filenameFallback": bool(filename_fallback)},
         }, timeout=TIMEOUT_LOOKUP, should_stop=should_stop) or {}
         match = result.get("match")
-        return self._row(match) if isinstance(match, Mapping) else None
+        return checked_row(match, self.manifest) if isinstance(match, Mapping) else None
 
     def identify_row(self, row: Mapping[str, Any], *,
                      should_stop: StopCheck = None) -> Optional[Dict[str, Any]]:
         result = self._call("identify", {
-            "entity": "track", "row": row_to_protocol(row), "options": {},
+            "entity": "track", "row": sent_row(row), "options": {},
         }, timeout=TIMEOUT_LOOKUP, should_stop=should_stop) or {}
         match = result.get("match")
-        return self._row(match) if isinstance(match, Mapping) else None
+        return checked_row(match, self.manifest) if isinstance(match, Mapping) else None
 
     def identify_entity(self, entity: str, name: str, tracks: Sequence[Mapping[str, Any]], *,
                         should_stop: StopCheck = None) -> Dict[str, str]:
         """``{"provider:kind": value}`` naming this artist or album, or ``{}``."""
         result = self._call("identify", {
             "entity": entity, "name": name,
-            "tracks": [row_to_protocol(t) for t in tracks],
+            "tracks": [sent_row(t) for t in tracks],
         }, timeout=TIMEOUT_LOOKUP, should_stop=should_stop) or {}
-        return _only(ids_from_protocol(result.get("externalIds")), self.manifest, entity)
+        return checked_ids(result.get("external_ids"), self.manifest, entity)
 
 
 class MetadataProvider(Provider):
@@ -437,23 +322,22 @@ class MetadataProvider(Provider):
     def get(self, entity: str, ids: Mapping[str, str], *,
             should_stop: StopCheck = None) -> Optional[Dict[str, Any]]:
         result = self._call("metadata.get", {
-            "entity": entity, "externalIds": ids_to_protocol(ids),
+            "entity": entity, "external_ids": dict(ids),
         }, timeout=TIMEOUT_LOOKUP, should_stop=should_stop) or {}
         row = result.get("row")
         if not isinstance(row, Mapping):
             return None
         if entity == external_ids.TRACK:
-            return self._row(row)
-        return entity_from_protocol(row, self.plugin_id, self.manifest, entity)
+            return checked_row(row, self.manifest)
+        return checked_entity(row, self.manifest, entity)
 
     def album_tracks(self, ids: Mapping[str, str], *,
                      should_stop: StopCheck = None) -> List[Dict[str, Any]]:
         """Every track on the release, **in its running order**. Nothing here may sort."""
         result = self._call("album.tracks", {
-            "externalIds": ids_to_protocol(ids),
+            "external_ids": dict(ids),
         }, timeout=TIMEOUT_LOOKUP, should_stop=should_stop) or {}
-        return [self._row(r) for r in result.get("rows") or []
-                if isinstance(r, Mapping)]
+        return self._rows(result)
 
 
 class ArtworkProvider(Provider):
@@ -467,7 +351,7 @@ class ArtworkProvider(Provider):
             should_stop: StopCheck = None) -> Dict[str, Any]:
         """``{"urls": [...]}`` to walk, or ``{"file": Path}`` already fetched."""
         result = self._call("artwork.get", {
-            "entity": entity, "externalIds": ids_to_protocol(ids),
+            "entity": entity, "external_ids": dict(ids),
             "outputDir": str(output_dir),
         }, timeout=TIMEOUT_LOOKUP, should_stop=should_stop) or {}
         if result.get("file"):
@@ -505,12 +389,12 @@ class AudioSource(Provider):
         if not self.host.has_consent(self.plugin_id):
             raise ConsentRequired(self.name)
         result = self._call("audio.get", {
-            "row": row_to_protocol(row), "kind": kind, "outputDir": str(output_dir),
+            "row": sent_row(row), "kind": kind, "outputDir": str(output_dir),
         }, timeout=TIMEOUT_AUDIO, should_stop=should_stop, on_progress=on_progress,
             job_label=job_label or f"Fetching {row.get('title') or 'audio'}") or {}
         path = returned_file(result.get("file"), output_dir)
         described = result.get("row")
-        return path, (self._row(described) if isinstance(described, Mapping) else {})
+        return path, (checked_row(described, self.manifest) if isinstance(described, Mapping) else {})
 
 
 class InstrumentalMaker(Provider):
@@ -568,8 +452,7 @@ class ImportSourceProvider(Provider):
         result = self._call("importSource.resolve", {
             "source": source.local_id, "input": text,
         }, timeout=TIMEOUT_LOOKUP, should_stop=should_stop) or {}
-        return [self._row(r) for r in result.get("rows") or []
-                if isinstance(r, Mapping)]
+        return self._rows(result)
 
 
 # ----------------------------------------------------------------------
@@ -616,15 +499,10 @@ class ProviderRegistry(QObject):
     # -- track sources ---------------------------------------------------
 
     def track_sources(self) -> List[TrackSourceProvider]:
-        """Track sources a GUI can put a query to: a page whose source takes one."""
-        found: List[TrackSourceProvider] = []
-        for manifest in self._providers("trackSources"):
-            for source in manifest.track_sources:
-                if not source.query:
-                    continue
-                page = next((p for p in manifest.pages if p.track_source == source.id), None)
-                found.append(TrackSourceProvider(self.host, manifest, source, page))
-        return found
+        """Track sources a GUI can put a query to."""
+        return [TrackSourceProvider(self.host, manifest, source)
+                for manifest in self._providers("trackSources")
+                for source in manifest.track_sources if source.query]
 
     def track_source(self, key: str) -> Optional[TrackSourceProvider]:
         return next((s for s in self.track_sources() if s.key == key), None)
@@ -633,18 +511,18 @@ class ProviderRegistry(QObject):
         """Sources an installed plugin *would* offer, were it usable, and why not.
 
         ``[{key, label, plugin, pluginName, reason, enabled, needsConsent}]``.
-        A plugin that is turned off, waiting on its terms, incompatible or
-        stopped after crashing still has a manifest saying what it provides,
-        so a GUI can show the source with the reason beside it
-        rather than have it vanish — which reads as the feature being gone,
-        when it is one switch away.
+        A plugin that is turned off, waiting on its terms or stopped after
+        crashing still has a manifest saying what it provides, so a GUI can show
+        the source with the reason beside it rather than have it vanish — which
+        reads as the feature being gone, when it is one switch away.
 
         ``enabled`` tells the two apart: false is a plugin its owner turned
         off, which a GUI may reasonably leave unmentioned; true is one that is
         meant to be working and is not.
 
-        A plugin this library expects and this computer does not have is not
-        listed: with no manifest there is nothing to say what it offered.
+        A plugin that is not on this computer, or was made for another version of
+        Kroma, is not listed: with no manifest there is nothing to say what it
+        offered. Settings → Plugins lists those.
         """
         host = self.host
         if host is None or not hasattr(host, "records"):
@@ -657,10 +535,9 @@ class ProviderRegistry(QObject):
             for source in manifest.track_sources:
                 if not source.query:
                     continue
-                page = next((p for p in manifest.pages if p.track_source == source.id), None)
                 found.append({
                     "key": f"{manifest.id}/{source.id}",
-                    "label": page.title if page is not None else (source.label or manifest.name),
+                    "label": source.label,
                     "plugin": manifest.id,
                     "pluginName": manifest.name,
                     "reason": host.unusable_reason(record.id),

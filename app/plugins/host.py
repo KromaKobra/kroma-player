@@ -273,8 +273,7 @@ class PluginHost(QObject):
                 expect_id, None, directory, source,
                 f"is installed as {expect_id!r} but its manifest says {manifest.id!r}",
             )
-        error = manifest.incompatibility_reason()
-        return PluginRecord(manifest.id, manifest, directory, source, error)
+        return PluginRecord(manifest.id, manifest, directory, source)
 
     def _changed(self) -> None:
         """Forget every derived answer, and say that something moved."""
@@ -537,10 +536,10 @@ class PluginHost(QObject):
         name = record.name if record else plugin_id
         if self._safe_mode:
             return "Kroma was started in safe mode, with every plugin off"
-        if record is None or record.manifest is None:
+        if record is None or record.source == SOURCE_MISSING:
             return f"{name} is not installed"
         if record.error:
-            return f"{name} {record.error}"
+            return f"{name}: {record.error}"
         if not self.is_enabled(plugin_id):
             reason = self.disabled_reason(plugin_id)
             return f"{name} is turned off" + (f" — {reason}" if reason else "")

@@ -13,13 +13,14 @@ import json
 import pytest
 
 from app.plugins.manifest import (
+    MADE_FOR_ANOTHER,
     PluginManifestError,
     fill,
     load_manifest,
     parse,
     placeholders,
 )
-from app.versions import MIN_PLUGIN_API_VERSION, PLUGIN_API_VERSION
+from app.versions import PLUGIN_API_VERSION
 from tests.fakes.providers import MANIFEST
 
 
@@ -47,7 +48,7 @@ def test_the_fake_manifest_is_valid():
     manifest = _parse()
 
     assert manifest.id == "test.fake"
-    assert manifest.is_compatible
+    assert manifest.api == PLUGIN_API_VERSION
     assert [k.key for k in manifest.external_ids] == [
         "fake:video", "fake:instrumental-video", "fake:channel", "fake:release",
     ]
@@ -78,15 +79,15 @@ def test_required_fields_are_required(missing):
         _parse(**{missing: None})
 
 
-def test_another_runtime_is_refused_rather_than_mistaken_for_a_crash():
-    with pytest.raises(PluginManifestError, match="runtime"):
-        _parse(backend={"runtime": "node", "main": "index.js"})
+@pytest.mark.parametrize("icon", ["/etc/passwd", "C:/icon.svg", "C:icon.svg", "../icon.svg", "lib\\icon.svg"])
+def test_a_file_it_names_must_be_inside_the_plugin(icon):
+    with pytest.raises(PluginManifestError, match="icon"):
+        _parse(icon=icon)
 
 
-@pytest.mark.parametrize("main", ["/etc/passwd", "C:/main.py", "C:main.py", "../main.py", "lib\\main.py"])
-def test_the_entry_point_must_be_inside_the_plugin(main):
-    with pytest.raises(PluginManifestError, match="main"):
-        _parse(backend={"runtime": "python", "main": main})
+def test_a_program_is_an_object():
+    with pytest.raises(PluginManifestError, match="must be an object"):
+        _parse(requires={"programs": ["ffmpeg"]})
 
 
 def test_an_unknown_declaration_is_refused():
@@ -95,21 +96,15 @@ def test_an_unknown_declaration_is_refused():
         _parse(declares=["netwrok"])
 
 
-# -- the API range --------------------------------------------------------------
+# -- the API version ------------------------------------------------------------
 
 
-def test_a_plugin_from_the_future_is_listed_but_not_loadable():
-    manifest = _parse(api=PLUGIN_API_VERSION + 1)
-
-    assert not manifest.is_compatible
-    assert "update Kroma Player" in manifest.incompatibility_reason()
-
-
-def test_a_plugin_from_before_the_floor_is_listed_but_not_loadable():
-    manifest = _parse(api=MIN_PLUGIN_API_VERSION - 1)
-
-    assert not manifest.is_compatible
-    assert "no longer supports" in manifest.incompatibility_reason()
+@pytest.mark.parametrize("api", [13, 14, 16])
+def test_only_this_version_is_read(api):
+    """Refused before anything else is looked at: the rest may mean something else there."""
+    with pytest.raises(PluginManifestError) as refused:
+        parse(json.dumps({"api": api}))
+    assert str(refused.value) == MADE_FOR_ANOTHER
 
 
 # -- namespacing -----------------------------------------------------------------
@@ -123,18 +118,38 @@ def test_a_bare_contributed_id_is_namespaced_by_the_plugin():
     assert {a.id for a in manifest.actions} == {"test.fake/open", "test.fake/copy"}
 
 
-def test_its_own_namespace_written_out_is_accepted():
+@pytest.mark.parametrize("section", ["importSources", "actions"])
+@pytest.mark.parametrize("ident", ["test.fake/link", "someone.else/thing"])
+def test_a_contributed_id_names_no_plugin(section, ident):
     data = copy.deepcopy(MANIFEST)
-    data["contributes"]["importSources"][0]["id"] = "test.fake/link"
-    assert parse(json.dumps(data)).import_sources[0].id == "test.fake/link"
-
-
-@pytest.mark.parametrize("section", ["importSources", "actions", "pages"])
-def test_claiming_another_plugins_namespace_is_refused(section):
-    data = copy.deepcopy(MANIFEST)
-    data["contributes"][section][0]["id"] = "someone.else/thing"
-    with pytest.raises(PluginManifestError, match="namespaced"):
+    data["contributes"][section][0]["id"] = ident
+    with pytest.raises(PluginManifestError, match="without the plugin's name"):
         parse(json.dumps(data))
+
+
+# -- track and import sources -----------------------------------------------------
+
+
+def test_a_track_source_carries_its_own_title_and_icon():
+    from app.plugins.providers import TrackSourceProvider
+
+    manifest = _parse(provides={"trackSources": [
+        {"id": "search", "query": True, "label": "Fake Music", "icon": "globe"}]})
+    source = TrackSourceProvider(None, manifest, manifest.track_sources[0])
+    assert (source.label, source.icon) == ("Fake Music", "globe")
+
+
+def test_a_track_source_needs_a_title():
+    with pytest.raises(PluginManifestError, match="label"):
+        _parse(provides={"trackSources": [{"id": "search", "query": True}]})
+
+
+def test_import_sources_are_listed_once():
+    """Under ``contributes``, where they say what they are. Saying it again is a mistake."""
+    assert _parse().provides_kind("importSources")
+    assert not _parse(contributes=None).provides_kind("importSources")
+    with pytest.raises(PluginManifestError, match="unknown provider kind"):
+        _parse(provides={"importSources": {}})
 
 
 # -- external ids ---------------------------------------------------------------
@@ -362,6 +377,15 @@ def test_files_the_manifest_names_must_exist(tmp_path):
 
     (tmp_path / "agreement.md").write_text("Terms.")
     assert load_manifest(tmp_path).consent == "agreement.md"
+
+
+def test_a_plugin_that_answers_needs_something_to_run(tmp_path):
+    (tmp_path / "plugin.json").write_text(json.dumps(MANIFEST))
+    with pytest.raises(PluginManifestError, match="main.py"):
+        load_manifest(tmp_path)
+
+    (tmp_path / "main.pyc").write_bytes(b"")
+    assert load_manifest(tmp_path).id == "test.fake"
 
 
 def test_the_shipped_fixture_plugin_is_valid():

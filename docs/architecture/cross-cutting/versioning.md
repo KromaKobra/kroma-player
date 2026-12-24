@@ -22,7 +22,7 @@ type, how it is compared, and whether it can stop something from loading.
 
 **Contract rule.** The producer stamps exactly one integer into the artifact.
 The consumer declares the range it supports, `[MIN_X, X]`. They are compatible
-iff `MIN_X <= stamped <= X`.
+iff `MIN_X <= stamped <= X`. The plugin API supports one value and has no `MIN`.
 
 - **Never renumber a released value.** Something in the wild has recorded it.
 - **`MIN_X` rises only** when supporting the older contract genuinely becomes
@@ -41,8 +41,7 @@ cross-cutting versions and `version_report()` gathers the rest.
 |---|---|---|---|---|
 | Vault layout (`vault_version` in `vault.json`) | the build that created or last migrated it | backend, at open | **refuse, return to the vault picker** | run `VAULT_MIGRATIONS`, restamp |
 | DB schema (`PRAGMA user_version`) | backend | backend, at DB open | caught upstream by the vault check | migrate (`app/database/schema.py`) |
-| Plugin API (`api` in `plugin.json`) | the plugin author | backend, at discovery and at install | list the plugin with the reason, never start it: *"needs plugin API level 14 … — update Kroma Player"* | the same: *"targets plugin API level 12, which this build no longer supports"* |
-| `.kpp` format (`format` in `kpp.json`) | the plugin's build script | backend, before extracting | refuse the install: *"newer than this build reads — update Kroma Player"* | refuse the install |
+| Plugin API (`api` in `plugin.json`) | the plugin author | backend, at discovery and at install | refuse the install, or list the installed plugin and never start it: *"Made for a different version of Kroma. Install a version made for this one."* | the same |
 | settings · session · config · identity · backup manifest | each writer | each reader | discard and start on defaults | the same |
 
 The last row is deliberately blunter than the rest. `app/settings/document.py`
@@ -63,9 +62,8 @@ things the app rebuilds by being used, and the reason `settings.json` and
 APP_VERSION            = "1.5.0"
 
 # Contracts — monotonic ints, range checks only
-PLUGIN_API_VERSION     = 14     MIN_PLUGIN_API_VERSION = 13
+PLUGIN_API_VERSION     = 15
 VAULT_VERSION          = 1      MIN_VAULT_VERSION      = 1
-KPP_FORMAT_VERSION     = 1      MIN_KPP_FORMAT_VERSION = 1
 ```
 
 **`APP_VERSION` names the most recent release.** It is bumped in the same commit
@@ -86,18 +84,19 @@ the backup manifest.
 
 ---
 
-## Plugins have their own level
+## Plugins have one number
 
-`PLUGIN_API_VERSION` and `MIN_PLUGIN_API_VERSION` move only when the protocol in
-`docs/PLUGIN_API.md` does. A plugin refused for a change it was never part of is
-a feature gone for nothing, so no other change moves the pair.
-`tests/test_versions.py` pins the minimum. A plugin declares the level it was
-written against as `api` in its manifest; `initialize` tells it the level it is
-running under.
+`PLUGIN_API_VERSION` covers everything in `docs/PLUGIN_API.md`: the manifest, the
+messages, the rows and the package. A plugin's `api` has to **equal** it, and is
+checked before the rest of the manifest is read.
 
-The container a plugin arrives in, `.kpp`, has a format number of its own —
-`KPP_FORMAT_VERSION`, checked by `app/plugins/installer.py` before anything is
-extracted. The zip's layout and the code inside it change on different clocks.
+It moves only when existing plugins would stop working. A plugin refused for a
+change it was never part of is a feature gone for nothing, so adding something new
+does not move it. `tests/test_versions.py` pins it.
+
+Up to 1.5.0 there was a range, and a second number for the `.kpp` file. Both went
+when the plugin system was rebuilt: every plugin had to change then anyway, and one
+number that must match needs no code for the versions in between.
 
 ---
 
@@ -197,7 +196,7 @@ See [ADR 0011](../decisions/0011-the-vault-carries-a-layout-version.md).
 |---|---|
 | `tests/test_versions.py` | Every contract range is non-empty; `version_report()` names every version |
 | `tests/test_vault_version.py` | Unstamped reads as 1 and gets stamped; a newer vault is refused with a reason; a current vault is not re-migrated; each migration is stamped as it lands |
-| `tests/test_plugin_manifest.py`, `tests/test_plugin_install.py` | A plugin at each edge of the API range, and a `.kpp` from the future, refused with a reason |
+| `tests/test_plugin_manifest.py`, `tests/test_plugin_install.py`, `tests/test_plugin_process.py` | A plugin with any other `api` is refused, and one already installed is listed with the reason |
 
 ---
 

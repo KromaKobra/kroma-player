@@ -17,9 +17,9 @@ import pytest
 
 from app.plugins import installer
 from app.plugins.installer import InstallError, inspect, install, uninstall
+from app.plugins.manifest import MADE_FOR_ANOTHER
 from app.plugins.paths import plugin_dir, plugins_root
 from app.settings.store import SettingsStore
-from app.versions import KPP_FORMAT_VERSION
 from tests.fakes.plugin_env import ECHO, FIXTURE, isolate
 
 
@@ -28,16 +28,13 @@ def scratch_config(tmp_path, monkeypatch):
     return isolate(tmp_path, monkeypatch)
 
 
-def _kpp(path: Path, *, files=None, record=None, manifest=None, version="1.0.0") -> Path:
+def _kpp(path: Path, *, files=None, manifest=None, version="1.0.0") -> Path:
     """A package of the fixture plugin, with whatever the test wants changed."""
     data = json.loads((FIXTURE / "plugin.json").read_text())
     data["version"] = version
     if manifest:
         data.update(manifest)
     with zipfile.ZipFile(path, "w") as archive:
-        archive.writestr("kpp.json", json.dumps(
-            record if record is not None else {"format": KPP_FORMAT_VERSION, "id": ECHO}
-        ))
         archive.writestr("plugin.json", json.dumps(data))
         archive.writestr("main.py", (FIXTURE / "main.py").read_text())
         archive.writestr("agreement.md", (FIXTURE / "agreement.md").read_text())
@@ -60,7 +57,7 @@ def test_inspect_reads_without_writing(tmp_path):
     found = inspect(_kpp(tmp_path / "echo.kpp"))
 
     assert found.manifest.id == ECHO
-    assert found.files == 4 and found.size > 0
+    assert found.files == 3 and found.size > 0
     assert found.installed_version == ""
     assert _nothing_written()
 
@@ -70,7 +67,6 @@ def test_install_puts_the_plugin_where_the_host_looks(tmp_path):
 
     assert manifest.id == ECHO
     assert (plugin_dir(ECHO) / "plugin.json").is_file()
-    assert not (plugin_dir(ECHO) / "kpp.json").exists(), "the container record is not plugin code"
     assert [c.name for c in plugins_root().iterdir()] == [ECHO], "no staging left behind"
 
 
@@ -138,21 +134,19 @@ def test_not_a_zip_is_refused(tmp_path):
         inspect(package)
 
 
-@pytest.mark.parametrize("record, message", [
-    ({}, "format"),
-    ({"format": KPP_FORMAT_VERSION + 1}, "newer"),
-    ({"format": 0}, "no longer"),
-])
-def test_the_container_format_is_checked_first(tmp_path, record, message):
-    with pytest.raises(InstallError, match=message):
-        install(_kpp(tmp_path / "bad.kpp", record=record))
+@pytest.mark.parametrize("api", [13, 14, 16])
+def test_a_package_for_another_kroma_is_refused_in_plain_words(tmp_path, api):
+    with pytest.raises(InstallError) as refused:
+        install(_kpp(tmp_path / "old.kpp", manifest={"api": api}))
+    assert str(refused.value) == MADE_FOR_ANOTHER
+    assert _nothing_written()
 
 
-def test_a_package_without_a_record_is_not_a_plugin(tmp_path):
+def test_a_package_without_a_manifest_is_not_a_plugin(tmp_path):
     package = tmp_path / "bad.kpp"
     with zipfile.ZipFile(package, "w") as archive:
-        archive.writestr("plugin.json", "{}")
-    with pytest.raises(InstallError, match="kpp.json"):
+        archive.writestr("readme.txt", "hello")
+    with pytest.raises(InstallError, match="plugin.json"):
         inspect(package)
 
 

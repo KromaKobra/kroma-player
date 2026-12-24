@@ -13,17 +13,13 @@ from __future__ import annotations
 # half of it, which is the half that can be checked offline.
 APP_VERSION = "1.5.0"
 
-# The plugin protocol, docs/PLUGIN_API.md. Bump these when the protocol itself
-# changes, and for nothing else: a plugin refused for a change it was never part
-# of is a feature gone for nothing.
-PLUGIN_API_VERSION = 14
-MIN_PLUGIN_API_VERSION = 13
+# Everything a plugin can rely on, docs/PLUGIN_API.md: the manifest, the messages,
+# the rows and the package. A plugin's `api` must equal it, so bump it when existing
+# plugins would stop working and for nothing else. Adding something new does not.
+PLUGIN_API_VERSION = 15
 
 VAULT_VERSION = 1
 MIN_VAULT_VERSION = 1
-
-KPP_FORMAT_VERSION = 1
-MIN_KPP_FORMAT_VERSION = 1
 
 
 def version_report() -> dict:
@@ -56,9 +52,6 @@ def version_report() -> dict:
         "vault": VAULT_VERSION,
         "min_vault": MIN_VAULT_VERSION,
         "plugin_api": PLUGIN_API_VERSION,
-        "min_plugin_api": MIN_PLUGIN_API_VERSION,
-        "kpp_format": KPP_FORMAT_VERSION,
-        "min_kpp_format": MIN_KPP_FORMAT_VERSION,
         # File formats, owned by their readers and writers
         "schema": SCHEMA_VERSION,
         "activity_schema": ACTIVITY_SCHEMA_VERSION,

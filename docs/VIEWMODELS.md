@@ -2736,7 +2736,7 @@ and every capability false, and nothing online is drawn at all.
 
 | Property | Type |
 |---|---|
-| `plugins` | list — every plugin known: `{id, name, version, author, description, homepage, source, enabled, active, running, error, disabledReason, needsConsent, hasTerms, declares, provides, programs, settings, iconUrl}`. `source` is `installed`, `dev`, or `missing` (on in this library, not installed on this computer) |
+| `plugins` | list — every plugin known: `{id, name, version, author, description, source, enabled, active, running, error, disabledReason, needsConsent, hasTerms, declares, provides, programs, settings, iconUrl}`. `source` is `installed`, `dev`, or `missing` (on in this library, not installed on this computer) |
 | `safeMode` | bool — Kroma was started with plugins off for the session |
 | `hasAudioSource` | bool — something can fetch audio: what Download and CSV import need |
 | `hasIdentity` | bool — something can identify a local file: what the matching options need |
@@ -2748,7 +2748,7 @@ and every capability false, and nothing online is drawn at all.
 | Slot | Effect |
 |---|---|
 | `refresh()` | Look at the disk again. |
-| `inspect(url)` | What a `.kpp` is, without installing it: `{id, name, version, author, description, declares, programs, provides, installedVersion, files, size, hasTerms, compatible, error}`. Show it before installing. |
+| `inspect(url)` | What a `.kpp` is, without installing it: `{id, name, version, author, description, declares, programs, provides, installedVersion, files, size, hasTerms, error}`. Show it before installing. |
 | `install(url)` | Install a `.kpp`. Does **not** turn it on. |
 | `uninstall(id)` | Remove a plugin's code. Its ids, settings and consent stay with the library. |
 | `setEnabled(id, on)` | Turn a plugin on or off. One with terms not yet agreed emits `consent_required` instead. |

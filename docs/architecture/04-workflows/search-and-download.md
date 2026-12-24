@@ -390,9 +390,9 @@ cache, the one request in flight.
 ### Change what a source returns
 
 That is the plugin's answer. What the core does with a row is
-`row_from_protocol()` in `app/plugins/providers.py`; everything downstream reads
-the core dict by key, so adding a field means adding it to the protocol `Row`
-([Plugin API](../../PLUGIN_API.md)) and there.
+`checked_row()` in `app/plugins/providers.py`; everything downstream reads the
+dict by key, so adding a field means adding it there and to `Row` in the
+[Plugin API](../../PLUGIN_API.md).
 
 ### Change how already-owned is decided
 

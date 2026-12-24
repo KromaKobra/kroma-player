@@ -115,7 +115,7 @@ class PluginsViewModel(QObject):
     def plugins(self) -> List[Dict[str, Any]]:
         """Every plugin the host knows about, installed or missing, by id.
 
-        ``{id, name, version, author, description, homepage, source, enabled,
+        ``{id, name, version, author, description, source, enabled,
         active, running, error, disabledReason, needsConsent, hasTerms,
         declares, provides, programs, settings, iconUrl}``. ``source`` is
         ``installed``, ``dev`` (from ``$KROMA_PLUGIN_DIR``) or ``missing`` —
@@ -132,7 +132,6 @@ class PluginsViewModel(QObject):
                 "version": manifest.version if manifest else "",
                 "author": manifest.author if manifest else "",
                 "description": manifest.description if manifest else "",
-                "homepage": manifest.homepage if manifest else "",
                 "source": record.source,
                 "enabled": self._host.is_enabled(record.id),
                 "active": self._host.usable(record.id),
@@ -204,7 +203,7 @@ class PluginsViewModel(QObject):
     def inspect(self, url: Any) -> Dict[str, Any]:
         """What a ``.kpp`` is, before it is installed — the install screen's content.
 
-        ``{id, name, version, author, description, homepage, declares,
+        ``{id, name, version, author, description, declares,
         programs, provides, installedVersion, files, size, hasTerms, error}``.
         Nothing is written. ``error`` is non-empty, and the rest empty, for a
         package that cannot be installed.
@@ -221,7 +220,6 @@ class PluginsViewModel(QObject):
             "version": manifest.version,
             "author": manifest.author,
             "description": manifest.description,
-            "homepage": manifest.homepage,
             "declares": list(manifest.declares),
             "programs": [p.name for p in manifest.programs],
             "provides": [
@@ -232,8 +230,7 @@ class PluginsViewModel(QObject):
             "files": found.files,
             "size": found.size,
             "hasTerms": bool(manifest.consent),
-            "compatible": manifest.is_compatible,
-            "error": manifest.incompatibility_reason(),
+            "error": "",
         }
 
     @Slot("QVariant", result=bool)

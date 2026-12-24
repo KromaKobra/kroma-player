@@ -117,10 +117,7 @@ def test_an_answer_of_a_kind_the_plugin_never_declared_is_dropped():
 
     class Host:
         def call(self, plugin_id, method, params, **kwargs):
-            return {"externalIds": [
-                {"provider": "fake", "kind": "video", "value": "not-an-artist"},
-                {"provider": "elsewhere", "kind": "channel", "value": "UCundeclared"},
-            ]}
+            return {"external_ids": {"fake:video": "not-an-artist", "elsewhere:channel": "UCundeclared"}}
 
     provider = IdentityProvider(Host(), FAKE_MANIFEST)
 

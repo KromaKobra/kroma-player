@@ -18,13 +18,12 @@ release, which is the property that matters — a plugin that only worked becaus
 the developer's interpreter happened to have ``requests`` installed would fail
 for every user.
 
-Then it changes into the plugin's folder and runs ``main.py`` (or whatever
-``backend.main`` names) as ``__main__``, which is what lets a plugin be written
-as an ordinary script that ends in ``plugin.run()``.
+Then it changes into the plugin's folder and runs ``main.py``, or a compiled
+``main.pyc``, as ``__main__``, which is what lets a plugin be written as an
+ordinary script that ends in ``plugin.run()``.
 """
 from __future__ import annotations
 
-import json
 import os
 import runpy
 import sys
@@ -80,14 +79,9 @@ def _sdk_dir() -> str:
 
 
 def _entry(plugin_dir: str) -> str:
-    """The backend's entry file, from the manifest; ``main.py`` if it says none."""
-    try:
-        with open(os.path.join(plugin_dir, "plugin.json"), encoding="utf-8") as handle:
-            manifest = json.load(handle)
-        main = (manifest.get("backend") or {}).get("main") or "main.py"
-    except (OSError, ValueError, AttributeError):
-        main = "main.py"
-    return os.path.join(plugin_dir, main)
+    """The file to run: ``main.py``, or ``main.pyc`` in a package without source."""
+    source = os.path.join(plugin_dir, "main.py")
+    return source if os.path.isfile(source) else source + "c"
 
 
 def main(argv: list[str]) -> int:
@@ -97,7 +91,7 @@ def main(argv: list[str]) -> int:
     plugin_dir = os.path.abspath(argv[1])
     entry = _entry(plugin_dir)
     if not os.path.isfile(entry):
-        sys.stderr.write(f"no backend entry at {entry}\n")
+        sys.stderr.write(f"there is no main.py in {plugin_dir}\n")
         return 2
 
     _hide_kromas_packages()

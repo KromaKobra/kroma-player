@@ -37,7 +37,6 @@ if str(REPO_ROOT) not in sys.path:
 
 from app.utils.binaries import ffmpeg_path  # noqa: E402
 from app.utils.proc import no_window  # noqa: E402
-from app.versions import KPP_FORMAT_VERSION  # noqa: E402
 from tests.fakes.plugin_env import ECHO, FIXTURE, isolate  # noqa: E402
 from tests.fakes.providers import held_id, id_rows  # noqa: E402
 
@@ -75,7 +74,6 @@ def _kpp(tmp_path: Path) -> Path:
     ]
     package = tmp_path / "echo.kpp"
     with zipfile.ZipFile(package, "w") as archive:
-        archive.writestr("kpp.json", json.dumps({"format": KPP_FORMAT_VERSION, "id": ECHO}))
         archive.writestr("plugin.json", json.dumps(manifest))
         for name in ("main.py", "agreement.md"):
             archive.writestr(name, (FIXTURE / name).read_text())

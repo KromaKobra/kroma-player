@@ -60,7 +60,7 @@ flowchart TB
 
 | File | What it is |
 |---|---|
-| `app/plugins/manifest.py` | `parse()` and `load_manifest()`: a `PluginManifest` with its `IdKind`s, provider declarations, import sources, actions, pages and settings. Everything refused is refused here, at install, where the author sees it |
+| `app/plugins/manifest.py` | `parse()` and `load_manifest()`: a `PluginManifest` with its `IdKind`s, provider declarations, import sources, actions and settings. Everything refused is refused here, at install, where the author sees it |
 | `app/plugins/host.py` | `PluginHost`. One `PluginRecord` per plugin found; enabled state, consent and settings in the settings store's `plugins` scope; lazy start, idle stop, crash backoff, startup-crash disabling; safe mode; the job list behind `pluginsVM.jobs` |
 | `app/plugins/process.py` | `PluginProcess`: the child, a writer thread, a reader thread, a stderr thread, and `call()` — which blocks a *worker* thread until the answer, a cancel, a timeout or a crash |
 | `app/plugins/host_entry.py` | The plugin's interpreter's first file. Imports nothing from `app`; puts the plugin, its `lib/` and the SDK on the path and runs `main.py`. In a release it also hides the folders Kroma's own packages leave in the shared `_internal`, which Python would import as empty packages |
@@ -179,8 +179,9 @@ the host's set changes. `audio_source_for()` picks the first source that accepts
 one of a row's ids; `audio_keys()` is the set of keys anything can fetch by,
 which is what makes an import row `download` rather than `unavailable`.
 
-`row_from_protocol()` and `row_to_protocol()` are the one translation between
-the protocol's camelCase `Row` and the core's snake_case result dict.
+A plugin sends and gets the core's own row, so nothing is translated.
+`checked_row()` keeps what a row holds and only the ids of kinds the plugin
+declares, and `sent_row()` picks what a plugin is told.
 `returned_file()` refuses any path a plugin returns that is not inside the
 folder it was given.
 
@@ -188,9 +189,8 @@ folder it was given.
 
 ## Track sources
 
-A plugin can declare a **track source** in `provides.trackSources` and a page
-for it in `contributes.pages`: something that takes a query and answers with
-rows of recordings the library may or may not hold. The core knows nothing
+A plugin can declare a **track source** in `provides.trackSources`, with a title
+and an icon: something that takes a query and answers with rows of recordings the library may or may not hold. The core knows nothing
 about what is behind one — a catalogue across a network, a folder on a share,
 a list the plugin keeps. It asks, shows the answer, marks the rows the library
 already holds, and fetches a row in when told to. That is
@@ -227,13 +227,13 @@ as "found nothing". A failed page keeps the rows already there and reports
 
 **A source that cannot be used is still listed.** `unavailableSources` comes
 from `ProviderRegistry.unavailable_track_sources()`, which reads the manifests
-of plugins that are off, waiting on their terms, incompatible or crashed out,
+of plugins that are off, waiting on their terms or crashed out,
 with the host's reason (`PluginHost.unusable_reason()`) and whether the plugin
 is switched on at all. Choosing one shows the reason instead of asking anything.
 
 **Rows carry their own values.** A source row is not a `tracks` row, even when
 the library holds the same recording: every field is served from the dict
-`row_from_protocol()` built, never from the row cache. `TrackService.find_owned()`
+`checked_row()` built, never from the row cache. `TrackService.find_owned()`
 marks which library track each row already is — through `lookup_values()` in
 `app/plugins/external_ids.py`, the one rule for "which ids name this
 recording", which `reorder_from_release()` asks too. A row whose track is

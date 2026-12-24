@@ -45,8 +45,7 @@ MANIFEST: Dict[str, Any] = {
     "id": PLUGIN_ID,
     "name": "Fake Source",
     "version": "1.0.0",
-    "api": 13,
-    "backend": {"runtime": "python", "main": "main.py"},
+    "api": 15,
     "externalIds": [
         {
             "entity": "track", "provider": "fake", "kind": "video",
@@ -82,10 +81,8 @@ MANIFEST: Dict[str, Any] = {
         "identity": {"entities": ["track", "artist", "album"]},
         "metadata": {"entities": ["track", "artist", "album"], "albumTracks": True},
         "artwork": {"entities": ["track", "artist", "album"]},
-        "importSources": {},
     },
     "contributes": {
-        "pages": [{"id": "search", "title": "Fake Music", "trackSource": "search"}],
         "importSources": [{"id": "link", "label": "From a fake link", "input": "text"}],
         "actions": [
             {"id": "open", "label": "Open on Fake Music", "on": ["track"],
@@ -155,7 +152,7 @@ def row(
     album_ref: Optional[Mapping[str, Any]] = None,
     **extra: Any,
 ) -> Dict[str, Any]:
-    """A core row, as :func:`app.plugins.providers.row_from_protocol` makes them."""
+    """A core row, as :func:`app.plugins.providers.checked_row` makes them."""
     return {
         "title": title,
         "artist": artist,

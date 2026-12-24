@@ -203,7 +203,7 @@ class TrackService:
         The one answer to "does the library already have this recording?", asked
         by the import list, by the album importer and by the online search
         results. It takes core row dicts (see
-        :func:`app.plugins.providers.row_from_protocol`) and returns a list as
+        :func:`app.plugins.providers.checked_row`) and returns a list as
         long as the one it was given, so a caller pairs the answers back up by
         index.
 

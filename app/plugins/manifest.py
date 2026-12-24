@@ -6,20 +6,18 @@ what it needs installed, and what it asks the user to agree to. Nothing here
 starts a process. A plugin that never runs still appears in Settings → Plugins
 with its name, its programs and — when it cannot load — the reason why.
 
-A ``PluginManifestError`` is for anything that makes the package unusable, and the
-``is_compatible`` / ``incompatibility_reason()`` pair for anything that merely
-makes it unusable *by this build*. The second is not an error, because an
-incompatible plugin should be listed with a reason rather than vanish from the
-list.
+A ``PluginManifestError`` is for anything that makes the plugin unusable, and its
+text is what the user reads. The ``api`` number is checked before anything else:
+in a plugin made for another Kroma, the rest may mean something different.
 
 What is checked, and why each one is a refusal rather than a warning:
 
 - **The id** — ``^[a-z0-9]+(\\.[a-z0-9-]+)+$``. It names folders, settings
   scopes and every contributed id, so it has to be safe as all three, and it is
   permanent: the vault records which plugins are enabled by it.
-- **Every contributed id is namespaced.** A bare ``"link"`` becomes
-  ``"<id>/link"``; an id that names a namespace must name *this* plugin's.
-  Otherwise two plugins' ``download`` actions collide, or one claims another's.
+- **Every contributed id is namespaced.** ``"link"`` becomes ``"<id>/link"``, and
+  the plugin never writes the first half itself. Otherwise two plugins'
+  ``download`` actions collide, or one claims another's.
 - **Every external-id kind is spelled as a key can be.** ``provider`` and
   ``kind`` become the ``"provider:kind"`` key the core stores them under — see
   :mod:`app.plugins.external_ids` — so a colon, or anything that cannot sit in
@@ -39,13 +37,15 @@ import json
 import re
 from dataclasses import dataclass, field, replace
 from pathlib import Path, PureWindowsPath
-from typing import Any, Dict, List, Mapping, Optional, Sequence, Tuple
+from typing import Any, List, Mapping, Optional, Sequence, Tuple
 
 from app.importer.core_tags import CORE_TAGS
 from app.plugins import external_ids
-from app.versions import MIN_PLUGIN_API_VERSION, PLUGIN_API_VERSION
+from app.versions import PLUGIN_API_VERSION
 
 MANIFEST_FILENAME = "plugin.json"
+
+MADE_FOR_ANOTHER = "Made for a different version of Kroma. Install a version made for this one."
 
 ID_RE = re.compile(r"^[a-z0-9]+(\.[a-z0-9-]+)+$")
 _LOCAL_ID_RE = re.compile(r"^[a-z0-9][a-z0-9._-]*$")
@@ -55,7 +55,8 @@ _LOCAL_ID_RE = re.compile(r"^[a-z0-9][a-z0-9._-]*$")
 #: the user as a capability.
 DECLARATIONS = ("network", "runs-programs", "files-outside-vault")
 
-#: Provider kinds a plugin can offer, by the name ``provides`` uses for them.
+#: Provider kinds a plugin can offer. ``provides`` lists them by these names, all
+#: but ``importSources``: those are under ``contributes``, which says what they are.
 PROVIDER_KINDS = (
     "trackSources", "identity", "metadata", "artwork", "audio", "importSources",
     "instrumentals",
@@ -181,8 +182,10 @@ class TrackSourceDecl:
     """
 
     id: str
+    label: str
     query: bool = False
-    label: str = ""
+    #: An icon name from Kroma's own set.
+    icon: str = ""
     #: Shorter queries are not sent at all.
     min_query: int = 2
     #: Rows asked for at a time.
@@ -215,14 +218,6 @@ class ActionDecl:
     icon: str = ""
     open_url: str = ""
     copy: str = ""
-
-
-@dataclass(frozen=True)
-class PageDecl:
-    id: str
-    title: str
-    icon: str = ""
-    track_source: str = ""
 
 
 @dataclass(frozen=True)
@@ -268,9 +263,6 @@ class PluginManifest:
     api: int
     author: str = ""
     description: str = ""
-    homepage: str = ""
-    runtime: str = "python"
-    main: str = "main.py"
     programs: Tuple[Program, ...] = ()
     consent: str = ""
     declares: Tuple[str, ...] = ()
@@ -279,30 +271,12 @@ class PluginManifest:
     track_sources: Tuple[TrackSourceDecl, ...] = ()
     import_sources: Tuple[ImportSourceDecl, ...] = ()
     actions: Tuple[ActionDecl, ...] = ()
-    pages: Tuple[PageDecl, ...] = ()
     settings: Tuple[SettingDecl, ...] = ()
     icon: str = ""
 
-    @property
-    def is_compatible(self) -> bool:
-        """True when this build can run the plugin."""
-        return MIN_PLUGIN_API_VERSION <= self.api <= PLUGIN_API_VERSION
-
-    def incompatibility_reason(self) -> str:
-        """Human-readable explanation of why the plugin cannot run, or ""."""
-        if self.is_compatible:
-            return ""
-        if self.api > PLUGIN_API_VERSION:
-            return (
-                f"needs plugin API level {self.api}, but this build provides "
-                f"{PLUGIN_API_VERSION} — update Kroma Player"
-            )
-        return (
-            f"targets plugin API level {self.api}, which this build no longer "
-            f"supports (minimum {MIN_PLUGIN_API_VERSION})"
-        )
-
     def provides_kind(self, kind: str) -> bool:
+        if kind == "importSources":
+            return bool(self.import_sources)
         return kind in self.provides
 
     def declared_keys(self, entity: str) -> frozenset:
@@ -413,24 +387,12 @@ def _regexes(data: Mapping, key: str, where: str) -> Tuple[str, ...]:
 
 
 def _namespaced(raw: str, plugin_id: str, where: str) -> str:
-    """``"<plugin>/<local>"`` for a contributed id, refusing someone else's namespace."""
-    text = (raw or "").strip()
-    if "/" in text:
-        namespace, _, local = text.partition("/")
-        if namespace != plugin_id:
-            raise PluginManifestError(
-                f"{where}: id {text!r} is namespaced under {namespace!r}, "
-                f"not this plugin ({plugin_id!r})"
-            )
-    else:
-        local = text
-    if not _LOCAL_ID_RE.match(local):
-        raise PluginManifestError(f"{where}: id {text!r} is not a valid identifier")
-    return f"{plugin_id}/{local}"
-
-
-def _local(namespaced: str) -> str:
-    return namespaced.partition("/")[2]
+    """``"<plugin>/<id>"`` for a contributed id, which is written without the plugin."""
+    if "/" in raw:
+        raise PluginManifestError(f"{where}: id {raw!r} is written without the plugin's name")
+    if not _LOCAL_ID_RE.match(raw):
+        raise PluginManifestError(f"{where}: id {raw!r} is not a valid identifier")
+    return f"{plugin_id}/{raw}"
 
 
 # ----------------------------------------------------------------------
@@ -446,10 +408,6 @@ def _programs(data: Mapping, where: str) -> Tuple[Program, ...]:
         raise PluginManifestError(f"{where}: 'requires.programs' must be a list")
     programs: List[Program] = []
     for entry in raw:
-        # The design's shorthand, a bare name, is accepted alongside the full
-        # form: most programs have no floor worth stating.
-        if isinstance(entry, str):
-            entry = {"name": entry}
         if not isinstance(entry, Mapping):
             raise PluginManifestError(f"{where}: each required program must be an object")
         name = _require_str(entry, "name", f"{where}: requires.programs")
@@ -548,7 +506,7 @@ def _provides(data: Mapping, plugin_id: str, kinds: Sequence[IdKind], where: str
     if not isinstance(raw, Mapping):
         raise PluginManifestError(f"{where}: 'provides' must be an object")
     for kind in raw:
-        if kind not in PROVIDER_KINDS:
+        if kind not in PROVIDER_KINDS or kind == "importSources":
             raise PluginManifestError(f"{where}: unknown provider kind {kind!r}")
 
     declared_keys = {k.key for k in kinds if k.entity == "track"}
@@ -574,8 +532,8 @@ def _provides(data: Mapping, plugin_id: str, kinds: Sequence[IdKind], where: str
             if entity not in external_ids.ENTITIES:
                 raise PluginManifestError(f"{where}: {kind} entity {entity!r} is unknown")
     # Says only that the plugin can make a track's instrumental from its mix.
-    # An object, like `importSources`, so a later level can say more without
-    # changing its shape; Kroma names the maker by the plugin's own name.
+    # An object, so it can say more later without changing its shape; Kroma names
+    # the maker by the plugin's own name.
     instrumentals = raw.get("instrumentals")
     if instrumentals is not None and not isinstance(instrumentals, Mapping):
         raise PluginManifestError(f"{where}: 'provides.instrumentals' must be an object")
@@ -589,7 +547,8 @@ def _provides(data: Mapping, plugin_id: str, kinds: Sequence[IdKind], where: str
         if not _LOCAL_ID_RE.match(local):
             raise PluginManifestError(f"{at}: id {local!r} is not a valid identifier")
         sources.append(TrackSourceDecl(
-            id=local, query=bool(entry.get("query")), label=_opt_str(entry, "label"),
+            id=local, label=_require_str(entry, "label", at), query=bool(entry.get("query")),
+            icon=_opt_str(entry, "icon"),
             min_query=_opt_int(entry, "minQuery", 2, 0, 100, at),
             page_size=_opt_int(entry, "pageSize", 20, 1, 500, at),
             max_rows=_opt_int(entry, "maxRows", 100, 1, 10_000, at),
@@ -599,10 +558,7 @@ def _provides(data: Mapping, plugin_id: str, kinds: Sequence[IdKind], where: str
     return dict(raw), tuple(sources)
 
 
-def _contributes(
-    data: Mapping, plugin_id: str, sources: Sequence[TrackSourceDecl],
-    kinds: Sequence[IdKind], where: str,
-):
+def _contributes(data: Mapping, plugin_id: str, kinds: Sequence[IdKind], where: str):
     raw = data.get("contributes") or {}
     if not isinstance(raw, Mapping):
         raise PluginManifestError(f"{where}: 'contributes' must be an object")
@@ -612,18 +568,18 @@ def _contributes(
         at = f"{where}: contributes.importSources[{index}]"
         if not isinstance(entry, Mapping):
             raise PluginManifestError(f"{at} must be an object")
-        ident = _namespaced(_require_str(entry, "id", at), plugin_id, at)
+        local = _require_str(entry, "id", at)
         kind = _opt_str(entry, "input") or "text"
         if kind not in INPUT_KINDS:
             raise PluginManifestError(f"{at}: input must be one of {', '.join(INPUT_KINDS)}")
         imports.append(ImportSourceDecl(
-            id=ident,
+            id=_namespaced(local, plugin_id, at),
             label=_require_str(entry, "label", at),
             icon=_opt_str(entry, "icon"),
             input=kind,
             prompt=_opt_str(entry, "prompt"),
             filters=_str_list(entry, "filters", at),
-            local_id=_local(ident),
+            local_id=local,
         ))
 
     actions: List[ActionDecl] = []
@@ -662,22 +618,6 @@ def _contributes(
             copy=copy,
         ))
 
-    known_sources = {s.id for s in sources}
-    pages: List[PageDecl] = []
-    for index, entry in enumerate(raw.get("pages") or []):
-        at = f"{where}: contributes.pages[{index}]"
-        if not isinstance(entry, Mapping):
-            raise PluginManifestError(f"{at} must be an object")
-        source = _opt_str(entry, "trackSource")
-        if source and source not in known_sources:
-            raise PluginManifestError(f"{at}: trackSource {source!r} is not in provides")
-        pages.append(PageDecl(
-            id=_namespaced(_require_str(entry, "id", at), plugin_id, at),
-            title=_require_str(entry, "title", at),
-            icon=_opt_str(entry, "icon"),
-            track_source=source,
-        ))
-
     settings: List[SettingDecl] = []
     raw_settings = raw.get("settings") or {}
     if not isinstance(raw_settings, Mapping):
@@ -713,7 +653,7 @@ def _contributes(
         )
         settings.append(replace(decl, default=decl.coerce(default)))
 
-    return tuple(imports), tuple(actions), tuple(pages), tuple(settings)
+    return tuple(imports), tuple(actions), tuple(settings)
 
 
 def _relative_file(value: str, where: str, key: str) -> str:
@@ -726,12 +666,7 @@ def _relative_file(value: str, where: str, key: str) -> str:
 
 
 def parse(raw: str | bytes, source: str = MANIFEST_FILENAME) -> PluginManifest:
-    """Parse and validate manifest text, reporting problems against *source*.
-
-    Compatibility is *not* checked here: read
-    ``is_compatible`` on the result, so an incompatible plugin can still be
-    listed with a reason instead of vanishing.
-    """
+    """Parse and validate manifest text, reporting problems against *source*."""
     try:
         data = json.loads(raw)
     except json.JSONDecodeError as exc:
@@ -739,26 +674,18 @@ def parse(raw: str | bytes, source: str = MANIFEST_FILENAME) -> PluginManifest:
     if not isinstance(data, dict):
         raise PluginManifestError(f"{source}: must contain a JSON object")
 
+    api = data.get("api")
+    if not isinstance(api, int) or isinstance(api, bool):
+        raise PluginManifestError(f"{source}: 'api' must be an integer")
+    if api != PLUGIN_API_VERSION:
+        raise PluginManifestError(MADE_FOR_ANOTHER)
+
     plugin_id = _require_str(data, "id", source)
     if not ID_RE.match(plugin_id):
         raise PluginManifestError(
             f"{source}: id {plugin_id!r} must look like 'author.name' — lower case, "
             "digits and dashes, at least one dot"
         )
-
-    api = data.get("api")
-    if not isinstance(api, int) or isinstance(api, bool):
-        raise PluginManifestError(f"{source}: 'api' must be an integer")
-
-    backend = data.get("backend") or {}
-    if not isinstance(backend, Mapping):
-        raise PluginManifestError(f"{source}: 'backend' must be an object")
-    runtime = _opt_str(backend, "runtime") or "python"
-    if runtime != "python":
-        # The only runtime this build can start. Anything else is a later API
-        # level, and saying so beats starting nothing and calling it a crash.
-        raise PluginManifestError(f"{source}: backend runtime {runtime!r} is not supported")
-    main = _relative_file(_opt_str(backend, "main") or "main.py", source, "backend.main")
 
     declares = _str_list(data, "declares", source)
     for word in declares:
@@ -777,7 +704,7 @@ def parse(raw: str | bytes, source: str = MANIFEST_FILENAME) -> PluginManifest:
 
     kinds = _external_ids(data, plugin_id, source)
     provides, sources = _provides(data, plugin_id, kinds, source)
-    imports, actions, pages, settings = _contributes(data, plugin_id, sources, kinds, source)
+    imports, actions, settings = _contributes(data, plugin_id, kinds, source)
 
     return PluginManifest(
         id=plugin_id,
@@ -786,9 +713,6 @@ def parse(raw: str | bytes, source: str = MANIFEST_FILENAME) -> PluginManifest:
         api=api,
         author=_opt_str(data, "author"),
         description=_opt_str(data, "description"),
-        homepage=_opt_str(data, "homepage"),
-        runtime=runtime,
-        main=main,
         programs=_programs(data, source),
         consent=consent,
         declares=declares,
@@ -797,7 +721,6 @@ def parse(raw: str | bytes, source: str = MANIFEST_FILENAME) -> PluginManifest:
         track_sources=sources,
         import_sources=imports,
         actions=actions,
-        pages=pages,
         settings=settings,
         icon=icon,
     )
@@ -806,10 +729,9 @@ def parse(raw: str | bytes, source: str = MANIFEST_FILENAME) -> PluginManifest:
 def load_manifest(directory: Path) -> PluginManifest:
     """Load and validate ``<directory>/plugin.json``.
 
-    Also checks the files the manifest names are really there — the backend's
-    entry point and the consent text. A plugin whose agreement is missing would
-    otherwise be enabled with nothing to agree to, which is worse than refusing
-    it.
+    Also checks that there is a ``main.py`` to run, or a compiled one, and that the
+    consent text is there. A plugin whose agreement is missing would otherwise be
+    enabled with nothing to agree to, which is worse than refusing it.
     """
     path = Path(directory) / MANIFEST_FILENAME
     try:
@@ -820,9 +742,10 @@ def load_manifest(directory: Path) -> PluginManifest:
         raise PluginManifestError(f"{path}: cannot be read ({exc})") from exc
 
     manifest = parse(raw, str(path))
-    for label, relative in (("backend.main", manifest.main), ("consent", manifest.consent)):
-        if relative and not (Path(directory) / relative).is_file():
-            raise PluginManifestError(f"{path}: {label} file '{relative}' does not exist")
+    if not any((Path(directory) / name).is_file() for name in ("main.py", "main.pyc")):
+        raise PluginManifestError(f"{path}: there is no main.py")
+    if manifest.consent and not (Path(directory) / manifest.consent).is_file():
+        raise PluginManifestError(f"{path}: consent file '{manifest.consent}' does not exist")
     return manifest
 
 

@@ -15,7 +15,7 @@ from sqlalchemy import delete, select
 from app.models.track import Album, Artist, ArtistExternalId, Track, TrackExternalId
 from app.plugins import external_ids as ext
 from tests.fakes.providers import (
-    CHANNEL, FAKE_MANIFEST, INSTRUMENTAL, RELEASE, VIDEO, VIDEO_TAG, FakeRegistry,
+    CHANNEL, INSTRUMENTAL, RELEASE, VIDEO, VIDEO_TAG, FakeRegistry,
     held_id, id_rows,
 )
 
@@ -339,27 +339,3 @@ def test_an_identified_album_keeps_its_sleeve(session):
     album.cover_hash = None
 
     assert ext.is_identified("album", album)
-
-
-# -- the providers' gate -----------------------------------------------------------
-
-
-def test_a_plugin_row_keeps_only_the_kinds_its_plugin_declares():
-    from app.plugins.providers import row_from_protocol
-
-    proto = {
-        "title": "Song",
-        "externalIds": [
-            {"provider": "fake", "kind": "video", "value": "v1"},
-            {"provider": "other", "kind": "video", "value": "smuggled"},
-        ],
-        "artistRefs": [{"name": "A", "externalIds": [
-            {"provider": "fake", "kind": "channel", "value": "UC1"},
-            {"provider": "fake", "kind": "video", "value": "wrong-entity"},
-        ]}],
-    }
-
-    row = row_from_protocol(proto, "test.fake", FAKE_MANIFEST)
-
-    assert row["external_ids"] == {VIDEO: "v1"}
-    assert row["artist_refs"][0]["external_ids"] == {CHANNEL: "UC1"}

@@ -951,8 +951,7 @@ PATH_PLUGIN = {
     "id": "test.paths",
     "name": "Paths",
     "version": "1.0.0",
-    "api": 14,
-    "backend": {"runtime": "python", "main": "main.py"},
+    "api": 15,
     "provides": {"instrumentals": {}},
     "contributes": {"settings": {
         "program": {"type": "file", "label": "Program", "filters": ["Programs (*.exe)"]},

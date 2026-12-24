@@ -84,3 +84,19 @@ def test_a_namespace_shared_with_kroma_has_only_the_plugins_half(imports):
     """The plugin has a package in ``backports`` too, but not the one Kroma has."""
     assert imports("backports.other", "backports.zstd", lib={"backports/other.py": "WHOSE = 'plugin'"}) == {
         "backports.other": "plugin", "backports.zstd": None, "spec": False}
+
+
+def test_a_compiled_plugin_runs(tmp_path):
+    """A package may hold bytecode and no source. See docs/PLUGIN_API.md."""
+    import py_compile
+
+    _write(tmp_path / "main.py", "import helper; print(helper.WORD, __name__)")
+    _write(tmp_path / "helper.py", "WORD = 'compiled'")
+    for name in ("main", "helper"):
+        py_compile.compile(str(tmp_path / f"{name}.py"), str(tmp_path / f"{name}.pyc"), doraise=True)
+        (tmp_path / f"{name}.py").unlink()
+
+    done = subprocess.run([sys.executable, "-I", "-S", str(ENTRY), str(tmp_path)],
+                          capture_output=True, text=True, timeout=30)
+
+    assert done.stdout.split() == ["compiled", "__main__"], done.stderr

@@ -95,7 +95,7 @@ def audio_get(request):
     else:
         target = out / "track.opus"
     target.write_bytes(b"fixture audio")
-    return {"file": str(target), "row": {"title": "Echoed", "artists": ["Echo"]}}
+    return {"file": str(target), "row": {"title": "Echoed", "artist": "Echo"}}
 
 
 @plugin.handler("instrumental.make")

@@ -449,7 +449,7 @@ SettingsPane {
         nameFilters: ["Kroma Player plugins (*.kpp)", "All files (*)"]
         onAccepted: {
             var found = pluginsVM.inspect(selectedFile)
-            if (found.error && !found.id) {
+            if (found.error) {
                 pane.notify(found.error, true)
                 return
             }
@@ -532,15 +532,6 @@ SettingsPane {
                 lineHeight: 1.3
             }
 
-            C.Label {
-                width: parent.inner
-                visible: text !== ""
-                wrapMode: Text.WordWrap
-                text: trustDialog.info.compatible === false ? (trustDialog.info.error || "") : ""
-                color: theme.palette.warning
-                textStyle: "small"
-            }
-
             Row {
                 anchors.right: parent.right
                 anchors.rightMargin: theme.metrics.spacingLarge
@@ -555,7 +546,6 @@ SettingsPane {
                     objectName: "pluginInstallConfirm"
                     text: "Install"
                     primary: true
-                    enabled: trustDialog.info.compatible !== false
                     onClicked: {
                         trustDialog.close()
                         pluginsVM.install(trustDialog.url)

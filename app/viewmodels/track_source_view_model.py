@@ -271,8 +271,8 @@ class TrackSourceViewModel(TrackListModel):
         """Sources an installed plugin would offer if it could be used.
 
         ``[{key, label, plugin, pluginName, reason, enabled, needsConsent}]``
-        — turned off (``enabled`` false), waiting on its terms, incompatible,
-        or stopped after crashing. Listed so a GUI can show the source with
+        — turned off (``enabled`` false), waiting on its terms, or stopped
+        after crashing. Listed so a GUI can show the source with
         the reason beside it rather than have it disappear; one may be made
         current, and `state` is then ``unavailable``.
         """

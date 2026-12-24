@@ -4,7 +4,7 @@ Two of them, and they are the whole model:
 
 - a contract's supported range is never empty and never inverted, so
   ``MIN_X <= X`` for every one of them;
-- a plugin is loadable exactly while its ``api`` is inside that range.
+- a plugin is loadable exactly when its ``api`` is this one.
   ``test_plugin_manifest`` holds what it is told when it is not.
 
 Both are the kind of thing that is obviously true right up until somebody bumps
@@ -23,9 +23,6 @@ if str(REPO_ROOT) not in sys.path:
 
 from app.versions import (  # noqa: E402
     APP_VERSION,
-    KPP_FORMAT_VERSION,
-    MIN_KPP_FORMAT_VERSION,
-    MIN_PLUGIN_API_VERSION,
     MIN_VAULT_VERSION,
     PLUGIN_API_VERSION,
     VAULT_VERSION,
@@ -33,9 +30,7 @@ from app.versions import (  # noqa: E402
 )
 
 CONTRACTS = (
-    ("plugin API", MIN_PLUGIN_API_VERSION, PLUGIN_API_VERSION),
     ("vault layout", MIN_VAULT_VERSION, VAULT_VERSION),
-    (".kpp format", MIN_KPP_FORMAT_VERSION, KPP_FORMAT_VERSION),
 )
 
 
@@ -115,9 +110,12 @@ def test_the_report_names_every_version_in_the_system():
     for key in (
         "app", "vault", "min_vault", "schema", "session", "settings",
         "config", "identity", "backup_manifest", "activity_schema",
-        "plugin_api", "min_plugin_api", "kpp_format", "min_kpp_format",
+        "plugin_api",
     ):
         assert key in report, f"version_report() is missing '{key}'"
+
+    # One number covers everything a plugin relies on, its package included.
+    assert not {"min_plugin_api", "kpp_format", "min_kpp_format"} & set(report)
 
     # The interface is part of the app, so it has no version of its own.
     assert not [key for key in report if "gui" in key or "kpi" in key]
@@ -129,21 +127,6 @@ def test_the_report_names_every_version_in_the_system():
     ), "the report has to be JSON-serialisable — it is stamped into backups"
 
 
-def test_the_oldest_supported_plugin_api_stays_where_it_is():
-    """Raising it refuses every installed plugin written before the new one.
-
-    Pinned at 13 until the protocol itself changes. The interface's API once
-    shared this number, and neither its last change nor its removal touched the
-    protocol.
-    """
-    assert MIN_PLUGIN_API_VERSION == 13
-
-
-@pytest.mark.parametrize("api", [13, 14])
-def test_plugins_written_before_the_search_rework_still_load(api):
-    from dataclasses import replace
-
-    from tests.fakes.providers import FAKE_MANIFEST
-
-    manifest = replace(FAKE_MANIFEST, api=api)
-    assert manifest.is_compatible, manifest.incompatibility_reason()
+def test_the_plugin_api_only_moves_when_plugins_would_stop_working():
+    """Raising it refuses every plugin there is. Adding something new does not raise it."""
+    assert PLUGIN_API_VERSION == 15

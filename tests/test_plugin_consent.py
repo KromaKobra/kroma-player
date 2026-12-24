@@ -28,6 +28,7 @@ import pytest
 
 from app.plugins.host import KEY_CONSENT, consent_hash, default_command
 from app.plugins.process import ERROR_CONSENT_REQUIRED, PluginError, PluginProcess
+from app.versions import PLUGIN_API_VERSION
 from app.plugins.providers import AudioSource, ConsentRequired, ProviderRegistry
 from app.settings.store import SettingsStore
 from app.viewmodels.plugins_view_model import PluginsViewModel
@@ -184,7 +185,7 @@ def test_the_sdk_refuses_audio_without_consent_from_initialize(tmp_path, monkeyp
     )
     process.start()
     try:
-        process.call("initialize", {"api": 13, "consented": False, "settings": {}}, timeout=10)
+        process.call("initialize", {"api": PLUGIN_API_VERSION, "consented": False, "settings": {}}, timeout=10)
         out = tmp_path / "out"
         out.mkdir()
         with pytest.raises(PluginError) as caught:

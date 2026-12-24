@@ -25,6 +25,7 @@ from app.plugins.process import (
     PluginTimeout,
 )
 from app.settings.store import SettingsStore
+from app.versions import PLUGIN_API_VERSION
 from tests.fakes.plugin_env import ECHO, copy_fixture, dev_host, isolate
 
 pytestmark = pytest.mark.plugin_process
@@ -39,7 +40,7 @@ def process(tmp_path, monkeypatch):
     proc = PluginProcess(ECHO, default_command(checkout), cwd=str(checkout),
                          guard_main_thread=False)
     proc.start()
-    proc.call("initialize", {"api": 13, "settings": {}, "consented": True}, timeout=TIMEOUT)
+    proc.call("initialize", {"api": PLUGIN_API_VERSION, "settings": {}, "consented": True}, timeout=TIMEOUT)
     yield proc
     proc.shutdown(grace=0.5)
 
@@ -200,7 +201,7 @@ def test_a_blocking_call_from_the_main_thread_is_refused(tmp_path, monkeypatch):
         with pytest.raises(MainThreadCall):
             proc.call("ping")
         thread, box = _in_thread(lambda: proc.call(
-            "initialize", {"api": 13, "settings": {}}, timeout=TIMEOUT,
+            "initialize", {"api": PLUGIN_API_VERSION, "settings": {}}, timeout=TIMEOUT,
         ))
         thread.join(TIMEOUT)
         assert "result" in box, box.get("error")
@@ -423,19 +424,29 @@ def test_safe_mode_is_asked_for_by_flag_or_environment(monkeypatch, argv, env, e
     assert safe_mode_requested(argv) is expected
 
 
-def test_an_incompatible_plugin_is_listed_with_a_reason(tmp_path, monkeypatch):
+def test_an_old_installed_plugin_is_listed_with_the_reason(tmp_path, monkeypatch):
     import json
 
-    host, checkout = dev_host(tmp_path, monkeypatch, enable=False)
-    manifest = json.loads((checkout / "plugin.json").read_text())
-    manifest["api"] = 999
-    (checkout / "plugin.json").write_text(json.dumps(manifest))
-    host.discover()
+    from app.plugins.manifest import MADE_FOR_ANOTHER
+    from app.plugins.paths import plugin_dir
+
+    isolate(tmp_path, monkeypatch)
+    copy_fixture(tmp_path).rename(tmp_path / "echo")
+    plugin_dir(ECHO).parent.mkdir(parents=True)
+    installed = (tmp_path / "echo").rename(plugin_dir(ECHO))
+    manifest = json.loads((installed / "plugin.json").read_text())
+    (installed / "plugin.json").write_text(json.dumps({**manifest, "api": 14}))
+    store = SettingsStore({}, {})
+    store.plugin_set(ECHO, "enabled", True)
+
+    host = PluginHost(store, guard_main_thread=False)
 
     record = host.record(ECHO)
-    assert record.manifest is not None
-    assert "update Kroma Player" in record.error
-    assert host.set_enabled(ECHO, True) == record.error
+    assert record.manifest is None and record.error == MADE_FOR_ANOTHER
+    assert not host.usable(ECHO)
+    assert host.unusable_reason(ECHO) == f"{ECHO}: {MADE_FOR_ANOTHER}"
+    assert host.set_enabled(ECHO, True) == MADE_FOR_ANOTHER
+    assert store.plugin_get(ECHO, "enabled") is True, "it carries on once the new version is in"
 
 
 def test_a_plugin_enabled_here_but_not_installed_is_listed_as_missing(tmp_path, monkeypatch):
@@ -448,3 +459,4 @@ def test_a_plugin_enabled_here_but_not_installed_is_listed_as_missing(tmp_path, 
     record = host.record("someone.elses")
     assert record is not None and record.source == "missing"
     assert not host.usable("someone.elses")
+    assert host.unusable_reason("someone.elses") == "someone.elses is not installed"

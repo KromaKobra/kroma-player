@@ -913,7 +913,7 @@ class ImportViewModel(QAbstractListModel):
 
         *metadata* is a row a plugin's track source answered with — see
         ``TrackSourceViewModel.sourceRow`` — so it is a core row, read by the snake_case keys
-        :func:`app.plugins.providers.row_from_protocol` produces. Anything
+        :func:`app.plugins.providers.checked_row` produces. Anything
         missing degrades to empty rather than failing: the file is the part that
         has to be real.
 

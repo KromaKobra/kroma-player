@@ -1,9 +1,7 @@
 """Installing a plugin from a ``.kpp``, and removing one.
 
-A ``.kpp`` is a zip: the plugin's folder at the top level — ``plugin.json``, the
-backend, its vendored ``lib/`` — plus a ``kpp.json`` saying which container
-format it is. The format is checked first, against ``KPP_FORMAT_VERSION``, so a
-package from a future build is refused with a reason rather than half-read.
+A ``.kpp`` is a zip of the plugin's folder: ``plugin.json``, the backend, its
+vendored ``lib/``.
 
 **Nothing in the archive is trusted to name its own location.** A zip entry is a
 path the author wrote, and the classic attack is ``../../.bashrc``. Every name
@@ -27,7 +25,6 @@ back exactly as it was.
 """
 from __future__ import annotations
 
-import json
 import logging
 import shutil
 import stat
@@ -45,12 +42,10 @@ from app.plugins.manifest import (
     parse,
 )
 from app.plugins.paths import plugin_dir, plugins_root
-from app.versions import KPP_FORMAT_VERSION, MIN_KPP_FORMAT_VERSION
 
 logger = logging.getLogger(__name__)
 
 KPP_SUFFIX = ".kpp"
-KPP_RECORD = "kpp.json"
 
 #: Ceilings for one package. Generous for a plugin that vendors a handful of
 #: pure-Python wheels — the official one is a few megabytes — and small enough
@@ -113,30 +108,6 @@ def _check_names(archive: zipfile.ZipFile) -> tuple[int, int]:
     return files, total
 
 
-def _read_record(archive: zipfile.ZipFile) -> dict:
-    try:
-        record = json.loads(archive.read(KPP_RECORD))
-    except KeyError as exc:
-        raise InstallError(f"Not a Kroma plugin package — there is no {KPP_RECORD}") from exc
-    except ValueError as exc:
-        raise InstallError(f"{KPP_RECORD} is not valid JSON") from exc
-    if not isinstance(record, dict):
-        raise InstallError(f"{KPP_RECORD} must be a JSON object")
-    fmt = record.get("format")
-    if not isinstance(fmt, int) or isinstance(fmt, bool):
-        raise InstallError(f"{KPP_RECORD} has no format number")
-    if fmt > KPP_FORMAT_VERSION:
-        raise InstallError(
-            f"This plugin package is format {fmt}, newer than this build reads "
-            f"({KPP_FORMAT_VERSION}) — update Kroma Player"
-        )
-    if fmt < MIN_KPP_FORMAT_VERSION:
-        raise InstallError(
-            f"This plugin package is format {fmt}, which this build no longer reads"
-        )
-    return record
-
-
 def inspect(path: Path | str) -> Inspection:
     """Read a package without installing it. Raises :class:`InstallError`.
 
@@ -147,7 +118,6 @@ def inspect(path: Path | str) -> Inspection:
     try:
         with zipfile.ZipFile(path) as archive:
             files, size = _check_names(archive)
-            _read_record(archive)
             try:
                 raw = archive.read(MANIFEST_FILENAME)
             except KeyError as exc:
@@ -213,7 +183,6 @@ def install(
         with zipfile.ZipFile(inspection.path) as archive:
             _check_names(archive)
             _extract(archive, staging)
-        (staging / KPP_RECORD).unlink(missing_ok=True)
         try:
             staged = load_manifest(staging)
         except PluginManifestError as exc:
