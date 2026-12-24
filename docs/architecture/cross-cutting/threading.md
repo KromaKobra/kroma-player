@@ -39,7 +39,7 @@ flowchart LR
 A `QObject` worker with a `run` slot, moved onto a `QThread`, reporting back
 through signals, with the view model holding a reference to both while they
 live. `ImportStashWorker`, `TrackSourceWorker`, `FetchAudioWorker`, `ExportWorker`,
-`BackupScanWorker`, `SeparationWorker` — all the same shape.
+`BackupScanWorker`, `InstrumentalMakeWorker` — all the same shape.
 
 Signals cross the boundary as **queued connections**, so a slot on the view model
 runs on the main thread. That is what makes it safe to touch a Qt model from a
@@ -200,7 +200,6 @@ Where each subsystem draws the boundary, and why:
 | Import stash | phases, and **last just before `finalize_and_stash()`** | See below |
 | Export | tracks | A four-minute track transcodes in a couple of seconds, so killing ffmpeg mid-file would buy no responsiveness and cost process-handle bookkeeping |
 | Backup | files | A track is a few megabytes; a copy abandoned at a file boundary leaves a `.part` the next run sweeps, one abandoned mid-`os.replace()` has nowhere good to land |
-| Separation | the sidecar process | The runner terminates the child; the job is minutes long and there is no finer boundary inside a model inference |
 
 The stash boundary is the one worth internalising, and `StopCheck` in
 `app/importer/stash.py` documents it:
@@ -370,7 +369,6 @@ treatment, and the place to add it is the top of `persist_app_state()`.
 | `tests/test_worker_threads.py` | `own_worker()` itself — and note *how*: one test pins the invariant (teardown really is deferred until the thread has stopped), and two more run the whole cycle many times over, because a regression here is a race rather than a mistake and **a test for it does not fail, it dies.** One of those deliberately holds the main thread off with a sleep in the pump, which is what keeps the race window open every cycle; it ran green over a crash that was live in the app for months |
 | `tests/test_import_cancel.py`, `tests/test_import_abort.py` | Cancellation at the import boundaries |
 | `tests/test_backup.py` | The scan/apply split and cancellation between files |
-| `tests/test_separation_backend.py` | The sidecar protocol and its teardown |
 | `tests/test_plugin_process.py` | Concurrent and out-of-order replies, cancel and timeout, a crash failing every call in flight, `shutdown()` waking a blocked worker, and the main-thread guard |
 
 The whole suite runs headless — see [Testing](testing.md) — which is possible

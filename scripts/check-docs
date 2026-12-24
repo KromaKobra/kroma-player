@@ -46,14 +46,6 @@ COMPONENTS_DIR = DOCS_ROOT / "architecture" / "03-components"
 VIEWMODEL_REFERENCE = DOCS_ROOT / "VIEWMODELS.md"
 EVENT_CATALOGUE = DOCS_ROOT / "architecture" / "cross-cutting" / "events-and-invalidation.md"
 
-# Not part of the published set. DOCS_PLAN.md is a scoping document with a
-# finite life: it cites files that do not exist yet by design, and it uses
-# invented symbol names to illustrate what the documentation had to explain.
-# Checking it would mean either weakening the checks or editing the plan to
-# suit them, and neither is worth it. NOCTURNE_MIGRATION_PLAN.md is finished and
-# kept as a record. It names the files the migration deleted, which is its job.
-EXCLUDED = frozenset({"DOCS_PLAN.md", "NOCTURNE_MIGRATION_PLAN.md"})
-
 # Top-level directories a backticked path is allowed to start with. Anything
 # else in backticks is prose, a shell fragment, or a symbol — not a path claim.
 SOURCE_DIRS = (
@@ -464,7 +456,7 @@ def main() -> int:
         print("No docs/ directory found — nothing to check.", file=sys.stderr)
         return 1
 
-    paths = [p for p in sorted(DOCS_ROOT.rglob("*.md")) if p.name not in EXCLUDED]
+    paths = sorted(DOCS_ROOT.rglob("*.md"))
     docs = {path.resolve(): Doc(path) for path in paths}
     symbols = defined_symbols()
     failures: list[Failure] = []

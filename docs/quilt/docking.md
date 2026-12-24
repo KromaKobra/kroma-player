@@ -33,28 +33,3 @@ Quilt owns geometry, drop targets, keyboard focus and split grabs. A tabless CAD
 A fixed dashboard can permit resize and forbid maximization. Panel movement and close restrictions still allowed double-click and menu maximization, so DockStyle.allowMaximize now controls those paths, the button and the method. It defaults to true. The existing internal resize flag is now a documented read-only property derived from the active split drag. Other clients can use it to defer expensive rendering. The layout format and default chrome are unchanged. Nocturne's thresholds and gestures need no new Quilt sizing API.
 
 The sibling reference is in `../quilt/docs/reference/docking.md`, the example in `../quilt/examples/minimal.qml` (F6), and tests in `../quilt/tests/tst_dock_area.qml`. These changes are upstream in Quilt as of commit 72662a0, so Kroma no longer carries a patch for them: it installs a released Quilt with `scripts/fetch-quilt` ([native modules](native.md)).
-
-## Cost on Linux
-
-[quilt_dock_cost.py](../../tests/quilt_dock_cost.py) uses the system Python and matching Fedora 45 Qt and PySide6 6.12.1 SDK builds. Build the sibling and a separate b03f6a6 checkout with identical Ninja settings in each one's build/quilt directory. From Kroma run these commands five times, with ORIGINAL pointing to the unchanged checkout.
-
-```sh
-python tests/quilt_dock_cost.py "$ORIGINAL"
-python tests/quilt_dock_cost.py ../quilt
-python tests/quilt_dock_cost.py ../quilt --hide
-```
-
-Each fresh process loads the same 1200 × 760 minimal example at scale 1 with software rendering offscreen, four panels, no library or artwork. Launch measures engine load through first grab with warm filesystem caches. After settling, measure 500 ms idle, then 60 pointer moves of 2 px with a 16 ms wait per move. Verify the Outliner actually resized. Frame intervals use frameSwapped. CPU is process time. RSS is sampled after release.
-
-The first five runs per condition gave median drag CPU times of 6573, 6728 and 6654 ms respectively. The modified runs had a wider spread, including a 155.5 ms p95 outlier. I repeated the comparison in interleaved order against a fresh build of the original revision. Some repeat runs overlapped the Kroma tests. Each cell below gives the median of five repeats and the minimum–maximum range. Every run showed zero idle swaps and 90 swaps during the drag.
-
-| Measurement | b03f6a6 | Modified, defaults | Modified, single strips hidden |
-|---|---|---|---|
-| Launch ms | 695.6 (685.5–720.3) | 699.9 (687.3–734.9) | 691.5 (685.0–715.2) |
-| Idle CPU ms | 0.39 (0.37–0.55) | 0.40 (0.32–0.45) | 0.45 (0.39–0.50) |
-| Drag CPU ms | 6684 (6520–6978) | 6613 (6579–7070) | 6704 (6520–7060) |
-| Median interval ms | 109.5 (108.6–113.0) | 109.6 (108.9–113.9) | 110.7 (108.2–111.4) |
-| p95 interval ms | 138.3 (135.8–156.3) | 139.3 (136.6–160.3) | 139.9 (135.6–158.9) |
-| RSS KiB | 159472 (159396–160052) | 159560 (159460–159780) | 160252 (159852–160432) |
-
-The initial default-mode CPU increase did not repeat. The hidden strips expose more content and median RSS rose by 780 KiB versus the original on repeat (308 KiB initially). A single sample after release cannot establish retention. The software renderer was slow in all three configurations. These results cover the example only. GPU frame pacing, native tab dragging, playback, library grids and long sessions still need separate checks.

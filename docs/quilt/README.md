@@ -1,86 +1,60 @@
-# Quilt as Nocturne's panel framework
+# Quilt in Kroma
 
-> **Start with the [build guide](native.md) and [workspace guide](shell/README.md).** The [implementation notes](implementation-notes.md) say how it was built. All panels are equal and each shows one page, as [ADR 0019](../architecture/decisions/0019-panels-are-places.md) set out. The notes below are historical and describe a shell with a fixed main panel and tabs. Current Quilt.Style requires native Qt modules and shaders. The pure-QML vendoring instructions in this guide are obsolete. [theme.md](theme.md) describes the theme as built.
+[Quilt](https://github.com/KromaKobra/quilt) is the framework Kroma's window, panels and controls are built on. Nocturne is the Quilt theme it wears.
 
-Read this if you want Kroma Player's interface to have **movable, resizable,
-tabbable, pop-out panels** while still looking and behaving like Nocturne.
+| Read | To |
+|---|---|
+| [Workspace guide](shell/README.md) | See how panels, windows and workspaces behave, and which file owns what |
+| [Native modules](native.md) | Install, update or build Quilt |
+| [Theme](theme.md) | Use or change the Nocturne theme |
+| [Implementation notes](implementation-notes.md) | Change the code behind panels, windows or the editor |
+| [Docking preview](docking.md) | Try Quilt's docking without the player |
 
-**Prerequisites:** [the interface](../architecture/03-components/interface.md)
-(how it is loaded), and a rough idea of [how Nocturne is laid
-out](../../gui/README.md#layout).
+The [decisions](../architecture/decisions/README.md) from 0019 on have the reasons.
 
-Documents 1 to 6 also predate [ADR 0017](../architecture/decisions/0017-kroma-ships-one-interface.md). Where
-they speak of a GUI package, a `.kpi`, `gui.json` or a GUI API version, that
-system no longer exists.
+## Who owns what
 
-**Reviewed against:** kroma-player `7cb6cfe` (GUI API 18, Qt 6.12) and the Quilt
-repository at `13e5d53` ("quilt themes support"). In this folder, a path that
-starts with `quilt/` means the root of the Quilt repository
-(`~/Projects/code/quilt`), not this one.
-
----
-
-## The idea in one paragraph
-
-Quilt is a pure-QML docking layer: a `DockArea` lays out `DockPanel`s that the
-user can drag, split, tab, resize, maximize and pop out into their own windows,
-and it saves the arrangement as JSON. It never owns what a panel *shows*. So you
-keep every Nocturne view, component, view-model binding and token exactly as
-they are, and replace **only the hand-built shell in
-`gui/main.qml`** — the anchors that pin the navigation rail to the left,
-the view stack to the middle and the details panel to the right — with a
-`DockArea` holding three panels. Quilt then provides the flexibility, and a
-small theme bridge makes Quilt's chrome (tab strips, split lines, drop previews)
-draw in Nocturne's colours, fonts and translucent material. Nothing in the
-backend changes, the GUI API does not change, and the package stays one
-self-contained `.kpi`.
-
-```
- Today (hand-built shell)                     With Quilt (same look, flexible)
- ┌──────────────────────────────────────┐     ┌──────────────────────────────────────┐
- │ TitleBar                             │     │ TitleBar                     (fixed) │
- ├──────┬────────────────────┬──────────┤     ├══════════════════════════════════════┤
- │ Nav  │ view stack         │ Info     │     │ DockArea                             │
- │ Rail │ (FocusScope)       │ Panel    │     │ ┌──────┐┌──────────────┐┌──────────┐ │
- │      │                    │          │     │ │ nav  ││ main         ││ details  │ │
- │ own  │                    │ own      │     │ │panel ││ panel        ││ panel    │ │
- │spring│                    │ spring   │     │ └──────┘└──────────────┘└──────────┘ │
- ├──────┴────────────────────┴──────────┤     ├══════════════════════════════════════┤
- │ PlayerBar                            │     │ PlayerBar                    (fixed) │
- └──────────────────────────────────────┘     └──────────────────────────────────────┘
-   AmbientBackdrop behind everything            AmbientBackdrop behind everything
-```
-
----
-
-## Reading order
-
-| # | Document | What it answers |
+| Concern | Owner | Notes |
 |---|---|---|
-| 1 | [How the two fit together](01-how-the-two-fit.md) | What Quilt owns, what Nocturne keeps, which parts become panels and why the router stays |
-| 2 | [Vendoring Quilt into the package](02-vendoring-quilt.md) | Which folders to copy, how they get into the `.kpi`, import names, keeping the copy in sync |
-| 3 | [Building the dock shell](03-building-the-dock-shell.md) | The new `main.qml`, step by step, with the code for every panel |
-| 4 | [Your look on top](04-your-look-on-top.md) | Bridging Nocturne's `Theme` into Quilt's, transparent panels over the ambient backdrop, painters for tabs and panels |
-| 5 | [Saving layouts and pop-out windows](05-layouts-and-windows.md) | Persisting through `settingsVM` instead of Quilt's autosave, and making pop-outs look like Nocturne |
-| 6 | [Rollout, testing and risks](06-rollout-and-testing.md) | A phased plan with exit criteria, how to test it headless, and every known sharp edge |
+| The window and its title bar | **Quilt** (`C.ApplicationWindow`, `C.TitleBar`) | `gui/main.qml`; the native frame repair stays in `app/gui/native_window.py` |
+| Panel arrangement: split, resize, windows | **Quilt** (`DockArea`, `DockPanel`) | Kroma's dock shell is `components/docking/DockShell.qml` |
+| The split lines between panels, and their limits | **Quilt** (`SplitHandles`, `LayoutTree.js`) | The navigation rail stays outside the dock and uses `gui/components/controls/ElasticResizeHandle.qml` |
+| Saving and restoring the arrangement | **Quilt** produces/consumes the JSON; **Kroma** stores it through `settingsVM` | See [storage](shell/README.md#storage-and-going-back) |
+| Buttons, fields, menus, tooltips, scroll bars, icons | **Quilt** (`Quilt.Controls`, `Quilt.Style`) | Kroma has no controls of its own that duplicate them |
+| Colours, fonts, sizes, timings, glyphs, how each kind of part looks | **Nocturne**, a Quilt theme (`gui/Nocturne/`) | Its [guide](../../gui/Nocturne/README.md) says where to change what |
+| The listener's choices: mode, accent, following the artwork, ambient, reduced motion | **Kroma** (`gui/App/Appearance.qml`) | Hands Nocturne to Quilt's `S.Theme`, one way |
+| The player bar | **Kroma** (`components/playback/PlayerBar.qml`) | The window's footer, outside the `DockArea` |
+| Which page is showing, history, editors | **Kroma** (`RouteScope`, `LiveRoutes`, `NavigationHistory`) | |
+| Everything a view draws, every view model it talks to | **Kroma** | Built from Quilt's controls and parts, in Quilt's roles |
 
-If you only read one, read [3](03-building-the-dock-shell.md); if you only read
-two, add [4](04-your-look-on-top.md).
+The rule that keeps this clean: **Quilt never imports Nocturne, and Kroma's
+components never import Nocturne either.** Components read Quilt's roles
+through `S.ThemeScope.instance` and name a kind of part or a text style for
+anything only Nocturne draws. Only `App/Appearance.qml` imports the theme, so
+the GUI loads under any other Quilt theme; `tests/test_theme_guards.py` checks
+it under Soft and Bauhaus.
 
----
+```mermaid
+flowchart TB
+  subgraph pkg["gui/"]
+    main["main.qml<br/><i>C.ApplicationWindow, dock shell, player bar</i>"]
+    appearance["App/Appearance<br/><i>the listener's choices</i>"]
+    views["views/ and components/<br/><i>read S.ThemeScope.instance</i>"]
+    noct["Nocturne/<br/><i>the Quilt theme</i>"]
+  end
+  subgraph quilt["Quilt (native modules)"]
+    dock["Quilt<br/><i>DockArea, DockPanel</i>"]
+    style["Quilt.Style, Quilt.Controls<br/><i>Theme, parts, controls, icons</i>"]
+  end
+  main --> dock
+  main --> views
+  appearance --> noct
+  appearance --> style
+  views --> style
+  dock --> style
+```
 
-## Decisions this folder makes for you
+## Two facts about Quilt that matter here
 
-Each is argued in the document named; collected here so they can be disagreed
-with in one place.
-
-| Decision | Why | Where |
-|---|---|---|
-| Vendor `Quilt/` (docking + `Style/` only) inside the package | A GUI package must be self-contained; the bundle's root is already on the import path | [2](02-vendoring-quilt.md) |
-| Always import Quilt **qualified** (`import Quilt as Q`, `Quilt.Style as S`, `Quilt.Controls as C`) | Quilt has a `Theme`, `Icon`, `Menu` and `ToolTip` whose names collide with Qt's | [2](02-vendoring-quilt.md#name-collisions) |
-| Title bar and player bar stay outside the dock | They are window chrome, not content; the title bar is the frameless drag region | [1](01-how-the-two-fit.md#what-becomes-a-panel) |
-| The whole view stack is **one** panel at first | `navigate()` and its history, tabs and editors keep working untouched | [1](01-how-the-two-fit.md#why-the-router-stays) |
-| Nocturne is a Quilt theme, and nothing else; Quilt's `S.Theme` is the only theme components read | One place to change a colour, the theme; the GUI still works under any other Quilt theme | [theme-migration.md](theme-migration.md), [theme.md](theme.md) |
-| The listener's look choices live in `App/Appearance.qml`, which hands the theme to Quilt | A choice is not a colour; accents and artwork-following keep working | [theme.md](theme.md) |
-| Layouts persist through `settingsVM.setSessionValue`, never Quilt's `autoSaveKey` | [ADR 0009](../architecture/decisions/0009-preferences-and-session-state-are-separate-files.md): a GUI keeps no settings of its own | [5](05-layouts-and-windows.md#saving-the-layout) |
-| Pop-outs ship disabled in the first phase | They are the only part that touches the window manager and the Windows frameless repair | [6](06-rollout-and-testing.md) |
+- **A panel is created once and given a new parent, never made again.** What is inside keeps its scroll position, model and bindings when the panel moves, even to another window.
+- **Quilt owns each panel's `visible`, `parent` and geometry.** Never bind or set those on a `DockPanel`.

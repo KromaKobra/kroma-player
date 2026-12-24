@@ -180,7 +180,7 @@ python scripts/check-window-drag                                        # the sa
 python scripts/smoke-quilt --shell
 ```
 
-[ADR 0019](../../architecture/decisions/0019-panels-are-places.md) has the reasons for this design, and [ADR 0020](../../architecture/decisions/0020-back-is-for-the-whole-window.md) those for Back, with [ADR 0021](../../architecture/decisions/0021-closing-a-panel-is-a-step-of-back.md) for closed panels, [ADR 0022](../../architecture/decisions/0022-every-panel-can-have-a-window.md) for windows and [ADR 0024](../../architecture/decisions/0024-editing-happens-over-the-page.md) for editing. The [implementation notes](../implementation-notes.md) list every route, what was removed and what was kept.
+[ADR 0019](../../architecture/decisions/0019-panels-are-places.md) has the reasons for this design, and [ADR 0020](../../architecture/decisions/0020-back-is-for-the-whole-window.md) those for Back, with [ADR 0021](../../architecture/decisions/0021-closing-a-panel-is-a-step-of-back.md) for closed panels, [ADR 0022](../../architecture/decisions/0022-every-panel-can-have-a-window.md) for windows and [ADR 0024](../../architecture/decisions/0024-editing-happens-over-the-page.md) for editing. The [implementation notes](../implementation-notes.md) say how the code works.
 
 | File | Owns |
 |---|---|
@@ -210,25 +210,3 @@ python scripts/smoke-quilt --shell
 Paths are under `gui/components`. Quilt owns the tree, panel geometry and windows.
 
 Offscreen tests cannot certify a compositor. `scripts/check-window-drag` drags on two desktops of its own: X11 without a window manager, and KWin on Wayland. On X11, Wayland and Windows, check cross-window drags, snapping, monitor removal, mixed scaling, native close, keyboard traversal, menus, dialogs, screen readers, reduced motion and high contrast.
-
-## Historical pre-redesign Linux results on 2026-12-18
-
-Kroma f3501e0 plus the phase 04 and 05 changes, Quilt b03f6a6 plus the phase 04 patch (since merged into Quilt as [72662a0](https://github.com/KromaKobra/quilt/commit/72662a0)). Fedora 45, x86-64, Python 3.15.3, Qt and PySide6 6.12.1, Fusion, software renderer, scale 1. The [comparison table](measurements.md) includes ranges and links to both sets of raw measurements.
-
-I alternated shells in pairs of cold and warm processes. The table uses five pairs per shell after the loader focus and width fixes. Early development runs are excluded. Some runs overlapped other tests or packaging. The left-margin click fix landed during measurement. The capture drags the right divider and never clicks that margin. A stopped capture batch resumed with the matching warm cache. Filesystem cache and machine load were uncontrolled.
-
-### Appearance
-
-All 60 frames matched the phase 01 visible dimensions and accent values. The locked window had the same title, player and sidebar boundaries at all three sizes. The closed details host started at zero height as well as zero width. The following differences remained in a pixel comparison with the [reference frames](../baseline/README.md).
-
-- Dark Songs at 1280 × 780 differed only in the 42-pixel-wide thumbnail column. Image readiness varied on both shells.
-- Artwork Albums at 1440 × 900 and light Albums at 940 × 600 showed small differences in the playing progress indicator and the rasterization of individual characters in album and artist labels. The largest changed area by pixel count inside the dock was 397 pixels on the artwork page and 682 on the light page. Inspection showed the same text and card placement. Quilt rounds split positions during resize. The precise cause of the variable glyph pixels is unverified.
-- Outside those regions, the sidebar gradients, seams, title bar and controls matched. The software backend cannot verify full blur or masked covers.
-
-### Performance and playback
-
-The original phase 01 launch medians were 761 ms cold and 619 ms warm. The current fixed row took 756 and 620 ms. Quilt took 805 and 657 ms, about 50 and 37 ms more than the fixed row. Launch RSS rose by 4.6–4.9 MiB. The new path loads the native dock and theme, Qt Quick Shapes and QML Core. The default path skips these dock imports. The measurements include initial layout and first paint, so they cannot assign the cost to individual modules.
-
-During dragging, Quilt's median p95 interval was 23.0 ms cold and 23.1 ms warm. The fixed row measured 22.3 and 22.6 ms, with overlapping ranges. Phase 01 measured 21.6 ms for both. Both current layouts had one column change during each drag, none afterward, no additional grid delegates or cover calls during drag and at most two gaps over 25 ms. No repeated idle frame source appeared. There was one details view with the same 127 descendants after ten close/reopen cycles. Longer-term retention remains unmeasured.
-
-Playback advanced 1.98–2.02 seconds in each two-second sample across both layouts. The same track kept playing through navigation, scrolling and resize. This checks transport continuity with a local silent Opus file. It cannot detect audible glitches or prove network playback. The added launch and memory cost is a reason to keep the candidate opt-in while evaluating the real desktop renderer.

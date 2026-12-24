@@ -29,7 +29,7 @@ old one into agreeing with the new code.
 |---|---|---|
 | [0001](0001-the-gui-is-loaded-from-disk.md) | The GUI is loaded from disk, not compiled in | Superseded by [0017](0017-kroma-ships-one-interface.md) |
 | [0002](0002-two-databases.md) | Two databases: one durable library, one disposable cache | Accepted |
-| [0003](0003-separation-runs-in-a-sidecar.md) | Separation runs in a sidecar interpreter | Accepted |
+| [0003](0003-separation-runs-in-a-sidecar.md) | Separation runs in a sidecar interpreter | Superseded by [0015](0015-online-features-are-out-of-process-plugins.md) |
 | [0004](0004-vaults-carry-an-identity.md) | Vaults carry an identity, and a mismatched backup is refused | Accepted |
 | [0005](0005-applicationname-is-frozen.md) | `applicationName` is frozen at `"kord"` | Accepted |
 | [0006](0006-mpris-omits-shuffle-and-repeat.md) | MPRIS deliberately does not advertise shuffle or repeat | Superseded by [0018](0018-shuffle-and-repeat-are-modes-the-queue-holds.md) |

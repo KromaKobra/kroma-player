@@ -161,8 +161,8 @@ in the transport show `playerVM.shuffle` and `playerVM.repeatMode` and ask for a
 change; nothing in QML orders songs. A page's own *Play* and *Shuffle* buttons
 each name an order, so they set the switch too (`TrackTable.playAll()`). A button
 that is on has the accent colour and a dot, because the accent comes from the
-cover and is sometimes too faint to tell by itself. How the two should behave is
-in [the plan](../docs/plans/SHUFFLE_AND_REPEAT_PLAN.md).
+cover and is sometimes too faint to tell by itself. The reasons are in
+[ADR 0018](../docs/architecture/decisions/0018-shuffle-and-repeat-are-modes-the-queue-holds.md).
 
 The desktop's media widget shows and sets the same two switches, so either can
 change without a click in the window. Bind to them and keep no copy.

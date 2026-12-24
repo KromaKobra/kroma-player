@@ -39,7 +39,6 @@ flowchart TB
     session[("session.json<br/><i>queue, history, window</i>")]
     settings[("settings.json<br/><i>every preference, and which plugins are on</i>")]
     vaultid[("vault.json<br/><i>this library's identity</i>")]
-    models["models/<br/><i>user-supplied separation checkpoints</i>"]
   end
 
   config[("kord-config.json<br/><i>outside the vault — where the vault is</i>")]
@@ -48,7 +47,6 @@ flowchart TB
   subgraph children["Child processes"]
     ffmpeg(["ffmpeg / ffprobe<br/><i>per call</i>"])
     plugins(["Plugins<br/><i>one process each, JSON-RPC, started on demand</i>"])
-    sidecar(["Separation sidecar<br/><i>the user's own interpreter</i>"])
   end
 
   shell(["Desktop shell"])
@@ -65,13 +63,10 @@ flowchart TB
   core --> audio
   core -.reads at startup.-> config
   core -.reads and writes.-> vaultid
-  core -.lists.-> models
 
   core --> ffmpeg
   core <-->|"stdin / stdout"| plugins
   plugins -.run from.-> plugdir
-  core -. "spawns, one at a time" .-> sidecar
-  sidecar -.reads.-> models
   core --> audioserver
   media -.registers on.-> shell
   core <--> media
@@ -248,7 +243,7 @@ Detail: [data-access](03-components/data-access.md),
         settings.json             preferences, the app's and Nocturne's
         vault.json                this library's identity and layout version
         gui/                      interfaces 1.4.0 and older installed; never read
-        models/                   user-supplied separation checkpoints
+        models/                   separation checkpoints from versions before plugins made instrumentals; never read
         mpris-art/                PNG exports for mpris:artUrl
 ```
 
@@ -289,61 +284,6 @@ needs the backend, and the backend needs a vault. See
 [first-run-vault-setup](04-workflows/first-run-vault-setup.md).
 
 ---
-
-## The separation sidecar
-
-A **real second interpreter**, configured by the user, running the vocal-removal
-model in its own process.
-
-```mermaid
-flowchart LR
-  vm["BackingTrackViewModel<br/><i>one job at a time</i>"]
-  worker["SeparationWorker<br/><i>QThread</i>"]
-  runner["SeparationRunner<br/><i>no Qt</i>"]
-  child(["python separate.py<br/><i>the user's interpreter</i>"])
-  ff(["ffmpeg"])
-  bt[("bt/&lt;shard&gt;/&lt;ID&gt;.opus")]
-
-  vm --> worker --> runner
-  runner -->|"spawn, read stdout"| child
-  runner --> ff
-  runner --> bt
-```
-
-**Why a separate process at all.** PyTorch publishes no wheels for the Python
-this app runs on, and even where it does, the right build depends on the user's
-accelerator — a CUDA wheel, a ROCm wheel and a CPU wheel are three different
-downloads of very different sizes. Pinning one would be wrong for most people. So
-separation is delegated to an interpreter the user owns, the same arrangement
-Kroma already has with ffmpeg. See
-[ADR 0003](decisions/0003-separation-runs-in-a-sidecar.md).
-
-**The protocol across the boundary** is one line-oriented vocabulary on stdout,
-so the caller never has to parse a third party's log formatting:
-
-```
-KROMA_DEVICES cuda,cpu       the accelerators this environment can use
-KROMA_BACKEND msst           the separation code found there, if any
-KROMA_BACKEND_ERROR <text>   why there is none — not fatal to a probe
-KROMA_STAGE <text>           human-readable phase, for the UI
-KROMA_PROGRESS <0-100>       progress within the current file
-KROMA_OUTPUT <path>          absolute path to the instrumental written
-KROMA_ERROR <text>           fatal; the process exits non-zero after this
-```
-
-Everything else the child prints — and all of stderr, where the model libraries
-log — is captured and logged, never parsed.
-`app/separation/sidecar/separate.py` imports nothing from `app`, because it runs
-under a different Python.
-
-**The shutdown obligation.** `persist_app_state()` stops it *before* the window
-dies. A separation still running after the window closed would hold the GPU with
-nowhere to deliver its output. The same reasoning covers an export and a backup,
-both of which write outside the vault, and a backup additionally holds a lock
-file inside the backup that nothing else would clear.
-
-Detail: [separation](03-components/separation.md). Trace:
-[generate-an-instrumental](04-workflows/generate-an-instrumental.md).
 
 ---
 
@@ -405,7 +345,6 @@ Detail: [plugins](03-components/plugins.md). Protocol:
 |---|---|---|---|
 | `ffmpeg` / `ffprobe` | `run_ffmpeg()` in `app/utils/proc.py` | one call | Every invocation goes through that one wrapper, which also passes the Windows flags that stop a console window flashing. Export runs it once per track, on demand, which is what made the flashing impossible to ignore |
 | a plugin | `PluginProcess` in `app/plugins/process.py`, started by `PluginHost` | from first use until five idle minutes, a disable, or shutdown | See below. Its own children — the programs it needs — are in its process group and go with it |
-| the separation sidecar | `SeparationRunner` | one job, minutes | See above |
 
 ---
 
@@ -537,9 +476,8 @@ owns:
    fail first, so a worker blocked on one wakes now and can finish before the
    objects it reports to are torn down; then `searchVM.shutdown()` asks a
    download in flight to stop.
-2. `backing_track_view_model.shutdown()` — stop the sidecar. It is a child
-   interpreter Kroma started, and closing the window must not leave it holding
-   the GPU with nowhere to deliver.
+2. `backing_track_view_model.shutdown()` — stop the queue of instrumentals
+   that a plugin is making.
 3. `export_view_model.shutdown()` — it writes into a folder outside the vault.
 4. `backup_view_model.shutdown()` — likewise, and it holds a lock file inside the
    backup that nothing else will clear.

@@ -1,6 +1,6 @@
 """The listener's choices live in the GUI's ``App`` module, under the keys they always had.
 
-Phase 2 of docs/quilt/theme-migration.md moved them out of Nocturne's
+The move to Quilt took them out of Nocturne's
 ``Theme.prefs`` into three singletons: ``Appearance``, ``ViewPrefs`` and
 ``Session``. Nothing about storage was meant to change, so these tests hold the
 contract the move had to keep: every key and default as before, durable choices

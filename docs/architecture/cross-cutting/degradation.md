@@ -224,5 +224,4 @@ branches and the GUI has no missing context properties to guard against.
 | `tests/test_startup.py` | An interface that cannot load: the reason logged, status 1, and no half-open window |
 | `tests/test_vault_version.py` | The one refusal: a newer vault is stopped with a message, and a read-only one still starts |
 | `tests/test_mpris.py` | That the service is inert without a bus, and correct with one |
-| `tests/test_separation_backend.py` | Backend detection and the "no usable backend" report |
 | `tests/test_audio_device.py` | `resolve_output_device()` when the saved device is gone |

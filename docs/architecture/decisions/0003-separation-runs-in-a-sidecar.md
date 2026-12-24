@@ -1,8 +1,12 @@
 # 0003. Separation runs in a sidecar interpreter
 
-**Status:** Accepted · **Date:** 2025-08
+**Status:** Superseded by [0015](0015-online-features-are-out-of-process-plugins.md) · **Date:** 2025-08
 **Affects:** `app/separation/`, `app/settings/backing_track.py`,
 `app/bootstrap.py`, `kroma-player.spec`
+
+> **Superseded.** Vocal removal moved out of Kroma into a plugin, so the code
+> named below is gone. See [`backingVM`](../../VIEWMODELS.md#backingvm--generating-instrumentals) for what
+> Kroma still does.
 
 ---
 
@@ -113,6 +117,4 @@ the wrong trade.
 
 ## See also
 
-- [separation](../03-components/separation.md) — the protocol, the backends, the models
-- [generate-an-instrumental](../04-workflows/generate-an-instrumental.md) — end to end
 - [Degradation](../cross-cutting/degradation.md) — what absence means

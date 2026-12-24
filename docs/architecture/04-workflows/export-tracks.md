@@ -152,8 +152,7 @@ The Opus path re-applies Vorbis comments the same way.
 Cancellation is between tracks, not inside one:
 
 > A four-minute track transcodes in a couple of seconds, so killing ffmpeg
-> mid-file would buy no responsiveness and cost the process-handle bookkeeping
-> that `SeparationRunner` needs for its far longer jobs.
+> mid-file would buy no responsiveness and cost process-handle bookkeeping.
 
 ---
 

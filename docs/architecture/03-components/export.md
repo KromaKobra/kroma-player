@@ -151,8 +151,7 @@ run into the same folder would race the first for filenames.
 **Cancellation is checked between tracks, not inside one:**
 
 > A four-minute track transcodes in a couple of seconds, so killing ffmpeg
-> mid-file would buy no responsiveness and cost the process-handle bookkeeping
-> that `SeparationRunner` needs for its far longer jobs.
+> mid-file would buy no responsiveness and cost process-handle bookkeeping.
 
 `shutdown()` is called from `persist_app_state()` because the worker writes into
 a folder outside the vault, and a thread still doing that after the window is

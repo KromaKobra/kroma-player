@@ -78,7 +78,5 @@ and owns nothing.
 
 ## See also
 
-- [Shuffle and repeat](../../plans/SHUFFLE_AND_REPEAT_PLAN.md) — how both should
-  behave, and why
 - [system-integration](../03-components/system-integration.md)
 - [play-a-track](../04-workflows/play-a-track.md#add-a-playback-mode-shuffle-repeat)

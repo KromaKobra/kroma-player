@@ -76,4 +76,3 @@ People pressing Back for a page and being surprised by a panel.
 ## See also
 
 - [Workspace guide](../../quilt/shell/README.md#going-back)
-- [Pull a panel shut](../../plans/PULL_TO_CLOSE_PLAN.md): the gesture

@@ -60,7 +60,6 @@ Section 6 is what makes one document sufficient on its own.
 |---|---|
 | [**edit-track-metadata**](edit-track-metadata.md) | Staged edits, the retag, and the refresh-from-source offer |
 | [**artist-identity**](artist-identity.md) | Identify, enrich, split, and the credit order now in the schema |
-| [**generate-an-instrumental**](generate-an-instrumental.md) | Across the sidecar process boundary and back |
 | [**find-lyrics-for-a-track**](find-lyrics-for-a-track.md) | Three ways lyrics reach the table, and the one place they are written |
 
 ### Getting music out
@@ -90,7 +89,6 @@ Section 6 is what makes one document sufficient on its own.
 | import-from-csv | [import](../03-components/import.md), [search](../03-components/search.md) |
 | edit-track-metadata | [services](../03-components/services.md), [data-access](../03-components/data-access.md), [artwork](../03-components/artwork.md) |
 | artist-identity | [services](../03-components/services.md), [search](../03-components/search.md), [data-access](../03-components/data-access.md) |
-| generate-an-instrumental | [separation](../03-components/separation.md), [services](../03-components/services.md) |
 | find-lyrics-for-a-track | [viewmodels](../03-components/viewmodels.md), [services](../03-components/services.md), [data-access](../03-components/data-access.md) |
 | back-up-the-vault | [backup-and-vault](../03-components/backup-and-vault.md), [data-access](../03-components/data-access.md) |
 | export-tracks | [export](../03-components/export.md), [data-access](../03-components/data-access.md) |

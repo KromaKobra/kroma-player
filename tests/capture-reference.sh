@@ -1,6 +1,6 @@
 #!/bin/sh
-# Reference pictures of the interface, which each phase of
-# docs/quilt/theme-migration.md compares against. From the repository root,
+# Reference pictures of the interface, to compare a change
+# to the theme against. From the repository root,
 # with the Kroma interpreter on PATH:
 #
 #     sh tests/capture-reference.sh DIR

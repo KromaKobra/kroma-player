@@ -1,7 +1,5 @@
 # Kroma Player documentation
 
-**GUI migration.** Start with the [Quilt build guide](quilt/native.md) and [Nocturne workspace guide](quilt/shell/README.md). Older descriptions of the fixed shell and its geometry are obsolete and need revision during the GUI refactor.
-
 Read this if you are about to work on the codebase and want to know where
 anything is.
 
@@ -10,7 +8,7 @@ single-process desktop application. Two things follow from that interpretation
 and are worth knowing before you start:
 
 - **Level 2 is not "microservices".** This app has real process and trust
-  boundaries anyway — plugins and a separation sidecar each running as their own
+  boundaries anyway — plugins each running as their own
   process, three data stores, several child processes — and the container level
   is about those.
 - **Level 4 is not class diagrams.** It is **vertical workflow traces**: one
@@ -49,14 +47,14 @@ and are worth knowing before you start:
 ### Level 1 — Context
 
 [**01-context.md**](architecture/01-context.md) — the application, its user, and
-the seven external systems it touches, with what happens when each of them is
+the external systems it touches, with what happens when each of them is
 absent.
 
 ### Level 2 — Containers
 
 [**02-containers.md**](architecture/02-containers.md) — the genuinely separate
 runtime units: the backend process, the interface it loads, the three data
-stores, the vault filesystem, the separation sidecar, the child processes, and
+stores, the vault filesystem, the child processes, and
 the MPRIS service. Plus the startup ordering, several arrows of which are
 load-bearing.
 
@@ -77,7 +75,6 @@ tests cover it.
 | [import](architecture/03-components/import.md) | Probe → identify → transcode → tag → stash, and fetching through a plugin |
 | [plugins](architecture/03-components/plugins.md) | The plugin host, the protocol, the providers, and where external ids live |
 | [search](architecture/03-components/search.md) | Database search, web search, and mixed-result ranking |
-| [separation](architecture/03-components/separation.md) | Vocal removal in a sidecar interpreter |
 | [backup-and-vault](architecture/03-components/backup-and-vault.md) | Vault identity, the two-pass backup, first-run setup |
 | [export](architecture/03-components/export.md) | Copying audio back out under readable names |
 | [settings-and-session](architecture/03-components/settings-and-session.md) | The uninterpreted store, and the six typed façades |
@@ -99,7 +96,6 @@ state lands, failure modes, where to change what, and which tests pin it.
 | [import-from-csv](architecture/04-workflows/import-from-csv.md) | Spreadsheet rows, identified and then fetched by a plugin |
 | [edit-track-metadata](architecture/04-workflows/edit-track-metadata.md) | Staged edits, and the retag that follows |
 | [artist-identity](architecture/04-workflows/artist-identity.md) | Identify, enrich, split, and credit order |
-| [generate-an-instrumental](architecture/04-workflows/generate-an-instrumental.md) | Across the sidecar boundary and back |
 | [back-up-the-vault](architecture/04-workflows/back-up-the-vault.md) | Scan, review, apply |
 | [export-tracks](architecture/04-workflows/export-tracks.md) | Out of the vault, under names people can read |
 | [first-run-vault-setup](architecture/04-workflows/first-run-vault-setup.md) | Before the service registry exists |
@@ -166,13 +162,9 @@ whatever you are extending, then
 - [**PLUGIN_API.md**](PLUGIN_API.md) — the plugin manifest, the JSON-RPC
   protocol and the SDK. Written for plugin authors, the same way.
 - [**quilt/**](quilt/README.md) — Quilt, the framework Nocturne's window, panels
-  and controls are built on: installing its native modules, the workspaces, the
-  theme, and the older design notes behind them.
+  and controls are built on: installing its native modules, the workspaces and
+  the theme.
 - [**changelog/**](changelog/) — release notes, one file per version.
-- [**architecture/DOCS_PLAN.md**](architecture/DOCS_PLAN.md) — the working plan
-  this set was built from. Kept for the reasoning it records about *why* the set
-  is shaped this way; it is not part of the published documentation and
-  `scripts/check-docs` skips it.
 
 And outside `docs/`:
 

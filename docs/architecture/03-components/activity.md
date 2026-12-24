@@ -319,9 +319,8 @@ search surface without storing its text.
 
 ## Which widget, whether shuffled, and what was suggested
 
-Activity schema 2 is phase 1 of [Statistics, Home and what Kroma learns](../../plans/STATISTICS_AND_HOME_PLAN.md).
-Upgrading adds to the file and changes nothing in it. v1.4.0 cannot read it
-afterwards: it says so, records nothing, and leaves the file as it is.
+Upgrading to activity schema 2 adds to the file and changes nothing in it.
+v1.4.0 cannot read it afterwards: it says so, records nothing, and leaves the file as it is.
 
 **How a play began and ended** has one definition, as SQL conditions in
 `semantics.py`. Use those and not `intent`, which says `direct` for all twenty of
@@ -364,7 +363,7 @@ Clearing a period and pruning go by when a suggestion was made. Exports include 
 
 ## Statistics
 
-Phase 2 of the [plan](../../plans/STATISTICS_AND_HOME_PLAN.md). It reads what is
+Statistics reads what is
 recorded already and writes nothing.
 
 | Part | File | Does |
@@ -409,7 +408,7 @@ column is for Home's widgets.
 
 ## Home
 
-Phase 3 of the [plan](../../plans/STATISTICS_AND_HOME_PLAN.md). Home is a list of
+Home is a list of
 widgets that the listener arranges.
 
 | Part | File | Does |
@@ -451,8 +450,6 @@ plays it is about 1 s and 1.4 s.
 
 
 ## Suggestions that learn
-
-Phase 4 of the [plan](../../plans/STATISTICS_AND_HOME_PLAN.md), which has the rules.
 
 | Part | File | Does |
 | --- | --- | --- |

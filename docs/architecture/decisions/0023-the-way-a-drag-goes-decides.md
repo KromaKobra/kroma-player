@@ -76,4 +76,3 @@ more than now and then.
 ## See also
 
 - [Component guide](../../../gui/components/README.md#dragging-tracks): how to make a list or anything else take tracks
-- [Drag to select tracks, and to carry them](../../plans/TRACK_DRAGGING_PLAN.md): the rules in full

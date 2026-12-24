@@ -7,7 +7,33 @@ switches — first as one example per rule, then as random actions checked after
 every step against a plain list worked out here. ``test_shuffle_mix.py`` covers
 the order a shuffle comes up with.
 
-The rules are numbered in ``docs/plans/SHUFFLE_AND_REPEAT_MIGRATION_PLAN.md``.
+The tests name these rules by number:
+
+1. Next takes from Up next, then the rest, then a new pass if repeat is on,
+   then similar songs. If none of those has a song, playback stops.
+2. Only a song taken from the rest moves the resume point. Songs from Up next
+   and songs brought back by Previous do not.
+3. A new pass starts from the collection's own order, not from the last mix or
+   from dragged rows. A mixed pass must not open with the song that just
+   played.
+4. Previous un-hears a song only if its history entry has the current pass
+   number. Anything older plays as a one-off.
+5. Starting a collection keeps Up next. Songs still waiting in a hand-built
+   queue move there too, unless they came with an album or repeat has already
+   played them. Interrupted songs from an old album or playlist are dropped.
+   The song that was playing goes to history if it was listened to.
+6. A hand-built queue is a collection too. It begins when songs are added to an
+   empty queue, or when a song is played with nothing else waiting and repeat
+   all is off. While it plays, Add to queue adds to the end of the collection,
+   and Play next adds right after the current song.
+7. A dragged block takes on the part of the queue it lands in. On the line
+   between two parts, it keeps the part its first row came from. A song that
+   joins the rest gets a new position, after the row above it.
+8. Removing a song removes it from the collection, so repeat cannot bring it
+   back.
+9. When nothing is loaded, row 0 is an ordinary row. This happens after a
+   restart. It can be moved or removed, and the next row takes its place
+   without being recorded.
 """
 from __future__ import annotations
 

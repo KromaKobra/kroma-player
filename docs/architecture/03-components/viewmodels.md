@@ -375,6 +375,6 @@ look by hand.
 | `tests/test_updates_view_model.py` | `updatesVM` — the phase machine, the 24 h gate, and the three refusals |
 | `tests/test_settings_tabs.py` | `settingsVM` and the façades behind it |
 | `tests/test_plugin_consent.py`, `tests/test_plugin_install.py` | `pluginsVM`'s backend, and that consent cannot be reached any other way |
-| `tests/test_separation_backend.py` | `backingVM` |
+| `tests/test_instrumental_import.py` | `backingVM` |
 | `tests/test_playlist_ordering.py` | `playlistsVM`, `playlistTracksVM` |
 | `tests/test_album_ordering.py`, `tests/test_albums.py` | `albumsVM`, `albumVM`, `albumTracksVM` |

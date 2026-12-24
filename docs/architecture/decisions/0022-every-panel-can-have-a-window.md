@@ -73,4 +73,3 @@ something they did in another one.
 ## See also
 
 - [Workspace guide](../../quilt/shell/README.md#panels-in-windows-of-their-own)
-- [Every panel can have a window of its own](../../plans/WINDOWS_PLAN.md): the rules in full

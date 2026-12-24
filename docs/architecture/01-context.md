@@ -49,7 +49,6 @@ flowchart TB
     shell(["Desktop shell<br/><i>MPRIS or Windows SMTC</i>"])
     audio(["PulseAudio / PipeWire<br/><i>audio server</i>"])
     fs(["User filesystem<br/><i>the vault, and backup targets</i>"])
-    sidecar(["User's Python<br/><i>PyTorch, for vocal removal</i>"])
   end
 
   user -- "searches, plays, imports, edits" --> kroma
@@ -64,7 +63,6 @@ flowchart TB
   kroma -- "publishes state, receives commands" --> shell
   kroma -- "plays a named stream" --> audio
   kroma -- "owns the vault, writes backups" --> fs
-  kroma -. "spawns for vocal removal" .-> sidecar
 ```
 
 Everything inside the `Kroma Player` box is the subject of
@@ -82,12 +80,11 @@ so that no entry in it reads "the app does not start".
 | **Plugins** | child processes, JSON-RPC over stdio | Everything online: searching a catalogue, fetching audio, identifying files, artists and albums, artwork and metadata for them, importing from a link | Nothing online is offered — no source picker, no download, no matching. The library, playback and importing local files are unaffected, artwork included. Ids already in the library stay, and come back when the plugin does |
 | **Programs a plugin needs** | the plugin's own child processes | Whatever that plugin says — the Fetch Audio Online plugin runs a downloader and a JavaScript runtime | That plugin's feature fails with the program's name; Settings → System lists it with an install command |
 | **GitHub** | HTTPS | Checking for, and downloading, a newer Kroma Player | No update notices. Everything else is unaffected |
-| **ffmpeg / ffprobe** | child process | Probing durations, transcoding imports to Opus, encoding MP3 exports, decoding and encoding around the separation model | No importing anything that is not already Opus, no fetched audio, no MP3 export, no generating instrumentals. Playing and browsing an existing library is untouched |
+| **ffmpeg / ffprobe** | child process | Probing durations, transcoding imports to Opus, encoding MP3 exports | No importing anything that is not already Opus, no fetched audio, no MP3 export. Playing and browsing an existing library is untouched |
 | **Lyric providers** | `syncedlyrics` | Fetching synced lyrics when a track arrives and on a metadata refresh | Tracks arrive with no `LYRICS` tag. The lyrics pane shows nothing for them and everything else proceeds |
 | **Desktop shell** | MPRIS over D-Bus on Linux, SMTC on Windows | Hardware media keys, desktop media controls and headset buttons | Registration failures are logged at debug level. In-app playback continues normally |
 | **Audio server** | PulseAudio / PipeWire, through Qt Multimedia | Playback, and naming the stream so the mixer shows *Kroma Player* rather than `python3` | No sound. This is the one dependency the application genuinely cannot work around, and it is also the one that is always present on a desktop |
 | **User filesystem** | direct | The vault — audio, both databases, the session, settings — and any backup target | There is no library. The first-run setup window asks for a vault before anything else is built |
-| **User's Python** | child process | Running a vocal-removal model to generate an instrumental | The backing-track tab is present and inert. PyTorch publishes no wheels for the interpreter this app runs on, and the right build depends on the user's accelerator, so the interpreter is theirs to configure — see `app/separation/__init__.py` |
 
 **ffmpeg**, and every program a plugin lists, are ordinary programs the user
 installs once, not Python packages, so freezing the application does not bring

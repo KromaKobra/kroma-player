@@ -34,7 +34,6 @@ flowchart TB
     imp["importer"]
     plg["plugins"]
     srch["search"]
-    sep["separation"]
     bkp["backup + vault"]
     exp["exporter"]
     set["settings + session"]
@@ -100,7 +99,6 @@ what · Tests** — at a length proportionate to how much of it is non-obvious.
 | [**import**](import.md) | `app/importer/` — probe, identify, transcode, tag, stash, and fetching audio through a plugin |
 | [**plugins**](plugins.md) | `app/plugins/` — the plugin host, its processes and protocol, the providers, and the one map from external ids to columns |
 | [**search**](search.md) | `app/search/` — library search: the folded index, relevance tiers, and the filter vocabulary |
-| [**separation**](separation.md) | `app/separation/` — vocal removal across a process boundary |
 | [**backup-and-vault**](backup-and-vault.md) | `app/backup/` + `app/vault/` + `app/config/` — where the library is, what it is, and how it is copied |
 | [**export**](export.md) | `app/exporter/` — naming, formats, encode, tagging, workers |
 | [**settings-and-session**](settings-and-session.md) | `app/settings/` + `app/session.py` — the uninterpreted store and six typed façades |

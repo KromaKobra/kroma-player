@@ -79,5 +79,4 @@ place while they go through several lists.
 ## See also
 
 - [Workspace guide](../../quilt/shell/README.md#edit-where-you-are): what it does, for users
-- [Edit where you are](../../plans/EDITING_PLAN.md): the rules in full
 - [Edit a track's metadata](../04-workflows/edit-track-metadata.md): what a save does

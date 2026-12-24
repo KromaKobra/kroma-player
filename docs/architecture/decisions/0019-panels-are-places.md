@@ -99,8 +99,6 @@ of pages it holds, without a page becoming a panel again.
 
 ## See also
 
-- [Panels that remember](../../plans/PANELS_PLAN.md): the plan, with every rule
 - [0020](0020-back-is-for-the-whole-window.md): why Back is not a panel's own
 - [Workspace guide](../../quilt/shell/README.md): what it looks like in use
-- [The main area plan](../../quilt/main-area-plan.md): the design this replaces
 - [interface](../03-components/interface.md)

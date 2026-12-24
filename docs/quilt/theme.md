@@ -2,7 +2,7 @@
 
 Kroma's GUI is a Quilt application, and Nocturne is the Quilt theme it wears. This guide covers how the theme is put together, how a component uses it, and how to check it. To change a colour, a size or the look of one kind of part, go straight to the [Nocturne module guide](../../gui/Nocturne/README.md): it says which file to open for each, and how to add a kind, a text style, a colour or an icon.
 
-Install the [native modules](native.md) before launching the GUI. [The theme migration](theme-migration.md) records how the GUI got here.
+Install the [native modules](native.md) before launching the GUI.
 
 ## Try it
 
@@ -130,11 +130,6 @@ python scripts/test-gui tests/test_theme_guards.py tests/test_quilt_theme.py tes
 - `test_quilt_showcase.py` fails when Quilt gains a control, or Nocturne a kind, text style or icon, that the showcase leaves out.
 
 They need the native modules, and the preview tests are skipped without them. `scripts/smoke-quilt` also loads the preview, as the `quilt_theme` stage, so a packaged build checks it too.
-
-Pictures from a real graphics card (Vulkan, AMD Radeon RX 7700 XT, Qt 6.12.1), taken in phase 3 of the migration, with Nocturne's old controls on the left of each pair:
-
-- States: [dark](theme/states-dark.png), [light](theme/states-light.png)
-- Following a cover: [dark](theme/artwork-dark.png), [light](theme/artwork-light.png)
 
 A live change was timed in the preview at the same point, with software rendering, 30 changes each. The times include the old controls in the same window and leave out drawing the next frame.
 

@@ -280,7 +280,6 @@ plugins.
 | `tests/test_playlist_ordering.py` | Position bookkeeping and the reorder round-trip |
 | `tests/test_track_edit.py` | Staged edits, the retag, and the refresh-from-source offer |
 | `tests/test_settings_tabs.py` | The typed façades and their defaults |
-| `tests/test_separation_backend.py` | Backend detection and the sidecar protocol |
 
 ---
 

@@ -37,10 +37,6 @@ something else, and there is no way for a reader or a script to tell a stale one
 from a good one. A path or a symbol rots *loudly*: the file is gone, or the
 function was renamed, and `scripts/check-docs` says so.
 
-`docs/architecture/DOCS_PLAN.md` cites a few line numbers. It is a scoping
-document with a finite life rather than part of the published set, and the
-checker skips it for exactly that reason.
-
 ## Cite paths and symbols in backticks
 
 The checker recognises two things inside backticks:

@@ -1,6 +1,6 @@
 """The rules that keep the GUI a Quilt application, with Nocturne as its theme.
 
-The guards in docs/quilt/theme-migration.md: components read Quilt's roles and
+See docs/quilt/theme.md: components read Quilt's roles and
 nothing of Nocturne's, every name they use is declared, and the GUI still loads
 when another Quilt theme stands in for Nocturne.
 """
