@@ -60,7 +60,7 @@ things the app rebuilds by being used, and the reason `settings.json` and
 
 ```python
 # Identity — semver strings, ordered comparison only
-APP_VERSION            = "1.4.0"
+APP_VERSION            = "1.5.0"
 
 # Contracts — monotonic ints, range checks only
 PLUGIN_API_VERSION     = 14     MIN_PLUGIN_API_VERSION = 13
