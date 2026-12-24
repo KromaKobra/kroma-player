@@ -225,6 +225,11 @@ level lower down, where Qt cannot see it:
    hit-test as resize borders and swallow clicks meant for the GUI's own title
    bar.
 
+QML sees the first step: the flag is gone from `Window.flags`. Quilt's `TitleBar`
+takes that for a window with a system frame and hides its resize edges and rounded
+corners, so `PlayerMenuBar` shows them whatever the flags say. Nothing in the GUI
+should ask for the flag, or for Quilt's `frameless`, to decide what to draw.
+
 While maximised the client area is set to the monitor's **work area** rather than
 the window rectangle, which Windows deliberately oversizes by the frame width —
 simpler and more correct than subtracting frame metrics, because it follows the

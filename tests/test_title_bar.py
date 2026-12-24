@@ -114,6 +114,25 @@ def test_enter_presses_a_window_control(chrome):
         assert item(window, "titleBar").property("maximized") == shown
 
 
+def test_the_chrome_stays_without_the_frameless_flag(chrome):
+    """On Windows native_window.py takes the flag off once the window is there."""
+    window, app = chrome
+    window.setFlags(window.flags() & ~Qt.FramelessWindowHint)
+    QTest.qWait(100)
+    frame, corners = item(window, "resizeFrame"), item(window, "windowCorners")
+    assert not item(window, "titleBar").property("frameless")
+    assert item(window, "windowControls").isVisible()
+    assert frame.isVisible() and corners.isVisible()
+    grips = [one for one in frame.childItems() if one.property("edges") is not None]
+    assert len(grips) == 8 and all(grip.isVisible() for grip in grips)
+    window.showMaximized()
+    QTest.qWait(150)
+    assert not frame.isVisible() and not corners.isVisible()
+    window.showNormal()
+    QTest.qWait(150)
+    assert frame.isVisible() and corners.isVisible()
+
+
 def test_the_corner_closes_a_maximized_window(chrome):
     window, app = chrome
     window.showMaximized()

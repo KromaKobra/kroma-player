@@ -4,6 +4,10 @@ import App
 
 // Keep the rail on the left on every platform. Quilt supplies the native
 // move/resize gestures. The canvas extends behind the bar.
+//
+// Only for a window that draws its own frame, and it does not ask the window whether it
+// does: on Windows native_window.py takes FramelessWindowHint off again, so Quilt's
+// `frameless` is false there.
 C.TitleBar {
     id: bar
     title: ""
@@ -28,7 +32,6 @@ C.TitleBar {
         WindowButtons {
             bar: bar
             height: bar.height
-            visible: bar.frameless
         }
     }
 
@@ -45,6 +48,8 @@ C.TitleBar {
     Component.onCompleted: {
         for (const child of Window.contentItem.children) {
             if (child.objectName !== "resizeFrame") continue
+            // Quilt hides it, and the rounded corners with it, when `frameless` is false.
+            child.visible = Qt.binding(() => !bar.maximized)
             for (const grip of child.children)
                 if (grip.edges !== undefined)
                     grip.containmentMask = gripMask.createObject(grip, { grip: grip })

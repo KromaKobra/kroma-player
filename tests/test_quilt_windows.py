@@ -3,6 +3,7 @@
 Which window a page opens in, and moving between windows, is in test_windows.py.
 """
 import json
+import sys
 
 import pytest
 import shiboken6
@@ -226,7 +227,9 @@ def test_the_window_has_no_sidebar_search_or_player(live):
     names = {i.objectName() for i in below(win.contentItem()) if i.isVisible()}
     assert names >= {"appLogo", "navigationBackButton", "navigationForwardButton", "windowControls", "heading-queue"}
     assert not names & {"navRail", "globalSearchField", "playerBar", "workspacesButton", "navigationSurface"}
-    assert win.flags() & Qt.FramelessWindowHint and win.color().alpha() == 0
+    # native_window.py has taken the flag off again on Windows.
+    assert bool(win.flags() & Qt.FramelessWindowHint) == (sys.platform != "win32")
+    assert win.color().alpha() == 0
     assert win.title() == "Queue — Kroma Player"
     assert win.width() >= 480 and win.height() >= 520
     assert win.transientParent() is None, "it is in the taskbar, and stays when the main one is minimized"
@@ -246,7 +249,9 @@ def test_the_size_is_the_panels(live):
     assert win.width() == pytest.approx(max(480, wide), abs=2)
 
 
-def test_the_corners_are_rounded_until_maximized(live):
+@pytest.mark.parametrize("flagged", [True, False])
+def test_the_corners_are_rounded_until_maximized(live, flagged):
+    """Also without FramelessWindowHint, which native_window.py takes off on Windows."""
     def corners(win):
         shot = win.grabWindow()
         right, bottom = shot.width() - 1, shot.height() - 1
@@ -255,6 +260,9 @@ def test_the_corners_are_rounded_until_maximized(live):
 
     live.lay("songs", "queue")
     for win in (live.window, live.detach("queue")):
+        if not flagged:
+            win.setFlags(win.flags() & ~Qt.FramelessWindowHint)
+            settle()
         assert corners(win) == [0] * 4
         win.showMaximized()
         settle()

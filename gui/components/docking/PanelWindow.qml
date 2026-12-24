@@ -35,6 +35,9 @@ Q.DockWindow {
     // Quilt keeps the panels in the theme they have in the main window.
     S.ThemeScope.spec: Appearance.shell
     flags: Qt.Window | Qt.FramelessWindowHint
+    // Quilt's own is opaque without that flag, which native_window.py takes off on Windows.
+    // The corners can only be rounded in a see-through window.
+    color: "transparent"
     background: Rectangle {
         color: window.theme.palette.canvas
         S.Part { anchors.fill: parent; kind: S.Part.Canvas; theme: window.theme }
