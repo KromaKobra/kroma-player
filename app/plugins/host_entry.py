@@ -28,6 +28,49 @@ import json
 import os
 import runpy
 import sys
+from importlib.machinery import PathFinder
+
+
+class _OwnPackages(PathFinder):
+    """``PathFinder``, without what Kroma's own packages leave in the bundle.
+
+    In a release this executable shares ``_internal`` with Kroma. The compiled
+    parts and data files of Kroma's packages are folders in there, but their
+    Python code is inside the other executable. Python takes such a folder for a
+    namespace package, so ``import PIL`` works here and gives an empty module. A
+    library that tries an optional package then believes it has it: urllib3 did
+    with ``backports.zstd``, and took the plugin down with it.
+
+    A real package has a loader, and is found as ever. A namespace package that
+    is in *root* and nowhere else is none of the plugin's.
+    """
+
+    root = ""
+
+    @classmethod
+    def find_spec(cls, fullname, path=None, target=None):
+        spec = super().find_spec(fullname, path, target)
+        if spec is None or spec.loader is not None:
+            return spec
+        places = list(spec.submodule_search_locations or [])
+        if places and all(cls._bundled(place) for place in places):
+            return None
+        return spec
+
+    @classmethod
+    def _bundled(cls, place: str) -> bool:
+        root = os.path.join(os.path.normcase(os.path.abspath(cls.root)), "")
+        return os.path.normcase(os.path.abspath(place)).startswith(root)
+
+
+def _hide_kromas_packages() -> None:
+    """In a release, look packages up with :class:`_OwnPackages`."""
+    root = getattr(sys, "_MEIPASS", None)
+    if root is None:
+        return
+    _OwnPackages.root = root
+    sys.meta_path[:] = [_OwnPackages if finder is PathFinder else finder
+                        for finder in sys.meta_path]
 
 
 def _sdk_dir() -> str:
@@ -56,6 +99,8 @@ def main(argv: list[str]) -> int:
     if not os.path.isfile(entry):
         sys.stderr.write(f"no backend entry at {entry}\n")
         return 2
+
+    _hide_kromas_packages()
 
     # The plugin's own packages first, so a plugin may pin a newer copy of
     # something the SDK or the standard library also offers. Then the SDK, when

@@ -38,6 +38,7 @@ It runs under an interpreter that sees **the standard library, the SDK
 source checkout that is `python -I -S app/plugins/host_entry.py <dir>`; in a
 release it is the `kroma-plugin-host` executable shipped beside Kroma. Both see
 the same thing, so a plugin that works for its developer works for its users.
+The packages Kroma itself uses are not importable, in either.
 The working directory is the plugin's folder.
 
 Distributed as a **`.kpp`**: a zip of that folder plus a `kpp.json` at its

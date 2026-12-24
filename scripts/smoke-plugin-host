@@ -8,8 +8,9 @@ Runs the fixture plugin (tests/fixtures/plugins/echo) under the
 ``kroma-plugin-host`` executable a release ships — or under ``python -I -S
 app/plugins/host_entry.py`` with no argument — and asks it to initialize, echo,
 print to stdout (which must not reach the protocol), and import the parts of the
-standard library a plugin's vendored packages lean on. Exits non-zero on the
-first thing that is wrong.
+standard library a plugin's vendored packages lean on. It must not be able to
+import any of Kroma's own packages. Exits non-zero on the first thing that is
+wrong.
 
 Standard library only, so the release workflow can run it with any Python
 before anything is installed. The frozen host is the point: its standard
@@ -48,6 +49,27 @@ MODULES = [
 ]
 
 
+# Kroma's, whether or not this build left a folder for them.
+NOT_FOR_PLUGINS = {"app", "PySide6", "shiboken6", "PIL", "sqlalchemy", "mutagen", "backports.zstd"}
+
+
+def kromas_packages(dist: str | None) -> list[str]:
+    """What a plugin must not be able to import.
+
+    Kroma's packages leave folders in ``_internal``, which the frozen host
+    shares, and Python imports a folder without code as an empty package. So
+    every folder there is tried, and the ones in it for ``backports/zstd``.
+    """
+    names = set(NOT_FOR_PLUGINS)
+    if dist:
+        internal = Path(dist) / "_internal"
+        for folder in [*internal.glob("*/"), *internal.glob("*/*/")]:
+            parts = folder.relative_to(internal).parts
+            if folder.is_dir() and all(part.isidentifier() for part in parts):
+                names.add(".".join(parts))
+    return sorted(name for name in names if name.split(".")[0] not in sys.stdlib_module_names)
+
+
 def command(dist: str | None) -> list[str]:
     if dist:
         suffix = ".exe" if os.name == "nt" else ""
@@ -60,7 +82,8 @@ def command(dist: str | None) -> list[str]:
 
 
 def main(argv: list[str]) -> int:
-    cmd = command(argv[1] if len(argv) > 1 else None)
+    dist = argv[1] if len(argv) > 1 else None
+    cmd = command(dist)
     print("starting:", " ".join(cmd))
     flags = getattr(subprocess, "CREATE_NO_WINDOW", 0)
     process = subprocess.Popen(
@@ -115,6 +138,12 @@ def main(argv: list[str]) -> int:
         if missing:
             raise SystemExit("the plugin host is missing standard library modules:\n  "
                              + "\n  ".join(missing))
+        kromas = kromas_packages(dist)
+        refused = {line.split(":", 1)[0] for line in call("imports", {"modules": kromas})["missing"]}
+        leaked = [name for name in kromas if name not in refused]
+        if leaked:
+            raise SystemExit("a plugin can import packages of Kroma's, which are empty there:\n  "
+                             + "\n  ".join(leaked))
         call("shutdown")
     finally:
         try:

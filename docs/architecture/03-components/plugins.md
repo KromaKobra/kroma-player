@@ -63,7 +63,7 @@ flowchart TB
 | `app/plugins/manifest.py` | `parse()` and `load_manifest()`: a `PluginManifest` with its `IdKind`s, provider declarations, import sources, actions, pages and settings. Everything refused is refused here, at install, where the author sees it |
 | `app/plugins/host.py` | `PluginHost`. One `PluginRecord` per plugin found; enabled state, consent and settings in the settings store's `plugins` scope; lazy start, idle stop, crash backoff, startup-crash disabling; safe mode; the job list behind `pluginsVM.jobs` |
 | `app/plugins/process.py` | `PluginProcess`: the child, a writer thread, a reader thread, a stderr thread, and `call()` — which blocks a *worker* thread until the answer, a cancel, a timeout or a crash |
-| `app/plugins/host_entry.py` | The plugin's interpreter's first file. Imports nothing from `app`; puts the plugin, its `lib/` and the SDK on the path and runs `main.py` |
+| `app/plugins/host_entry.py` | The plugin's interpreter's first file. Imports nothing from `app`; puts the plugin, its `lib/` and the SDK on the path and runs `main.py`. In a release it also hides the folders Kroma's own packages leave in the shared `_internal`, which Python would import as empty packages |
 | `sdk/python/kroma_plugin.py` | The plugin's end of the protocol. Shipped to plugins, not imported by Kroma |
 | `app/plugins/providers.py` | The six provider kinds as Python objects, `ProviderRegistry` that hands them out in the user's order, and the translation between protocol rows and core rows |
 | `app/plugins/external_ids.py` | The id map. The only module that names a column an id lives in |
