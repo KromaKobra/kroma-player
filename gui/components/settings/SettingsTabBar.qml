@@ -9,7 +9,7 @@ Item {
     id: root
     readonly property S.ThemeInstance theme: S.ThemeScope.instance
     property var tabs: []
-    property var icons: ["settings", "volume-high", "mic", "library", "sparkle", "download", "info"]
+    property var icons: ["settings", "volume-high", "mic", "library", "plug", "wrench", "info"]
     // The tab that is up, or -1 when none is, as during a search.
     property int currentIndex: 0
     property bool compact: false
