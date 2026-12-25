@@ -2747,26 +2747,31 @@ about how it does that, only about whether it waits for a restart.
 | `importSources` | list — `[{key, label, input, prompt, filters, plugin, pluginName, iconName, iconUrl}]` for the Import menu |
 | `contestedKinds` | list — provider kinds two or more enabled plugins offer, `[{kind, label, plugins: [{id, name}]}]`, in the order they are asked. Usually empty |
 | `jobs` | list — long requests in flight, `[{plugin, pluginName, label, stage, percent}]` |
+| `pages` | list — the pages of plugins that are on: `[{id, title, icon, section, url}]`. `id` is `<plugin>/<page>` and is what a saved layout keeps, `icon` one of Kroma's own by name, `section` a part of the sidebar, `url` the QML file |
+| `hiddenPages` | list of string — Kroma's own pages that a plugin has taken out of the sidebar. They still open |
 | `notice` · `noticeDetail` | string — the one-time upgrade notice, or `""` |
 
 | Slot | Effect |
 |---|---|
 | `refresh()` | Look at the disk again. |
-| `inspect(url)` | What a `.kpp` is, without installing it: `{id, name, version, author, description, trust, parts, functions, restart, declares, programs, provides, installedVersion, files, size, hasTerms, error}`. `parts` and `functions` name what it changes of Kroma (`["PlayerBar"]`, `["QueueManager.advance"]`), and `restart` is whether it starts at the next launch. Those three and `trust` are worked out from the package; `declares` is what it says of itself. For one that cannot be installed there is only `error`. Show it before installing. |
+| `inspect(url)` | What a `.kpp` is, without installing it: `{id, name, version, author, description, trust, parts, functions, pages, hides, restart, declares, programs, provides, installedVersion, files, size, hasTerms, error}`. `parts` and `functions` name what it changes of Kroma (`["PlayerBar"]`, `["QueueManager.advance"]`), `pages` and `hides` the pages it adds and hides by title, and `restart` is whether it starts at the next launch. Those five and `trust` are worked out from the package; `declares` is what it says of itself. For one that cannot be installed there is only `error`. Show it before installing. |
 | `install(url)` | Install a `.kpp`. Does **not** turn it on. |
 | `uninstall(id)` | Remove a plugin's code. Its ids, settings and consent stay with the library. |
 | `setEnabled(id, on)` | Turn a plugin on or off. One with terms not yet agreed emits `consent_required` instead. |
 | `acceptConsent(id)` | Record agreement to the terms shown, and turn the plugin on. Call **only** after showing them. |
 | `setSetting(id, key, value)` | One setting from the plugin's form. |
 | `setProviderOrder(kind, ids)` | Which plugin is asked first for one of `contestedKinds`. |
-| `actionsFor(context, listVM, uid)` | The plugin actions for one row: `[{id, label, kind, value, iconName, iconUrl}]`, `kind` being `openUrl` or `copy` with `value` already filled in. `context` is `track` (with the row's list and uid), `artist` or `album` (with its id as `uid`). |
+| `actionsFor(context, listVM, uid)` | The plugin actions for one row: `[{id, label, kind, value, iconName, iconUrl}]`, `kind` being `openUrl` or `copy` with `value` already filled in, or `run` with `value` the id in the library, for `runAction`. `context` is `track` (with the row's list and uid), `artist` or `album` (with its id as `uid`). |
+| `runAction(actionId, context, itemId)` | Run a plugin's own function for an action of the kind `run`. It does nothing if the plugin is off by now. |
+| `pageOpened(pageId)` | **Call it before drawing a plugin's page for the first time.** It loads the page's files, which could otherwise freeze the window, and notes that they are in use, so that an update waits for a restart. |
 | `dismissNotice()` | Never show the upgrade notice again for this library. |
 | `part(id)` | The object a plugin inside Kroma offers to its own QML, or `null`. For plugins, never for Kroma's interface. |
 | `restart()` | Emits `restart_wanted`. The window closes as it would for the user, who may still say no. |
 | `restartNow()` | The window has closed: quit and start again. |
 | `turnOffHeldBack()` | Turn off everything in `heldBack`. |
 
-Signals: `plugins_changed`, `jobs_changed`, `notice_changed`,
+Signals: `plugins_changed`, `pages_changed` (`pages` or `hiddenPages`, and only when they
+differ), `jobs_changed`, `notice_changed`,
 `error_occurred(message)`, `consent_required(id, name, text)`,
 `installed(id, version)`, `restart_wanted`,
 `plugin_crashed(name, reason, startsAgain)` — `startsAgain` is false for one that stays off.

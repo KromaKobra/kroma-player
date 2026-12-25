@@ -283,6 +283,7 @@ Item {
         onImportPageRequested: content.from("album", () => content.go(8))
     }
     SizeWhileVisible { target: albumPage; width: albumPage.parent?.width ?? 0; height: albumPage.parent?.height ?? 0 }
+    PluginPages { content: catalog.content }
     // Over the page that something on it is edited from.
     EditSheet {
         id: sheet

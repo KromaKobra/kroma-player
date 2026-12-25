@@ -13,7 +13,9 @@ import json
 import pytest
 
 from app.plugins.manifest import (
+    HIDEABLE_PAGES,
     MADE_FOR_ANOTHER,
+    PAGE_SECTIONS,
     PluginManifestError,
     fill,
     load_manifest,
@@ -21,6 +23,7 @@ from app.plugins.manifest import (
     placeholders,
 )
 from app.versions import PLUGIN_API_VERSION
+from tests.fakes.plugin_env import write_plugin
 from tests.fakes.providers import MANIFEST
 
 
@@ -308,6 +311,31 @@ def test_a_template_is_filled_or_the_action_is_hidden():
     assert fill(template, {"track": {}}) == ""
 
 
+
+@pytest.mark.parametrize("change", [
+    {"copy": "x"}, {"openUrl": "https://example.org/"}, {"run": "shake"}, {"run": "moves.shake"},
+    {"run": ["moves:shake"]}, {"run": ""}])
+def test_a_command_does_one_thing_and_names_a_function(change):
+    data = copy.deepcopy(MANIFEST)
+    action = {"id": "shake", "label": "Shake it", "run": "moves:shake"}
+    data["contributes"]["actions"] = [action]
+    assert parse(json.dumps(data)).actions[0].run == "moves:shake"
+
+    data["contributes"]["actions"] = [{**action, **change}]
+    with pytest.raises(PluginManifestError, match="exactly one of|must look like 'module:name'"):
+        parse(json.dumps(data))
+
+
+def test_a_command_needs_code_to_run(tmp_path):
+    action = {"actions": [{"id": "shake", "label": "Shake it", "run": "moves:shake"}]}
+    folder = write_plugin(tmp_path, "test.shake", {}, contributes=action)
+    with pytest.raises(PluginManifestError, match="'run', but there is no inside/__init__.py"):
+        load_manifest(folder)
+
+    (folder / "inside").mkdir()
+    (folder / "inside" / "__init__.py").write_text("")
+    assert load_manifest(folder).actions[0].run == "moves:shake"
+
 # -- settings ---------------------------------------------------------------------
 
 
@@ -361,6 +389,74 @@ def test_only_a_file_setting_takes_filters(kind):
     }
     with pytest.raises(PluginManifestError, match="filters"):
         parse(json.dumps(data))
+
+
+# -- pages -------------------------------------------------------------------
+
+PAGE = {"id": "dance", "title": "Dance floor", "icon": "disc", "section": "Now playing",
+        "file": "pages/Dance.qml"}
+
+
+def _page(**changes):
+    page = {key: value for key, value in {**PAGE, **changes}.items() if value is not None}
+    return _parse(contributes={"pages": [page]}).pages
+
+
+def test_a_page_is_read():
+    page, = _page()
+
+    assert (page.id, page.title, page.icon, page.section, page.file) == (
+        "test.fake/dance", "Dance floor", "disc", "Now playing", "pages/Dance.qml")
+
+
+def test_a_page_is_a_tool_unless_it_says_otherwise():
+    page, = _page(section=None, icon=None)
+
+    assert page.section == "Tools" and page.icon
+
+
+@pytest.mark.parametrize("change, says", [
+    ({"section": "Playing"}, "section"),
+    ({"file": "Dance.qml"}, "pages/"),
+    ({"file": "interface/Dance.qml"}, "pages/"),
+    ({"file": "pages/../inside/Dance.qml"}, "file"),
+    ({"file": "pages/dance.js"}, "pages/"),
+    ({"file": None}, "file"),
+    ({"title": ""}, "title"),
+    ({"icon": "icons/dance.svg"}, "icon"),
+    ({"id": "test.fake/dance"}, "id"),
+])
+def test_a_page_that_could_not_be_shown_is_refused(change, says):
+    with pytest.raises(PluginManifestError, match=says):
+        _page(**change)
+
+
+def test_two_pages_are_two():
+    with pytest.raises(PluginManifestError, match="twice"):
+        _parse(contributes={"pages": [PAGE, PAGE]})
+
+
+@pytest.mark.parametrize("pages, says", [
+    (["settings"], "settings"), (["backing"], "backing"), (["test.other/page"], "test.other/page"),
+    ("import", "list"),
+])
+def test_only_kromas_own_pages_can_be_hidden_and_never_settings(pages, says):
+    with pytest.raises(PluginManifestError, match=says):
+        _parse(hides={"pages": pages})
+
+
+def test_hidden_pages_are_read():
+    assert _parse().hides == ()
+    assert _parse(hides={"pages": ["import", "home"]}).hides == ("import", "home")
+
+
+def test_the_pages_that_can_be_hidden_are_the_ones_in_the_sidebar():
+    from js_library import load
+
+    sections = load("Workspace")("Workspace.sections")
+
+    assert [*HIDEABLE_PAGES, "settings"] == [page for section in sections for page in section["pages"]]
+    assert list(PAGE_SECTIONS) == [section["name"] for section in sections]
 
 
 # -- on disk ----------------------------------------------------------------------

@@ -18,7 +18,7 @@ A page opens in the first of these that applies:
 4. The panel of the same kind whose page changed most recently.
 5. The largest panel.
 
-There are two kinds of page. Queue, Lyrics, Details and Artwork are about what is playing. Everything else is the library.
+There are two kinds of page. Queue, Lyrics, Details and Artwork are about what is playing, and so is a plugin's page that says it belongs there. Everything else is the library.
 
 You *put* a page in a panel when you drag it there, open it in a new panel, or open a workspace that has it there. A click does not count. Putting a page somewhere also makes that panel forget pages of the other kind. Closing a panel forgets everything put in it.
 
@@ -205,6 +205,7 @@ python scripts/smoke-quilt --shell
 | `shell/WindowKeys.qml` | The shortcuts every window has |
 | `shell/RouteScope.qml` | Commands, transport keys, loading a record into its model |
 | `shell/PageCatalog.qml` | The pages themselves, one of each, drawn in the panel that shows them |
+| `shell/PluginPages.qml` | The same for the pages of plugins, which come and go. See [plugins](../../architecture/03-components/plugins.md#pages) |
 | `shell/PlaceDrag.qml`, `shell/WindowDrag.qml` | Dragging a heading, sidebar entry or pin, and handing that to the desktop |
 
 Paths are under `gui/components`. Quilt owns the tree, panel geometry and windows.

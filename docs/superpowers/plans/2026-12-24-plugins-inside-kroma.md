@@ -6,7 +6,7 @@
 
 **Architecture:** A plugin is a folder with up to three parts: Python that runs inside Kroma, interface files that take the place of Kroma's, and today's background process. Kroma wraps functions before it builds its services and swaps interface files with a Qt URL interceptor. The original always stays underneath. A `.kpp` becomes a container of Kroma's own, holding bytecode and a signed header.
 
-**Tech Stack:** Python 3.12 in releases (3.15 in the local `.venv`), PySide6 6.12.1, QML, pytest, PyInstaller, `openssl` for signing.
+**Tech Stack:** Python 3.15 in releases and in the local `.venv`, PySide6 6.12.1, QML, pytest, PyInstaller, `openssl` for signing.
 
 **Spec:** [the design](../specs/2026-12-24-plugins-inside-kroma-design.md). Read it first. This plan says how, and the design says why.
 
@@ -536,7 +536,7 @@ Test:   tests/test_plugin_package.py
 
 **Interfaces:**
 - The file: `b"KROMAKPP"`, header length and signatures length as unsigned 32-bit big-endian, the header (UTF-8 JSON), the signatures (JSON list), then every file's bytes in header order as one zlib stream.
-- The header: `{"manifest": {…}, "built_for": {"python": "3.12", "qt": "6.12"}, "files": [{"path", "size", "sha256", "exec"?}]}`. `built_for` is `{}` for a package with source, and has no `qt` without QML. `plugin.json` is not among the files.
+- The header: `{"manifest": {…}, "built_for": {"python": "3.15", "qt": "6.12"}, "files": [{"path", "size", "sha256", "exec"?}]}`. `built_for` is `{}` for a package with source, and has no `qt` without QML. `plugin.json` is not among the files.
 - Produces:
 
 ```python
@@ -573,7 +573,7 @@ Test:   tests/test_plugin_compile.py, tests/test_versions.py
 ```
 
 **Interfaces:**
-- Produces: `RELEASE_PYTHON = "3.12"` in `app/versions.py`, and
+- Produces: `RELEASE_PYTHON = "3.15"` in `app/versions.py`, and
 
 ```python
 def compile_folder(source: Path, target: Path, *, python: str, qmlcachegen: str) -> dict[str, str]   # built_for
@@ -588,8 +588,8 @@ def compile_folder(source: Path, target: Path, *, python: str, qmlcachegen: str)
   - `RELEASE_PYTHON` equals every `python-version` in `.github/workflows/release.yml`
 - [x] **Step 2: Run them and see them fail.**
 - [x] **Step 3: Implement.** Python with `py_compile.compile(…, dfile=<path in the plugin>, invalidation_mode=UNCHECKED_HASH)`, `optimize=2` for the plugin's own code and `0` under `lib/`, run by the interpreter named in `python`. This also drops `assert`, so say that in the guide. QML and JS with `qmlcachegen --only-bytecode`, run from the plugin's folder with relative paths.
-- [x] **Step 4: Change `build-kpp`.** It compiles by default, with `$KPP_PYTHON` or `python3.12`. If there is none, it stops and says `Kroma's releases run Python 3.12. Install it, set $KPP_PYTHON, or use --with-source.` `--with-source` packs the source instead.
-- [x] **Step 5: Run everything.** On Fedora the owner installs it once: `sudo dnf install python3.12`.
+- [x] **Step 4: Change `build-kpp`.** It compiles by default, with `$KPP_PYTHON` or `python3.15`. If there is none, it stops and says `Kroma's releases run Python 3.15. Install it, set $KPP_PYTHON, or use --with-source.` `--with-source` packs the source instead.
+- [x] **Step 5: Run everything.**
 
 ### Task 14: Signing
 
@@ -695,8 +695,8 @@ Test:   tests/test_plugin_manifest.py, tests/test_plugin_pages.py
 - The manifest: `contributes.pages: [{"id", "title", "icon", "section", "file"}]`, where `section` is `Library`, `Now playing` or `Tools` (the default), `icon` is a name from Kroma's own icons, and `file` is a `.qml` under `pages/`. `"hides": {"pages": ["import"]}`.
 - Produces: `HIDEABLE_PAGES: tuple[str, ...]` in `app/plugins/manifest.py`; `pluginsVM.pages` (`[{id, title, icon, section, url}]`) and `pluginsVM.hiddenPages` (`[id]`), with one signal `pages_changed` that fires only when either value differs. A page's id is `<plugin>/<name>`.
 
-- [ ] **Step 1: Write the failing tests:** a page file that is missing or outside `pages/`, an unknown section, hiding `settings` and hiding an unknown page are refused; `HIDEABLE_PAGES` equals the pages in `Workspace.sections` without `settings` (read with `tests/js_library.py`); starting a plugin's background process does not fire `pages_changed`, and turning the plugin off does.
-- [ ] **Step 2: Run, fail, implement, pass.**
+- [x] **Step 1: Write the failing tests:** a page file that is missing or outside `pages/`, an unknown section, hiding `settings` and hiding an unknown page are refused; `HIDEABLE_PAGES` equals the pages in `Workspace.sections` without `settings` (read with `tests/js_library.py`); starting a plugin's background process does not fire `pages_changed`, and turning the plugin off does.
+- [x] **Step 2: Run, fail, implement, pass.**
 
 ### Task 19: Pages in the window
 
@@ -711,14 +711,14 @@ Test:   tests/test_layouts.py, tests/test_plugin_pages_qml.py (GUI)
 **Interfaces:**
 - Produces, in `Workspace.js`: `setPlugins(pages, hidden)`, `listed()` (the sections to show), `exists(page)`. In `Panels.js`: `remembers(page)`, true for `remembered` and for any id with a `/`.
 
-- [ ] **Step 1: Write the failing tests**
+- [x] **Step 1: Write the failing tests**
   - `test_layouts.py`: with a plugin page set, a saved layout showing it is valid and keeps its panel; after `setPlugins([], [])` the same layout opens with another page in that panel; adding and removing pages never moves the number of any other page
   - in the window: the page is in the sidebar, opens in a panel and in a window of its own, sits beside a second plugin's page, and is back after a restart of the window; it uses a part of Kroma through `@kroma/`; turning its plugin off puts another page in its panel at once and it is not reachable with Back; a second plugin's page keeps its state meanwhile; `import` hidden is gone from the sidebar and from the menu of pages, and opening it from an album still works
   - `Session.navIndex` never holds a plugin page's number
   - updating or removing a plugin after one of its pages was open waits for a restart, because Qt keeps the old page
-- [ ] **Step 2: Run them and see them fail.**
-- [ ] **Step 3: Implement.** `setPlugins` adds new pages to the end of `routes`, `titles` and `icons` and never takes one out, so numbers hold for the session. `exists` says which are there now, and replaces the check in `Layouts.known` and in `LiveRoutes.exists`. `DockShell` calls `setPlugins` before it reads the saved session and on `pages_changed`, then uses `retreat(id, true)` for panels whose page is gone. `PluginPages.qml` keeps a `ListModel` in step by id, so one page's change does not rebuild the others, and draws each page like the ones in `PageCatalog.qml`. `InsidePlugins` adds the `InterfaceStack`, with no layers if need be, before the first plugin page is listed. That works on a running engine.
-- [ ] **Step 4: Run them, with** `scripts/test-gui tests/test_quilt_docking.py tests/test_quilt_navigation.py tests/test_quilt_shell.py tests/test_quilt_workspaces.py tests/test_tab_navigation.py`. All pass.
+- [x] **Step 2: Run them and see them fail.**
+- [x] **Step 3: Implement.** `setPlugins` adds new pages to the end of `routes`, `titles` and `icons` and never takes one out, so numbers hold for the session. `exists` says which are there now, and replaces the check in `Layouts.known` and in `LiveRoutes.exists`. `DockShell` calls `setPlugins` before it reads the saved session and on `pages_changed`, then uses `retreat(id, true)` for panels whose page is gone. `PluginPages.qml` keeps a `ListModel` in step by id, so one page's change does not rebuild the others, and draws each page like the ones in `PageCatalog.qml`. `InsidePlugins` adds the `InterfaceStack`, with no layers if need be, before the first plugin page is listed. That works on a running engine.
+- [x] **Step 4: Run them, with** `scripts/test-gui tests/test_quilt_docking.py tests/test_quilt_navigation.py tests/test_quilt_shell.py tests/test_quilt_workspaces.py tests/test_tab_navigation.py`. All pass.
 
 ### Task 20: Menu commands, and the end
 
@@ -734,8 +734,8 @@ Test:   tests/test_plugin_actions.py
 - An action has exactly one of `openUrl`, `copy` and `run`. `run` is `"module:function"` in `inside/`, called as `function(kroma, item)` with `item = {"context": "track", "id": 42}`.
 - Produces: `pluginsVM.runAction(action_id: str, context: str, item_id: int)`. `actionsFor` gives such an action the kind `run`.
 
-- [ ] **Step 1: Write the failing tests:** `run` without `inside/` is refused; the command shows for any track in the library, also one with no online id, and not for a row that is not in it; choosing it calls the function once with the item; one that raises is counted like any other error; it is gone from the menu as soon as the plugin is off.
-- [ ] **Step 2: Run, fail, implement, pass.** `actionsFor` returns early for a row without ids today, and must not for `run`.
-- [ ] **Step 3: Finish the docs,** and add a page and a command to the examples in PLUGIN_API.md.
-- [ ] **Step 4: Run everything:** the plain suite, `scripts/test-gui`, `scripts/check-docs --quiet`, `scripts/smoke-plugin-host`, `scripts/smoke-plugin`, and the tests in `kroma-player-plugins`.
+- [x] **Step 1: Write the failing tests:** `run` without `inside/` is refused; the command shows for any track in the library, also one with no online id, and not for a row that is not in it; choosing it calls the function once with the item; one that raises is counted like any other error; it is gone from the menu as soon as the plugin is off.
+- [x] **Step 2: Run, fail, implement, pass.** `actionsFor` returns early for a row without ids today, and must not for `run`.
+- [x] **Step 3: Finish the docs,** and add a page and a command to the examples in PLUGIN_API.md.
+- [x] **Step 4: Run everything:** the plain suite, `scripts/test-gui`, `scripts/check-docs --quiet`, `scripts/smoke-plugin-host`, `scripts/smoke-plugin`, and the tests in `kroma-player-plugins`.
 - [ ] **Step 5: Phase check, by the owner.** Give the puppet a page, open it in a panel and in a window, and restart Kroma.

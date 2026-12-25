@@ -630,6 +630,8 @@ SettingsPane {
                 readonly property string changes:
                     pane.describeChanges(trustDialog.info.parts, "part of the interface", "parts of the interface")
                     + pane.describeChanges(trustDialog.info.functions, "function", "functions")
+                    + pane.describeChanges(trustDialog.info.pages, "new page", "new pages")
+                    + pane.describeChanges(trustDialog.info.hides, "hidden page", "hidden pages")
                 text: [changes !== "" ? "It changes" + changes : "",
                        trustDialog.info.restart ? "Starts after a restart" : ""]
                       .filter(function (s) { return s !== "" }).join("\n")

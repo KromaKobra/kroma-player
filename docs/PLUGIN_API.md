@@ -28,7 +28,7 @@ example-plugin/
 
   inside/__init__.py   code that runs in Kroma; has activate(kroma)
   interface/           files that take the place of Kroma's, at the same paths as in gui/
-  pages/               QML of its own, which the files in interface/ use
+  pages/               QML of its own: pages, and what the files in interface/ use
 
   agreement.md         terms the user agrees to before it can be turned on
   icons/source.svg     pictures the manifest names
@@ -38,7 +38,9 @@ example-plugin/
 |---|---|
 | Find, identify or fetch music, or make instrumentals | [the background part](#the-background-part) |
 | Run a program, use a package Kroma does not ship, or do anything slow | the background part |
+| Add a page, or hide one of Kroma's | [a page](#a-page-of-your-own) |
 | Change what is on the screen | [`interface/`](#changing-the-interface) |
+| Add a command to a song's menu | [an action](#contributes) |
 | Change what Kroma does, or react to it | [`inside/`](#code-inside-kroma) |
 
 One plugin can do all of it. Whatever it does, **it adds, changes or hides, and never
@@ -97,6 +99,65 @@ Kroma.PlayerBar {
 
 Kroma's files are its own and change with any version. The less of one you rely on, the
 longer your plugin works.
+
+### A page of your own
+
+Name a QML file in the manifest, and it is a page like Kroma's: in the sidebar, in a panel
+beside others, in a window of its own, in saved workspaces, and there again after a restart.
+
+```json
+"contributes": {
+  "pages": [
+    { "id": "dance-floor", "title": "Dance floor", "icon": "disc",
+      "section": "Now playing", "file": "pages/DanceFloor.qml" }
+  ]
+}
+```
+
+```qml
+// pages/DanceFloor.qml
+import QtQuick
+import Quilt.Controls as C
+import "@kroma/components/artwork" as Kroma
+
+Item {
+    Kroma.CoverArt {
+        id: cover
+        anchors.centerIn: parent
+        width: 200; height: 200; tier: 512
+        hash: playerVM.current_track_cover_hash
+    }
+    C.Label {
+        anchors { top: cover.bottom; topMargin: 16; horizontalCenter: parent.horizontalCenter }
+        text: playerVM.is_playing ? "Dancing" : "Play something"
+    }
+}
+```
+
+- **It gets the size of its panel**, which can be as narrow as 220. Kroma draws the title.
+- **`section`** is where it stands in the sidebar: `Library`, `Now playing` or `Tools`, which
+  is the default. With several panels, one in `Now playing` opens where the queue and the
+  lyrics do, and any other where the library is.
+- **`icon`** is a name from Kroma's own icons.
+- **It is built when it is first opened**, and keeps its state while it is out of sight. When
+  the plugin is turned off it goes at once, and the panel shows the page before it.
+- It has [Kroma's view models](VIEWMODELS.md), and your own object from
+  `pluginsVM.part("<your id>")`.
+- **Do not load a file by its address later on**, as `Loader { source: "More.qml" }` does,
+  unless a click does it. Qt then waits for a thread that needs Python, and if Python is
+  waiting for the page, Kroma stands still. Write `Loader { sourceComponent: More { } }`: the
+  file is then loaded with the page, and built when it is needed.
+
+### Hiding a page of Kroma's
+
+```json
+"hides": { "pages": ["statistics"] }
+```
+
+takes a page out of the sidebar and the menu of pages. What leads to it from somewhere else
+still does: with `import` hidden, *Import* on an album works. Every page can be hidden but
+Settings: `home`, `search`, `songs`, `albums`, `artists`, `playlists`, `statistics`, `queue`,
+`lyrics`, `details`, `artwork` and `import`.
 
 ---
 
@@ -179,18 +240,19 @@ You do not have to say. Kroma sees it from what the plugin has, and offers **Res
 
 | The plugin | Goes on and off |
 |---|---|
-| has only a background part, settings, or code in `inside/` | at once |
+| has only a background part, settings, pages, or code in `inside/` | at once |
 | has a file in `interface/`, names `functions`, or says `"restart": true` | when Kroma restarts |
 
-Updating or removing a plugin whose `interface/` or `inside/` was loaded waits for a
-restart as well.
+Updating or removing a plugin waits for a restart as well if its `interface/` or `inside/`
+was loaded, or one of its pages was opened.
 
 ### When something goes wrong
 
 | | |
 |---|---|
 | `inside/` cannot be imported, `activate` raises, or a file in `interface/` does not compile | All of the plugin is left out, and Settings says why |
-| It raises three times while Kroma runs | Its functions and events are switched off, and the user is told |
+| It raises three times while Kroma runs | Its functions, events, commands and pages are switched off, and the user is told |
+| A page does not compile | Its panel says that it could not be opened, and Kroma's log says why |
 | Kroma crashes or freezes while it starts | The next launch leaves out every plugin with a part inside, and asks |
 
 ---
@@ -258,8 +320,8 @@ as well. The limits are 10,000 files, 256 MiB for one and 512 MiB together.
 ### What the user is shown
 
 Before it is installed, Kroma lists what the plugin changes: how many parts of the
-interface and which, which functions, and whether it starts after a restart. **It works
-this out from the package.** Only `declares` is taken from you, and is introduced with "It
+interface and which, which functions, the pages it adds and hides, and whether it starts
+after a restart. **It works this out from the package.** Only `declares` is taken from you, and is introduced with "It
 says it".
 
 Above that stands who vouches for it:
@@ -298,6 +360,7 @@ An annotated example. Every key not marked *required* may be left out.
   },
 
   "functions": { "app.module:Class.method": "hooks:name" },   // see Code inside Kroma
+  "hides": { "pages": ["statistics"] },                       // see Hiding a page of Kroma's
   "restart": true,                    // only if you change Kroma in a way it cannot see
 
   "consent": "agreement.md",          // terms shown before it can be turned on
@@ -331,7 +394,13 @@ An annotated example. Every key not marked *required* may be left out.
       { "id": "open", "label": "Open on Example", "icon": "external", "on": ["track"],
         "openUrl": "https://example.org/watch?v={track/example/song}" },
       { "id": "copy-id", "label": "Copy Example ID", "icon": "copy", "on": ["track"],
-        "copy": "{track/example/song}" }
+        "copy": "{track/example/song}" },
+      { "id": "shake", "label": "Shake it", "icon": "disc", "on": ["track"],
+        "run": "moves:shake" }
+    ],
+    "pages": [
+      { "id": "dance-floor", "title": "Dance floor", "icon": "disc",
+        "section": "Now playing", "file": "pages/DanceFloor.qml" }
     ],
     "settings": {
       "quality": { "type": "enum", "label": "Audio quality",
@@ -425,9 +494,23 @@ What the GUI draws for it. Write an `id` without the plugin's name: `link` becom
 
 - **`importSources`** — Import menu entries. `input` is `text` (a line, with
   `prompt`) or `file` (a picked file, with `filters`).
-- **`actions`** — rows in a track's context menu. Exactly one of `openUrl` (an
-  http(s) URL) or `copy` (text), with `{entity/provider/kind}` placeholders. An
-  action whose placeholders a row cannot fill is not shown for that row.
+- **`actions`** — rows in a track's context menu, for one track at a time. Each has exactly
+  one of these:
+  - `openUrl` (an http(s) URL) or `copy` (text), with `{entity/provider/kind}`
+    placeholders. It is not shown for a row that cannot fill them.
+  - `run`, a function of yours in `inside/`, written `module:function`. It is shown for every
+    track in the library.
+
+    ```python
+    # inside/moves.py
+    def shake(kroma, item):                    # item is {"context": "track", "id": 42}
+        track = kroma.service("track_service").get_track_by_id(item["id"])
+        kroma.log.info("Shaking %s", track.title)
+    ```
+
+    `kroma` is what `activate` was given. It runs on the main thread, so leave anything slow
+    to `kroma.call`. If the function does not exist, the plugin is not loaded.
+- **`pages`** — see [A page of your own](#a-page-of-your-own).
 - **`settings`** — a form in Settings → Plugins. Types `bool`, `enum`
   (`values`; the default is the first if not given), `int` (`min`, `max`,
   clamped), `string`, and `file` (with `filters`) and `folder`, which are paths the

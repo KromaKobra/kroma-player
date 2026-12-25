@@ -100,7 +100,7 @@ function frame(layout) {
 // Whether a page exists.
 function known(page, copies) {
     return /^browse-/.test(page) ? copies.some(one => one.id === page)
-        : Workspace.routes.includes(page) && !Workspace.retired.includes(page)
+        : Workspace.exists(page)
 }
 function valid(state) {
     if (!isObject(state) || state.version !== version || !sidebar(state) || !frame(state.layout)) return false
@@ -112,7 +112,7 @@ function valid(state) {
     return Object.keys(state.shows).length === ids.length && new Set(pages).size === ids.length
         && pages.every(page => known(page, copies))
         && new Set(copies.map(one => one.id)).size === copies.length && copies.every(one => pages.includes(one.id))
-        && Object.keys(state.homes).every(page => Panels.remembered.includes(page) && ids.includes(state.homes[page]))
+        && Object.keys(state.homes).every(page => Panels.remembers(page) && ids.includes(state.homes[page]))
         && state.recent.length === ids.length && ids.every(id => state.recent.includes(id))
 }
 
@@ -170,7 +170,7 @@ function repaired(state) {
     const homes = isObject(state.homes) ? state.homes : {}
     state.homes = {}
     for (const page in homes)
-        if (Panels.remembered.includes(page) && ids.includes(homes[page])) state.homes[page] = homes[page]
+        if (Panels.remembers(page) && ids.includes(homes[page])) state.homes[page] = homes[page]
     const recent = (Array.isArray(state.recent) ? state.recent : []).filter((id, i, all) => ids.includes(id) && all.indexOf(id) === i)
     state.recent = recent.concat(ids.filter(id => !recent.includes(id)))
     return state
@@ -300,7 +300,7 @@ function third(state) {
         // One with only the start page gets a page of its own from repaired().
         const page = pages.includes(group.current) ? group.current : pages[0]
         if (page) shows[id] = page
-        for (const one of pages) if (Panels.remembered.includes(one)) homes[one] = id
+        for (const one of pages) if (Panels.remembers(one)) homes[one] = id
         group.tabs = [id]
         group.current = id
     })
@@ -486,7 +486,7 @@ function unmoved(a, b) { return same(outline(a), outline(b), .001) }
 function matches(state, workspace) {
     function facts(of) {
         const kept = define(of)
-        return [outline(kept), Panels.remembered.map(page => kept.homes[page] || "")]
+        return [outline(kept), Object.keys(kept.homes).sort().map(page => page + " " + kept.homes[page])]
     }
     const opened = stage(workspace, state)
     // Quilt rounds the shares it saves.

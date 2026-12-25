@@ -195,6 +195,22 @@ def test_what_was_loaded_is_updated_and_removed_at_the_next_launch(package, inst
     assert now.row("test.one")["restart"] == "Restart Kroma to finish removing this."
 
 
+def test_so_is_one_whose_page_was_open(package, installed):
+    def dance(number):
+        return package("test.one", {"pages/Dance.qml": "import QtQuick\nItem { }"}, number, contributes={
+            "pages": [{"id": "dance", "title": "Dance floor", "icon": "disc", "file": "pages/Dance.qml"}]})
+
+    now = installed(dance("1.0.0"))
+    assert now.vm.install(dance("2.0.0"))               # nobody has looked at it yet
+    assert version("test.one") == "2.0.0" and now.row("test.one")["restart"] == ""
+
+    now.vm.pageOpened("test.one/dance")
+
+    assert now.vm.install(dance("3.0.0")) and version("test.one") == "2.0.0"
+    assert now.row("test.one")["restart"] == "Restart Kroma to finish updating this."
+    assert [page["id"] for page in now.vm.pages] == ["test.one/dance"]
+
+
 def test_what_was_not_loaded_is_updated_and_removed_at_once(package, installed):
     whole = {**CODE, BAR: "import QtQuick\nItem { }"}
     now = installed(package("test.one", whole), off=("test.one",))

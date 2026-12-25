@@ -233,6 +233,11 @@ class TrackListModel(QAbstractListModel):
             cached = self._cache.get(track_id, "externalIds")
         return dict(cached or {}) if cached is not MISS else {}
 
+    def track_id_for_uid(self, uid: int) -> int:
+        """The song in the row with *uid*, or 0 for one that is not in the library."""
+        row = self._uids.index(uid) if uid in self._uids else -1
+        return max(0, self._ids[row]) if row >= 0 else 0
+
     def refresh_identity_roles(self) -> None:
         """Repaint the identity fields: what is declared has changed.
 

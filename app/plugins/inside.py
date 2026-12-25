@@ -25,13 +25,14 @@ import importlib.util
 import logging
 import sys
 import threading
+import weakref
 from dataclasses import dataclass, field
 from pathlib import Path
 from types import ModuleType
 from typing import Any, Callable, Dict, List, Mapping, Optional
 
-from PySide6.QtCore import QCoreApplication, QObject, Qt, QThreadPool, QTimer, Signal, Slot
-from PySide6.QtQml import QQmlEngine
+from PySide6.QtCore import QCoreApplication, QObject, Qt, QThreadPool, QTimer, QUrl, Signal, Slot
+from PySide6.QtQml import QQmlComponent, QQmlEngine
 
 from app.plugins import installer
 from app.plugins.functions import MissingFunction, Wrapped, wrap
@@ -69,6 +70,9 @@ class Running:
     #: What takes back the rest: listeners, and the like.
     undo: List[Callable[[], None]] = field(default_factory=list)
     exposed: Optional[QObject] = None
+    #: What its code is given, and the functions behind its menu commands, by action id.
+    kroma: Optional[Kroma] = None
+    actions: Dict[str, Callable] = field(default_factory=dict)
     #: Waiting for the window.
     for_window: List[Callable[[QObject], None]] = field(default_factory=list)
     errors: int = 0
@@ -90,11 +94,13 @@ class InsidePlugins(QObject):
         self.held_back: List[str] = []
         self._gui = Path(gui)
         self._guard = guard
+        # Not held, or it would outlive the window when Kroma quits.
+        self._engine: Callable[[], Optional[QQmlEngine]] = lambda: None
         self._stack: Optional[InterfaceStack] = None
         self._window: Optional[QObject] = None
         self._running: Dict[str, Running] = {}
-        # The code of every plugin that was loaded, or tried, since Kroma started. Its
-        # folder must not change before the next launch.
+        # Every plugin whose files were loaded, or tried, since Kroma started, with its
+        # code. Its folder must not change before the next launch.
         self._loaded: Dict[str, Optional[ModuleType]] = {}
         self._registry: Any = None
         self._lock = threading.Lock()
@@ -162,11 +168,10 @@ class InsidePlugins(QObject):
         self._follow()
 
     def _activate(self, running: Running) -> None:
-        activate = getattr(running.code, "activate", None)
-        if activate is None:
+        if running.code is None:
             return
         plugin_id = running.manifest.id
-        kroma = Kroma(self, running, self._registry)
+        kroma = running.kroma = Kroma(self, running, self._registry)
 
         def changed(changed_id: str) -> None:
             if changed_id == plugin_id:
@@ -174,7 +179,11 @@ class InsidePlugins(QObject):
 
         self.host.settings_changed.connect(changed)
         running.undo.append(lambda: self.host.settings_changed.disconnect(changed))
-        activate(kroma)
+        running.actions = {action.id: _hook(running.code, action.run)
+                           for action in running.manifest.actions if action.run}
+        activate = getattr(running.code, "activate", None)
+        if activate is not None:
+            activate(kroma)
 
     # ==================================================================
     # On and off while Kroma runs
@@ -183,6 +192,19 @@ class InsidePlugins(QObject):
     def loaded(self, plugin_id: str) -> bool:
         """Whether its files are in use, so that they can only change at the next launch."""
         return plugin_id in self._loaded
+
+    def page_opened(self, plugin_id: str, url: str) -> None:
+        """One of its pages is about to be shown. Qt keeps that file, also once it is gone.
+
+        It is loaded here first, because Qt loads on a thread of its own, and that asks the
+        stack below, which is Python. The window may be drawing this page while Python waits
+        for it, as it does when a row is inserted. Then each would wait for the other for
+        good, where a load that starts from here lets the thread in.
+        """
+        self._loaded.setdefault(plugin_id, None)
+        engine = self._engine()
+        if engine is not None:
+            QQmlComponent(engine, QUrl(url))            # and it is in the engine's cache
 
     def _waits(self, record: PluginRecord) -> bool:
         """Whether it goes on and off at a launch only.
@@ -247,31 +269,42 @@ class InsidePlugins(QObject):
 
     def attach(self, engine: QQmlEngine) -> None:
         """Put the plugins' interface files in place. After the engine's import paths are set."""
-        layers = self.layers
-        if not layers:
-            return
-        self._stack = InterfaceStack(self._gui, layers)
-        engine.addUrlInterceptor(self._stack)
-        for plugin_id, reason in self._stack.check(engine).items():
-            self.switch_off(plugin_id, reason)
-        if not self.layers:
-            self._detach(engine)
+        self._engine = weakref.ref(engine)
+        if self.layers:
+            self._stack = InterfaceStack(self._gui, self.layers)
+            engine.addUrlInterceptor(self._stack)
+            for plugin_id, reason in self._stack.check(engine).items():
+                self.switch_off(plugin_id, reason)
+            if not self.layers:
+                self._detach(engine)
+        self.serve_pages()
 
     def _detach(self, engine: QQmlEngine) -> None:
         engine.removeUrlInterceptor(self._stack)
         engine.clearComponentCache()
         self._stack = None
 
+    def serve_pages(self) -> None:
+        """Have ``@kroma/`` answered, if there is a page that may ask for it.
+
+        Before such a page is loaded, and as good on an engine that runs already.
+        """
+        engine = self._engine()
+        if self._stack is None and engine is not None and any(m.pages for m in self.host.active()):
+            self._stack = InterfaceStack(self._gui, ())
+            engine.addUrlInterceptor(self._stack)
+
     def window_failed(self, engine: QQmlEngine) -> bool:
         """The window did not load. True if it may without the files of plugins.
 
         With the same engine, since a second one would find the image providers gone.
         """
-        if self._stack is None:
+        if not self.layers:
             return False
         for layer in self.layers:
             self.switch_off(layer.plugin_id, "Kroma's window did not open with it")
         self._detach(engine)
+        self.serve_pages()
         return True
 
     def window_ready(self, window: QObject) -> None:
@@ -333,6 +366,12 @@ class InsidePlugins(QObject):
                 self._soon.emit(lambda: self._run(running, done, result, error))
 
         self._pool.start(work)
+
+    def run_action(self, action_id: str, item: Mapping[str, Any]) -> None:
+        """The user chose this command for *item*."""
+        for running in list(self._running.values()):
+            if action_id in running.actions:
+                self._run(running, running.actions[action_id], running.kroma, dict(item))
 
     def on_window(self, running: Running, function: Callable[[QObject], None]) -> None:
         if self._window is not None:

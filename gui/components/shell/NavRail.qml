@@ -55,8 +55,8 @@ Item {
     // Tracks were put down on a pinned playlist. See TrackDrag for what is carried.
     signal tracksDropped(int playlistId, string name, var carried)
 
-    readonly property var sections: Workspace.sections.map(section => ({ name: section.name,
-        entries: section.pages.filter(page => page !== "settings").map(entryOf) }))
+    readonly property var sections: (workspace?.sections ?? Workspace.listed()).map(section => ({ name: section.name,
+        entries: section.pages.filter(page => page !== "settings").map(entryOf) })).filter(section => section.entries.length)
     readonly property var settingsItem: entryOf("settings")
     readonly property var items: [].concat(...sections.map(section => section.entries)).concat([settingsItem])
     function entryOf(page) {
@@ -237,7 +237,8 @@ Item {
         }
         onSelectedChanged: if (selected) Qt.callLater(reveal)
         function reveal() {
-            if (entry.view === 5) return
+            // The entries are made again when a plugin adds or hides one, so it may be gone.
+            if (!navigation || entry.view === 5) return
             var position = mapToItem(navigation, 0, 0).y
             if (position >= 0 && position < navigation.height) {
                 if (position < scroll.contentY) scroll.contentY = position

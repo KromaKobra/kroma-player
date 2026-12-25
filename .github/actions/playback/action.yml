@@ -10,7 +10,8 @@ runs:
         sudo apt-get install -y --no-install-recommends libgl-dev libxkbcommon-dev
     - uses: jurplel/install-qt-action@v4
       with:
-        # Keep the workflow's Python 3.12 and its installed PySide6 packages.
+        # Keep the workflow's Python and its installed PySide6 packages. The action's
+        # own packages have no wheels for 3.15 yet and are compiled by the runner.
         setup-python: false
         version: '6.8.3'
         modules: 'qtmultimedia'

@@ -230,12 +230,46 @@ flowchart LR
 - **A plugin that fails is left out whole**, with the reason as its problem in
   `PluginHost`. If the window still does not load, `window_failed()` takes every replaced
   file out and it is loaded once more.
-- **Three errors in one session** switch off its functions and events. What it drew stays
-  on the screen, because taking it away would mean loading the window again.
+- **Three errors in one session** switch off its functions, events, commands and pages. What its
+  interface files drew stays on the screen, because taking it away would mean loading the
+  window again.
 - **A launch that never finished** is noticed by `LaunchGuard`. It writes `.starting` in the
   plugins folder before the first plugin's code runs, and removes it five seconds after the
   window is up. If a launch finds the note of another one, it runs no part inside Kroma,
   and Settings offers **Try again** and **Turn off**.
+
+### Pages
+
+A page that a plugin declares becomes one of the window's own, so everything that works with
+pages works with it: panels, windows, history and saved workspaces.
+
+```mermaid
+flowchart LR
+  vm["pluginsVM.pages<br/><i>and hiddenPages</i>"] --> set["Workspace.setPlugins()<br/><i>a number for this session</i>"]
+  set --> dock["DockShell<br/><i>sidebar, layouts, routes</i>"]
+  vm --> draw["PluginPages.qml<br/><i>draws each one</i>"]
+  draw --> opened["pluginsVM.pageOpened()"]
+```
+
+- **A page is saved by its id**, `<plugin>/<page>`. Its number in a route is given when it is
+  first seen and never to another page, but is a different one in the next session.
+- **When its plugin goes off** `Workspace.exists()` is false for it, and `LiveRoutes` treats
+  every panel that shows it like one whose album was deleted. A saved layout that names it
+  still opens, with another page in its place.
+- **A page's file is loaded from Python before the window draws it**, in
+  `InsidePlugins.page_opened()`. Qt loads QML on a thread of its own, which asks
+  `InterfaceStack`, which is Python. If the window needs a new file while Python holds its lock
+  and waits for the window, both wait for good. Signals, timers and the user's clicks let go
+  of the lock. `endInsertRows()`, `endRemoveRows()` and setting a QML property from Python do
+  not. **Keep this in mind for any file of Kroma's that is loaded late.**
+- **Nothing in this package holds the QML engine.** If something does, it outlives the
+  window's parts when Kroma quits, and each of them logs an error.
+
+### Menu commands
+
+An action with `run` names a function in `inside/`. It is looked up when the plugin is
+switched on, so one that is not there leaves the plugin out. `pluginsVM.runAction()` calls it
+on the main thread, and an error in it counts like any other.
 
 ### What waits for a restart
 
@@ -243,7 +277,8 @@ flowchart LR
 `functions`, or `"restart": true`. Such a plugin is held as it is, on or off, until the
 next launch. The others go on and off at once.
 
-A plugin whose files are in use cannot be replaced or removed on the spot either. The
+A plugin whose files are in use, also by a page that was opened, cannot be replaced or removed
+on the spot either. The
 installer keeps the new version beside it, and `finish_pending()` puts it in place at the
 next launch, before any plugin is looked for.
 

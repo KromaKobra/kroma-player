@@ -80,6 +80,15 @@ SETTING_TYPES = ("bool", "enum", "string", "int", "file", "folder")
 ACTION_CONTEXTS = ("track", "artist", "album")
 INPUT_KINDS = ("text", "file")
 
+#: Kroma's pages that a plugin can take out of the sidebar, in the order they are in
+#: there. Not Settings, which is where the plugin is turned off again.
+HIDEABLE_PAGES = (
+    "home", "search", "songs", "albums", "artists", "playlists", "statistics",
+    "queue", "lyrics", "details", "artwork", "import",
+)
+#: The parts of the sidebar a page can be in.
+PAGE_SECTIONS = ("Library", "Now playing", "Tools")
+
 # `{track/provider/kind}` — an entity, then the key's two halves.
 _PLACEHOLDER_RE = re.compile(r"\{([a-z]+)/([a-z0-9.-]+)/([a-z0-9.-]+)\}")
 
@@ -227,8 +236,24 @@ class ActionDecl:
     label: str
     on: Tuple[str, ...]
     icon: str = ""
+    # One of these three.
     open_url: str = ""
     copy: str = ""
+    #: A function of its own, ``module:function`` in ``inside/``.
+    run: str = ""
+
+
+@dataclass(frozen=True)
+class PageDecl:
+    """A page of the plugin's own, which Kroma treats like its own pages."""
+
+    id: str
+    title: str
+    #: A QML file, by its path in the plugin.
+    file: str
+    section: str = "Tools"
+    #: An icon name from Kroma's own set.
+    icon: str = "panel"
 
 
 @dataclass(frozen=True)
@@ -283,6 +308,9 @@ class PluginManifest:
     import_sources: Tuple[ImportSourceDecl, ...] = ()
     actions: Tuple[ActionDecl, ...] = ()
     settings: Tuple[SettingDecl, ...] = ()
+    pages: Tuple[PageDecl, ...] = ()
+    #: Kroma's pages that it takes out of the sidebar.
+    hides: Tuple[str, ...] = ()
     icon: str = ""
     #: The functions of Kroma's this plugin goes around, and what goes around each:
     #: ``{"app.queue.queue_manager:QueueManager.advance": "hooks:advance"}``.
@@ -610,11 +638,11 @@ def _contributes(data: Mapping, plugin_id: str, kinds: Sequence[IdKind], where: 
                 raise PluginManifestError(f"{at}: unknown context {context!r}")
         open_url = _opt_str(entry, "openUrl")
         copy = _opt_str(entry, "copy")
-        # Declarative only, and exactly one of the two. An action that runs
-        # code in the plugin is a later API level; until then "do nothing" is
-        # not an action worth drawing.
-        if bool(open_url) == bool(copy):
-            raise PluginManifestError(f"{at}: give exactly one of 'openUrl' or 'copy'")
+        run = entry.get("run") or ""
+        if [bool(open_url), bool(copy), bool(run)].count(True) != 1:
+            raise PluginManifestError(f"{at}: give exactly one of 'openUrl', 'copy' or 'run'")
+        if run and (not isinstance(run, str) or not _HOOK_RE.fullmatch(run)):
+            raise PluginManifestError(f"{at}: 'run' must look like 'module:name'")
         template = open_url or copy
         declared = {(k.entity, k.provider, k.kind) for k in kinds}
         for entity, provider, kind in _PLACEHOLDER_RE.findall(template):
@@ -632,6 +660,7 @@ def _contributes(data: Mapping, plugin_id: str, kinds: Sequence[IdKind], where: 
             icon=_opt_str(entry, "icon"),
             open_url=open_url,
             copy=copy,
+            run=run,
         ))
 
     settings: List[SettingDecl] = []
@@ -670,6 +699,40 @@ def _contributes(data: Mapping, plugin_id: str, kinds: Sequence[IdKind], where: 
         settings.append(replace(decl, default=decl.coerce(default)))
 
     return tuple(imports), tuple(actions), tuple(settings)
+
+
+def _pages(data: Mapping, plugin_id: str, where: str) -> Tuple[PageDecl, ...]:
+    pages: List[PageDecl] = []
+    for index, entry in enumerate((data.get("contributes") or {}).get("pages") or []):
+        at = f"{where}: contributes.pages[{index}]"
+        if not isinstance(entry, Mapping):
+            raise PluginManifestError(f"{at} must be an object")
+        ident = _namespaced(_require_str(entry, "id", at), plugin_id, at)
+        if any(page.id == ident for page in pages):
+            raise PluginManifestError(f"{at}: {ident!r} is there twice")
+        file = _relative_file(_require_str(entry, "file", at), at, "file")
+        if not (file.startswith("pages/") and file.endswith(".qml")):
+            raise PluginManifestError(f"{at}: 'file' must be a .qml file in pages/")
+        section = _opt_str(entry, "section") or PageDecl.section
+        if section not in PAGE_SECTIONS:
+            raise PluginManifestError(f"{at}: section must be one of {', '.join(PAGE_SECTIONS)}")
+        icon = _opt_str(entry, "icon") or PageDecl.icon
+        if "/" in icon or "." in icon:
+            raise PluginManifestError(f"{at}: icon must be the name of one of Kroma's own")
+        pages.append(PageDecl(
+            id=ident, title=_require_str(entry, "title", at), file=file, section=section, icon=icon))
+    return tuple(pages)
+
+
+def _hides(data: Mapping, where: str) -> Tuple[str, ...]:
+    raw = data.get("hides") or {}
+    if not isinstance(raw, Mapping):
+        raise PluginManifestError(f"{where}: 'hides' must be an object")
+    pages = _str_list(raw, "pages", f"{where}: hides")
+    for page in pages:
+        if page not in HIDEABLE_PAGES:
+            raise PluginManifestError(f"{where}: the page {page!r} cannot be hidden")
+    return pages
 
 
 def _functions(data: Mapping, where: str) -> Mapping[str, str]:
@@ -756,6 +819,8 @@ def parse(raw: str | bytes, source: str = MANIFEST_FILENAME) -> PluginManifest:
         import_sources=imports,
         actions=actions,
         settings=settings,
+        pages=_pages(data, plugin_id, source),
+        hides=_hides(data, source),
         icon=icon,
         functions=_functions(data, source),
         restart=_opt_bool(data, "restart", False, source),
@@ -783,12 +848,18 @@ def load_manifest(directory: Path) -> PluginManifest:
         raise PluginManifestError(f"{path}: it offers {asked[0]}, but there is no main.py")
     if manifest.functions and not parts.inside:
         raise PluginManifestError(f"{path}: it lists 'functions', but there is no inside/__init__.py")
+    if any(action.run for action in manifest.actions) and not parts.inside:
+        raise PluginManifestError(f"{path}: an action has 'run', but there is no inside/__init__.py")
     for kept in sorted(KEPT_FILES.intersection(parts.interface)):
         raise PluginManifestError(f"{path}: {kept} cannot be replaced")
     if parts == PluginParts() and not (
         manifest.external_ids or manifest.actions or manifest.settings
+        or manifest.pages or manifest.hides
     ):
         raise PluginManifestError(f"{path}: the plugin has nothing in it")
+    for page in manifest.pages:
+        if not (Path(directory) / page.file).is_file():
+            raise PluginManifestError(f"{path}: page file '{page.file}' does not exist")
     if manifest.consent and not (Path(directory) / manifest.consent).is_file():
         raise PluginManifestError(f"{path}: consent file '{manifest.consent}' does not exist")
     return manifest

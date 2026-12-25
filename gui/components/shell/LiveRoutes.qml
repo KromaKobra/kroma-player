@@ -65,7 +65,9 @@ QtObject {
         if (!at) return
         content.report(at.view)
         const root = Workspace.viewOf(Workspace.collection(dock.browserAt(page)?.kind ?? page))
-        tab = Session.navIndex = root.view
+        tab = root.view
+        // One of a plugin's has another number the next time.
+        if (!Workspace.isPlugins(page)) Session.navIndex = root.view
         if (root.libraryMode !== undefined) Session.libraryMode = root.libraryMode
     }
 
@@ -213,7 +215,7 @@ QtObject {
     }
 
     function settle(route, quiet) {
-        if (!content.load(route, quiet)) return false
+        if (!dock.exists(pageOf(route)) || !content.load(route, quiet)) return false
         if (route.view === 3 && route.entityId !== undefined) {
             if (route.entityId > 0) pages.playlistsPage.open(route.entityId)
             else pages.playlistsPage.back()
@@ -312,7 +314,7 @@ QtObject {
         reopened = reopened.filter(one => one.panels.every(dock.holds))
     }
     // The same in one panel. A page that is on screen somewhere else is passed over, or
-    // it would be taken from there. So is the page the panel has already. `most` is how
+    // it would be taken from there. So are one that is gone and the page the panel has already. `most` is how
     // many to look for.
     function way(by, id, most) {
         const own = trail(id), found = []
@@ -321,7 +323,7 @@ QtObject {
             const one = own.entries[at]
             // The step that led here from there, or that led back from it.
             when = Math.max(when, by < 0 ? own.entries[at + 1].when : one.when)
-            if (one.key === key || elsewhere(one, id)) continue
+            if (one.key === key || elsewhere(one, id) || !dock.exists(pageOf(one))) continue
             found.push({ panel: id, index: at, when: when, label: one.label })
             key = one.key
             when = -1
@@ -383,7 +385,7 @@ QtObject {
     readonly property Component _album: Component { LibraryAlbum { } }
     function exists(route) {
         const kind = record(route), id = route.entityId
-        if (!kind) return true
+        if (!kind) return dock.exists(pageOf(route))
         if (kind === "playlist") return playlistsVM.playlistList().some(one => one.playlistId === id)
         const one = kind === "artist" ? _artist.createObject(live, { artistId: id }) : _album.createObject(live, { albumId: id })
         const found = kind === "artist" ? one.hasArtist : one.hasAlbum
@@ -411,13 +413,15 @@ QtObject {
         if (id && !guard([id], () => retreat(id))) retreat(id)
     }
 
-    // The panels whose record has been deleted. They are looked at once everything that
-    // follows a deletion is done, since a page may have been moved on by then.
+    // The panels whose record has been deleted, or whose page was a plugin's that is off now.
+    // They are looked at once everything that follows from it is done, since a page may have
+    // been moved on by then.
     readonly property var bereft: Object.keys(dock?.shows ?? {}).filter(id => missing(dock.shows[id]))
     onBereftChanged: if (bereft.length) Qt.callLater(comfort)
     function missing(page) {
         const extra = dock.browserAt(page)
         if (extra) return !extra.exists
+        if (!dock.exists(page)) return true
         return page in Workspace.records && page !== "playlists" ? !content.hasRecord(Workspace.records[page])
             : page === "source" ? !sourceVM.source
             : page === "playlists" ? pages.playlistsPage.openId > 0 && !playlistTracksVM.hasPlaylist : false
@@ -479,6 +483,8 @@ QtObject {
             if (extra) {
                 if (!extra.exists) gone[page] = Workspace.collection(extra.kind)
                 if (extra.kind === "playlist" && gone[page]) pages.playlistsPage.back()
+            } else if (!dock.exists(page)) {
+                gone[page] = Panels.filler(Object.values(state.shows))
             } else if (page === "source") {
                 if (route) pages.sourcePage.reopen(route)
                 if (!sourceVM.source) gone.source = "search"

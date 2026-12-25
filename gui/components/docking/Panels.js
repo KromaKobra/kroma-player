@@ -1,4 +1,5 @@
 .pragma library
+.import "Workspace.js" as Workspace
 
 // The rules for panels: where a page opens, what fills a new one, which layouts
 // there are. Nothing here knows a window or changes what it is given, so all of it
@@ -13,7 +14,9 @@ const limit = 10
 
 // Two kinds of page. The first is about what is playing. All others are the library.
 const nowPlaying = ["queue", "lyrics", "details", "artwork"]
-function kind(page) { return nowPlaying.includes(page) ? "now" : "library" }
+function kind(page) {
+    return nowPlaying.includes(page) || Workspace.sectionOf(page) === "Now playing" ? "now" : "library"
+}
 
 // How the editor stands in a panel this wide: beside the page, or over all of it.
 function sheet(width) {
@@ -22,16 +25,19 @@ function sheet(width) {
 }
 
 // What goes in a panel nobody chose a page for, in this order. There are more of
-// these than there can be panels, so there is always one left.
+// these than there can be panels, so there is always one left. Hidden ones come last.
 const fillers = ["queue", "lyrics", "artwork", "details", "songs", "albums",
                  "artists", "playlists", "home", "search", "statistics"]
 function filler(shown) {
-    const left = fillers.filter(page => !shown.includes(page))
+    const free = fillers.filter(page => !shown.includes(page))
+    const left = free.filter(page => !Workspace.isHidden(page)).concat(free.filter(Workspace.isHidden))
     return shown.length && shown.every(page => kind(page) === "now") ? left.find(page => kind(page) === "library") : left[0]
 }
 
-// The pages a panel is remembered for. A record is only passing through.
+// The pages a panel is remembered for. A record is only passing through. One of a plugin's
+// is also remembered while that is off.
 const remembered = fillers.concat(["import", "settings", "backing", "history"])
+function remembers(page) { return remembered.includes(page) || Workspace.isPlugins(page) }
 
 // Where a page opens. `state` is what each panel shows, the panel each page was last
 // put in, the panels by how recently their page changed, their areas, `order`, which is
@@ -55,7 +61,7 @@ function target(state, page, from, there) {
 // was there before does not try to come back over the new one.
 function put(homes, page, panel) {
     const kept = Object.assign({}, homes)
-    if (!remembered.includes(page)) return kept
+    if (!remembers(page)) return kept
     for (const other in kept)
         if (kept[other] === panel && kind(other) !== kind(page)) delete kept[other]
     kept[page] = panel

@@ -6,7 +6,7 @@ from js_library import load
 
 @pytest.fixture(scope="module")
 def rules():
-    return load("Panels")
+    return load("Panels", "Workspace")
 
 
 def state(shows, homes=None, recent=None, areas=None):
@@ -93,6 +93,33 @@ def test_there_is_always_a_page_for_a_panel(rules):
     for _ in range(rules("Panels.limit")):
         shown.append(rules("Panels.filler", shown))
     assert len(set(shown)) == 10 and all(shown)
+
+
+def test_a_plugins_page_opens_with_the_pages_of_its_section():
+    rules = load("Panels", "Workspace")
+    rules("Workspace.setPlugins", [
+        {"id": "a.b/dance", "title": "Dance", "icon": "disc", "section": "Now playing"},
+        {"id": "a.b/notes", "title": "Notes", "icon": "disc", "section": "Tools"}], [])
+
+    def opens(page, **more):
+        return rules("Panels.target", state(THREE, **more), page, "", "")["panel"]
+
+    assert opens("a.b/dance") == "panel-2" and opens("a.b/notes") == "panel-1"
+    homes = rules("Panels.put", {}, "a.b/dance", "panel-3")
+    assert homes == {"a.b/dance": "panel-3"} and opens("a.b/dance", homes=homes) == "panel-3"
+    assert not rules("Panels.remembers", "album") and rules("Panels.remembers", "queue")
+
+
+def test_a_hidden_page_fills_a_panel_only_when_there_is_no_other():
+    rules = load("Panels", "Workspace")
+    rules("Workspace.setPlugins", [], ["queue", "songs"])
+
+    assert rules("Panels.filler", ["home"]) == "lyrics"
+    assert rules("Panels.filler", ["lyrics", "artwork"]) == "albums"
+    shown = []
+    for _ in range(11):
+        shown.append(rules("Panels.filler", shown))
+    assert set(shown[-2:]) == {"queue", "songs"}
 
 
 def test_swapping_keeps_sizes_and_stack_ids(rules):

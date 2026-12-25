@@ -58,10 +58,10 @@ A plugin that runs inside Kroma has an `inside/` folder with its code, an `inter
 
 1. In **Settings → Plugins → Install from file…**, you choose the package.
 2. Kroma reads the list at the start of the file without running any of the plugin. It checks the file names, size limits, description, signatures, and which Python and Qt it was compiled for.
-3. A confirmation screen shows two kinds of things. **What Kroma worked out itself:** who vouches for the plugin, which parts of the interface and which functions it changes, and whether it starts after a restart. **What the author says:** the name, version, declared activities, and required programs.
+3. A confirmation screen shows two kinds of things. **What Kroma worked out itself:** who vouches for the plugin, which parts of the interface and which functions it changes, which pages it adds or hides, and whether it starts after a restart. **What the author says:** the name, version, declared activities, and required programs.
 4. After confirmation, Kroma unpacks the files into a temporary staging folder beside the installed plugins, and compares each with its fingerprint.
 5. It checks that the plugin has what it says it has, and that its agreement file exists.
-6. If this replaces an existing plugin, Kroma stops its running process, moves the old folder aside, and moves the new folder into place. If the old one has a part inside Kroma that is in use, the new folder waits beside it until Kroma restarts.
+6. If this replaces an existing plugin, Kroma stops its running process, moves the old folder aside, and moves the new folder into place. If the old one has a part inside Kroma that is in use, or one of its pages was opened, the new folder waits beside it until Kroma restarts.
 7. After a successful replacement, it deletes the old folder and refreshes the plugin list.
 
 **The original `.kpp` stays where you selected it.** Kroma reads and unpacks it; it does not move or delete your download. You can delete that file afterward without uninstalling the plugin, or keep it for reinstalling later.
@@ -172,7 +172,7 @@ An active plugin can be idle with no running process. An enabled plugin can be u
 4. Kroma refreshes the available features: search sources, import entries, actions, ID fields, and provider choices.
 5. **Its background part starts only when a feature needs it.** Turning the switch on does not, by itself, start the Python program.
 
-Kroma can build menus and fields from the manifest without running the plugin. Opening a declared website link or copying an ID does not run it either.
+Kroma can build menus and fields from the manifest without running the plugin. Opening a declared website link or copying an ID does not run it either. A menu entry can also run a function of its part inside Kroma.
 
 When the background part is first needed, Kroma starts it and sends its settings, data-folder path, resolved external-program paths, host version, and agreement status. Then it sends the actual request.
 
@@ -180,7 +180,7 @@ They exchange small JSON messages through private input/output pipes: effectivel
 
 ### When does Kroma have to restart?
 
-Never for a plugin with only a background part. A plugin that changes Kroma's interface files or functions goes on and off when Kroma starts, because by the time you press the switch those are already in use. Settings then says "Restart Kroma to turn this on", with a **Restart now** button. Until you do, the plugin stays exactly as it was, and is never half on.
+Never for a plugin with only a background part, pages of its own, or menu entries. A plugin that changes Kroma's interface files or functions goes on and off when Kroma starts, because by the time you press the switch those are already in use. Settings then says "Restart Kroma to turn this on", with a **Restart now** button. Until you do, the plugin stays exactly as it was, and is never half on.
 
 Kroma sees this from what is in the plugin. Its author does not have to say so.
 
@@ -188,7 +188,7 @@ Kroma sees this from what is in the plugin. Its author does not have to say so.
 
 Kroma saves the disabled preference, stops using its capabilities, and asks its running process to shut down. Pending requests fail promptly. The process gets about one second to exit normally before Kroma attempts to force-stop it and its associated child processes.
 
-The interface reacts to the change. Its search source disappears; if you were viewing that source, Browse switches back to the local library. Plugin-specific actions and ID fields disappear where no other active plugin supplies them.
+The interface reacts to the change. Its search source disappears; if you were viewing that source, Browse switches back to the local library. Plugin-specific actions and ID fields disappear where no other active plugin supplies them. A page of the plugin's leaves the sidebar and every panel it was in, which then shows the page before it. Saved workspaces remember it for when the plugin is back.
 
 **Disabling does not delete your downloaded music, metadata, saved artwork, external IDs, plugin settings, agreement, or plugin cache.** An external ID is simply a catalogue's identifier for a track, artist, or album.
 
@@ -266,7 +266,9 @@ Through the current supported API, a plugin can:
 | Audio | Fetch a recording or instrumental into a temporary folder. Kroma handles conversion, tagging, and storage. |
 | Import sources | Turn a link, text input, or selected file into rows for the import workflow. |
 | Catalogue ID support | Define ID fields, link parsing, tag reading, CSV columns, and optional custom ID tags written by Kroma. |
-| Small interface additions | Declare search pages, settings forms, icons, and context-menu entries that open a web URL or copy text. |
+| Pages of its own | Add a page to the sidebar. It opens in panels and windows like Kroma's own, and is there again after a restart. |
+| Hidden pages | Take one of Kroma's pages out of the sidebar. Settings always stays. |
+| Small interface additions | Declare search pages, settings forms, icons, and context-menu entries that open a web URL, copy text, or run its own code for a song. |
 | Changes to the interface | Put its own version of any part of the window in place of Kroma's, usually built around the original: add to it, change it, or hide it. |
 | Changes to what Kroma does | Run its own code before, after, or instead of any of Kroma's functions, and react to events such as a track being added. |
 | Its own working data | Keep caches, cookies, or other persistent files in its supplied data folder. |
@@ -279,7 +281,6 @@ Through the current supported API, a plugin can:
 - Delete anything of Kroma's. The original always stays underneath and returns when the plugin is off.
 - Replace the Plugins tab, the dialog that shows a plugin's terms, or Kroma's own plugin code. The switch that turns a plugin off stays within reach.
 - Change the sound. A plugin can listen to what is playing, but the player has no place to put an equaliser yet.
-- Add a page of its own to the sidebar, or a menu entry that runs its code. Both are planned.
 - Add arbitrary database tables, columns, or new entity types. Custom IDs are supported for tracks, artists, and albums; that does not make the entire schema extensible.
 - Directly call library database, vault-write, or tag-editing methods from its background part. It returns results and Kroma applies its rules.
 - Hand Kroma any file path and ask it to import it as a download result. Returned audio and artwork files must resolve inside the output folder Kroma provided.

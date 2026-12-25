@@ -2445,6 +2445,10 @@ class ImportViewModel(QAbstractListModel):
         result = self._result_by_uid(int(uid))
         return dict((result or {}).get("external_ids") or {})
 
+    def track_id_for_uid(self, uid: int) -> int:
+        """The song that the row with *uid* has become, or 0 while it is none."""
+        return int((self._result_by_uid(int(uid)) or {}).get("id") or 0)
+
     def _row_by_uid(self, uid: int) -> Optional[int]:
         # UIDs increase on append, and removing rows preserves that order.
         row = bisect_left(self._results, uid, key=itemgetter("uid"))

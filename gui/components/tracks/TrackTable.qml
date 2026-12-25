@@ -3506,8 +3506,8 @@ Item {
     }
 
     /* What the enabled plugins offer for the right-clicked row — open it where
-     * it came from, copy its id — resolved by `pluginsVM.actionsFor`, which
-     * leaves out any action this row cannot fill in. Each becomes a menu row,
+     * it came from, copy its id, run something of their own — resolved by
+     * `pluginsVM.actionsFor`, which leaves out what is not for this row. Each becomes a menu row,
      * inserted just above Import local file…: a Menu has no Repeater, so an
      * Instantiator makes the rows and `insertItem` places them. */
     property var _menuActions: []
@@ -3534,7 +3534,9 @@ Item {
     function _runAction(action) {
         if (!action)
             return;
-        if (action.kind === "openUrl") {
+        if (action.kind === "run") {
+            pluginsVM.runAction(action.id, "track", action.value);
+        } else if (action.kind === "openUrl") {
             Qt.openUrlExternally(String(action.value));
         } else if (action.kind === "copy") {
             clipboardProxy.text = String(action.value);

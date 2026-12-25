@@ -260,6 +260,16 @@ def test_one_that_changes_nothing_says_only_what_it_does(ask, tmp_path):
     assert "Needs: ffmpeg" in said and "It has terms" in said
 
 
+def test_pages_that_come_and_go_are_changes_too(ask, tmp_path):
+    folder = write_plugin(
+        tmp_path, "test.pages", {"pages/Dance.qml": "import QtQuick\nItem { }"}, hides={"pages": ["import"]},
+        contributes={"pages": [{"id": "dance", "title": "Dance floor", "file": "pages/Dance.qml"}]})
+    said = ask(kroma_package.write_package(folder, tmp_path / "pages.kpp"))
+
+    assert "It changes\n• 1 new page: Dance floor\n• 1 hidden page: Import" in said
+    assert "restart" not in said
+
+
 def test_a_long_list_is_cut_short(ask, tmp_path):
     names = [f"Part{number:02}" for number in range(60)]
     folder = write_plugin(tmp_path, "test.many", {f"interface/components/{name}.qml": "" for name in names})

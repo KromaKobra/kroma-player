@@ -8,8 +8,8 @@ Two jobs in one object, because they read the same manifests:
   agree to, its settings form, the programs it needs, and — when two plugins
   offer the same kind of answer — which one is asked first.
 - **The slots.** Import sources for the Import menu, actions for the track
-  context menu, whether there is an audio source or an identity provider at
-  all — the questions a GUI asks to decide what to draw. All of them are
+  context menu, pages for the sidebar, whether there is an audio source or an
+  identity provider at all — the questions a GUI asks to decide what to draw. All of them are
   answered from manifests; none starts a process.
 
 Consent is the one thing here a GUI cannot grant by itself. ``setEnabled``
@@ -29,7 +29,7 @@ from PySide6.QtCore import Property, QCoreApplication, QObject, QUrl, Signal, Sl
 
 from app.plugins import external_ids, installer, programs
 from app.plugins.icons import icon_url
-from app.plugins.manifest import PROVIDER_KINDS, fill
+from app.plugins.manifest import HIDEABLE_PAGES, PROVIDER_KINDS, fill
 from app.plugins.parts import needs_restart, parts_of
 from app.system import restart as system_restart
 
@@ -82,6 +82,8 @@ class PluginsViewModel(QObject):
     plugins_changed = Signal()
     jobs_changed = Signal()
     notice_changed = Signal()
+    #: `pages` or `hiddenPages` is another one now.
+    pages_changed = Signal()
     error_occurred = Signal(str)
     #: A plugin has terms to agree to before it can be turned on.
     consent_required = Signal(str, str, str)   # plugin id, name, text
@@ -112,6 +114,8 @@ class PluginsViewModel(QObject):
         self._store = store
         self._track_service = track_service
         self._notice = ""
+        self._pages: List[Dict[str, str]] = []
+        self._hidden_pages: List[str] = []
         if host is not None:
             host.plugins_changed.connect(self._on_plugins_changed)
             host.jobs_changed.connect(self.jobs_changed)
@@ -119,6 +123,7 @@ class PluginsViewModel(QObject):
         if inside is not None:
             inside.changed.connect(self.plugins_changed)
         self._refresh_notice()
+        self._refresh_pages()
 
     # ==================================================================
     # The list
@@ -252,6 +257,7 @@ class PluginsViewModel(QObject):
     @Slot()
     def _on_plugins_changed(self) -> None:
         self._refresh_notice()
+        self._refresh_pages()
         self.plugins_changed.emit()
 
     @Slot(str, str)
@@ -274,11 +280,12 @@ class PluginsViewModel(QObject):
     def inspect(self, url: Any) -> Dict[str, Any]:
         """What a ``.kpp`` is, before it is installed — the install screen's content.
 
-        ``{id, name, version, author, description, trust, parts, functions, restart,
-        declares, programs, provides, installedVersion, files, size, hasTerms, error}``.
-        ``parts`` and ``functions`` are what it changes of Kroma, by name, and
-        ``restart`` whether it starts at the next launch only. All three are worked out
-        from the package. Nothing is written. ``error`` is non-empty, and the rest
+        ``{id, name, version, author, description, trust, parts, functions, pages, hides,
+        restart, declares, programs, provides, installedVersion, files, size, hasTerms,
+        error}``. ``parts`` and ``functions`` are what it changes of Kroma, by name,
+        ``pages`` and ``hides`` the titles of the pages it adds and of Kroma's that it
+        hides, and ``restart`` whether it starts at the next launch only. All of these are
+        worked out from the package. Nothing is written. ``error`` is non-empty, and the rest
         missing, for a package that cannot be installed.
         """
         path = _to_local_path(url)
@@ -297,6 +304,8 @@ class PluginsViewModel(QObject):
             "trust": found.trust,
             "parts": [PurePosixPath(path).stem for path in parts.interface],
             "functions": [target.partition(":")[2] for target in manifest.functions],
+            "pages": [page.title for page in manifest.pages],
+            "hides": [page.capitalize() for page in manifest.hides],
             "restart": needs_restart(manifest, parts),
             "declares": list(manifest.declares),
             "programs": [p.name for p in manifest.programs],
@@ -475,6 +484,41 @@ class PluginsViewModel(QObject):
             for provider, decl in self._registry.import_sources()
         ]
 
+    @Property("QVariantList", notify=pages_changed)
+    def pages(self) -> List[Dict[str, str]]:
+        """The pages of plugins that are on: ``[{id, title, icon, section, url}]``.
+
+        ``id`` is ``<plugin>/<page>``, and is what a saved layout keeps. ``icon`` is one
+        of Kroma's own by name, ``section`` a part of the sidebar, and ``url`` the file.
+        """
+        return self._pages
+
+    @Property("QStringList", notify=pages_changed)
+    def hiddenPages(self) -> List[str]:  # noqa: N802
+        """Kroma's pages that a plugin has taken out of the sidebar. They still open."""
+        return self._hidden_pages
+
+    def _refresh_pages(self) -> None:
+        """The window rebuilds its sidebar from these, so nothing is said if they stay."""
+        active = self._host.active() if self._host is not None else []
+        hidden = {page for manifest in active for page in manifest.hides}
+        found = ([{
+            "id": page.id, "title": page.title, "icon": page.icon, "section": page.section,
+            "url": QUrl.fromLocalFile(str(self._host.record(manifest.id).path / page.file)).toString(),
+        } for manifest in active for page in manifest.pages], [p for p in HIDEABLE_PAGES if p in hidden])
+        if found != (self._pages, self._hidden_pages):
+            self._pages, self._hidden_pages = found
+            if self._inside is not None:
+                self._inside.serve_pages()
+            self.pages_changed.emit()
+
+    @Slot(str)
+    def pageOpened(self, page_id: str) -> None:  # noqa: N802
+        """A plugin's page is about to be drawn. Its files are in use from now on."""
+        url = next((page["url"] for page in self._pages if page["id"] == page_id), None)
+        if self._inside is not None and url is not None:
+            self._inside.page_opened(page_id.partition("/")[0], url)
+
     @Slot(str, "QVariant", "QVariant", result="QVariantList")
     def actionsFor(self, context: str, list_vm: Any, uid: Any) -> List[Dict[str, Any]]:  # noqa: N802
         """The plugin actions for one row, resolved: ``[{id, label, kind, value,
@@ -482,33 +526,55 @@ class PluginsViewModel(QObject):
 
         *context* is ``track``, ``artist`` or ``album``. For a track, *list_vm*
         is the list the row is in and *uid* the row's uid; for an artist or an
-        album, *uid* is its id and *list_vm* is unused. ``kind`` is ``openUrl``
-        or ``copy`` and ``value`` the URL or text with every placeholder filled
-        in — an action whose placeholders this row cannot fill is left out,
-        which is the whole condition language at this API level.
+        album, *uid* is its id and *list_vm* is unused.
+
+        ``kind`` is ``openUrl`` or ``copy``, and ``value`` the URL or text with every
+        placeholder filled in. One whose placeholders this row cannot fill is left out.
+        Or it is ``run``, for anything in the library, and ``value`` is the id there,
+        for :meth:`runAction`.
         """
         if self._host is None:
             return []
         ids = self._ids_for(str(context), list_vm, uid)
-        if not ids:
-            return []
+        item_id = self._library_id(str(context), list_vm, uid)
         out: List[Dict[str, Any]] = []
         for manifest in self._host.active():
             for action in manifest.actions:
                 if context not in action.on:
                     continue
-                template = action.open_url or action.copy
-                value = fill(template, {context: ids})
+                if action.run:
+                    kind, value = "run", item_id
+                else:
+                    kind = "openUrl" if action.open_url else "copy"
+                    value = fill(action.open_url or action.copy, {context: ids})
                 if not value:
                     continue
                 out.append({
                     "id": action.id,
                     "label": action.label,
-                    "kind": "openUrl" if action.open_url else "copy",
+                    "kind": kind,
                     "value": value,
                     **_icon(manifest.id, action.icon),
                 })
         return out
+
+    @staticmethod
+    def _library_id(context: str, list_vm: Any, uid: Any) -> int:
+        """What the library knows the row as, or 0 for one that is not in it."""
+        try:
+            number = int(uid)
+        except (TypeError, ValueError):
+            return 0
+        if context == external_ids.TRACK:
+            reader = getattr(list_vm, "track_id_for_uid", None)
+            return int(reader(number)) if callable(reader) else 0
+        return max(0, number)
+
+    @Slot(str, str, int)
+    def runAction(self, action_id: str, context: str, item_id: int) -> None:  # noqa: N802
+        """The user chose a command of the kind ``run``. *item_id* is the ``value`` it had."""
+        if self._inside is not None:
+            self._inside.run_action(action_id, {"context": context, "id": item_id})
 
     def _ids_for(self, context: str, list_vm: Any, uid: Any) -> Dict[str, str]:
         try:

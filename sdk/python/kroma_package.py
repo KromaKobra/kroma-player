@@ -86,7 +86,7 @@ def compile_folder(source: Path, target: Path, *, python: str, qmlcachegen: str)
     file of the same name, which Qt wants to see. ``sidecar/`` stays as it is: it is for
     code that another Python runs, one that the user has.
 
-    Returns what the result runs on: ``{"python": "3.12", "qt": "6.12"}``, or less.
+    Returns what the result runs on: ``{"python": "3.15", "qt": "6.12"}``, or less.
     """
     source, target = Path(source).resolve(), Path(target).resolve()
     modules, built_for = [], {}

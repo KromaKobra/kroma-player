@@ -57,11 +57,12 @@ def test_the_app_version_is_a_semver_string():
     assert len(version_tuple(APP_VERSION)) >= 2
 
 
-def test_releases_are_built_with_the_python_that_plugins_are_compiled_for():
+@pytest.mark.parametrize("workflow", ["release.yml", "checks.yml"])
+def test_releases_are_tested_and_built_with_the_python_that_plugins_are_compiled_for(workflow):
     import re
 
-    workflow = (REPO_ROOT / ".github/workflows/release.yml").read_text(encoding="utf-8")
-    assert set(re.findall(r"python-version: *'?\"?([0-9.]+)", workflow)) == {RELEASE_PYTHON}
+    text = (REPO_ROOT / ".github/workflows" / workflow).read_text(encoding="utf-8")
+    assert set(re.findall(r"python-version: *'?\"?([0-9.]+)", text)) == {RELEASE_PYTHON}
 
 
 CHANGELOG_DIR = REPO_ROOT / "docs" / "changelog"

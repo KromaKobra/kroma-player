@@ -450,3 +450,81 @@ def test_undo_gives_a_returning_page_its_own_record(layouts, two):
            "routes": {"album": {"view": 11, "entityId": 2}}}
     back = layouts("Layouts.restored", before, now)
     assert back["lost"] == [] and back["state"]["routes"] == {"album": {"view": 11, "entityId": 1}}
+
+
+# -------------------------------------------------------------- the pages of plugins
+
+def plugged_in(name, section):
+    return {"id": f"test.{name}/page", "title": name.title(), "icon": "disc", "section": section, "url": f"file:///{name}.qml"}
+
+
+DANCE, NOTES = plugged_in("dance", "Now playing"), plugged_in("notes", "Tools")
+
+
+@pytest.fixture
+def plugged():
+    """The scripts by themselves, because they keep what plugins add."""
+    call = load("Panels", "Workspace", "Layouts")
+    call("Workspace.setPlugins", [DANCE, NOTES], [])
+    return call
+
+
+@pytest.fixture
+def dancing(two):
+    return {**two, "shows": {"panel-1": DANCE["id"], "panel-2": "home"},
+            "homes": {DANCE["id"]: "panel-1", "home": "panel-2"}}
+
+
+def test_a_saved_layout_keeps_a_plugins_page(plugged, dancing):
+    assert plugged("Layouts.valid", dancing)
+    new = plugged("Layouts.migrate", dancing, "")
+    assert new["shows"] == dancing["shows"] and new["homes"] == dancing["homes"]
+
+    kept = {**plugged("Layouts.define", new), "id": "own-1", "name": "Mine"}
+    assert kept["shows"]["panel-1"] == DANCE["id"]
+    assert plugged("Layouts.matches", new, kept)
+    elsewhere = {**new, "homes": {**new["homes"], DANCE["id"]: "panel-2"}}
+    assert not plugged("Layouts.matches", elsewhere, kept)
+
+
+def test_without_its_plugin_the_panel_has_another_page(plugged, dancing):
+    plugged("Workspace.setPlugins", [NOTES], [])
+
+    assert not plugged("Layouts.valid", dancing)
+    new = plugged("Layouts.migrate", dancing, "")
+    assert plugged("Layouts.valid", new) and new["shows"] == {"panel-1": "queue", "panel-2": "home"}
+    assert new["homes"][DANCE["id"]] == "panel-1", "it goes back there when it returns"
+
+
+def test_a_page_keeps_its_number(plugged):
+    """History has numbers, for as long as Kroma runs."""
+    numbers = {page: plugged("Workspace.viewOf", page)["view"] for page in ("home", "statistics", DANCE["id"], NOTES["id"])}
+    assert len(set(numbers.values())) == 4
+    for there in ([], [NOTES], [plugged_in("third", "Library"), NOTES, DANCE]):
+        plugged("Workspace.setPlugins", there, [])
+        assert {page: plugged("Workspace.viewOf", page)["view"] for page in numbers} == numbers
+        assert [plugged("Workspace.exists", page["id"]) for page in (DANCE, NOTES)] == [DANCE in there, NOTES in there]
+    assert plugged("Workspace.exists", "home") and not plugged("Workspace.exists", "start")
+    assert not plugged("Workspace.exists", "test.none/page")
+
+
+def test_a_page_has_the_title_and_icon_it_has_now(plugged):
+    assert (plugged("Workspace.titleOf", DANCE["id"]), plugged("Workspace.iconOf", DANCE["id"])) == ("Dance", "disc")
+    plugged("Workspace.setPlugins", [{**DANCE, "title": "Disco", "icon": "info"}], [])
+    assert (plugged("Workspace.titleOf", DANCE["id"]), plugged("Workspace.iconOf", DANCE["id"])) == ("Disco", "info")
+
+
+def test_what_there_is_to_choose_from(plugged):
+    def listed():
+        return {section["name"]: section["pages"] for section in plugged("Workspace.listed")}
+
+    before = listed()
+    assert before["Now playing"] == ["queue", "lyrics", "details", "artwork", DANCE["id"]]
+    assert before["Tools"] == ["import", NOTES["id"], "settings"]
+
+    plugged("Workspace.setPlugins", [DANCE], ["import", "queue"])
+    assert listed() == {**before, "Now playing": ["lyrics", "details", "artwork", DANCE["id"]], "Tools": ["settings"]}
+    assert plugged("Workspace.exists", "import"), "it still opens"
+
+    plugged("Workspace.setPlugins", [], [])
+    assert [list(section["pages"]) for section in plugged("Workspace.sections")] == list(listed().values())

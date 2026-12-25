@@ -94,6 +94,7 @@ def test_each_part_is_enough_by_itself(folder, only):
 @pytest.mark.parametrize("declared", [
     {"contributes": {"settings": {"on": {"type": "bool", "label": "On"}}}},
     {"externalIds": [{"entity": "track", "provider": "p", "kind": "k", "label": "K"}]},
+    {"hides": {"pages": ["import"]}},
 ])
 def test_a_plugin_may_be_declarations_alone(folder, declared):
     assert load_manifest(folder(**declared)).id == "test.parts"
@@ -101,6 +102,17 @@ def test_a_plugin_may_be_declarations_alone(folder, declared):
 
 def test_a_plugin_with_nothing_in_it_is_refused(folder):
     assert "has nothing in it" in refusal(folder("README.md", "pages/Unused.qml"))
+
+
+PAGES = {"contributes": {"pages": [{"id": "p", "title": "P", "file": "pages/Page.qml"}]}}
+
+
+def test_a_plugin_may_be_a_page_alone(folder):
+    assert load_manifest(folder("pages/Page.qml", **PAGES)).pages
+
+
+def test_a_page_needs_its_file(folder):
+    assert "pages/Page.qml" in refusal(folder("pages/Other.qml", **PAGES))
 
 
 @pytest.mark.parametrize("asked", [

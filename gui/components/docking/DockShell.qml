@@ -121,6 +121,19 @@ Q.DockArea {
         return found
     }
 
+    // The pages to choose from, in the sections of the sidebar. A new value whenever plugins
+    // add or hide one, so whatever asks exists() follows as well.
+    property var sections: Workspace.listed()
+    function exists(page) { return !!sections && Workspace.exists(page) }
+    function takePlugins() {
+        Workspace.setPlugins(pluginsVM.pages, pluginsVM.hiddenPages)
+        sections = Workspace.listed()
+    }
+    property Connections _plugins: Connections {
+        target: pluginsVM
+        function onPages_changed() { dock.takePlugins() }
+    }
+
     // Which panel a page opens in, as {panel, why}. `asked` is the window it was asked for
     // in. See Panels.target().
     function target(page, from, there, asked) {
@@ -889,6 +902,7 @@ Q.DockArea {
         store = settings
         windowState = host
         navigation = nav
+        takePlugins()
         workspaces.load(settings)
         const recovery = leftUnsaved()
         if (recovery && JSON.parse(store.sessionValue(unsavedKey,"")).version !== Layouts.version)

@@ -37,6 +37,9 @@ underneath, and is back when the plugin is off.**
 - **Functions.** The manifest names a function and the plugin's own to put around it. That
   happens before the services are built, since a signal connected earlier keeps calling
   the original.
+- **Pages and commands.** A plugin can add pages of its own, hide Kroma's from the sidebar,
+  and add commands to a song's menu. The manifest names them, so nothing of Kroma's has to
+  be replaced for it.
 - **The `kroma` object** is what a plugin's code is given: its settings, events, its own
   background process, and Kroma's services.
 - **The background process stays**, for slow work, for programs and for packages Kroma does

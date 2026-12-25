@@ -35,8 +35,10 @@ found = {
     "errors": {r.id: r.error for r in inside.host.records()},
 }
 """
+# A step's own functions would keep the engine for longer than Kroma does.
 TELL = """
 print("FOUND", json.dumps(found), flush=True)
+globals().clear()
 """
 
 
@@ -122,6 +124,37 @@ def test_a_plugin_folder_may_be_named_from_the_current_one(kroma):
         kroma.folder / "checkouts", kroma.machine.elsewhere))
 
     assert found["puppet"] and found["errors"] == {PUPPET: ""}
+
+
+def test_a_page_that_was_open_is_there_at_the_next_launch(kroma):
+    write_plugin(kroma.folder, "test.dance", {
+        "pages/Dance.qml": "import QtQuick\nItem { objectName: 'dancePage' }"}, contributes={
+        "pages": [{"id": "dance", "title": "Dance floor", "icon": "disc", "file": "pages/Dance.qml"}]})
+    kroma.turn_on("test.dance")
+    look = """
+from PySide6.QtCore import QPointF, Qt
+from PySide6.QtTest import QTest
+def below(item):
+    for child in item.childItems():
+        yield child
+        yield from below(child)
+def named(name):
+    return next((item for item in below(window.contentItem()) if item.objectName() == name), None)
+def page():
+    there = named("dancePage")
+    return there is not None and there.isVisible() and there.width() > 100
+"""
+
+    before, _ = kroma.found(look + """
+found["at first"] = page()
+QTest.mouseClick(window, Qt.LeftButton, Qt.NoModifier, named("nav_Dance floor").mapToScene(QPointF(20, 9)).toPoint())
+QTest.qWait(300)
+found["page"] = page()
+""")
+    after, said = kroma.found(look + 'found["page"] = page()')
+
+    assert not before["at first"] and before["page"]
+    assert after["page"] and after["errors"] == {"test.dance": ""} and ".qml:" not in said
 
 
 def test_without_plugins_inside_nothing_is_added(kroma):
