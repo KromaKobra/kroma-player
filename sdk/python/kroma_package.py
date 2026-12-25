@@ -18,6 +18,7 @@ from __future__ import annotations
 import base64
 import hashlib
 import json
+import os
 import shutil
 import struct
 import subprocess
@@ -71,7 +72,10 @@ _QML = (".qml", ".js", ".mjs")
 
 
 def _run(command: list, **options: Any) -> str:
-    done = subprocess.run(command, capture_output=True, encoding="utf-8", errors="replace", **options)
+    # Without a console window, as on a build server, Qt's tools on Windows say their version
+    # in a message box, and wait for a click. This makes them print it.
+    env = {**os.environ, "QT_COMMAND_LINE_PARSER_NO_GUI_MESSAGE_BOXES": "1"}
+    done = subprocess.run(command, capture_output=True, encoding="utf-8", errors="replace", env=env, **options)
     if done.returncode:
         raise CompileError((done.stderr or done.stdout).strip())
     return done.stdout.strip()

@@ -127,3 +127,11 @@ def test_a_compiled_background_part_answers(tmp_path, monkeypatch, out):
         assert process.call("echo", {"value": "hi"}, timeout=10)["echo"] == "hi"
     finally:
         process.kill()
+
+
+def test_qts_tools_are_told_to_open_no_message_box():
+    """Without a console window, as on a build server, Qt on Windows shows ``--version`` in
+    a box and waits for a click."""
+    says = "import os; print(os.environ.get('QT_COMMAND_LINE_PARSER_NO_GUI_MESSAGE_BOXES'))"
+
+    assert kroma_package._run([sys.executable, "-c", says]) == "1"
