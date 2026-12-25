@@ -174,8 +174,9 @@ read off `QCoreApplication.applicationVersion()` rather than imported from
 `app.main`, which imports this module.
 
 **`DependenciesViewModel`** takes only the plugin host, to ask which programs the
-enabled plugins need. A release does not ship ffmpeg or any of those, so the
-answer comes from the machine, not from the app.
+enabled plugins need, and the `ProgramVersions` it shares with `PluginsViewModel`.
+A release does not ship ffmpeg or any of those, so the answer comes from the
+machine, not from the app.
 
 **`ProviderRegistry`** takes only the plugin host. It holds no database access
 and no Qt state beyond its `changed` signal, so it is safe to share with worker

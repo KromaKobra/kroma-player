@@ -348,6 +348,7 @@ Detail: [plugins](03-components/plugins.md). Protocol:
 | Process | Spawned by | Lifetime | Notes |
 |---|---|---|---|
 | `ffmpeg` / `ffprobe` | `run_ffmpeg()` in `app/utils/proc.py` | one call | Every invocation goes through that one wrapper, which also passes the Windows flags that stop a console window flashing. Export runs it once per track, on demand, which is what made the flashing impossible to ignore |
+| ffmpeg and the programs plugins need, for their versions | `read_version()` in `app/plugins/programs.py`, on the worker thread of `ProgramVersions` | one call, ten seconds at most | When Settings → Plugins or System is opened, or Settings is searched. Never at launch |
 | a plugin | `PluginProcess` in `app/plugins/process.py`, started by `PluginHost` | from first use until five idle minutes, a disable, or shutdown | See below. Its own children — the programs it needs — are in its process group and go with it |
 
 ---

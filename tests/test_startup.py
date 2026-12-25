@@ -305,3 +305,42 @@ def test_an_edit_shows_on_the_next_launch(machine, installation):
     assert brace
     entry.write_text(f'{head}{brace}\n    objectName: "edited"{rest}', encoding="utf-8")
     assert loaded(machine.launch(KROMA_TEST_ROOT=root))[1] == "edited"
+
+
+# Opens Settings, away from the pages that list programs, then searches it.
+SEARCH_SETTINGS = """
+import os, time
+from pathlib import Path
+from PySide6.QtCore import QMetaObject, QObject, Q_ARG
+from PySide6.QtGui import QGuiApplication
+runs = Path(os.environ["KROMA_TEST_RUNS"])
+def settle(seconds):
+    until = time.monotonic() + seconds
+    while time.monotonic() < until:
+        QGuiApplication.processEvents()
+        time.sleep(0.01)
+print("LAUNCHED", runs.exists(), flush=True)
+QMetaObject.invokeMethod(window, "go", Q_ARG("QVariant", 5))
+settle(0.5)
+print("OPENED", runs.exists(), flush=True)
+window.findChild(QObject, "settingsSearch").setProperty("text", "ffmpeg")
+settle(1)
+print("SEARCHED", runs.exists(), flush=True)
+"""
+
+
+@pytest.mark.skipif(sys.platform == "win32", reason="the ffmpeg here is a shell script")
+def test_no_program_is_asked_for_its_version_until_settings_shows_it(machine, tmp_path):
+    """The window waited for each of them once, and the yt-dlp of Windows takes seconds."""
+    programs, runs = tmp_path / "bin", tmp_path / "runs"
+    programs.mkdir()
+    ffmpeg = programs / "ffmpeg"
+    ffmpeg.write_text(f"#!/bin/sh\necho x >> '{runs}'\necho 'ffmpeg version 8.0'\n", encoding="utf-8")
+    ffmpeg.chmod(0o755)
+
+    process = machine.launch(PATH=f"{programs}{os.pathsep}{os.environ['PATH']}",
+                             KROMA_TEST_STEPS=SEARCH_SETTINGS, KROMA_TEST_RUNS=str(runs))
+
+    loaded(process)
+    said = [line for line in process.stdout.splitlines() if not line.startswith("LOADED ")]
+    assert said == ["LAUNCHED False", "OPENED False", "SEARCHED True"], process.stderr

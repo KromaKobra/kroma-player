@@ -31,6 +31,7 @@ from app.plugins import external_ids, installer, programs
 from app.plugins.icons import icon_url
 from app.plugins.manifest import HIDEABLE_PAGES, PROVIDER_KINDS, fill
 from app.plugins.parts import needs_restart, parts_of
+from app.plugins.program_versions import ProgramVersions
 from app.system import restart as system_restart
 
 logger = logging.getLogger(__name__)
@@ -104,6 +105,7 @@ class PluginsViewModel(QObject):
         parent: Optional[QObject] = None,
         activity=None,
         inside: Any = None,
+        versions: Optional[ProgramVersions] = None,
     ) -> None:
         super().__init__(parent)
         from app.activity.recorder import NullRecorder
@@ -122,6 +124,8 @@ class PluginsViewModel(QObject):
             host.plugin_crashed.connect(self._on_plugin_crashed)
         if inside is not None:
             inside.changed.connect(self.plugins_changed)
+        self._versions = versions if versions is not None else ProgramVersions(host, self)
+        self._versions.changed.connect(self.plugins_changed)
         self._refresh_notice()
         self._refresh_pages()
 
@@ -175,7 +179,8 @@ class PluginsViewModel(QObject):
                 ],
                 "programs": [
                     programs.status(
-                        p.name, minimum=p.min_version, version_args=p.version_args,
+                        p.name, minimum=p.min_version,
+                        version=self._versions.known(p.name, p.version_args),
                     ).as_dict()
                     for p in (manifest.programs if manifest else ())
                 ],
@@ -252,7 +257,7 @@ class PluginsViewModel(QObject):
         """Look at the disk again — for a plugin installed or edited outside Kroma."""
         if self._host is not None:
             self._host.discover()
-        programs.clear_cache()
+        self._versions.look_again()
 
     @Slot()
     def _on_plugins_changed(self) -> None:

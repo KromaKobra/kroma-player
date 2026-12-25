@@ -60,6 +60,8 @@ Item {
     property int matchCount: 0
 
     onSearchingChanged: {
+        // The results show the System tab's programs without that tab being up.
+        if (searching) dependenciesVM.refresh()
         for (var i = 0; i < panes.length; ++i) {
             if (searching) panes[i].results = places.itemAt(i)
             else panes[i].endSearch()

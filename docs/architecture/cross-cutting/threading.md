@@ -239,6 +239,7 @@ rather than a simplification.
 | Separation | **strictly one at a time** | It saturates whichever device it runs on. A second concurrent job would make both slower and could exhaust GPU memory outright |
 | Lyric fetch | one at a time | Two searches for one track would race each other into the same row, and a user can click faster than a search returns. `LyricsViewModel.is_fetching` is the guard, and the mic button's disabled state |
 | Lyric tag walk | one per session, and it runs beside everything | Like the cover prefetch it writes nothing at all: it opens files, reads a tag and hands batches back for the UI thread to store. It also only ever runs once per library, so there is nothing for a second one to do |
+| Program versions | one at a time, and only once Settings is looked at | `ProgramVersions` runs ffmpeg and each plugin's programs to ask how old they are. Some take seconds to start, so the pages show the last answer and `changed` brings a new one. Reading `dependenciesVM.programs` or `pluginsVM.plugins` never runs anything: both are read while the window is being built |
 
 ---
 

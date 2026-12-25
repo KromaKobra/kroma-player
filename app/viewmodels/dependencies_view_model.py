@@ -22,6 +22,7 @@ from typing import Any, Dict, List
 from PySide6.QtCore import Property, QObject, Signal, Slot
 
 from app.plugins import programs
+from app.plugins.program_versions import FFMPEG_ARGS, ProgramVersions
 
 
 class DependenciesViewModel(QObject):
@@ -29,13 +30,16 @@ class DependenciesViewModel(QObject):
 
     changed = Signal()
 
-    def __init__(self, host: Any = None, parent: QObject | None = None) -> None:
+    def __init__(self, host: Any = None, versions: ProgramVersions | None = None,
+                 parent: QObject | None = None) -> None:
         super().__init__(parent)
         # The plugin host, for which programs enabled plugins need. ``None`` —
         # no plugins — and the list is ffmpeg alone.
         self._host = host
         if host is not None and hasattr(host, "plugins_changed"):
             host.plugins_changed.connect(self.changed)
+        self._versions = versions if versions is not None else ProgramVersions(host, self)
+        self._versions.changed.connect(self.changed)
 
     @Property("QVariantList", notify=changed)
     def programs(self) -> List[Dict[str, Any]]:
@@ -47,10 +51,13 @@ class DependenciesViewModel(QObject):
         ``neededBy`` names them all, and the highest floor any of them states
         is the one checked. A version that cannot be read is never stale; see
         :func:`app.plugins.programs.is_stale`.
+
+        Read while the window is being built, so it runs nothing: ``version`` is
+        empty until a :meth:`refresh` has an answer.
         """
         wanted: Dict[str, Dict[str, Any]] = {
             "ffmpeg": {
-                "minimum": "", "args": ("-version",), "needed_by": ["Kroma Player"],
+                "minimum": "", "args": FFMPEG_ARGS, "needed_by": ["Kroma Player"],
                 "purpose": "Audio conversion. Without it: importing files that are "
                            "not already Opus, and exporting to MP3.",
                 "install": "winget install --id=Gyan.FFmpeg -e",
@@ -78,7 +85,7 @@ class DependenciesViewModel(QObject):
                 **programs.status(
                     name,
                     minimum=entry["minimum"],
-                    version_args=entry["args"],
+                    version=self._versions.known(name, entry["args"]),
                     needed_by=entry["needed_by"],
                 ).as_dict(),
                 "purpose": entry["purpose"],
@@ -93,9 +100,9 @@ class DependenciesViewModel(QObject):
 
         Lookups are cached for the life of the process, so without dropping that
         cache a program installed while the app is open would stay missing until
-        a restart — which is exactly the moment a user wants to re-check. The
-        versions are cached separately and just as stale after an update, so
-        both caches go.
+        a restart — which is exactly the moment a user wants to re-check. Where
+        each one is, is known when this returns. The versions are asked for in
+        the background, and ``changed`` comes again if one of them is new.
         """
-        programs.clear_cache()
+        self._versions.look_again()
         self.changed.emit()

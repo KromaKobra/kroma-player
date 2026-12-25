@@ -22,8 +22,9 @@ from __future__ import annotations
 
 import re
 import subprocess
+import threading
+import time
 from dataclasses import dataclass
-from functools import lru_cache
 from typing import Dict, Optional, Sequence, Tuple
 
 from app.utils.binaries import clear_cache as _clear_paths, resolve_program
@@ -61,26 +62,35 @@ def path_of(name: str) -> Optional[str]:
     return resolve_program(name)
 
 
-@lru_cache(maxsize=64)
-def version_of(name: str, args: Tuple[str, ...] = ("--version",)) -> str:
-    """The first line *name* prints for *args*, or ``""`` when it cannot be asked.
+def read_version(executable: str, args: Sequence[str], cancelled: threading.Event,
+                 timeout: float = 10) -> str:
+    """The first line *executable* prints for *args*, or ``""`` when it cannot be asked.
 
-    Cached for the life of the process like the path lookup beside it, and
-    dropped by the same :func:`clear_cache` — a re-check after an update has to
-    see the new copy.
+    Runs it, which can take seconds: for a worker thread, see
+    :mod:`app.plugins.program_versions`. It is ended when *cancelled* is set, or after
+    *timeout* seconds.
     """
-    executable = resolve_program(name)
-    if executable is None:
-        return ""
     try:
-        completed = subprocess.run(
-            [executable, *args], check=True, capture_output=True,
-            encoding="utf-8", errors="replace", timeout=10, **no_window(),
+        process = subprocess.Popen(
+            [executable, *args], stdin=subprocess.DEVNULL, stdout=subprocess.PIPE,
+            stderr=subprocess.PIPE, encoding="utf-8", errors="replace", **no_window(),
         )
-    except (OSError, subprocess.SubprocessError):
+    except OSError:
         return ""
-    text = (completed.stdout or completed.stderr or "").strip()
-    return text.splitlines()[0].strip() if text else ""
+    deadline = time.monotonic() + timeout
+    while True:
+        try:
+            output, errors = process.communicate(timeout=0.1)
+            break
+        except subprocess.TimeoutExpired:
+            if cancelled.is_set() or time.monotonic() > deadline:
+                process.kill()
+                # Not for the rest of its output: what it started itself still holds
+                # that open, and goes on. A single-file program on Windows is often two.
+                process.wait()
+                return ""
+    text = (output or errors or "").strip()
+    return text.splitlines()[0].strip() if text and process.returncode == 0 else ""
 
 
 def _numbers(version: str) -> Optional[Tuple[int, ...]]:
@@ -119,12 +129,12 @@ def status(
     name: str,
     *,
     minimum: str = "",
-    version_args: Sequence[str] = ("--version",),
+    version: str = "",
     needed_by: Sequence[str] = (),
 ) -> ProgramStatus:
-    """Everything the Dependencies page draws for one program."""
+    """Everything the Dependencies page draws for one program. Runs nothing: *version* is
+    what :class:`~app.plugins.program_versions.ProgramVersions` knows."""
     path = path_of(name) or ""
-    version = version_of(name, tuple(version_args)) if path else ""
     return ProgramStatus(
         name=name,
         path=path,
@@ -137,6 +147,5 @@ def status(
 
 
 def clear_cache() -> None:
-    """Forget every path and version, so a re-check sees what is installed now."""
+    """Forget every path, so a re-check sees what is installed now."""
     _clear_paths()
-    version_of.cache_clear()
