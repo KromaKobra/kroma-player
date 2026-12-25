@@ -458,6 +458,44 @@ def test_bars_without_ffmpeg_say_why_there_are_none(settings, monkeypatch):
         app.processEvents()
 
 
+def test_volume_leveling_is_switched_on_and_says_what_it_is_doing(settings, monkeypatch):
+    from PySide6.QtCore import QObject
+    from PySide6.QtQml import QQmlEngine
+
+    from app.viewmodels import volume_leveling_view_model as module
+
+    window, app = settings
+    leveling = QQmlEngine.contextForObject(window).contextProperty("levelingVM")
+    switch, target = (window.findChild(QObject, name) for name in ("volumeLeveling", "volumeLevelingTarget"))
+    monkeypatch.setattr(module, "ffmpeg_path", lambda: None)
+    # On its own tab: an item inside one that is not open is never enabled.
+    _go(window, app, TAB_OBJECT_NAMES.index("playbackTab"))
+    try:
+        assert switch.property("checked") is False and target.property("enabled") is False
+        switch.toggled.emit(True)
+        app.processEvents()
+        assert leveling.enabled and switch.property("checked") is True and target.property("enabled") is True
+        assert switch.property("description") == ""
+        leveling._survey()
+        app.processEvents()
+        assert "needs ffmpeg" in switch.property("description")
+        monkeypatch.setattr(module, "ffmpeg_path", lambda: "ffmpeg")
+        leveling._can_measure()
+        leveling._running = set(range(1234))
+        leveling.remainingChanged.emit()
+        app.processEvents()
+        assert switch.property("description").endswith("songs left")
+        assert "234" in switch.property("description")
+        target.committed.emit(-18)
+        app.processEvents()
+        assert leveling.targetLufs == -18 and target.property("value") == -18
+    finally:
+        leveling._running = set()
+        leveling.targetLufs = -14
+        switch.toggled.emit(False)
+        _go(window, app, 0)
+
+
 def _list(value):
     return value.toVariant() if hasattr(value, "toVariant") else value
 

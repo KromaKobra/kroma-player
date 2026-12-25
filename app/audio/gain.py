@@ -1,6 +1,6 @@
 """Level trims, in decibels, and the one place they become a multiplier.
 
-Two different trims share this module. The instrumental trim
+Two trims set by the listener share this module. The instrumental trim
 (:class:`~app.settings.backing_track.BackingTrackSettings`) is a blanket
 correction for instrumentals tending to come out quieter than their mix, stored
 in the settings; a track's own ``gain_db`` is a correction for how *one
@@ -9,7 +9,10 @@ a track can want both, so they stack — but the arithmetic and the bounds are t
 same either way, and duplicating ``10 ** (db / 20)`` across the backend and the
 editor is how the two would eventually disagree.
 
-Both are playback-time trims. **Nothing here ever rewrites an audio file**, so
+Volume leveling is the third part of the sum, and nobody types it in:
+:func:`leveling_gain_db` works it out from how loud a song was measured to be.
+
+All are playback-time trims. **Nothing here ever rewrites an audio file**, so
 raising or lowering a value later costs nothing and loses nothing.
 """
 from __future__ import annotations
@@ -24,6 +27,9 @@ MAX_GAIN_DB = 12.0
 # Zero means "play it as it was recorded", which is why it is the default: a
 # correction is only right for the recording that needed it.
 DEFAULT_GAIN_DB = 0.0
+
+# What a loudness meter shows for a file with nothing to hear: the quietest it goes.
+SILENT_LUFS = -70.0
 
 
 def clamp_gain_db(value) -> float:
@@ -50,3 +56,15 @@ def db_to_linear(decibels) -> float:
         return 10.0 ** (float(decibels) / 20.0)
     except (TypeError, ValueError):
         return 1.0
+
+
+def leveling_gain_db(lufs: float, target: float) -> float:
+    """What brings a song measured at *lufs* to *target*.
+
+    A silent file has nothing to bring anywhere. A boost stops at the most a
+    listener could ask for by hand, so a near-silent recording is not all hiss;
+    turning a song down can go as far as it has to.
+    """
+    if lufs <= SILENT_LUFS:
+        return DEFAULT_GAIN_DB
+    return min(target - lufs, MAX_GAIN_DB)

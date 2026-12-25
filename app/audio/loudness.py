@@ -1,4 +1,4 @@
-"""How loud a song is along its length, for the bars on the seek bar."""
+"""How loud a song is: along its length, for the bars on the seek bar, and as a whole."""
 from __future__ import annotations
 
 import array
@@ -7,6 +7,7 @@ import sys
 import threading
 from pathlib import Path
 
+from app.audio.gain import SILENT_LUFS
 from app.utils.binaries import ffmpeg_path
 from app.utils.proc import read_ffmpeg
 
@@ -39,6 +40,31 @@ def measure(path: Path, cancelled: threading.Event | None = None) -> bytes:
     if sys.byteorder == "big":
         samples.byteswap()
     return _levels(samples)
+
+
+def integrated_loudness(path: Path, cancelled: threading.Event | None = None) -> float | None:
+    """How loud the whole song in *path* is, in LUFS (EBU R 128).
+
+    That is loudness as it is heard, with the quiet passages left out, and what
+    streaming services level by. `SILENT_LUFS` for silence, and None for a file that
+    cannot be read or is too short to say. Setting *cancelled* ends it early, with None.
+
+    Runs at low priority and on one thread: a whole library is measured this way
+    behind whatever the computer is being used for.
+    """
+    try:
+        # The meter writes its reading so far ten times a second. The last one is of
+        # the whole song.
+        said = read_ffmpeg([
+            ffmpeg_path() or "ffmpeg", "-v", "error", "-nostdin", "-threads", "1", "-i", str(path),
+            "-map", "0:a:0", "-af",
+            "ebur128=metadata=1,ametadata=mode=print:key=lavfi.r128.I:file=-",
+            "-f", "null", "-",
+        ], cancelled, timeout=600, background=True)
+        lufs = float(said.rpartition(b"lavfi.r128.I=")[2])
+    except (RuntimeError, ValueError):
+        return None
+    return max(lufs, SILENT_LUFS) if math.isfinite(lufs) else SILENT_LUFS
 
 
 def _levels(samples: array.array) -> bytes:

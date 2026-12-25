@@ -15,6 +15,7 @@ from app.gui.nocturne import gui_root
 from app.plugins.host import PluginHost, safe_mode_requested
 from app.plugins.inside import InsidePlugins
 from app.plugins.launch_guard import LaunchGuard
+from app.plugins.program_versions import ProgramVersions
 from app.plugins.providers import ProviderRegistry
 from app.services.album_service import AlbumService
 from app.services.artist_service import ArtistService
@@ -44,6 +45,7 @@ from app.viewmodels.library_view_model import LibraryViewModel
 from app.viewmodels.import_view_model import ImportViewModel
 from app.viewmodels.settings_view_model import SettingsViewModel
 from app.viewmodels.loudness_view_model import LoudnessViewModel
+from app.viewmodels.volume_leveling_view_model import VolumeLevelingViewModel
 from app.viewmodels.lyrics_timing_view_model import LyricsTimingViewModel
 from app.viewmodels.lyrics_view_model import LyricsViewModel
 from app.viewmodels.playlists_view_model import PlaylistsViewModel
@@ -297,14 +299,22 @@ def create_service_registry() -> ServiceRegistry:
     history_vm = HistoryViewModel(queue_manager, event_bus, row_cache)
     registry.register('history_view_model', history_vm)
 
+    # Before the player, which asks it for each track's level.
+    loudness_store = LoudnessStore(loudness_db_path())
+    leveling_vm = VolumeLevelingViewModel(
+        playback_settings, loudness_store, event_bus, track_repo.query_ids, queue_manager.reachable_ids)
+    registry.register('volume_leveling_view_model', leveling_vm)
+
     player_vm = PlayerViewModel(
         track_service, queue_manager, audio_backend, event_bus,
         queue_vm, history_vm, playback_settings,
         backing_service=backing_track_service,
         backing_settings=backing_track_settings,
+        leveling=leveling_vm,
     )
+    player_vm.current_track_changed.connect(leveling_vm.look_ahead)
     registry.register('player_view_model', player_vm)
-    registry.register('loudness_view_model', LoudnessViewModel(player_vm, LoudnessStore(loudness_db_path())))
+    registry.register('loudness_view_model', LoudnessViewModel(player_vm, loudness_store))
 
     from app.activity.recorder import create_recorder
     from app.activity.playback_tracker import PlaybackTracker
@@ -411,10 +421,15 @@ def create_service_registry() -> ServiceRegistry:
     )
     registry.register('import_view_model', import_vm)
 
+    # The versions of the programs Kroma and its plugins need, for the two pages that
+    # show them. Nothing is run until one of them is looked at.
+    program_versions = ProgramVersions(plugin_host)
+    registry.register('program_versions', program_versions)
+
     # Settings → Plugins, and every slot a plugin fills in a GUI.
     plugins_vm = PluginsViewModel(
         plugin_host, provider_registry, settings_store, track_service, activity=recorder,
-        inside=inside_plugins,
+        inside=inside_plugins, versions=program_versions,
     )
     registry.register('plugins_view_model', plugins_vm)
 
@@ -513,10 +528,11 @@ def create_service_registry() -> ServiceRegistry:
     # Whether ffmpeg and every program an enabled plugin needs are installed. A
     # release does not ship them, so the answer comes from the machine; the
     # host says which plugins are on and so which programs to ask about.
-    dependencies_vm = DependenciesViewModel(plugin_host)
+    dependencies_vm = DependenciesViewModel(plugin_host, program_versions)
     registry.register('dependencies_view_model', dependencies_vm)
     # A listener who installs ffmpeg and looks again gets the bars at once.
     dependencies_vm.changed.connect(registry.get_service('loudness_view_model').look_again)
+    dependencies_vm.changed.connect(leveling_vm.look_again)
 
     # Whether there is a newer Kroma, and installing it. Beside the dependency
     # view model for the same reason it is: it depends on no service. What it
@@ -563,10 +579,17 @@ def persist_app_state(registry: ServiceRegistry) -> None:
     if export_vm is not None:
         export_vm.shutdown()
 
-    # And the song being measured for the seek bar, or its ffmpeg outlives the app.
-    loudness_vm = registry.get_service('loudness_view_model')
-    if loudness_vm is not None:
-        loudness_vm.shutdown()
+    # And the songs being measured, for the seek bar and for leveling, or their
+    # ffmpegs outlive the app.
+    for name in ('loudness_view_model', 'volume_leveling_view_model'):
+        measuring_vm = registry.get_service(name)
+        if measuring_vm is not None:
+            measuring_vm.shutdown()
+
+    # And a program that was asked for its version, which may never answer.
+    program_versions = registry.get_service('program_versions')
+    if program_versions is not None:
+        program_versions.shutdown()
 
     # And a backup, for the same reason twice over: it writes outside the vault,
     # and it holds a lock file inside the backup that nothing else will clear.

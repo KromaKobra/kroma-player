@@ -73,17 +73,27 @@ def run_ffmpeg(command: list[str]) -> None:
         raise RuntimeError(f"ffmpeg failed: {message}") from exc
 
 
-def read_ffmpeg(command: list[str], cancelled: threading.Event | None = None, timeout: float = 60) -> bytes:
+def read_ffmpeg(command: list[str], cancelled: threading.Event | None = None, timeout: float = 60,
+                background: bool = False) -> bytes:
     """Run ffmpeg and return what it writes to its output.
 
     Fails as :func:`run_ffmpeg` does. ffmpeg is ended, and that is a failure too,
-    when *cancelled* is set or after *timeout* seconds.
+    when *cancelled* is set or after *timeout* seconds. In the *background* it has a
+    low priority.
     """
+    options = no_window()
+    if background and sys.platform == "win32":
+        options["creationflags"] |= subprocess.BELOW_NORMAL_PRIORITY_CLASS
     try:
         process = subprocess.Popen(command, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE,
-                                   stderr=subprocess.PIPE, env=_environment(), **no_window())
+                                   stderr=subprocess.PIPE, env=_environment(), **options)
     except FileNotFoundError as exc:
         raise RuntimeError(FFMPEG_MISSING) from exc
+    if background and sys.platform != "win32":
+        try:
+            os.setpriority(os.PRIO_PROCESS, process.pid, 19)
+        except OSError:
+            pass    # It has ended already, or this is not allowed. It runs as it is then.
     deadline = time.monotonic() + timeout
     with process:
         while True:

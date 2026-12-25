@@ -1,11 +1,14 @@
 """The loudness of every song measured so far, in one SQLite file.
 
 A cache like :mod:`app.artwork.cover_store`: it can be deleted at any time, and
-each song is measured again the next time it plays. A row counts only while the
+each song is measured again when it is next wanted. A row counts only while the
 file has the size and the time it had, which also covers a number that a new song
 took over from a deleted one.
 
-Used from worker threads, each with a connection of its own.
+It keeps two things about a song: its levels along its length, for the seek bar, and
+its loudness as a whole, which volume leveling goes by.
+
+Used from several threads, each with a connection of its own.
 """
 from __future__ import annotations
 
@@ -44,6 +47,11 @@ class LoudnessStore:
                 "size INTEGER NOT NULL, modified INTEGER NOT NULL, levels BLOB NOT NULL, "
                 "PRIMARY KEY (track_id, category))"
             )
+            conn.execute(
+                "CREATE TABLE IF NOT EXISTS integrated ("
+                "track_id INTEGER PRIMARY KEY, size INTEGER NOT NULL, modified INTEGER NOT NULL, "
+                "lufs REAL NOT NULL)"
+            )
             conn.commit()
         except sqlite3.Error:
             conn.close()
@@ -73,3 +81,13 @@ class LoudnessStore:
                 "INSERT OR REPLACE INTO loudness (track_id, category, size, modified, levels) VALUES (?, ?, ?, ?, ?)",
                 (track_id, category, file.st_size, file.st_mtime_ns, levels),
             )
+
+    def all_integrated(self) -> dict[int, tuple[tuple[int, int], float]]:
+        """Every song's loudness as a whole, with the size and the time its file had."""
+        rows = self._conn().execute("SELECT track_id, size, modified, lufs FROM integrated")
+        return {track_id: ((size, modified), lufs) for track_id, size, modified, lufs in rows}
+
+    def put_integrated(self, track_id: int, file: tuple[int, int], lufs: float) -> None:
+        with self._conn() as conn:
+            conn.execute("INSERT OR REPLACE INTO integrated (track_id, size, modified, lufs) VALUES (?, ?, ?, ?)",
+                         (track_id, *file, lufs))

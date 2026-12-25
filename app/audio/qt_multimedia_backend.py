@@ -193,10 +193,11 @@ class QtMultimediaBackend(QObject):
     def audio_output(self):
         return self.player.audioOutput()
 
-    def load(self, track: Track, category: str = DEFAULT_CATEGORY) -> None:
+    def load(self, track: Track, category: str = DEFAULT_CATEGORY, leveling_db: float = 0.0) -> None:
+        """Open *track*, at its own gain and *leveling_db* on top, from the first sample."""
         path = AudioImportService.resolve_track(track, category)
         self.current_track = track
-        gain = db_to_linear(getattr(track, "gain_db", 0.0) or 0.0)
+        gain = db_to_linear((getattr(track, "gain_db", 0.0) or 0.0) + leveling_db)
         self._controller.load(str(path), category == BACKING_CATEGORY, gain)
 
     def crossfade_to(self, category: str) -> None:

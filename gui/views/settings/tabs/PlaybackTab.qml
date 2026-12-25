@@ -25,6 +25,38 @@ SettingsPane {
     }
     SettingsGroup {
         width: parent.width
+        label: "Volume leveling"
+        ToggleSwitch {
+            objectName: "volumeLeveling"
+            width: parent.width
+            label: "Play every song at the same loudness"
+            info: "Turns loud songs down and quiet songs up as they start. The files stay as they are, and a track's own gain still applies on top.\n\n"
+                  + "Kroma measures each song once, in the background. Until then it plays as it was recorded."
+            keywords: "normalize normalise normalization replaygain gain lufs decibels quiet loud level volume"
+            description: !levelingVM.enabled ? ""
+                         : !levelingVM.available ? "Measuring songs needs ffmpeg, which is not installed."
+                         : levelingVM.remaining > 0
+                           ? "Measuring your library: " + levelingVM.remaining.toLocaleString(Qt.locale(), "f", 0)
+                             + (levelingVM.remaining === 1 ? " song left" : " songs left")
+                           : ""
+            checked: levelingVM.enabled
+            onToggled: v => levelingVM.enabled = v
+        }
+        SliderSetting {
+            objectName: "volumeLevelingTarget"
+            width: parent.width
+            label: "Target loudness"
+            info: "In LUFS, which is decibels as they are heard. −14 is about what streaming services use.\n\n"
+                  + "A song quieter than this can only be turned up while the player's volume is below full. If quiet songs still stand out, choose a lower target."
+            keywords: "normalize normalise lufs decibels db gain level volume"
+            enabled: levelingVM.enabled
+            minimum: -24; maximum: -8; step: 1; suffix: " LUFS"
+            value: levelingVM.targetLufs
+            onCommitted: v => levelingVM.targetLufs = v
+        }
+    }
+    SettingsGroup {
+        width: parent.width
         label: "Queue"
         NumberSetting {
             width: parent.width

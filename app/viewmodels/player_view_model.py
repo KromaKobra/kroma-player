@@ -11,6 +11,7 @@ from app.audio.qt_multimedia_backend import QtMultimediaBackend, device_id
 from app.events.event_bus import EventBus
 from app.viewmodels.queue_view_model import QueueViewModel
 from app.viewmodels.history_view_model import HistoryViewModel
+from app.viewmodels.volume_leveling_view_model import VolumeLevelingViewModel
 from app.settings.playback import PlaybackSettings
 from app.settings.backing_track import BackingTrackSettings, BEHAVIOR_SKIP
 from app.services.backing_track_service import BackingTrackService
@@ -56,6 +57,7 @@ class PlayerViewModel(QObject):
         playback_settings:   PlaybackSettings | None = None,
         backing_service:     BackingTrackService | None = None,
         backing_settings:    BackingTrackSettings | None = None,
+        leveling:            VolumeLevelingViewModel | None = None,
     ) -> None:
         super().__init__()
 
@@ -68,6 +70,14 @@ class PlayerViewModel(QObject):
         self._settings      = playback_settings or PlaybackSettings(None)
         self._backing       = backing_service
         self._backing_settings = backing_settings or BackingTrackSettings(None)
+
+        self._leveling      = leveling
+        # What leveling adds to the playing track's gain. Asked for when the track
+        # loads and then kept, so that a song never changes level halfway because it
+        # was measured, or its tags were saved, while it plays.
+        self._leveling_db   = 0.0
+        if leveling is not None:
+            leveling.settingsChanged.connect(self._on_leveling_changed)
 
         self._pending_start = "selected"
         self._pending_end = "replaced"
@@ -134,7 +144,7 @@ class PlayerViewModel(QObject):
             # played again. The editor's preview has usually already put the
             # same number in place; re-pushing it is what makes the outcome the
             # same whether the edit came from this GUI or from anywhere else.
-            self.audio_backend.set_track_gain_db(getattr(track, "gain_db", 0.0) or 0.0)
+            self._apply_stored_gain()
             self.current_track_changed.emit()
 
     def _on_track_deleted(self, track_id: int) -> None:
@@ -554,7 +564,8 @@ class PlayerViewModel(QObject):
             self._duration      = track.duration_seconds
             self._position      = 0.0
             self._listened      = False
-            self.audio_backend.load(track, self._category_for(track_id))
+            self._leveling_db   = self._leveling.correction_db(track_id) if self._leveling else 0.0
+            self.audio_backend.load(track, self._category_for(track_id), self._leveling_db)
             self.current_track_changed.emit()
             self.duration_changed.emit()
             self.position_changed.emit()
@@ -769,7 +780,7 @@ class PlayerViewModel(QObject):
         """
         if self._current_track is None or int(track_id) != int(self._current_track.id):
             return
-        self.audio_backend.set_track_gain_db(decibels)
+        self.audio_backend.set_track_gain_db(decibels + self._leveling_db)
 
     @Slot()
     def clear_gain_preview(self) -> None:
@@ -780,11 +791,19 @@ class PlayerViewModel(QObject):
         clears, it has re-read the row, so falling back lands on whatever was
         actually committed either way.
         """
-        if self._current_track is None:
-            return
+        if self._current_track is not None:
+            self._apply_stored_gain()
+
+    def _apply_stored_gain(self) -> None:
         self.audio_backend.set_track_gain_db(
-            getattr(self._current_track, "gain_db", 0.0) or 0.0
+            (getattr(self._current_track, "gain_db", 0.0) or 0.0) + self._leveling_db
         )
+
+    def _on_leveling_changed(self) -> None:
+        """The switch or the target moved: heard at once, on whatever is playing."""
+        if self._current_track is not None:
+            self._leveling_db = self._leveling.correction_db(cast(int, self._current_track.id))
+            self._apply_stored_gain()
 
     def _on_backing_availability_changed(self, track_id: int) -> None:
         """An instrumental appeared or vanished somewhere in the library.

@@ -31,7 +31,7 @@ flowchart TB
 |---|---|---|---|
 | `tracks.db` | `app/repositories/` through one shared session | **Durable.** This is the library | The library is gone. Audio files remain, named only by ids nothing maps any more |
 | `covers.db` | `CoverStore`, from several threads | **Disposable cache** | Album art rebuilds from the Opus files. Artist portraits rebuild over the network from the artist's external id, through a plugin with artist artwork, and a portrait for an artist with no external id is genuinely lost |
-| `loudness.db` | `LoudnessStore`, from one worker thread | **Disposable cache** | Each song is measured again the next time it plays with the seek bar set to **Bars**. Backups leave it out |
+| `loudness.db` | `LoudnessStore`, from a few worker threads with a connection each | **Disposable cache** | Each song is measured again: for the seek bar the next time it plays with that set to **Bars**, and for volume leveling in the background while that is on. Backups leave it out |
 | `session.json` | `SettingsStore.flush()`, debounced | Convenience | Queue, history, window geometry and which page was open go back to defaults. Preferences are untouched. Nothing about the library changes |
 | `settings.json` | `SettingsStore.flush()`, debounced, written atomically | Convenience, but the expensive kind | Every preference goes back to its default: accent, sort orders, column widths, export format, the backup destination, the separation interpreter, and the download agreement — which is re-asked, because it fails closed |
 | `kord-config.json` | `save_config()` | Convenience | The user is asked for their vault again on next launch |

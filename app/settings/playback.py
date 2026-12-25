@@ -25,6 +25,8 @@ SHUFFLE_KEY = "shuffle"
 REPEAT_MODE_KEY = "repeat_mode"
 AUTOPLAY_KEY = "autoplay"
 ADAPTIVE_KEY = "adaptive"
+LEVELING_KEY = "volume_leveling"
+LEVELING_TARGET_KEY = "volume_leveling_target"
 OUTPUT_DEVICE_KEY = "audio_output_device"
 OUTPUT_DEVICE_NAME_KEY = "audio_output_device_name"
 
@@ -33,6 +35,12 @@ DEFAULT_MAX_HISTORY = 100
 DEFAULT_QUEUE_LIMIT = 500
 DEFAULT_VOLUME = 0.2
 DEFAULT_REPEAT_MODE = "off"
+# In LUFS. About what streaming services play at: most music is mastered louder, so
+# songs are mostly turned down to it, which always works. Turning one up needs room
+# above the player's volume.
+DEFAULT_LEVELING_TARGET = -14.0
+MIN_LEVELING_TARGET = -24.0
+MAX_LEVELING_TARGET = -8.0
 # Empty = follow whatever the system is using. Not a device id, so it can never
 # collide with one.
 DEFAULT_OUTPUT_DEVICE = ""
@@ -206,6 +214,33 @@ class PlaybackSettings:
     def volume(self, value: float) -> None:
         if self._store is not None:
             self._store.app_set(VOLUME_KEY, _as_float(value, DEFAULT_VOLUME, 0.0, 1.0))
+
+    # -- volume leveling ------------------------------------------------
+
+    @property
+    def leveling(self) -> bool:
+        """Whether every song is brought to one loudness. Only a yes is a yes."""
+        return self._store is not None and self._store.app_get(LEVELING_KEY, False) is True
+
+    @leveling.setter
+    def leveling(self, value: bool) -> None:
+        if self._store is not None:
+            self._store.app_set(LEVELING_KEY, bool(value))
+
+    @property
+    def leveling_target_lufs(self) -> float:
+        if self._store is None:
+            return DEFAULT_LEVELING_TARGET
+        return _as_float(
+            self._store.app_get(LEVELING_TARGET_KEY, DEFAULT_LEVELING_TARGET),
+            DEFAULT_LEVELING_TARGET, MIN_LEVELING_TARGET, MAX_LEVELING_TARGET,
+        )
+
+    @leveling_target_lufs.setter
+    def leveling_target_lufs(self, value: float) -> None:
+        if self._store is not None:
+            self._store.app_set(LEVELING_TARGET_KEY, _as_float(
+                value, DEFAULT_LEVELING_TARGET, MIN_LEVELING_TARGET, MAX_LEVELING_TARGET))
 
     # -- output device --------------------------------------------------
     #

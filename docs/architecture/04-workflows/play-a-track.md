@@ -231,7 +231,7 @@ the file and converts dB to linear gain. It loads the Qt plugin built by
 `scripts/build-playback` through `QPluginLoader`. The plugin creates a C++
 `PlaybackController` for each adapter on the Qt application thread.
 
-### Two trims, one multiplication
+### Two trims and a level, one multiplication
 
 `PlaybackController::level()` multiplies the master
 volume by two independent trims:
@@ -241,7 +241,12 @@ volume by two independent trims:
 | `Track.gain_db` | this *recording* was mastered away from the rest of the library | both variants of one track |
 | `BackingTrackSettings.gain_db` | separation hands back a quieter instrumental than the mix | every instrumental |
 
-They stack rather than one replacing the other, because a quietly-mastered song
+[`levelingVM`](../../VIEWMODELS.md#levelingvm--volume-leveling) adds to the first one, in
+decibels, before it becomes a factor. `PlayerViewModel` asks `correction_db()` for it in
+`load_track()` and keeps the answer until the next track, so a song that is measured or
+edited while it plays does not change level.
+
+The trims stack rather than one replacing the other, because a quietly-mastered song
 with a quiet instrumental wants both. Only the second is per-deck — during a
 crossfade the two decks hold different variants and the whole point of that trim
 is that they do not play at the same level, whereas the track gain is the same on

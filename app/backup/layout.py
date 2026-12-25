@@ -13,7 +13,7 @@ and in the README:
     <vault>/.data/activity.db          local listening history
     <vault>/.data/covers.db            cover thumbnail cache
     <vault>/.data/loudness.db          how loud each song is along its length, for the
-                                       seek bar: measured again — never backed up
+                                       seek bar, and as a whole: measured again — never backed up
     <vault>/.data/session.json         queue, history, window state
     <vault>/.data/settings.json        preferences, the app's and Nocturne's
     <vault>/.data/vault.json           the vault's identity and layout version

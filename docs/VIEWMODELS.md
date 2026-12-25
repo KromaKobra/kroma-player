@@ -38,6 +38,7 @@ import is needed. `CONTEXT_PROPERTIES` in `app/main.py` is the list.
 | `playerVM` | Playback: transport, position, volume, current track |
 | `artworkPaletteVM` | Asynchronous cover colours for artwork-following themes |
 | `loudnessVM` | How loud the playing song is along its length |
+| `levelingVM` | Playing every song at the same loudness |
 | `queueVM` | The play queue (list model) |
 | `historyVM` | Play history (list model) |
 | `searchVM` | Library search (list model) |
@@ -635,6 +636,26 @@ that is playing: a backing track has levels of its own.
 
 A song is measured once, by ffmpeg on a worker thread, and kept in `loudness.db`
 in the vault. A file that changes is measured again.
+
+### `levelingVM` — volume leveling
+
+| Property | Type | |
+|---|---|---|
+| `enabled` | bool **(writable)** | Bring every song to one loudness. Off by default |
+| `targetLufs` | real **(writable)** | That loudness, `-24.0` to `-8.0`. `-14.0` by default |
+| `remaining` | int | Songs still to be measured. 0 while it is off |
+| `available` | bool | False when ffmpeg is missing. Known while `enabled` is true, and checked again after `dependenciesVM.refresh()` |
+
+Both settings are heard at once on the song that is playing. A song that is measured
+while it plays keeps its level until it is played again, so it never jumps.
+
+Each song is measured once, by ffmpeg, and kept in `loudness.db`. While `enabled` is true
+the whole library is measured in the background, a few songs at a time, with the next ones
+in the queue first. A file that changes is measured again. An instrumental is played at
+its mix's level.
+
+A song can only be turned up as far as the output goes: at a `volume` near `1.0` one that
+is quieter than the target stays quieter.
 
 ### `playerVM` — playback
 
