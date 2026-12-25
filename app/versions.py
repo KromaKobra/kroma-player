@@ -11,7 +11,7 @@ from __future__ import annotations
 # so a value that trails the tags offers every user an update to the version
 # they are already running. ``tests/test_versions.py`` enforces the changelog
 # half of it, which is the half that can be checked offline.
-APP_VERSION = "1.5.0"
+APP_VERSION = "1.5.1"
 
 # Everything a plugin can rely on, docs/PLUGIN_API.md: the manifest, the messages,
 # the rows and the package. A plugin's `api` must equal it, so bump it when existing
