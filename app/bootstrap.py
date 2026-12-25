@@ -1,8 +1,15 @@
 """Dependency injection bootstrap for Kroma Player."""
 
+import atexit
+import logging
 import sys
+import threading
+import weakref
+from collections import deque
+from functools import partial
+from typing import Callable
 
-from PySide6.QtCore import QCoreApplication
+from PySide6.QtCore import QCoreApplication, QObject, Qt, Signal, Slot
 
 from app.database.connection import DatabaseManager
 from app.repositories.track_repository import TrackRepository
@@ -80,6 +87,8 @@ from app.viewmodels.backup_view_model import BackupViewModel
 from app.viewmodels.export_view_model import ExportViewModel
 from app.viewmodels.updates_view_model import UpdatesViewModel
 
+logger = logging.getLogger(__name__)
+
 
 class ServiceRegistry:
     """Manages service instances and dependency injection."""
@@ -101,8 +110,64 @@ class ServiceRegistry:
         return name in self._services
 
 
+class _Releases(QObject):
+    """Releases what a registry had running, once the registry is garbage.
+
+    Python collects garbage on any thread and between any two steps, so also on the
+    history writer's while that holds the lock of its queue. A release there would wait
+    for that lock for ever, and stop timers from a thread that is not theirs. So it is
+    done on the thread this was made on, the main one, and left for later if that is in
+    the middle of writing to the history itself.
+    """
+    _asked = Signal()
+
+    def __init__(self) -> None:
+        super().__init__()
+        self._thread = threading.get_ident()
+        self._watched = []
+        self._waiting = deque()                 # appending to it takes no lock
+        self._asked.connect(self._release_waiting, Qt.ConnectionType.QueuedConnection)
+        # Set after Qt's own, so it runs before that: Qt's objects are still there.
+        atexit.register(self._release_all)
+
+    def watch(self, registry: ServiceRegistry, release: Callable[[], None], writing=None) -> None:
+        """Call *release* when *registry* has gone. *writing* is the lock it needs."""
+        dropped = weakref.finalize(registry, self._dropped, release, writing)
+        dropped.atexit = False
+        self._watched = [other for other in self._watched if other.alive] + [dropped]
+
+    def _dropped(self, release, writing) -> None:
+        if threading.get_ident() == self._thread and not (writing and writing.locked()):
+            release()
+        else:
+            self._waiting.append(release)
+            self._asked.emit()
+
+    @Slot()
+    def _release_waiting(self) -> None:
+        while self._waiting:
+            try:
+                self._waiting.popleft()()
+            except Exception:  # noqa: BLE001 — the others are to be released all the same
+                logger.exception("Could not release a dropped registry")
+
+    def _release_all(self) -> None:
+        self._waiting.extend(kept[2][0] for kept in (one.detach() for one in self._watched) if kept)
+        self._release_waiting()
+
+
+_releases = None
+
+
+def _release_when_dropped(registry: ServiceRegistry, recorder, *others) -> None:
+    global _releases
+    if _releases is None:
+        _releases = _Releases()
+    writer = getattr(recorder, 'writer', None)      # there is none without a history
+    _releases.watch(registry, partial(_release_activity, *others), writer and writer._lock)
+
+
 def _release_activity(leaning, autoplay, home, stats, activity, tracker):
-    """Release activity resources with their main-thread DI container."""
     leaning.shutdown()
     autoplay.shutdown()
     home.shutdown()
@@ -325,10 +390,6 @@ def create_service_registry() -> ServiceRegistry:
     tracker = PlaybackTracker(player_vm, recorder)
     registry.register('activity_settings', activity_settings)
     registry.register('activity_recorder', recorder)
-    # A discarded DI container must not leave a daemon holding database files.
-    # Normal application shutdown still finalizes the current play explicitly.
-    import weakref
-    weakref.finalize(registry, recorder.shutdown)
     registry.register('playback_tracker', tracker)
     for kind in ('track', 'album', 'artist'):
         event_bus.subscribe(f'{kind}.deleted', lambda item_id, k=kind: recorder.tombstone(k, item_id))
@@ -387,7 +448,9 @@ def create_service_registry() -> ServiceRegistry:
     registry.register('home_view_model', home_vm)
     registry.register('stats_view_model', stats_vm)
     registry.register('feedback_view_model', FeedbackViewModel(track_service, player_vm, event_bus))
-    weakref.finalize(registry, _release_activity, leaning, autoplay, home_vm, stats_vm, activity_vm, tracker)
+    # A discarded DI container must not leave a daemon holding database files.
+    # Normal application shutdown still finalizes the current play explicitly.
+    _release_when_dropped(registry, recorder, leaning, autoplay, home_vm, stats_vm, activity_vm, tracker)
 
     def clear_navigation_history():
         queue_manager.set_history([])
