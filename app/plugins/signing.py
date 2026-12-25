@@ -17,7 +17,9 @@ from typing import Any, Mapping, Optional, Sequence, Tuple
 
 #: The public keys Kroma trusts, in hex. A lost or leaked private key is dealt with by
 #: replacing its public half here and releasing Kroma.
-KROMA_KEYS: Tuple[str, ...] = ()
+KROMA_KEYS: Tuple[str, ...] = (
+    "4d9415297c5bfcda46354954725e51cc78b93c16577f29ee09e08ebc1bc65e30",
+)
 
 MADE = "made"
 ENDORSED = "endorsed"
