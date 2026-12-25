@@ -9,11 +9,10 @@ from PySide6.QtGui import QGuiApplication
 
 from app.gui.quilt import runtime_root
 from nocturne_shell import wait
-from test_lyrics_menu_qml import dialog, lyrics, menu, wide  # noqa: F401
+from test_lyrics_menu_qml import answer, asked, dialog, lyrics, menu, wide  # noqa: F401
 from test_panel_controls import pick
 from test_panels import live  # noqa: F401
 from test_quilt_music_panels import below
-from test_quilt_navigation import answer, guard
 from test_quilt_shell import compiled  # noqa: F401
 from test_tile_size import backend  # noqa: F401
 
@@ -36,12 +35,6 @@ def page(lyrics):  # noqa: F811
 def paste(live, text):  # noqa: F811
     QGuiApplication.clipboard().setText(text)
     live.key(Qt.Key_V, Qt.ControlModifier)
-
-
-def asked(live):  # noqa: F811
-    """The question that is open, by name."""
-    return [name for name in ("otherWordsDialog", "deleteLyricsDialog", "discardLyricsDialog")
-            if dialog(live, name).property("visible")]
 
 
 def message(live):  # noqa: F811
@@ -136,7 +129,7 @@ def test_an_empty_page_asks_before_the_lyrics_go(lyrics, page):
 def test_escape_cancels_and_asks_after_a_change(lyrics, page):
     lyrics.key(Qt.Key_Escape)
     wait(250)
-    assert not guard(lyrics) and lyrics.text("title-lyrics") == "Lyrics"
+    assert not asked(lyrics) and lyrics.text("title-lyrics") == "Lyrics"
     menu(lyrics)
     pick(lyrics, "Edit words")
     lyrics.type("x")

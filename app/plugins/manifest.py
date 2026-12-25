@@ -37,7 +37,7 @@ import json
 import re
 from dataclasses import dataclass, field, replace
 from pathlib import Path, PureWindowsPath
-from typing import Any, List, Mapping, Optional, Sequence, Tuple
+from typing import Any, Iterator, List, Mapping, Optional, Sequence, Tuple
 
 from app.importer.core_tags import CORE_TAGS
 from app.plugins import external_ids
@@ -416,12 +416,24 @@ def _str_list(data: Mapping, key: str, where: str) -> Tuple[str, ...]:
     return tuple(v for v in value if v.strip())
 
 
+def _entries(data: Mapping, name: str, where: str) -> Iterator[Tuple[Mapping, str]]:
+    """Every object in the list *name*, ``"contributes.pages"`` say, and where it is."""
+    value = data.get(name.rpartition(".")[2]) or []
+    if not isinstance(value, list):
+        raise PluginManifestError(f"{where}: '{name}' must be a list")
+    for index, entry in enumerate(value):
+        at = f"{where}: {name}[{index}]"
+        if not isinstance(entry, Mapping):
+            raise PluginManifestError(f"{at} must be an object")
+        yield entry, at
+
+
 def _regexes(data: Mapping, key: str, where: str) -> Tuple[str, ...]:
     patterns = _str_list(data, key, where)
     for pattern in patterns:
         try:
             compiled = re.compile(pattern)
-        except re.error as exc:
+        except (re.error, OverflowError, RecursionError) as exc:
             raise PluginManifestError(f"{where}: '{key}' pattern {pattern!r} ({exc})") from exc
         if compiled.groups != 1:
             raise PluginManifestError(
@@ -447,13 +459,8 @@ def _programs(data: Mapping, where: str) -> Tuple[Program, ...]:
     requires = data.get("requires") or {}
     if not isinstance(requires, Mapping):
         raise PluginManifestError(f"{where}: 'requires' must be an object")
-    raw = requires.get("programs") or []
-    if not isinstance(raw, list):
-        raise PluginManifestError(f"{where}: 'requires.programs' must be a list")
     programs: List[Program] = []
-    for entry in raw:
-        if not isinstance(entry, Mapping):
-            raise PluginManifestError(f"{where}: each required program must be an object")
+    for entry, _ in _entries(requires, "requires.programs", where):
         name = _require_str(entry, "name", f"{where}: requires.programs")
         if "/" in name or "\\" in name:
             raise PluginManifestError(
@@ -475,15 +482,9 @@ def _programs(data: Mapping, where: str) -> Tuple[Program, ...]:
 
 
 def _external_ids(data: Mapping, plugin_id: str, where: str) -> Tuple[IdKind, ...]:
-    raw = data.get("externalIds") or []
-    if not isinstance(raw, list):
-        raise PluginManifestError(f"{where}: 'externalIds' must be a list")
     kinds: List[IdKind] = []
     seen: set = set()
-    for index, entry in enumerate(raw):
-        at = f"{where}: externalIds[{index}]"
-        if not isinstance(entry, Mapping):
-            raise PluginManifestError(f"{at} must be an object")
+    for entry, at in _entries(data, "externalIds", where):
         entity = _require_str(entry, "entity", at)
         provider = _require_str(entry, "provider", at)
         kind = _require_str(entry, "kind", at)
@@ -558,10 +559,10 @@ def _provides(data: Mapping, plugin_id: str, kinds: Sequence[IdKind], where: str
     if audio is not None:
         if not isinstance(audio, Mapping):
             raise PluginManifestError(f"{where}: 'provides.audio' must be an object")
-        for role in audio.get("roles") or ["recording"]:
+        for role in _str_list(audio, "roles", f"{where}: provides.audio"):
             if role not in ROLES:
                 raise PluginManifestError(f"{where}: audio role {role!r} is unknown")
-        for key in audio.get("accepts") or []:
+        for key in _str_list(audio, "accepts", f"{where}: provides.audio"):
             if key not in declared_keys:
                 raise PluginManifestError(
                     f"{where}: audio accepts {key!r}, which no externalIds entry declares"
@@ -572,7 +573,7 @@ def _provides(data: Mapping, plugin_id: str, kinds: Sequence[IdKind], where: str
             continue
         if not isinstance(spec, Mapping):
             raise PluginManifestError(f"{where}: 'provides.{kind}' must be an object")
-        for entity in spec.get("entities") or []:
+        for entity in _str_list(spec, "entities", f"{where}: provides.{kind}"):
             if entity not in external_ids.ENTITIES:
                 raise PluginManifestError(f"{where}: {kind} entity {entity!r} is unknown")
     # Says only that the plugin can make a track's instrumental from its mix.
@@ -583,10 +584,7 @@ def _provides(data: Mapping, plugin_id: str, kinds: Sequence[IdKind], where: str
         raise PluginManifestError(f"{where}: 'provides.instrumentals' must be an object")
 
     sources: List[TrackSourceDecl] = []
-    for index, entry in enumerate(raw.get("trackSources") or []):
-        at = f"{where}: provides.trackSources[{index}]"
-        if not isinstance(entry, Mapping):
-            raise PluginManifestError(f"{at} must be an object")
+    for entry, at in _entries(raw, "provides.trackSources", where):
         local = _require_str(entry, "id", at)
         if not _LOCAL_ID_RE.match(local):
             raise PluginManifestError(f"{at}: id {local!r} is not a valid identifier")
@@ -608,10 +606,7 @@ def _contributes(data: Mapping, plugin_id: str, kinds: Sequence[IdKind], where: 
         raise PluginManifestError(f"{where}: 'contributes' must be an object")
 
     imports: List[ImportSourceDecl] = []
-    for index, entry in enumerate(raw.get("importSources") or []):
-        at = f"{where}: contributes.importSources[{index}]"
-        if not isinstance(entry, Mapping):
-            raise PluginManifestError(f"{at} must be an object")
+    for entry, at in _entries(raw, "contributes.importSources", where):
         local = _require_str(entry, "id", at)
         kind = _opt_str(entry, "input") or "text"
         if kind not in INPUT_KINDS:
@@ -627,10 +622,7 @@ def _contributes(data: Mapping, plugin_id: str, kinds: Sequence[IdKind], where: 
         ))
 
     actions: List[ActionDecl] = []
-    for index, entry in enumerate(raw.get("actions") or []):
-        at = f"{where}: contributes.actions[{index}]"
-        if not isinstance(entry, Mapping):
-            raise PluginManifestError(f"{at} must be an object")
+    for entry, at in _entries(raw, "contributes.actions", where):
         ident = _namespaced(_require_str(entry, "id", at), plugin_id, at)
         on = _str_list(entry, "on", at) or ("track",)
         for context in on:
@@ -703,10 +695,7 @@ def _contributes(data: Mapping, plugin_id: str, kinds: Sequence[IdKind], where: 
 
 def _pages(data: Mapping, plugin_id: str, where: str) -> Tuple[PageDecl, ...]:
     pages: List[PageDecl] = []
-    for index, entry in enumerate((data.get("contributes") or {}).get("pages") or []):
-        at = f"{where}: contributes.pages[{index}]"
-        if not isinstance(entry, Mapping):
-            raise PluginManifestError(f"{at} must be an object")
+    for entry, at in _entries(data.get("contributes") or {}, "contributes.pages", where):
         ident = _namespaced(_require_str(entry, "id", at), plugin_id, at)
         if any(page.id == ident for page in pages):
             raise PluginManifestError(f"{at}: {ident!r} is there twice")
@@ -763,11 +752,26 @@ def _relative_file(value: str, where: str, key: str) -> str:
 
 
 def parse(raw: str | bytes, source: str = MANIFEST_FILENAME) -> PluginManifest:
-    """Parse and validate manifest text, reporting problems against *source*."""
+    """Parse and validate manifest text, reporting problems against *source*.
+
+    Whatever is wrong with it is a :class:`PluginManifestError`. Kroma reads every
+    plugin's while it starts, and one of them must not keep it from starting.
+    """
+    try:
+        return _parse(raw, source)
+    except PluginManifestError:
+        raise
+    except Exception as exc:  # noqa: BLE001 - a mistake that no check here knows
+        raise PluginManifestError(f"{source}: {type(exc).__name__}: {exc}") from exc
+
+
+def _parse(raw: str | bytes, source: str) -> PluginManifest:
     try:
         data = json.loads(raw)
     except json.JSONDecodeError as exc:
         raise PluginManifestError(f"{source}: invalid JSON ({exc})") from exc
+    except UnicodeDecodeError as exc:
+        raise PluginManifestError(f"{source}: must be saved as UTF-8 ({exc})") from exc
     if not isinstance(data, dict):
         raise PluginManifestError(f"{source}: must contain a JSON object")
 
@@ -835,7 +839,7 @@ def load_manifest(directory: Path) -> PluginManifest:
     """
     path = Path(directory) / MANIFEST_FILENAME
     try:
-        raw = path.read_text(encoding="utf-8")
+        raw = path.read_bytes()
     except FileNotFoundError as exc:
         raise PluginManifestError(f"{path}: no {MANIFEST_FILENAME} found") from exc
     except OSError as exc:

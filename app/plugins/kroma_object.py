@@ -76,6 +76,14 @@ class Kroma:
             raise LookupError(f"There is no service {name!r} in this version of Kroma")
         return found
 
+    def on_off(self, function: Callable[[], None]) -> None:
+        """Call *function* when the plugin is turned off, or Kroma closes.
+
+        For what it did itself, and only it can undo: a connection to one of Kroma's
+        signals, a timer, a thread.
+        """
+        self._inside.on_off(self._running, function)
+
     def on_window(self, function: Callable[[QObject], None]) -> None:
         """Call *function* with the main window once it is up."""
         self._inside.on_window(self._running, function)

@@ -14,7 +14,6 @@ from nocturne_shell import wait
 from test_panel_controls import pick, rows
 from test_panels import live  # noqa: F401
 from test_quilt_music_panels import below, columns, settle
-from test_quilt_navigation import answer, guard
 from test_quilt_shell import compiled  # noqa: F401
 from test_tile_size import backend  # noqa: F401
 
@@ -63,6 +62,22 @@ def change(live, words="Once"):  # noqa: F811
 
 def dialog(live, name):  # noqa: F811
     return live.window.findChild(QObject, name)
+
+
+def asked(live):  # noqa: F811
+    """The question that is open, by name. The lyrics ask their own, not the window's."""
+    return [name for name in ("otherWordsDialog", "deleteLyricsDialog", "discardLyricsDialog")
+            if dialog(live, name).property("visible")]
+
+
+def answer(live, yes):  # noqa: F811
+    """Throws the edits away, or keeps editing."""
+    assert asked(live) == ["discardLyricsDialog"]
+    question = dialog(live, "discardLyricsDialog")
+    if yes:
+        question.confirmed.emit()
+    question.close()
+    wait(250)
 
 
 # ---------------------------------------------------------------------- the menu
@@ -230,8 +245,8 @@ def test_cancel_asks_only_after_a_change(lyrics):
             change(lyrics, words)
         lyrics.click("lyricsCancel")
         wait(250)
-        assert bool(guard(lyrics)) == (first == "Changed"), first
-        if guard(lyrics):
+        assert asked(lyrics) == (["discardLyricsDialog"] if first == "Changed" else []), first
+        if asked(lyrics):
             answer(lyrics, False)
             assert lyrics.words()[0] == "Changed" and lyrics.text("title-lyrics") == "Edit words"
             lyrics.click("lyricsCancel")

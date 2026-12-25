@@ -12,12 +12,11 @@ from PySide6.QtTest import QTest
 
 from app.gui.quilt import runtime_root
 from nocturne_shell import wait
-from test_lyrics_menu_qml import dialog, lyrics, menu, wide  # noqa: F401
+from test_lyrics_menu_qml import asked, dialog, lyrics, menu, wide  # noqa: F401
 from test_lyrics_words_qml import message
 from test_panel_controls import pick
 from test_panels import live  # noqa: F401
 from test_quilt_music_panels import below
-from test_quilt_navigation import guard
 from test_quilt_shell import compiled  # noqa: F401
 from test_tile_size import backend  # noqa: F401
 
@@ -165,7 +164,7 @@ def test_escape_puts_back_what_is_held(timeline):
     timeline.pull(8, 10, release=False)
     assert vm.times[1] == 10.0
     live.key(Qt.Key_Escape)
-    assert vm.times[1] == 8.0 and not guard(live)
+    assert vm.times[1] == 8.0 and not asked(live)
     # It has been let go of, and is not taken up again by moving on or by the release.
     window = timeline.view.window()
     QTest.mouseMove(window, timeline.point(11))
@@ -325,7 +324,7 @@ def test_cancel_asks_only_when_a_timing_changed(timeline):
     timeline.pull(8, 10)
     timeline.vm.undo()
     timeline.live.key(Qt.Key_Escape)
-    assert not guard(timeline.live) and timeline.live.text("title-lyrics") == "Lyrics"
+    assert not asked(timeline.live) and timeline.live.text("title-lyrics") == "Lyrics"
 
 
 # ----------------------------------------------------------------- estimates

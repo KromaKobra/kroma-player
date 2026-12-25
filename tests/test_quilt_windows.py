@@ -14,6 +14,7 @@ from PySide6.QtTest import QTest
 from app.gui.quilt import runtime_root
 from app.models.track import Album
 from nocturne_shell import active, wait
+from test_lyrics_menu_qml import asked
 from test_narrow_pages import PAGES, library, show, source  # noqa: F401
 from test_panels import Panels, answer, guard, js
 from test_quilt_music_panels import LYRICS, below, settle
@@ -149,7 +150,7 @@ def test_what_was_going_on_goes_on(live):
     # A draft outlives its panel, so there is nothing to ask.
     win.close()
     settle()
-    assert not live.apart and not guard(live) and live.words() == words
+    assert not live.apart and not asked(live) and not guard(live) and live.words() == words
     live.back()
     assert live.panel("lyrics").window() == live.apart[0] and live.words() == words
 

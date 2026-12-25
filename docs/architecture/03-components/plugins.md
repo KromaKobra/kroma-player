@@ -235,8 +235,9 @@ flowchart LR
   window again.
 - **A launch that never finished** is noticed by `LaunchGuard`. It writes `.starting` in the
   plugins folder before the first plugin's code runs, and removes it five seconds after the
-  window is up. If a launch finds the note of another one, it runs no part inside Kroma,
-  and Settings offers **Try again** and **Turn off**.
+  window is up. If a launch finds the note of another one, it leaves out every plugin that runs
+  something in Kroma, and the window asks: **Try again** or **Turn off**. Plugins with only
+  pages count, because a page that was open is opened again by every launch.
 
 ### Pages
 

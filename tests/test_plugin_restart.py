@@ -298,6 +298,22 @@ def test_what_was_left_out_is_named_and_does_not_creep_back(held):
     assert held.inside.part("test.good") is None
 
 
+def test_one_with_only_pages_is_left_out_as_well(tmp_path, monkeypatch, launch):
+    from app.plugins.launch_guard import LaunchGuard
+    from tests.fakes.plugin_env import isolate
+
+    write_plugin(tmp_path, "test.page", {"pages/A.qml": "import QtQuick\nItem { }"}, contributes={
+        "pages": [{"id": "a", "title": "A", "file": "pages/A.qml"}]})
+    isolate(tmp_path, monkeypatch)
+    LaunchGuard().begin(["test.page"])
+    running = launch()
+
+    assert running.vm.heldBack == ["Test.Page"] and running.vm.pages == []
+    running.vm.turnOffHeldBack()
+    running.vm.setEnabled("test.page", True)
+    assert [page["title"] for page in running.vm.pages] == ["A"]
+
+
 def test_turning_them_off_is_the_end_of_it(held):
     changed = []
     held.vm.plugins_changed.connect(lambda: changed.append(1))

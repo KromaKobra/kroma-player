@@ -194,6 +194,20 @@ def test_the_reason_is_where_it_is_wrong_and_not_who_used_it(interface):
     assert reason.startswith("Part.qml:2: ") and "NoSuchThing" in reason
 
 
+def test_one_that_does_not_compile_costs_no_other_its_place(interface):
+    """Kroma's own files were compiled with the broken one, and Qt remembers that they failed."""
+    broken = interface.plugin("a.broken", {
+        "interface/parts/Bar.qml": "import QtQuick\nItem {\n  nonsense:: 3\n}",
+        "interface/Main.qml": 'import "@kroma" as Kroma\nKroma.Main { }'})
+    innocent = interface.plugin("b.innocent", {
+        "interface/Main.qml": 'import "@kroma" as Kroma\nKroma.Main { objectName: "mine" }'})
+    stack = InterfaceStack(interface.gui, [broken, innocent])
+    engine = interface.engine(stack)
+
+    assert list(stack.check(engine)) == ["a.broken"]
+    assert interface.says(engine) == "kroma"
+
+
 def test_dropping_a_plugin_gives_back_what_was_below(interface):
     stack = InterfaceStack(interface.gui, [interface.around("a.one"), interface.around("b.two")])
     engine = interface.engine(stack)

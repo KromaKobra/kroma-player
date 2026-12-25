@@ -12,7 +12,7 @@ import time
 from types import ModuleType
 
 import pytest
-from PySide6.QtCore import QEvent
+from PySide6.QtCore import QEvent, QObject, Signal
 from PySide6.QtWidgets import QApplication
 
 from app.bootstrap import ServiceRegistry
@@ -60,11 +60,12 @@ NAME = {f"{HERE}:Thing.name": "hooks:around"}
 class Kroma:
     """The host, the bus and the plugins inside, as a launch puts them together."""
 
-    def __init__(self, host):
+    def __init__(self, host, player=None):
         self.host = host
         self.bus = EventBus()
         self.registry = ServiceRegistry()
         self.registry.register("event_bus", self.bus)
+        self.registry.register("player", player)
         self.crashed = []
         host.plugin_crashed.connect(lambda *what: self.crashed.append(what))
         self.inside = InsidePlugins(host, GUI, LaunchGuard())
@@ -80,7 +81,7 @@ class Kroma:
 
 @pytest.fixture
 def kroma(tmp_path, monkeypatch):
-    return lambda **options: Kroma(all_host(tmp_path, monkeypatch, **options))
+    return lambda player=None, **options: Kroma(all_host(tmp_path, monkeypatch, **options), player)
 
 
 def code(plugin_id: str) -> ModuleType:
@@ -295,6 +296,37 @@ def test_switched_off_nothing_of_it_is_left(tmp_path, kroma):
     assert running.inside.part("test.good") is None
     assert running.bus._subscribers["track.added"] == []
     assert running.problem("test.good") == ""           # nothing is wrong with it
+
+
+def test_what_it_did_itself_is_its_own_to_undo(tmp_path, kroma):
+    """Going off and on again must not leave it listening, or have it listen twice."""
+    write_plugin(tmp_path, "test.ear", {"inside/__init__.py": """
+heard = []
+def hear(value):
+    heard.append(value)
+def activate(kroma):
+    def broken():
+        raise ValueError("no")
+    kroma.on_off(broken)
+    signal = kroma.service("player").moved
+    signal.connect(hear)
+    kroma.on_off(lambda: signal.disconnect(hear))
+"""})
+
+    class Player(QObject):
+        moved = Signal(int)
+
+    player = Player()
+    running = kroma(player=player)
+    player.moved.emit(1)
+    running.host.set_enabled("test.ear", False)
+    player.moved.emit(2)
+    running.host.set_enabled("test.ear", True)
+    player.moved.emit(3)
+    running.inside.shutdown()
+    player.moved.emit(4)
+
+    assert code("test.ear").heard == [1, 3] and running.problem("test.ear") == ""
 
 
 # -- its background part -----------------------------------------------------

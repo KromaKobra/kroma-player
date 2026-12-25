@@ -116,8 +116,8 @@ class InsidePlugins(QObject):
         if self.host.safe_mode:
             return
         records = [self.host.record(manifest.id) for manifest in self.host.active()]
-        records = [r for r in records if r.parts.inside or r.parts.interface]
-        ids = [record.id for record in records]
+        # Pages too: one that was open is in the saved panels, and so in every launch.
+        ids = [r.id for r in records if r.parts.inside or r.parts.interface or r.manifest.pages]
         failed = self._guard.failed()
         if failed:
             self.held_back = [plugin_id for plugin_id in failed if plugin_id in ids]
@@ -128,7 +128,8 @@ class InsidePlugins(QObject):
         if ids:
             self._guard.begin(ids)
         for record in records:
-            self._try(self._prepare, Running(record.manifest), record)
+            if record.parts.inside or record.parts.interface:
+                self._try(self._prepare, Running(record.manifest), record)
 
     def _try(self, step: Callable, running: Running, *args) -> None:
         """Take one plugin a step further, or leave it out whole."""
@@ -213,7 +214,7 @@ class InsidePlugins(QObject):
         of those that were left out would be back before the user has said so.
         """
         return needs_restart(record.manifest, record.parts) or (
-            bool(self.held_back) and record.parts.inside)
+            bool(self.held_back) and bool(record.parts.inside or record.manifest.pages))
 
     def pending(self, plugin_id: str) -> str:
         """What the next launch does to it: "on", "off", "update", "remove" or ""."""
@@ -337,6 +338,16 @@ class InsidePlugins(QObject):
         """What the plugin made reachable from its QML."""
         running = self._running.get(plugin_id)
         return running.exposed if running else None
+
+    def on_off(self, running: Running, function: Callable[[], None]) -> None:
+        def off() -> None:
+            try:
+                function()
+            except _FAILURES as error:          # it is going already, so this is for the log
+                logging.getLogger(f"plugin.{running.manifest.id}").error(
+                    "Failed while it was turned off", exc_info=error)
+
+        running.undo.append(off)
 
     def expose(self, running: Running, obj: QObject) -> None:
         # Otherwise QML takes an object without a parent for its own, and deletes it.

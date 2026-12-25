@@ -347,7 +347,7 @@ Several vaults used by the same operating-system user share the installed plugin
 
 **Can a disabled plugin still appear in Settings?** Yes. Kroma reads its manifest to show its name, preferences, and requirements. That does not run any of its code. Dependency status checks can separately run an external program's version command.
 
-**What happens if a part inside Kroma is broken?** Kroma starts without that plugin, and Settings names the file and line or what is missing. If it fails three times while Kroma runs, what it changed in Kroma's functions is switched off and you are told. If it freezes or crashes Kroma as it starts, the next start leaves out every part inside Kroma and Settings asks whether to **Try again** or **Turn off**.
+**What happens if a part inside Kroma is broken?** Kroma starts without that plugin, and Settings names the file and line or what is missing. If it fails three times while Kroma runs, what it changed in Kroma's functions is switched off and you are told. If it freezes or crashes Kroma as it starts, the next start leaves out every plugin that runs something inside Kroma, and asks whether to **Try again** or **Turn off**.
 
 **What happens if a background part crashes?** Pending requests fail with an error. A later request can restart it. Repeated crashes cause increasing retry delays, capped at 30 seconds. Three consecutive failed starts switch it off with a reason; this is specifically startup failure, not every three ordinary request errors.
 

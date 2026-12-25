@@ -22,8 +22,9 @@ from app.plugins.manifest import (
     parse,
     placeholders,
 )
+from app.settings.store import SettingsStore
 from app.versions import PLUGIN_API_VERSION
-from tests.fakes.plugin_env import write_plugin
+from tests.fakes.plugin_env import isolate, write_plugin
 from tests.fakes.providers import MANIFEST
 
 
@@ -61,6 +62,40 @@ def test_the_fake_manifest_is_valid():
 def test_what_is_not_an_object_is_refused(raw):
     with pytest.raises(PluginManifestError):
         parse(raw)
+
+
+@pytest.mark.parametrize("change, said", [
+    ({"contributes": {"pages": True}}, "contributes.pages' must be a list"),
+    ({"contributes": {"actions": 5}}, "contributes.actions' must be a list"),
+    ({"contributes": {"importSources": {"id": "x"}}}, "contributes.importSources' must be a list"),
+    ({"contributes": {"pages": [3]}}, r"contributes.pages\[0\] must be an object"),
+    ({"provides": {"trackSources": 5}}, "provides.trackSources' must be a list"),
+    ({"provides": {"audio": {"roles": 5}}}, "'roles' must be a list"),
+    ({"provides": {"artwork": {"entities": 5}}}, "'entities' must be a list"),
+    ({"contributes": {"settings": {"n": {"type": "int", "label": "N", "default": float("inf")}}}}, "infinity"),
+    ({"provides": {}, "contributes": {}, "externalIds": [
+        {"entity": "track", "provider": "p", "kind": "k", "label": "K",
+         "parse": ["(a{99999999999999999999})"]}]}, "'parse' pattern"),
+])
+def test_whatever_is_wrong_with_it_is_a_reason_and_not_a_crash(change, said):
+    """Kroma reads every manifest while it starts, so nothing in one may stop it."""
+    with pytest.raises(PluginManifestError, match=said):
+        _parse(**change)
+
+
+def test_one_that_is_not_utf_8_is_listed_with_its_reason(tmp_path, monkeypatch):
+    from app.plugins.host import PluginHost
+
+    root = write_plugin(tmp_path, "test.zoe", {"main.py": ""}, author="Zo\u00eb")
+    text = json.dumps(json.loads((root / "plugin.json").read_text("utf-8")), ensure_ascii=False)
+    (root / "plugin.json").write_bytes(text.encode("latin-1"))
+    write_plugin(tmp_path, "test.other", {"main.py": ""})
+    isolate(tmp_path, monkeypatch)
+    monkeypatch.setenv("KROMA_PLUGIN_DIR", str(tmp_path / "checkouts"))
+
+    found = {record.id: record.error for record in PluginHost(SettingsStore({}, {})).records()}
+
+    assert "UTF-8" in found["test.zoe"] and found["test.other"] == ""
 
 
 @pytest.mark.parametrize("plugin_id", [

@@ -19,7 +19,7 @@ Item {
     }
     Shortcut {
         sequence: "Ctrl+S"
-        enabled: keys.editsHere && !(keys.shell.pages.pages.lyrics?.editing && keys.shell.pages.pages.lyrics.activeFocus)
+        enabled: keys.editsHere && !keys.shell.pages.pages.lyrics?.holdsKeys
         onActivated: keys.editing.sheet.save()
     }
     Shortcut { sequence: "Alt+Up"; enabled: keys.editsHere && !!keys.editing.list; onActivated: keys.editing.step(-1) }

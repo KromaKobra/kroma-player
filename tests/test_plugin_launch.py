@@ -126,12 +126,7 @@ def test_a_plugin_folder_may_be_named_from_the_current_one(kroma):
     assert found["puppet"] and found["errors"] == {PUPPET: ""}
 
 
-def test_a_page_that_was_open_is_there_at_the_next_launch(kroma):
-    write_plugin(kroma.folder, "test.dance", {
-        "pages/Dance.qml": "import QtQuick\nItem { objectName: 'dancePage' }"}, contributes={
-        "pages": [{"id": "dance", "title": "Dance floor", "icon": "disc", "file": "pages/Dance.qml"}]})
-    kroma.turn_on("test.dance")
-    look = """
+LOOK = """
 from PySide6.QtCore import QPointF, Qt
 from PySide6.QtTest import QTest
 def below(item):
@@ -144,25 +139,52 @@ def page():
     there = named("dancePage")
     return there is not None and there.isVisible() and there.width() > 100
 """
-
-    before, _ = kroma.found(look + """
+OPEN = LOOK + """
 found["at first"] = page()
 QTest.mouseClick(window, Qt.LeftButton, Qt.NoModifier, named("nav_Dance floor").mapToScene(QPointF(20, 9)).toPoint())
 QTest.qWait(300)
 found["page"] = page()
-""")
-    after, said = kroma.found(look + 'found["page"] = page()')
+"""
+
+
+@pytest.fixture
+def dance(kroma):
+    """A plugin with a page, and nothing else."""
+    write_plugin(kroma.folder, "test.dance", {
+        "pages/Dance.qml": "import QtQuick\nItem { objectName: 'dancePage' }"}, contributes={
+        "pages": [{"id": "dance", "title": "Dance floor", "icon": "disc", "file": "pages/Dance.qml"}]})
+    kroma.turn_on("test.dance")
+    return kroma
+
+
+def test_a_page_that_was_open_is_there_at_the_next_launch(dance):
+    before, _ = dance.found(OPEN)
+    after, said = dance.found(LOOK + 'found["page"] = page()')
 
     assert not before["at first"] and before["page"]
     assert after["page"] and after["errors"] == {"test.dance": ""} and ".qml:" not in said
 
 
+def test_a_page_that_brings_kroma_down_is_left_out_too(dance):
+    """It is in the panels that were saved, so every launch would open it again."""
+    assert dance.found(OPEN)[0]["page"]
+    assert dance.run(LOOK + "assert page()\nimport os\nos._exit(3)\n").returncode == 3
+
+    found, _ = dance.found(LOOK + 'found["page"] = page()')
+
+    assert found["bar"] and not found["page"] and found["held"] == ["test.dance"]
+
+
 def test_without_plugins_inside_nothing_is_added(kroma):
     copy_fixture(kroma.folder, "puppet")                # there, and off
 
-    found, _ = kroma.found()
+    found, _ = kroma.found("""
+from PySide6.QtTest import QTest
+QTest.qWait(1700)
+found["asked"] = window.findChild(QObject, "pluginsLeftOutNotice").property("visible")
+""")
 
-    assert found["bar"] and not found["puppet"]
+    assert found["bar"] and not found["puppet"] and not found["asked"]
     assert found["interceptors"] == 0 and not found["note"]
     assert not kroma.note.parent.exists()
 
@@ -202,11 +224,28 @@ def test_after_a_crash_kroma_starts_without_them(kroma):
     kroma.turn_on(PUPPET, "test.crash")
     assert kroma.run().returncode == 3
 
+    ask = """
+from PySide6.QtTest import QTest
+QTest.qWait(1700)
+asked = window.findChild(QObject, "pluginsLeftOutNotice")
+found["asked"] = asked.property("body") if asked.property("visible") else ""
+"""
     for _ in range(2):                                  # until someone decides
-        found, _said = kroma.found()
+        found, _said = kroma.found(ask)
         assert found["bar"] and not found["puppet"]
-        assert found["held"] == ["test.crash", PUPPET]
-    assert kroma.note.exists()
+        assert found["held"] == ["test.crash", PUPPET] and kroma.note.exists()
+        assert "Test.Crash, Test Puppet" in found["asked"]
+
+    found, _said = kroma.found(ask + """
+asked.close()
+plugins.refresh()                                       # says that the plugins changed
+QTest.qWait(1700)
+found["again"] = asked.property("visible")
+asked.other.emit()                                      # Turn off
+found["held"] = inside.held_back
+""")
+    assert found["asked"] and not found["again"], "it asks once each time"
+    assert found["held"] == [] and not kroma.note.exists()
 
 
 @pytest.mark.skipif(os.name == "nt" or not hasattr(os, "geteuid") or os.geteuid() == 0,

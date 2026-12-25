@@ -9,11 +9,10 @@ from PySide6.QtTest import QTest
 
 from app.gui.quilt import runtime_root
 from nocturne_shell import wait
-from test_lyrics_menu_qml import PLAIN, lyrics, menu, wide  # noqa: F401
+from test_lyrics_menu_qml import PLAIN, answer, lyrics, menu, wide  # noqa: F401
 from test_panel_controls import pick
 from test_panels import live  # noqa: F401
 from test_quilt_music_panels import below
-from test_quilt_navigation import answer
 from test_quilt_shell import compiled  # noqa: F401
 from test_tile_size import backend  # noqa: F401
 

@@ -29,6 +29,8 @@ Item {
     readonly property bool occupied: hasLyrics || editing
     // Whether there is anything to lose. The window asks before it closes then.
     readonly property bool dirty: writing && words.changed || timing && lyricTimingVM.changed
+    // Whether the keyboard is on what is edited here. Ctrl+S is for that then.
+    readonly property bool holdsKeys: writing && words.holdsKeys || timing && timings.activeFocus
 
     // Whose lyrics are being edited.
     property int draftTrackId: -1

@@ -165,7 +165,12 @@ Settings: `home`, `search`, `songs`, `albums`, `artists`, `playlists`, `statisti
 
 `inside/` is a Python package that Kroma imports. It has PySide6, everything else Kroma
 ships and all of `app`. **It runs on the main thread, so anything slow freezes the
-window**: do that in the background part, and ask for it with `kroma.call`.
+window**: do that in the background part, and ask for it with `kroma.call`. Only a function
+you name under [`functions`](#functions) may run on another thread.
+
+A release of Kroma has the parts of Qt that Kroma uses and not all of PySide6. Charts, Graphs,
+Quick 3D, Pdf and WebEngine are among those that are missing, though you may have them while
+you work on the plugin. The list is `excludes` in `kroma-player.spec`.
 
 Import your own modules with a dot: `from . import hooks`. What is in `lib/` is only for
 the background part, because two plugins in one process cannot each have their own
@@ -173,7 +178,10 @@ version of a package.
 
 ### `activate(kroma)`
 
-Called once, when Kroma's services exist and the window does not yet.
+Called when the plugin starts. At a launch that is once Kroma's services exist and before
+the window does. A plugin that goes on without a restart is started in the open window, and
+once more each time the user turns it on again. Its modules are only imported the first time,
+so what they hold is still there.
 
 ```python
 from PySide6.QtCore import QObject, Signal
@@ -192,16 +200,25 @@ def activate(kroma):
 | Member | |
 |---|---|
 | `kroma.settings` | `.get(key, default)` reads one of your settings; `.changed` is a signal |
-| `kroma.on(event, function)` | Listens on Kroma's event bus. The [events](architecture/cross-cutting/events-and-invalidation.md) are its own, and so is what they carry |
+| `kroma.on(event, function)` | Listens on Kroma's event bus. The [events](architecture/cross-cutting/events-and-invalidation.md) are its own, and so is what they carry. Of a track or an album take only the `id`, and look it up with a service: it may come from an import that is still at work on it |
 | `kroma.expose(object)` | What your QML gets from `pluginsVM.part("<your id>")`. One `QObject` |
 | `kroma.call(method, params, done)` | Asks your own `main.py`. `done(result, error)` comes back on the main thread: `error` is `""`, or what went wrong and `result` is `None`. There is no time limit |
 | `kroma.service(name)` | One of Kroma's own objects, by its name in `app/bootstrap.py` |
 | `kroma.on_window(function)` | Calls it with the main window once that is up |
+| `kroma.on_off(function)` | Calls it when the plugin is turned off, or Kroma closes |
 | `kroma.data_dir` | A folder of your own on this computer, as a `Path` |
 | `kroma.log` | A logger, in Kroma's log under `plugin.<your id>` |
 
 Whatever you ask for here is taken back when the plugin is turned off, so there is
-nothing to clean up. What you do through `kroma.service` or `kroma.on_window` is not.
+nothing to clean up. **What you do through `kroma.service` or `kroma.on_window` is not.** Say
+how to undo it, or your plugin goes on when it is off, and does it twice when it is on again:
+
+```python
+def activate(kroma):
+    player = kroma.service("player_view_model")
+    player.is_playing_changed.connect(dance)
+    kroma.on_off(lambda: player.is_playing_changed.disconnect(dance))
+```
 
 ### `functions`
 
@@ -230,6 +247,11 @@ If your function raises, whoever called it gets the original's result, and the o
 never runs twice. If the function you name is not in this Kroma, the plugin is not loaded
 and Settings says what is missing.
 
+**Your function runs on the thread that called Kroma's**, and that is not always the main one:
+an import adds its tracks from a thread of its own. If it may be, touch nothing of Qt's there
+but a signal of a `QObject` that you made in `activate`. Emitting one is safe from any thread,
+and what is connected to it runs on the main one.
+
 **Do not assign to Kroma's classes yourself** (`QueueManager.advance = mine`). Kroma cannot
 see it, so it would not be undone, and the user would not be told to restart. If there is
 no other way, put `"restart": true` in the manifest.
@@ -253,7 +275,7 @@ was loaded, or one of its pages was opened.
 | `inside/` cannot be imported, `activate` raises, or a file in `interface/` does not compile | All of the plugin is left out, and Settings says why |
 | It raises three times while Kroma runs | Its functions, events, commands and pages are switched off, and the user is told |
 | A page does not compile | Its panel says that it could not be opened, and Kroma's log says why |
-| Kroma crashes or freezes while it starts | The next launch leaves out every plugin with a part inside, and asks |
+| Kroma crashes or freezes while it starts | The next launch leaves out every plugin with `inside/`, `interface/` or a page, and asks |
 
 ---
 

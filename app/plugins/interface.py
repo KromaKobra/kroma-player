@@ -118,6 +118,8 @@ class InterfaceStack(QQmlAbstractUrlInterceptor):
                 if component.isError():
                     reasons[layer.plugin_id] = _reason(component)
                     self.drop(layer.plugin_id)
+                    # Kroma's files that were compiled with it count as failed too.
+                    engine.clearComponentCache()
                     break
         engine.clearComponentCache()
         return reasons

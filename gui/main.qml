@@ -95,7 +95,7 @@ C.ApplicationWindow {
     // the window they are about. That is the one in use, unless something says another. If
     // it closes under one, that goes on in this window.
     readonly property list<QtObject> travelling: [unsavedDialog, artworkDialog, downloadBlocked, consentDialog,
-        pluginNotice, upgradeNotice, backupDialog, updateDialog, navigationToast, backupToast]
+        pluginNotice, leftOutNotice, upgradeNotice, backupDialog, updateDialog, navigationToast, backupToast]
     function bring(what, windowId) {
         const space = shell.spaceBy(windowId || shell.front) ?? shell.main
         what.parent = space.area.Window.window.contentItem
@@ -382,6 +382,28 @@ C.ApplicationWindow {
         confirmText: "Open plugins"
         cancelText: "Close"
         onConfirmed: content.fromWindow(shell.front, () => content.openSettings("Plugins"))
+    }
+
+    // At every launch until it is decided, because until then the plugins are missing.
+    ConfirmDialog {
+        id: leftOutNotice
+        objectName: "pluginsLeftOutNotice"
+        title: "Some plugins were left out"
+        body: "Kroma did not finish starting last time, and one of these may be why: "
+              + pluginsVM.heldBack.join(", ") + ".\n\nTrying them again restarts Kroma. You can also "
+              + "decide later, in Settings → Plugins."
+        confirmText: "Try again"
+        otherText: "Turn off"
+        cancelText: "Not now"
+        onConfirmed: pluginsVM.restart()
+        onOther: pluginsVM.turnOffHeldBack()
+    }
+
+    Timer {
+        interval: 1500
+        // Not bound, or every change to a plugin would ask again.
+        Component.onCompleted: if (pluginsVM.heldBack.length > 0) start()
+        onTriggered: mainWindow.bring(leftOutNotice).open()
     }
 
     // Once, for a library from before plugins: it holds ids that nothing

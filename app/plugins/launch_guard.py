@@ -1,4 +1,4 @@
-"""Whether the last launch with plugins inside Kroma got a window up.
+"""Whether the last launch with plugins that run something in Kroma got a window up.
 
 A note is written before the first of them runs and removed a few seconds after the
 window is there. One that is still there at the next launch means that Kroma crashed

@@ -22,6 +22,7 @@ Item {
     readonly property alias text: page.text
     readonly property bool changed: page.text !== _opened
     property string _opened: ""
+    readonly property bool holdsKeys: activeFocus || page.activeFocus
 
     signal saveRequested()
     signal cancelRequested()

@@ -1225,18 +1225,30 @@ def test_ctrl_s_saves_in_the_window_the_editor_is_in(live, backend):  # noqa: F8
     assert stored(backend).title == "Not yet" and player.shuffle == shuffled
 
 
-def test_ctrl_s_is_not_for_the_editor_while_lyrics_are_typed(live, backend):  # noqa: F811
-    live.lay("songs", "lyrics")
+@pytest.mark.parametrize("how", ["typing", "back on the page", "timings"])
+def test_ctrl_s_is_not_for_the_editor_while_lyrics_are_edited(live, backend, how):  # noqa: F811
+    live.store.save(1, "[00:01.00]One\n[00:06.00]Two", "search", write_tag=False)
+    live.lay("songs", ("lyrics", "queue"))
     live.link("songs", "editTrack", 1)
     live.vm("editVM").title = "Half typed"
     lyrics = live.item("lyricsEditor")
-    lyrics.beginEdit()
+    lyrics.open("timings" if how == "timings" else "words")
     settle()
-    lyrics.forceActiveFocus()
+    if how == "timings":
+        live.vm("lyricTimingVM").move(0, 2)
+    else:
+        live.type("la ")
+    if how == "back on the page":                       # which waits for a click before it is typed in
+        live.show("queue")
+        live.show("lyrics")
+        assert not live.item("lyricsPage").hasActiveFocus()
     shuffled = live.player.shuffle
     live.key(Qt.Key_S, Qt.ControlModifier)
     assert live.vm("editVM").isDirty and live.player.shuffle == shuffled
-    lyrics.setProperty("editing", False)
+    assert not lyrics.property("editing") and live.store.get(1).startswith(
+        "[00:02.00]One" if how == "timings" else "[00:01.00]la One")
+    live.key(Qt.Key_S, Qt.ControlModifier)
+    assert not live.vm("editVM").isDirty, "and once they are closed it is the editor's again"
 
 
 # ------------------------------------------------------------- going through a list
