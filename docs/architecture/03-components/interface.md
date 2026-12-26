@@ -55,6 +55,7 @@ flowchart LR
 | Module | Owns |
 |---|---|
 | `app/gui/nocturne.py` | `application_root()` and `gui_root()`: where the application's files are, frozen or not |
+| `app/gui/loading_window.py` | `LoadingWindow`, which is there while Kroma starts |
 | `app/gui/quilt.py` | `runtime_root()` for the native Quilt modules, and `add_import_path()` |
 | `app/gui/native_window.py` | The Windows frameless repair — see [system-integration](system-integration.md#the-native-window-repair) |
 | `app/gui/pointer.py` · `app/gui/scroll_gesture.py` · `app/gui/wheel_forwarder.py` | The `Pointer`, `ScrollGestureController` and `WheelForwarder` QML types |
@@ -100,6 +101,24 @@ An AppImage is the exception. It is mounted at a new path on every launch, so
 
 ---
 
+## The loading window
+
+`open_loading_window()` in `app/gui/loading_window.py` puts a small window up before
+`run.py` imports `app/main.py`. `LoadingWindow.step()` says how far the launch is,
+and `LoadingWindow.finish()` lets go of it when Nocturne has drawn its first frame.
+
+- **It loads nothing slow.** It is drawn with QPainter, and it and
+  `app/application.py` import only QtCore, QtGui and a few small modules.
+- **A step is drawn without processing events.** The services put work off until
+  there is an interface to hear about it, and processing events would run it too
+  early. So the bar stands still during a step. Loading the interface is the longest.
+- **What is drawn has to be sent off by hand.** Wayland and X11 wait for the event
+  loop to do it. Without that the bar never moves on Wayland, and no offscreen test
+  can show it.
+- **It hides for the vault picker**, and a smoke test never has it.
+
+---
+
 ## The development loop
 
 Edit a file under `gui/` and run `python run.py`. There is nothing to build.
@@ -139,6 +158,7 @@ All main thread.
 | Invariant | Enforced by | Breaks how |
 |---|---|---|
 | The interface comes from the application's own files | `application_root()` | A stray folder decides what opens |
+| The loading window is quick to appear | `tests/test_loading_window.py`, which lists what it may import | The wait it is there to cover comes first |
 | Kroma says why it cannot start | `_load_qml()` collecting the engine's warnings | A process with no window and no reason |
 | Quilt's shipped modules win | The order of the two import paths | A lookalike folder under `gui/` shadows them |
 | A release holds every QML file | `kroma-player.spec`, checked by `scripts/smoke-quilt` against the files git tracks | A page that fails only in releases |
@@ -154,6 +174,7 @@ All main thread.
 | Change where things are in the player | `place()` in `gui/components/playback/PlayerLayout.js`. It has every size and place, for all three layouts in both sizes. `between()` is how they move when a setting changes |
 | Change what the seek bar draws | `gui/components/playback/SeekLine.js` for the line, the wave and the bars, and `SeekBar.qml` for their strokes and colours |
 | Change the player in cover colours | `extract_panel()` in `app/artwork/palette.py` for the colours, and `NocturneCover.qml` and `NocturneCoverLight.qml` in `gui/Nocturne/` for where they go |
+| Add a step to the loading window | `loading.step()` in `_main()` in `app/main.py`, with how much of the launch is done by then |
 | Give QML something new to call | A property or slot on a view model — see [viewmodels](viewmodels.md) |
 | Add a QML type written in Python | `_register_qml_types()` in `app/main.py`, beside the others |
 | Change what is packaged | `in_the_interface()` in `kroma-player.spec`, and `compare_with_checkout()` in `scripts/smoke-quilt` with it |
@@ -168,6 +189,7 @@ All main thread.
 | `tests/test_nocturne_loads.py` | Every QML file finds its imports, and the window loads against the real backend without a warning |
 | `tests/test_player_layout.py` · `tests/test_player_bar.py` | The player: its places and lines in numbers, and the real panel in every layout |
 | `tests/test_startup.py` | The real `main()`: a fresh vault, everything older versions left, a missing file, a broken import, an edited file, and state kept over a restart |
+| `tests/test_loading_window.py` | The loading window: there before the import, gone after the first frame, and out of the way of the vault picker |
 | `tests/test_smoke_mode.py` | The `--smoke-test` run that CI makes of every frozen build |
 | `tests/test_apprun.py` | The AppImage saves no compiled QML |
 | `tests/test_native_window.py` | The frameless repair |

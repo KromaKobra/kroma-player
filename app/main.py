@@ -2,13 +2,12 @@
 """Kroma Player - Main entry point."""
 
 import logging
-import os
 import sys
 from pathlib import Path
 from typing import Callable
 
 from PySide6.QtCore import QUrl
-from PySide6.QtGui import QGuiApplication, QIcon
+from PySide6.QtGui import QGuiApplication
 from PySide6.QtQml import (
     QQmlApplicationEngine,
     qmlRegisterSingletonType,
@@ -16,20 +15,20 @@ from PySide6.QtQml import (
 )
 from PySide6.QtQuickControls2 import QQuickStyle
 
+from app.application import create_application
 from app.artwork.local_art_provider import LocalArtImageProvider
 from app.bootstrap import create_service_registry, persist_app_state
 from app.backup.identity import ensure_vault_id
 from app.library.track_query import TrackQuery
 from app.gui import quilt
+from app.gui.loading_window import LoadingWindow
 from app.gui.native_window import NativeFrame, enable_for_root_objects
 from app.gui.nocturne import gui_root
 from app.gui.pointer import Pointer
 from app.gui.wheel_forwarder import WheelForwarder
 from app.gui.scroll_gesture import ScrollGestureController, configure_wheel_scrolling
 from app.system import MediaControlsUnavailable
-from app.system.mpris import IDENTITY
 from app.system.restart import restart_if_requested
-from app.versions import APP_VERSION
 from app.viewmodels.library_types import LIBRARY_TYPES
 from app.viewmodels.settings_view_model import SettingsViewModel
 from app.plugins.icons import SCHEME as PLUGIN_ICON_SCHEME, PluginIconProvider
@@ -45,11 +44,6 @@ from app.vault.vault_locator import remember_vault
 from app.vault.vault_setup import ensure_vault_ready, run_vault_setup
 
 logger = logging.getLogger(__name__)
-
-# Basename of the installed XDG desktop entry (see packaging/kroma-player.desktop).
-# Also the Wayland app_id, and what MPRIS advertises as DesktopEntry, so the
-# three have to agree — the shell matches them up to find the app's icon.
-DESKTOP_FILE_NAME = "kroma-player"
 
 # The view models Nocturne's QML reads, by the name it reads them under. Internal
 # to the application: the QML ships with it, so the two change together.
@@ -387,41 +381,6 @@ def _claim_single_instance_mutex() -> None:
         logger.debug("Could not create the installer mutex: %s", exc)
 
 
-def _announce_audio_identity() -> None:
-    """Tell the audio server who we are, before we ever connect to it.
-
-    Without this the stream is labelled from whatever the PulseAudio/PipeWire
-    client library can infer, which for a Python app is the interpreter — the
-    mixer, the per-app volume list and the volume OSD all show "python3" with a
-    generic icon. Naming it here is the difference between an anonymous stream
-    and an application the desktop recognises.
-
-    ``PULSE_PROP_OVERRIDE`` rather than ``PULSE_PROP``, and the distinction is
-    the whole point: the former wins over what the client sets, the latter only
-    supplies defaults the client may replace. Qt Multimedia sets
-    ``application.name`` itself, from ``QCoreApplication::applicationName()`` —
-    which is ``"kord"`` here and must stay that way, because the config
-    directory is derived from it. With plain ``PULSE_PROP`` the stream comes out
-    labelled "kord"; with the override it comes out labelled "Kroma Player".
-
-    Must run before the first ``QGuiApplication``: the client proplist is read
-    once, when the connection is opened, and Qt Multimedia opens it lazily off
-    the back of the application object. Setting it later has no effect.
-
-    An existing value is left alone so a user or a wrapper script can override
-    this, and it is skipped off Linux where the variable means nothing.
-    """
-    if not sys.platform.startswith("linux"):
-        return
-    if os.environ.get("PULSE_PROP_OVERRIDE"):
-        return
-    os.environ["PULSE_PROP_OVERRIDE"] = (
-        f"application.name='{IDENTITY}' "
-        f"application.icon_name='{DESKTOP_FILE_NAME}' "
-        f"media.role='music'"
-    )
-
-
 def _report_fatal() -> None:
     """Tell the user the app has stopped, on a build that has no console.
 
@@ -446,8 +405,11 @@ def _report_fatal() -> None:
         pass
 
 
-def main():
+def main(loading: LoadingWindow | None = None):
     """Initialize and run the Kroma Player application.
+
+    *loading* is the window ``run.py`` opened, along with the application object.
+    Without one, both are made here.
 
     A wrapper, so that an exception nothing else caught is logged — to the file
     on Windows, where there is no stderr — and explained, rather than ending a
@@ -455,40 +417,24 @@ def main():
     """
     configure_logging()
     try:
-        return _main()
+        return _main(loading)
     except Exception:  # noqa: BLE001
         logger.exception("Kroma Player stopped on an unexpected error")
+        if loading is not None:
+            loading.hide()
         _report_fatal()
         return 1
 
 
-def _main():
+def _main(loading: LoadingWindow | None = None):
     _log_runtime()
 
-    # Before the application object exists — see the docstring.
-    _announce_audio_identity()
-
-    # And before anything can hold a file the installer might want to replace.
+    # Before anything can hold a file the installer might want to replace.
     _claim_single_instance_mutex()
 
-    # Create Qt application
     QQuickStyle.setStyle("Fusion")
-    app = QGuiApplication(sys.argv)
+    app = QGuiApplication.instance() or create_application(sys.argv)
     configure_wheel_scrolling(app)
-    app.setOrganizationName("kroma")
-    # Do not change this to the display name. kord_dir() in
-    # app/config/kord_config.py derives the config directory from
-    # applicationName(), so renaming it moves ~/.config/kord and orphans the
-    # stored vault path — the user would be sent back through vault setup with
-    # an apparently empty library. The human-readable name belongs in the
-    # desktop entry and PULSE_PROP, both of which are set independently.
-    app.setApplicationName("kord")
-    app.setApplicationVersion(APP_VERSION)
-    # Ties the window to packaging/kroma-player.desktop: sets the Wayland app_id
-    # (matched by StartupWMClass) and lets Qt resolve the themed icon.
-    app.setDesktopFileName(DESKTOP_FILE_NAME)
-
-    app.setWindowIcon(QIcon("assets/icon.png"))
 
     # The frozen build's self-test, for CI. Here — after the mutex, so a test
     # can hold it the way a running copy does, and before the vault, because it
@@ -496,6 +442,9 @@ def _main():
     smoke = smoke_args(sys.argv)
     if smoke is not None:
         return run_smoke_test(app, smoke.report, smoke.linger, smoke.plugin)
+
+    if loading is None:
+        loading = LoadingWindow()
 
     # Locate the vault before anything else. The databases and the artwork cache
     # live inside it, so nothing below can be built until it is known. If the
@@ -515,8 +464,11 @@ def _main():
     # behind it until the registry exists; nothing before then imports it.
     _register_qml_types()
 
-    vault = ensure_vault_ready()
+    vault = ensure_vault_ready(before_asking=loading.hide)
     while vault is not None:
+        # First, since a migration can take a while. It also brings the window
+        # back after the picker.
+        loading.step(0.4, "Opening your library…")
         # Before the checks, not after: a migration step may reach the vault
         # through the path helpers, which resolve against the library root.
         set_library_root(vault)
@@ -524,6 +476,7 @@ def _main():
         if not problem:
             break
         logger.warning("Refusing the vault at %s: %s", vault, problem)
+        loading.hide()
         vault = run_vault_setup(problem)
         if vault is not None:
             remember_vault(vault)
@@ -545,11 +498,14 @@ def _main():
 
     # Create service registry (dependency injection). This also builds the
     # plugin host — which starts no plugin until something asks one a question.
+    loading.step(0.5, "Starting services…")
     registry = create_service_registry()
 
     # Point the settings singleton at the store, now that there is one. The
     # types themselves were registered before the vault setup window.
     _register_qml_types(registry)
+
+    loading.step(0.6, "Loading the interface…")
 
     # Create QML engine, with the providers and view models in place.
     engine = _build_engine(registry)
@@ -557,6 +513,7 @@ def _main():
     inside = registry.get_service('inside_plugins')
     if not _load_nocturne(engine, inside):
         return 1
+    loading.finish(engine.rootObjects()[0])
     inside.window_ready(engine.rootObjects()[0])
 
     # SMTC binds to the native window handle. MPRIS needs the window for Raise.

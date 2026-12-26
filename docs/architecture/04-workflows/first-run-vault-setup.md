@@ -15,7 +15,7 @@ This is the one workflow that runs **before the service registry exists.**
 `app/main.py`, before anything else is built:
 
 ```python
-vault = ensure_vault_ready()
+vault = ensure_vault_ready(before_asking=loading.hide)
 if vault is None:
     logger.info("No vault selected — exiting.")
     return 0
@@ -208,7 +208,7 @@ created later by whatever owns it: `DatabaseManager.from_path()`, `CoverStore`,
 | The config cannot be written | A warning; the app still runs, and asks again next launch |
 | `applicationName` was changed from `"kord"` | **The config directory moves.** The stored path is orphaned and the user is sent back through setup with an apparently empty library — see [ADR 0005](../decisions/0005-applicationname-is-frozen.md) |
 
-That last row is why `app/main.py` carries an explicit warning against renaming
+That last row is why `app/application.py` carries an explicit warning against renaming
 `"kord"` to the display name.
 
 ---

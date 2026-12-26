@@ -13,6 +13,7 @@ from __future__ import annotations
 import logging
 import sys
 from pathlib import Path
+from typing import Callable
 
 from PySide6.QtCore import Property, QEventLoop, QObject, QUrl, Signal, Slot
 from PySide6.QtGui import QFontDatabase, QGuiApplication
@@ -270,13 +271,15 @@ def _run_window(initial_error: str) -> Path | None:
     return result
 
 
-def ensure_vault_ready() -> Path | None:
+def ensure_vault_ready(before_asking: Callable[[], None] | None = None) -> Path | None:
     """Return the vault to use, asking the user for one if necessary.
 
     In order: the vault recorded in the kord config; the conventional
     ``~/Music/venomvault`` if it already exists (which adopts the library of
     anyone upgrading from a build that had no config); otherwise the setup
     window. Whatever is settled on is written back to the config.
+
+    *before_asking* is called only if the setup window is about to open.
 
     Returns ``None`` when the user declined to choose — the caller should exit.
     """
@@ -294,6 +297,8 @@ def ensure_vault_ready() -> Path | None:
     # presenting the first-run window.
     initial_error = _MISSING_VAULT_MESSAGE if get_vault_path() is not None else ""
 
+    if before_asking is not None:
+        before_asking()
     selected = run_vault_setup(initial_error)
     if selected is None:
         return None

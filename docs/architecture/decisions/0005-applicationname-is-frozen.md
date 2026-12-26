@@ -60,7 +60,7 @@ supplies defaults the client may replace.
 **Three names have to agree**, and none of them is `applicationName`: the desktop
 entry basename, the Wayland `app_id`, and what MPRIS advertises as
 `DesktopEntry`. The shell matches them up to find the app's icon, so
-`DESKTOP_FILE_NAME` in `app/main.py` is all three.
+`DESKTOP_FILE_NAME` in `app/application.py` is all three.
 
 **`kord_dir()` reads the live value rather than a constant**, so it always agrees
 with what was actually passed to Qt, and falls back to the literal `"kord"` for

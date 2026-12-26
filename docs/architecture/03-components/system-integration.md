@@ -172,7 +172,7 @@ cover, and the whole `mpris-art/` directory can be deleted at any time.
 
 ## The audio identity
 
-`_announce_audio_identity()` in `app/main.py` sets `PULSE_PROP_OVERRIDE` before
+`_announce_audio_identity()` in `app/application.py` sets `PULSE_PROP_OVERRIDE` before
 any Qt object exists.
 
 Without it the stream is labelled from whatever the PulseAudio/PipeWire client
@@ -196,7 +196,7 @@ it, and it is skipped off Linux where the variable means nothing.
 
 Three names have to agree — the desktop entry basename, the Wayland `app_id`, and
 what MPRIS advertises as `DesktopEntry` — because the shell matches them up to
-find the app's icon. `DESKTOP_FILE_NAME` in `app/main.py` is all three.
+find the app's icon. `DESKTOP_FILE_NAME` in `app/application.py` is all three.
 
 ---
 
@@ -368,7 +368,7 @@ the pane opens the folder and says what to do with it.
 |---|---|---|
 | Desktop controls are optional | `MediaControlsUnavailable` caught in `app/main.py` | The app fails to start without a desktop session |
 | MPRIS owns no state | Every method delegating to `PlayerViewModel` | Two sources of truth for what is playing |
-| `PULSE_PROP_OVERRIDE` is set before any Qt object | The call order in `main()` | The stream is labelled `python3` |
+| `PULSE_PROP_OVERRIDE` is set before any Qt object | `create_application()` | The stream is labelled `python3` |
 | `applicationName` stays `"kord"` | A comment, and this document | The config directory moves and orphans the vault path |
 | The desktop entry, `app_id` and `DesktopEntry` agree | `DESKTOP_FILE_NAME` | No icon in the launcher or the media widget |
 | Every ffmpeg call goes through `run_ffmpeg()` | Convention | Console windows flash on Windows |
@@ -386,7 +386,7 @@ the pane opens the folder and says what to do with it.
 |---|---|
 | Add an MPRIS property | A `Property` on the right adaptor, reading from `PlayerViewModel`. If it can change, add it to the dirty set so `PropertiesChanged` fires |
 | Change what the desktop calls a repeat mode | `loop_status()` and `repeat_mode()` in `mpris_metadata.py`, and `_AUTO_REPEAT` in `smtc.py` |
-| Change what the mixer shows | `_announce_audio_identity()` in `app/main.py`, and `IDENTITY` in `app/system/mpris.py`. Not `applicationName` |
+| Change what the mixer shows | `DISPLAY_NAME` in `app/application.py`, which the media widget shows too. Not `applicationName` |
 | Add an external program Kroma itself needs | `app/utils/binaries.py`, returning `None` when absent, and report it in `DependenciesViewModel`. One a plugin needs is the plugin's to declare, under `requires.programs` |
 | Spawn a child process | `no_window()` from `app/utils/proc.py`. For ffmpeg, `run_ffmpeg()` |
 | Change the vault layout | `app/utils/library_paths.py`, and `app/backup/layout.py` so backups follow |

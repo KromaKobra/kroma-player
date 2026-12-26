@@ -277,6 +277,7 @@ plugins.
 | `tests/test_worker_threads.py` | `own_worker()` — connection order and reference lifetime |
 | `tests/test_nocturne_loads.py` | Every QML file finds its imports, and the window loads against the real backend without a warning |
 | `tests/test_startup.py` | The real `main()`, in its own process: a fresh vault, an upgraded one, and an interface that cannot load |
+| `tests/test_loading_window.py` | The real `run.py`, in its own process: the loading window from before the import until the interface has drawn |
 | `tests/test_native_window.py` | The frameless-window repair, and that it is a no-op off Windows |
 | `tests/test_backup.py` | Manifest round-trip, identity refusal, the WAL snapshot, `.part` sweeping |
 | `tests/test_export.py` | Naming, collisions, formats, and the `.part` discipline |

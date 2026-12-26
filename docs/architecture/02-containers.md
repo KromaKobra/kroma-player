@@ -270,7 +270,7 @@ application-data directory:
 | Linux | `~/.config/kord/kord-config.json` |
 
 `kord_dir()` in `app/config/kord_config.py` derives that directory from
-`QGuiApplication.applicationName()`, which is why `app/main.py` carries an
+`QGuiApplication.applicationName()`, which is why `app/application.py` carries an
 explicit warning against renaming `"kord"` to the display name. Renaming it moves
 the config directory, orphans the stored vault path, and sends the user back
 through vault setup with an apparently empty library. The human-readable name
@@ -390,6 +390,7 @@ Several of these arrows are load-bearing. Each gets a sentence.
 
 ```mermaid
 sequenceDiagram
+    participant Run as run.py
     participant Main as app/main.py
     participant Vault as app/vault/
     participant Boot as app/bootstrap.py
@@ -397,8 +398,10 @@ sequenceDiagram
     participant Engine as QQmlApplicationEngine
     participant Media as Desktop media controls
 
-    Note over Main: PULSE_PROP_OVERRIDE, before any Qt object exists
-    Main->>Main: QGuiApplication, applicationName = "kord"
+    Note over Run: PULSE_PROP_OVERRIDE, before any Qt object exists
+    Run->>Run: QGuiApplication, applicationName = "kord"
+    Run->>Run: show the loading window
+    Run->>Main: import app.main, then main(loading)
     Main->>Main: register the QML types
     Main->>Vault: ensure_vault_ready()
     Vault-->>Main: a vault path, or None → exit quietly
@@ -420,6 +423,7 @@ sequenceDiagram
     Main->>Engine: load gui/main.qml
     Engine-->>Main: a window, or nothing → log why and exit with 1
     Main->>Main: enable_for_root_objects(...)
+    Main->>Main: the loading window goes once this one has drawn
     Main->>Media: start(root), catching MediaControlsUnavailable
     Main->>Main: app.exec()
 ```
@@ -432,6 +436,8 @@ Why each of the load-bearing ones is where it is:
   effect, and the stream comes out labelled `python3` in the mixer. `_OVERRIDE`
   rather than `PULSE_PROP` because Qt Multimedia sets `application.name` itself
   from `applicationName()` — which is `"kord"` and must stay that way.
+- **The loading window before `app.main` is imported.** The import is a good part
+  of the wait. See [The loading window](03-components/interface.md#the-loading-window).
 - **The QML types before the vault.** The setup window builds the first QML
   engine in the process, and a type registered after any engine has existed is
   not reliably picked up. See `_register_qml_types()`.

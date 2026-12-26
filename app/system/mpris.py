@@ -30,6 +30,7 @@ from typing import Any, Optional
 
 from PySide6.QtCore import ClassInfo, QMetaType, QObject, QTimer, Property, Signal, Slot
 
+from app.application import DISPLAY_NAME
 from app.system import MediaControlsUnavailable, mpris_art, mpris_metadata
 
 logger = logging.getLogger(__name__)
@@ -70,7 +71,7 @@ PROPERTIES_IFACE = "org.freedesktop.DBus.Properties"
 # entry basename.
 BUS_NAME = "org.mpris.MediaPlayer2.kromaplayer"
 
-IDENTITY = "Kroma Player"
+IDENTITY = DISPLAY_NAME
 DESKTOP_ENTRY = "kroma-player"
 
 
